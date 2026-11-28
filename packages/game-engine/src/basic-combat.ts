@@ -1,6 +1,10 @@
 import {
   BPS_SCALE,
+  type CombatAdvanceInput,
+  type CombatAdvanceResult,
+  type CombatCheckpointInput,
   type CombatContent,
+  type CombatEvent,
   type CombatOutcome,
   type CombatPosition,
   type DiagnosticDuelInput,
@@ -10,7 +14,18 @@ import {
   type SimulationResult,
   type StatModifier,
 } from "@medieval-rpg/game-types";
+import {
+  captureCheckpointInput,
+  decodeCheckpointInput,
+  readCheckpointInput,
+} from "./checkpoint-input.js";
 import { completeCast, prepareTrigger, useActionWindow } from "./combat-actions.js";
+import {
+  captureCombatCheckpoint,
+  readBoolean,
+  readCombatCheckpoint,
+  restoreCombatCheckpoint,
+} from "./combat-checkpoint.js";
 import {
   applyEffectBatch,
   type EffectIntent,
@@ -25,7 +40,6 @@ import {
 } from "./combat-input.js";
 import { resolveElimination } from "./combat-outcome.js";
 import {
-  type CombatEvent,
   CombatEventLimitError,
   type CombatState,
   type CombatTrigger,
@@ -33,6 +47,8 @@ import {
   type EquippedCombatAction,
   refreshCombatantStats,
   scheduleAction,
+  stunnedUntil,
+  tauntSource,
   type TeamState,
 } from "./combat-state.js";
 import { integer, NumericLimitError, requireValue } from "./numeric.js";
@@ -138,6 +154,7 @@ function createTeam(
       healingDone: 0n,
       overheal: 0n,
       damageAbsorbed: 0n,
+      controlledMs: 0,
     };
     if (passives.length > 0) refreshCombatantStats(actor, rules);
     if (startFull) {
@@ -154,10 +171,18 @@ function createTeam(
   return { side: team.side, actors };
 }
 
-function regenerateLivingMana(actors: readonly CombatantState[], elapsedMs: number): void {
+function advanceCombatTime(state: CombatState, nextMs: number): void {
+  const elapsedMs = nextMs - state.timeline.nowMs;
   if (elapsedMs === 0) return;
-  for (const actor of actors) {
-    if (actor.hp === 0 || actor.mp === actor.stats.maxMp) continue;
+  for (const actor of state.actors) {
+    if (actor.hp === 0) continue;
+    if (
+      state.measureControl &&
+      (stunnedUntil(actor) > state.timeline.nowMs || tauntSource(state, actor) !== undefined)
+    ) {
+      actor.controlledMs += elapsedMs;
+    }
+    if (actor.mp === actor.stats.maxMp) continue;
     const mana = regenerateMana(actor.mp, actor.stats, elapsedMs, actor.manaResidue);
     actor.mp = mana.mp;
     actor.manaResidue = mana.residue;
@@ -188,6 +213,7 @@ function finish(state: CombatState, outcome: CombatOutcome): SimulationResult {
         blocks: actor.blocks,
         damageDealt: actor.damageDealt.toString(),
         damageReceived: actor.damageReceived.toString(),
+        ...(state.measureControl ? { controlledMs: actor.controlledMs } : {}),
         ...(state.skillsEnabled
           ? {
               skillsCast: actor.skillsCast,
@@ -203,23 +229,24 @@ function finish(state: CombatState, outcome: CombatOutcome): SimulationResult {
   };
 }
 
-function runCombat(state: CombatState): SimulationResult {
+function startCombat(state: CombatState): CombatOutcome | undefined {
   const initialOutcome = eliminationAt(state.teams);
-  if (initialOutcome !== undefined) return finish(state, initialOutcome);
-  for (const actor of state.actors) scheduleAction(state, actor);
+  if (initialOutcome === undefined) {
+    for (const actor of state.actors) scheduleAction(state, actor);
+  }
+  return initialOutcome;
+}
 
+function runCombat(state: CombatState, untilMs: number): CombatOutcome | undefined {
   while (true) {
-    const step = takeNextTimelineBatch(state.timeline, state.cutoffMs);
+    // O segmento limita a leitura da fila. Os agendamentos usam o prazo do encontro.
+    const step = takeNextTimelineBatch(state.timeline, untilMs);
     if (step.status === "event-limit") {
-      return {
-        status: "technical-failure",
-        reason: "event-limit",
-        message: `${step.limit}: limite excedido em ${step.atMs} ms`,
-      };
+      throw new CombatEventLimitError(`${step.limit}: limite excedido em ${step.atMs} ms`);
     }
-    regenerateLivingMana(state.actors, step.timeline.nowMs - state.timeline.nowMs);
+    advanceCombatTime(state, step.timeline.nowMs);
     state.timeline = step.timeline;
-    if (step.status === "cutoff") return finish(state, { kind: "draw" });
+    if (step.status === "cutoff") return undefined;
 
     const dirtyStats = new Set<CombatantState>();
     for (const { payload, sequence } of step.events) {
@@ -263,81 +290,77 @@ function runCombat(state: CombatState): SimulationResult {
     applyEffectBatch(state, intents, readyAgain);
     if (state.timeline.pending[0]?.atMs !== state.timeline.nowMs) {
       const outcome = eliminationAt(state.teams);
-      if (outcome !== undefined) return finish(state, outcome);
+      if (outcome !== undefined) return outcome;
     }
     for (const actor of readyAgain) scheduleAction(state, actor);
   }
 }
 
-function execute<Input extends SimulationInput | DiagnosticDuelInput>(
+function createCombatState<Input extends SimulationInput | DiagnosticDuelInput>(
   input: Input,
   rules: GameRules,
   content: CombatContent,
   options: SimulationOptions,
   getFormation: (input: Input) => CombatFormation,
-): SimulationResult {
-  let state: CombatState;
-  try {
-    assertCompatibleVersions(input.versions, rules.versions);
-    const { engineVersion } = rules.versions;
-    const skillsEnabled = engineVersion === skillEngineVersion;
-    if (!skillsEnabled && engineVersion !== basicEngineVersion) {
-      throw new IncompatibleVersionsError("engineVersion: versão incompatível");
-    }
-    assertCompatibleVersions(rules.versions, {
+): CombatState {
+  assertCompatibleVersions(input.versions, rules.versions);
+  const { engineVersion } = rules.versions;
+  const skillsEnabled = engineVersion === skillEngineVersion;
+  if (!skillsEnabled && engineVersion !== basicEngineVersion) {
+    throw new IncompatibleVersionsError("engineVersion: versão incompatível");
+  }
+  assertCompatibleVersions(rules.versions, {
+    engineVersion,
+    contentVersion: content.contentVersion,
+    schemaVersion: 1,
+  });
+  requireValue(
+    !skillsEnabled || rules.skillCombat !== undefined,
+    "skillCombat",
+    "esperadas regras de habilidades",
+  );
+  validateCombatContent(content, rules);
+  const cutoffMs = integer(input.maxDurationMs, "maxDurationMs", 1);
+  const random = createRandomState(input.seed, "combat");
+  if (options.trace !== undefined) readBoolean(options.trace, "trace");
+  if (options.measureControl !== undefined) readBoolean(options.measureControl, "measureControl");
+  const timeline = createTimeline<CombatEvent>(
+    options.eventLimits === undefined ? defaultEventLimits : options.eventLimits,
+  );
+  const formation = getFormation(input);
+  validateCombatFormation(formation, content);
+  const [firstTeam, secondTeam] = formation.teams;
+  const first = createTeam(firstTeam, formation.startFull, content, rules, skillsEnabled);
+  const second = createTeam(secondTeam, formation.startFull, content, rules, skillsEnabled);
+  const actors = [...first.actors, ...second.actors].sort(compareCombatantIds);
+  return {
+    teams: [first, second],
+    actors,
+    cutoffMs,
+    random,
+    timeline,
+    rules,
+    skillsEnabled,
+    actorsById: new Map(actors.map((actor) => [actor.id, actor])),
+    measureControl: skillsEnabled && options.measureControl === true,
+    versions: {
       engineVersion,
       contentVersion: content.contentVersion,
-      schemaVersion: 1,
-    });
-    requireValue(
-      !skillsEnabled || rules.skillCombat !== undefined,
-      "skillCombat",
-      "esperadas regras de habilidades",
-    );
-    validateCombatContent(content, rules);
-    const cutoffMs = integer(input.maxDurationMs, "maxDurationMs", 1);
-    const random = createRandomState(input.seed, "combat");
-    requireValue(
-      options.trace === undefined || typeof options.trace === "boolean",
-      "trace",
-      "esperado booleano",
-    );
-    const timeline = createTimeline<CombatEvent>(
-      options.eventLimits === undefined ? defaultEventLimits : options.eventLimits,
-    );
-    const formation = getFormation(input);
-    validateCombatFormation(formation, content);
-    const first = createTeam(
-      formation.teams[0],
-      formation.startFull,
-      content,
-      rules,
-      skillsEnabled,
-    );
-    const second = createTeam(
-      formation.teams[1],
-      formation.startFull,
-      content,
-      rules,
-      skillsEnabled,
-    );
-    const actors = [...first.actors, ...second.actors].sort(compareCombatantIds);
-    state = {
-      teams: [first, second],
-      actors,
-      cutoffMs,
-      random,
-      timeline,
-      rules,
-      skillsEnabled,
-      actorsById: new Map(actors.map((actor) => [actor.id, actor])),
-      versions: {
-        engineVersion,
-        contentVersion: content.contentVersion,
-        schemaVersion: input.versions.schemaVersion,
-      },
-      trace: options.trace ? [] : undefined,
-    };
+      schemaVersion: input.versions.schemaVersion,
+    },
+    trace: options.trace ? [] : undefined,
+  };
+}
+
+type SimulationFailure = Extract<SimulationResult, { status: "technical-failure" }>;
+
+function execute<Prepared, Result>(
+  prepare: () => Prepared,
+  run: (prepared: Prepared) => Result,
+): Result | SimulationFailure {
+  let prepared: Prepared;
+  try {
+    prepared = prepare();
   } catch (error) {
     if (error instanceof IncompatibleVersionsError) {
       return {
@@ -363,7 +386,7 @@ function execute<Input extends SimulationInput | DiagnosticDuelInput>(
   }
 
   try {
-    return runCombat(state);
+    return run(prepared);
   } catch (error) {
     if (error instanceof CombatEventLimitError) {
       return { status: "technical-failure", reason: "event-limit", message: error.message };
@@ -375,13 +398,21 @@ function execute<Input extends SimulationInput | DiagnosticDuelInput>(
   }
 }
 
+function simulateToEnd(state: CombatState): SimulationResult {
+  const outcome = startCombat(state) ?? runCombat(state, state.cutoffMs) ?? { kind: "draw" };
+  return finish(state, outcome);
+}
+
 export function simulate(
   input: SimulationInput,
   rules: GameRules,
   content: CombatContent,
   options: SimulationOptions = {},
 ): SimulationResult {
-  return execute(input, rules, content, options, getSimulationFormation);
+  return execute(
+    () => createCombatState(input, rules, content, options, getSimulationFormation),
+    simulateToEnd,
+  );
 }
 
 export function simulateDiagnosticDuel(
@@ -390,5 +421,85 @@ export function simulateDiagnosticDuel(
   content: CombatContent,
   options: SimulationOptions = {},
 ): SimulationResult {
-  return execute(input, rules, content, options, getDuelFormation);
+  return execute(
+    () => createCombatState(input, rules, content, options, getDuelFormation),
+    simulateToEnd,
+  );
+}
+
+function getAdvanceFormation(input: CombatAdvanceInput): CombatFormation {
+  return input.mode === "diagnostic-duel" ? getDuelFormation(input) : getSimulationFormation(input);
+}
+
+function runSegment(
+  state: CombatState,
+  initialInput: CombatCheckpointInput,
+  untilMs: number,
+): CombatAdvanceResult {
+  const outcome = runCombat(state, untilMs);
+  if (outcome !== undefined || untilMs === state.cutoffMs) {
+    return finish(state, outcome ?? { kind: "draw" });
+  }
+  return {
+    status: "in-progress",
+    checkpoint: captureCombatCheckpoint(initialInput, state),
+    ...(state.trace === undefined ? {} : { trace: state.trace }),
+  };
+}
+
+/** Inicia o combate e processa eventos anteriores ao corte virtual solicitado. */
+export function advanceCombat(
+  input: CombatAdvanceInput,
+  rules: GameRules,
+  content: CombatContent,
+  untilMs: number,
+  options: SimulationOptions = {},
+): CombatAdvanceResult {
+  return execute(
+    () => {
+      const state = createCombatState(input, rules, content, options, getAdvanceFormation);
+      const stopAtMs = Math.min(integer(untilMs, "untilMs"), state.cutoffMs);
+      return { state, initialInput: captureCheckpointInput(input), stopAtMs };
+    },
+    ({ state, initialInput, stopAtMs }) => {
+      const outcome = startCombat(state);
+      return outcome === undefined ? runSegment(state, initialInput, stopAtMs) : finish(state, outcome);
+    },
+  );
+}
+
+/** Retoma um checkpoint JSON. O trace, quando solicitado, contém os eventos deste segmento. */
+export function resumeCombat(
+  checkpoint: unknown,
+  rules: GameRules,
+  content: CombatContent,
+  untilMs?: number,
+  options: Pick<SimulationOptions, "trace"> = {},
+): CombatAdvanceResult {
+  return execute(
+    () => {
+      const saved = readCombatCheckpoint(checkpoint);
+      const initialInput = readCheckpointInput(saved.initialInput);
+      const measureControl = readBoolean(saved.measureControl, "checkpoint.measureControl");
+      const { trace } = options;
+      const state = createCombatState(
+        decodeCheckpointInput(initialInput),
+        rules,
+        content,
+        { measureControl, ...(trace === undefined ? {} : { trace }) },
+        getAdvanceFormation,
+      );
+      requireValue(
+        measureControl === state.measureControl,
+        "checkpoint.measureControl",
+        "motor incompatível com a medição de controle",
+      );
+      restoreCombatCheckpoint(state, saved);
+      requireValue(eliminationAt(state.teams) === undefined, "checkpoint", "combate já encerrado");
+      const requested = untilMs === undefined ? state.cutoffMs : untilMs;
+      const stopAtMs = Math.min(integer(requested, "untilMs", state.timeline.nowMs), state.cutoffMs);
+      return { state, initialInput, stopAtMs };
+    },
+    ({ state, initialInput, stopAtMs }) => runSegment(state, initialInput, stopAtMs),
+  );
 }

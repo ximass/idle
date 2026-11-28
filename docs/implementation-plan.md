@@ -2,7 +2,7 @@
 
 > Versão do plano: 1.0.0 · 28/11/2026
 > Baseline: `medieval-rpg-projeto.md` v0.19.0 (D-001 a D-285)
-> Estado de implementação: M1.01 a M1.07 concluídas.
+> Estado de implementação: M1.01 a M1.10 concluídas.
 
 ## 1. Objetivo e modo de uso
 
@@ -139,28 +139,143 @@ Referências principais: seções 8.6, 9.10, 10, 14A e 14F. Nenhuma dependência
 
 ### M1.08 — Simulador CLI e experimentos básicos
 
-- [ ] Criar CLI para cenários, sementes, número de execuções, versões, trace e saída JSON/CSV. Inputs inválidos retornam erro; relatórios registram hipóteses e falhas separadas de resultados de jogo.
-- [ ] Implementar duelo diagnóstico, PvE solo, trio PvE e trio PvP com fixtures compatíveis. Cenários iniciais não representam balanceamento das seis classes.
-- [ ] Agregar vitórias/derrotas/empates, pontuação esperada, duração/TTK, DPS, HPS, overheal, mana, controle e custo de consumíveis quando disponíveis. Registrar tamanho amostral e medida de incerteza adequada.
-- [ ] Testar seeds derivadas por cenário/índice independentes da ordem de execução. Medir throughput e memória serialmente antes de considerar Piscina.
+- [x] Criar CLI para cenários, sementes, número de execuções, versões, trace e saída JSON/CSV. Inputs inválidos retornam erro; relatórios registram hipóteses e falhas separadas de resultados de jogo.
+- [x] Implementar duelo diagnóstico, PvE solo, trio PvE e trio PvP com fixtures compatíveis. Cenários iniciais não representam balanceamento das seis classes.
+- [x] Agregar vitórias/derrotas/empates, pontuação esperada, duração/TTK, DPS, HPS, overheal, mana, controle e custo de consumíveis quando disponíveis. Registrar tamanho amostral e medida de incerteza adequada.
+- [x] Testar seeds derivadas por cenário/índice independentes da ordem de execução. Medir throughput e memória serialmente antes de considerar Piscina.
 
 **Aceite:** repetir experimento com a mesma configuração gera resultados equivalentes (exceto metadados de tempo real explicitamente separados); JSON/CSV legíveis e consistentes; smoke de CLI automatizado; comando de reprodução documentado. **Dep.:** M1.06; ampliar após M1.07.
 
+**Cenários e métricas.** O CLI oferece `diagnostic-duel`, `pve-solo`, `pve-trio` e `pvp-trio` para as combinações de versões das M1.06 e M1.07. O trio PvP é espelhado e usa o prazo experimental de 180.000 ms. A referência alterna lados no duelo e no PvP. `simulator-combat-seed-v1` deriva a semente da execução pelo cenário, pela semente base e pelo índice iniciado em zero. A pontuação esperada tem intervalo conservador de 95% por Hoeffding. O TTK considera as vitórias de cada equipe. A opção `measureControl` do motor com habilidades acumula a união dos intervalos de atordoamento e provocação efetiva por combatente. A fração de controle do relatório usa a duração total multiplicada pelo tamanho da equipe. O custo de consumíveis fica indisponível enquanto o motor carecer dessa métrica. O README documenta as fórmulas, a reprodução e o limite de célula que pode afetar CSV com trace.
+
+**Verificação em 28/11/2026.** Uma cópia temporária passou em `pnpm install --frozen-lockfile`, `pnpm run typecheck`, `pnpm run lint` e `pnpm run test`, que também executou o build. Os 134 testes passaram com Node.js 26.13.1 e pnpm 11.25.0. `test/simulator.test.ts` cobre os quatro cenários nas duas combinações de versões, seeds fora de ordem, invariância ao trace, métricas e isolamento de falhas. `test/workspace.test.ts` executa o CLI compilado. A comparação dos quatro cenários com dez execuções e trace confirmou JSON idêntico entre repetições e CSV equivalente campo a campo. O leitor de CSV precisou ampliar o limite por célula para o trio PvP.
+
+**Benchmark serial em 28/11/2026.** Em macOS arm64 com Node.js 26.13.1, cada cenário rodou em processo próprio com o motor `0.1.0-experimental.4`, conteúdo `0.1.0-experimental.2`, schema 1 e semente base `benchmark-m1.08`. As 40.000 execuções concluíram sem falha técnica. O tempo cobre simulação e agregação com trace desligado. O RSS é o pico do processo até esse ponto.
+
+| Cenário | Execuções | Tempo real | Execuções/s | Pico de RSS |
+| --- | ---: | ---: | ---: | ---: |
+| `diagnostic-duel` | 10.000 | 446 ms | 22.400 | 92 MiB |
+| `pve-solo` | 10.000 | 335 ms | 29.850 | 89 MiB |
+| `pve-trio` | 10.000 | 439 ms | 22.790 | 93 MiB |
+| `pvp-trio` | 10.000 | 1.931 ms | 5.178 | 121 MiB |
+
+```sh
+pnpm --silent --filter @medieval-rpg/simulator start --scenario pvp-trio --seed benchmark-m1.08 --runs 10000 --benchmark
+```
+
+O simulador permanece serial para essas fixtures. A próxima tarefa é a M1.09.
+
 ### M1.09 — Checkpoint e retomada de combate
 
-- [ ] Introduzir contratos de avanço parcial e retomada, com snapshot inicial, relógio, fila, sequência, estado RNG, efeitos, conjurações, recargas, recursos, resíduos e estatísticas.
-- [ ] Garantir versão compatível e serialização sem perda. Comparar execução integral com cortes arbitrários, cortes no instante de eventos, repetição da restauração e trace opcional.
-- [ ] Preparar fronteira de retomada para atividades idle, sem persistência nem dependências de infraestrutura.
+- [x] Introduzir contratos de avanço parcial e retomada, com snapshot inicial, relógio, fila, sequência, estado RNG, efeitos, conjurações, recargas, recursos, resíduos e estatísticas.
+- [x] Garantir versão compatível e serialização sem perda. Comparar execução integral com cortes arbitrários, cortes no instante de eventos, repetição da restauração e trace opcional.
+- [x] Preparar fronteira de retomada para atividades idle, sem persistência nem dependências de infraestrutura.
 
 **Aceite:** resultado final e eventos relevantes equivalentes aos da execução integral; checkpoints independentes e sem referências mutáveis às entradas; versão incompatível falha explicitamente. **Dep.:** M1.07, M1.05.
 
+`advanceCombat` e `resumeCombat` compartilham a execução de `simulate` e `simulateDiagnosticDuel` nos motores `0.1.0-experimental.3` e `0.1.0-experimental.4`. O corte absoluto é exclusivo e pode coincidir com um evento. O instante é processado inteiro na retomada, incluindo reações de tempo zero. O agendamento continua usando o prazo do encontro. O trace é opcional por segmento e fica disponível no resultado da chamada. Os limites de eventos e a medição de controle vêm do checkpoint. Uma pausa devolve `in-progress`, o encerramento devolve `completed` e uma falha devolve `technical-failure`. O checkpoint pode ser armazenado com o cursor de uma atividade quando houver persistência.
+
+O schema JSON do checkpoint começa em 1 e preserva entrada inicial, fila, sequência, PRNG, recursos, efeitos, conjurações, recargas, resíduos e métricas. Quantidades reservadas, resíduos e totais BigInt usam strings decimais canônicas. A retomada valida versões, referências e eventos, restaura cópias independentes e recompõe os atributos efetivos com o catálogo injetado. As reservas de consumíveis ficam preservadas até a etapa em que o motor implementar seu uso. Regras e conteúdo seguem a versão registrada na entrada inicial.
+
+Em 28/11/2026, `pnpm run typecheck`, `pnpm run lint`, `pnpm run build` e `pnpm run test` passaram com Node.js 26.13.1 e pnpm 11.25.0. Os 150 testes incluem 15 em `test/checkpoint.test.ts` e casos de retomada de habilidades em `test/skills.test.ts`. As verificações cobrem corte exato, empate simultâneo, trace por segmento, ordem de barreiras e ticks, resíduos, recarga de gatilhos, limites de eventos e versões incompatíveis. Nos pacotes compilados, os quatro cenários da M1.08 nas duas combinações de versões reproduziram resultados, métricas e traces para as sementes `checkpoint-m1.09-0` a `checkpoint-m1.09-31`, totalizando 256 combates e 3.426 restaurações JSON. A próxima tarefa é a M1.10.
+
 ### M1.10 — Regressão, calibração inicial e entrega do marco
 
-- [ ] Executar regressões matemáticas, de determinismo, limites, imutabilidade, simetria e retomada. Registrar resultados, seeds, regras/versões e comandos; separar bugs de hipóteses de balanceamento.
-- [ ] Executar Monte Carlo nas fixtures e builds de referência/extremas; investigar VIT dominante, AGI pouco eficiente, desigualdade de nível, sustain e empates. Não afirmar balanceamento global a partir de duelos ou de três classes.
-- [ ] Consolidar casos de regressão e identificar bloqueios do Vertical Slice. Documentar performance e necessidade (ou não) de paralelismo.
+- [x] Executar regressões matemáticas, de determinismo, limites, imutabilidade, simetria e retomada. Registrar resultados, seeds, regras/versões e comandos; separar bugs de hipóteses de balanceamento.
+- [x] Executar Monte Carlo nas fixtures e builds de referência/extremas; investigar VIT dominante, AGI pouco eficiente, desigualdade de nível, sustain e empates. Não afirmar balanceamento global a partir de duelos ou de três classes.
+- [x] Consolidar casos de regressão e identificar bloqueios do Vertical Slice. Documentar performance e necessidade (ou não) de paralelismo.
 
 **Aceite M1:** typecheck/build/test/lint pertinentes aprovados; CLI executável; combate determinístico e retomável; pelo menos um caso de cada família de efeito implementada validado; resultados experimentais reproduzíveis e pendências explicitadas. Ainda não há jogo persistente nem catálogo final. **Dep.:** M1.08, M1.09.
+
+#### Regressão funcional
+
+Em 28/11/2026, `pnpm run typecheck`, `pnpm run lint` e `pnpm run test` passaram com Node.js 26.13.1 e pnpm 11.25.0. O comando de testes rodou o build e passou em **164 testes**. A suíte separa fórmulas e limites numéricos (`test/attributes.test.ts`, `test/combat-math.test.ts`), PRNG e tempo virtual (`test/random.test.ts`, `test/timeline.test.ts`), imutabilidade e simetria (`test/basic-combat.test.ts`, `test/skills.test.ts`) e retomada (`test/checkpoint.test.ts`). Há regressões para dano, cura, barreira, modificador, controle, periódicos, dissipação, interrupção e gatilhos. `test/simulator.test.ts` valida orçamento e equipagem das fixtures, isolamento da cura e classificação de empates. `test/workspace.test.ts` executa o CLI compilado. A regressão cobre as duas combinações de versões das M1.06 e M1.07. Os coeficientes do motor continuam experimentais.
+
+Nos pacotes compilados, as oito variantes reproduziram recursos, métricas e trace ao trocar ataque e defesa. As sementes `m1.10-regression-0` a `m1.10-regression-3` deram 32 combates e 727 restaurações JSON com resultados idênticos aos da execução contínua.
+
+#### Monte Carlo
+
+Foram 5.000 execuções por cenário com a semente base `m1.10-main` e 5.000 com `m1.10-validation`. As duas amostras somaram **120.000 combates concluídos e zero falhas técnicas**. O CLI usou `simulator-combat-seed-v1`, motor `0.1.0-experimental.4`, conteúdo `0.1.0-experimental.2` e schema 1. A referência alternou entre ataque e defesa no duelo e no PvP.
+
+Uma repetição das 60.000 execuções da amostra principal reproduziu todos os campos determinísticos dos 12 relatórios.
+
+Os quatro cenários da M1.08 mantêm as fixtures originais. As oito variantes em `apps/simulator/src/calibration.ts` calculam os atributos com as fórmulas do motor e usam armas de treino sem bônus extras de equipamento. Os duelos do nível 30 concentram os 58 pontos livres no atributo indicado e equipam apenas a arma. Os trios de referência dividem os pontos livres entre VIT e FOR, INT ou ESP conforme a classe e mantêm o mesmo conjunto de habilidades de rank 1 nos níveis 20, 25 e 30. Os trios de sustentação investem todos os pontos livres em ESP no nível 30. Seus Clérigos equipam Heal, Renewal e Cleanse. O cenário de controle retira Heal e Renewal dos dois lados. O prazo experimental dessas variantes é de 180 s.
+
+V/D/EP/EM representa vitórias da referência, derrotas, empates por prazo e empates por eliminação mútua. A pontuação vale 1 por vitória e 0,5 por empate. O intervalo conservador de 95% usa Hoeffding por cenário.
+
+| Cenário | V/D/EP/EM principal | Pontuação principal % [IC 95%] | p50 / p95 principal (s) | V/D/EP/EM validação |
+| --- | ---: | ---: | ---: | ---: |
+| `diagnostic-duel` | 4054 / 946 / 0 / 0 | 81,08 [79,16–83,00] | 15,61 / 17,34 | 4001 / 999 / 0 / 0 |
+| `pve-solo` | 5000 / 0 / 0 / 0 | 100,00 [98,08–100,00] | 7,57 / 9,57 | 5000 / 0 / 0 / 0 |
+| `pve-trio` | 5000 / 0 / 0 / 0 | 100,00 [98,08–100,00] | 5,20 / 6,78 | 5000 / 0 / 0 / 0 |
+| `pvp-trio` | 2361 / 2406 / 0 / 233 | 49,55 [47,63–51,47] | 49,12 / 69,56 | 2416 / 2324 / 0 / 260 |
+| `warrior-vitality-vs-strength` | 4040 / 340 / 0 / 620 | 87,00 [85,08–88,92] | 15,03 / 16,53 | 4049 / 359 / 0 / 592 |
+| `warrior-agility-vs-strength` | 197 / 4803 / 0 / 0 | 3,94 [2,02–5,86] | 9,02 / 11,68 | 193 / 4807 / 0 / 0 |
+| `mage-vitality-vs-intelligence` | 4218 / 104 / 0 / 678 | 91,14 [89,22–93,06] | 8,09 / 10,12 | 4259 / 122 / 0 / 619 |
+| `pvp-reference-mirror` | 2077 / 2098 / 825 / 0 | 49,79 [47,87–51,71] | 63,33 / 180,00 | 2144 / 2041 / 815 / 0 |
+| `pvp-level-gap-5` | 4949 / 36 / 15 / 0 | 99,13 [97,21–100,00] | 20,18 / 58,53 | 4945 / 43 / 12 / 0 |
+| `pvp-level-gap-10` | 5000 / 0 / 0 / 0 | 100,00 [98,08–100,00] | 18,07 / 21,08 | 5000 / 0 / 0 / 0 |
+| `pvp-sustain-mirror` | 1465 / 1418 / 2117 / 0 | 50,47 [48,55–52,39] | 30,28 / 180,00 | 1394 / 1379 / 2227 / 0 |
+| `pvp-sustain-no-healing` | 2347 / 2305 / 0 / 348 | 50,42 [48,50–52,34] | 46,22 / 78,97 | 2280 / 2369 / 0 / 351 |
+
+- A build VIT venceu 80,80% no duelo físico e 84,36% no mágico, com direções semelhantes na validação. O Guerreiro ganhou HP e defesa física. Os Magos tinham a mesma defesa mágica, e o lado VIT iniciou com 1.240 HP contra 544. Esses resultados justificam testar alocações mistas e outros níveis.
+- O Guerreiro AGI ganhou velocidade e evasão. A referência fez 68,63 DPS contra 106,83 de FOR e venceu 3,94% na amostra principal e 3,86% na validação. A eficiência de AGI com habilidades e outros perfis de classe permanece em aberto.
+- Os trios de nível 30 venceram 98,98% contra nível 25 e todos os encontros amostrados contra nível 20. Os trios de nível 30 espelhados pontuaram perto de 50%. A discrepância deve informar testes futuros de elegibilidade e poder de combate.
+- No nível 30 espelhado de referência, o prazo gerou 16,50% de empates na amostra principal. Na build de sustentação com cura, o prazo gerou 42,34% e 44,54% nas duas amostras, com 43,53 HPS efetivos na referência principal. Retirar as duas curas levou a zero empates por prazo, com 6,96% e 7,02% de eliminações mútuas. O p95 caiu de 180 s para 78,97 s, embora o p50 tenha subido de 30,28 s para 46,22 s. A troca de habilidades também altera as ações executadas quando há um slot livre.
+- As fixtures PvE venceram todas as amostras contra o Lobo. O Lobo ficou sob controle por 34,23% do tempo no trio PvE principal. Em PvP, a maior fração média de controle por equipe foi 6,42% no trio de nível 20. A distribuição de inimigos ainda precisa crescer para avaliar produtividade e sustentação da atividade.
+
+Os achados acima são hipóteses de balanceamento para os confrontos medidos. A regressão funcional e as amostras executadas passaram com o motor e o conteúdo existentes. A base experimental cobre três classes, um inimigo PvE, armas fixas, poucos níveis e um conjunto reduzido de habilidades.
+
+```sh
+pnpm run build
+out="$(mktemp -d)"
+for sample in main validation; do
+  for scenario in diagnostic-duel pve-solo pve-trio pvp-trio \
+    warrior-vitality-vs-strength warrior-agility-vs-strength mage-vitality-vs-intelligence \
+    pvp-reference-mirror pvp-level-gap-5 pvp-level-gap-10 pvp-sustain-mirror pvp-sustain-no-healing; do
+    node apps/simulator/dist/cli.js --scenario "$scenario" --seed "m1.10-$sample" --runs 5000 \
+      --engine-version 0.1.0-experimental.4 --content-version 0.1.0-experimental.2 \
+      --schema-version 1 --benchmark > "$out/$sample-$scenario.json" || exit 1
+  done
+done
+printf '%s\n' "$out"
+```
+
+Nos 60.000 combates da amostra principal, a soma dos tempos de simulação e agregação foi de 7,74 s em macOS arm64, com o trace desligado. Cada cenário rodou em processo próprio. O throughput foi de 2.306 execuções/s no espelho de sustentação a 38.924 execuções/s no duelo de Magos. O maior pico de RSS foi de 129 MiB no espelho de referência de nível 30. O volume medido cabe na execução serial. A matriz completa de composições e as simulações de atividades longas pedem nova medição quando estiverem disponíveis.
+
+#### Reequilíbrio experimental de VIT e cura
+
+O conteúdo `0.1.0-experimental.3` usa o motor `0.1.0-experimental.4` e schema 1. É o padrão do simulador. A combinação histórica com conteúdo `0.1.0-experimental.2` continua disponível e reproduziu integralmente os 24 relatórios da M1.10, com os campos de benchmark excluídos da comparação. Os checkpoints são retomados com a mesma versão de conteúdo registrada na entrada.
+
+- O HP máximo dos personagens segue `172 + 3 × VIT`, antes `100 + 12 × VIT`. A âncora preserva 196 HP com VIT 8. O Guerreiro de nível 1 passa de 244 para 208 HP. A defesa física continua derivada de VIT com o coeficiente anterior. As fixtures PvE recalculam o HP máximo e conservam a proporção inicial de vida, arredondada para o inteiro mais próximo.
+- Heal e Renewal usam 20% do coeficiente anterior de poder de cura em todos os ranks. A parcela fixa é ajustada com referência a 34 de poder de cura do Clérigo de nível 1. No rank 1, Heal usa `31 + 0,20 × poder de cura`. Cada tick de Renewal usa `9 + 0,05 × poder de cura`. Os custos passam a 7 mais 39% do MP máximo para Heal e 7 mais 22% para Renewal. As recargas e a conjuração seguem o catálogo anterior.
+
+Os 12 cenários da M1.10 rodaram na versão nova com 5.000 execuções por cenário em cada semente, `m1.10-main` e `m1.10-validation`. Os **120.000 combates** terminaram sem falhas técnicas.
+
+| Cenário ou indicador | Conteúdo .2, principal / validação | Conteúdo .3, principal / validação |
+| --- | ---: | ---: |
+| Pontuação do Guerreiro VIT contra FOR | 87,00% / 86,90% | 49,94% / 50,17% |
+| Pontuação do Mago VIT contra INT | 91,14% / 91,37% | 49,79% / 50,02% |
+| Empates por prazo no espelho de referência, nível 30 | 16,50% / 16,30% | 0% / 0% |
+| Empates por prazo no espelho de sustentação, nível 30 | 42,34% / 44,54% | 0% / 0% |
+| p50 / p95 do espelho de referência, amostra principal | 63,33 s / 180 s | 22,96 s / 91,60 s |
+| p50 / p95 do espelho de sustentação, amostra principal | 30,28 s / 180 s | 18,16 s / 46,88 s |
+
+Nas 12 comparações de VIT pura ou mista contra a alocação ofensiva pura, nos níveis 20, 30 e 50, a pontuação média caiu de 85,13% para 50,07%. Os duelos básicos da M1.10 terminam mais cedo com a nova curva. No nível 30, a eliminação mútua chegou a cerca de 49% no duelo físico e 79% no mágico. Em um controle que alternou qual duelista recebia 300 BPS extras de velocidade, a pontuação média ficou em 50% e as eliminações mútuas zeraram.
+
+Nos testes adicionais, os mesmos trios espelhados foram recalculados no nível 50 com todas as habilidades equipadas no rank 1 ou no rank 5, com 5.000 execuções por cenário em cada semente. Os empates por prazo da configuração final ficaram entre 0% e 0,42%. O p50 do espelho de referência de nível 50 no rank 5 chegou a 136,89 s, acima da faixa experimental de 30–90 s. No controle assimétrico, o trio de sustentação de nível 30 e rank 1 com cura venceu 63,26% e 64,18% contra o mesmo trio sem Heal e Renewal.
+
+O PvE solo e o trio venceram todos os encontros contra o Lobo e conservaram seus p50 e p95. A mana gasta pelo trio PvE subiu de cerca de 42 para 81 por encontro. O espelho PvP de nível 1 continuou com zero empates por prazo e passou de 4,66–5,20% para 10,02–10,86% de eliminações mútuas. Esses efeitos e o consumo de mana entre encontros ainda precisam ser avaliados em sequências de PvE e composições variadas.
+
+Use o comando da M1.10 com `--content-version 0.1.0-experimental.3` para reproduzir os 12 cenários. Typecheck, lint, build e 171 testes passaram na versão final. Os testes registram os coeficientes, a seleção pelo CLI, a vida inicial das fixtures e a retomada com o catálogo original.
+
+#### Pendências do Vertical Slice
+
+| Entrega | Dependência para concluir |
+| --- | --- |
+| M2.04 | Definir a política para o encontro parcial na expiração, renovação e encerramento por alteração de build. Persistir versão, checkpoint, cursor, reservas e liquidação com idempotência. |
+| M2.05 | Aprovar curva de XP, recompensas e recursos da primeira localidade, recuperação após derrota, uso de consumíveis e critério de desbloqueio aplicável. |
+| Porta M2 | Verificar equivalência das 12 h contínuas e segmentadas com progressão intermediária, recuperação após falha e liquidação única sob concorrência. |
 
 ## 4. Marco 2 — Vertical Slice
 
@@ -264,4 +379,4 @@ Formato sugerido de registro: `ID | estado | evidência (comandos/arquivos) | pe
 
 Não implementar monetização, loja, assinaturas, passe, pagamentos, temporadas e reset sazonal, guildas, torneios, chat, amigos, mensagens, eventos mundiais, conjuntos de equipamentos, gemas, encantamentos, dificuldades superiores de dungeon, ordens de compra, comércio direto ou apps nativos. Funcionalidades desejáveis (bestiário, auto-reciclagem, fragmentos, rankings secundários, conquistas gerais) somente após o essencial e com revisão de prioridade. Não criar infraestrutura antecipada para a visão futura.
 
-**Próxima tarefa executável** — M1.04, PRNG determinístico e serializável.
+**Próxima tarefa do plano** — M2.01, bootstrap do Vertical Slice após aprovação do Marco 1.

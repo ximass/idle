@@ -90,6 +90,8 @@ export interface DiagnosticDuelInput extends SimulationInputBase {
 export interface SimulationOptions {
   readonly trace?: boolean;
   readonly eventLimits?: TimelineLimits;
+  /** Inclui o tempo sob controle nas métricas do motor com habilidades. */
+  readonly measureControl?: boolean;
 }
 
 export type CombatSide = "players" | "enemies" | "attackers" | "defenders";
@@ -112,6 +114,8 @@ export interface CombatantMetrics {
   readonly healingDone?: string;
   readonly overheal?: string;
   readonly damageAbsorbed?: string;
+  /** Tempo sob atordoamento ou provocação efetiva, sem somar sobreposições. */
+  readonly controlledMs?: Milliseconds;
 }
 
 export type CombatTraceEvent =

@@ -1,8 +1,12 @@
 import { describe, expect, expectTypeOf, test } from "vitest";
 import {
+  experimentalBalancedContent,
+  experimentalBalancedRules,
   experimentalContent,
   experimentalPveSolo,
   experimentalRules,
+  experimentalSkillContent,
+  experimentalSkillRules,
 } from "../packages/game-content/src/index.js";
 import {
   assertCompatibleVersions,
@@ -32,6 +36,38 @@ function getFireball(): ActionSkillDefinition {
 }
 
 describe("catálogo experimental de combate", () => {
+  test("versiona o novo escalonamento de VIT e cura sem alterar o catálogo anterior", () => {
+    validateCombatContent(experimentalBalancedContent, experimentalBalancedRules);
+    validateCombatContent(experimentalSkillContent, experimentalSkillRules);
+    expect(experimentalBalancedRules.attributes.maxHp).toEqual({ base: 172, perPoint: 3 });
+    expect(experimentalSkillRules.attributes.maxHp).toEqual({ base: 100, perPoint: 12 });
+    expect(experimentalBalancedRules.attributes.physicalDefense).toEqual(
+      experimentalSkillRules.attributes.physicalDefense,
+    );
+
+    const heal = experimentalBalancedContent.skills.find(({ id }) => id === "heal");
+    const renewal = experimentalBalancedContent.skills.find(({ id }) => id === "renewal");
+    expect(heal?.ranks[0]).toMatchObject({
+      manaCost: { flat: 7, maxMpCostBps: 3_900 },
+      cooldownMs: 6_000,
+      castTimeMs: 1_000,
+      effects: [{ kind: "heal", flatHealing: 31, powerMultiplierBps: 2_000 }],
+    });
+    expect(renewal?.ranks[0]).toMatchObject({
+      manaCost: { flat: 7, maxMpCostBps: 2_200 },
+      cooldownMs: 5_000,
+      effects: [{ kind: "periodic", effect: { kind: "heal", flatHealing: 9, powerMultiplierBps: 500 } }],
+    });
+    expect(experimentalSkillContent.skills.find(({ id }) => id === "heal")?.ranks[0]).toMatchObject({
+      manaCost: { flat: 7, maxMpCostBps: 300 },
+      effects: [{ kind: "heal", flatHealing: 4, powerMultiplierBps: 10_000 }],
+    });
+    expect(experimentalSkillContent.skills.find(({ id }) => id === "renewal")?.ranks[0]).toMatchObject({
+      manaCost: { flat: 7, maxMpCostBps: 0 },
+      effects: [{ kind: "periodic", effect: { kind: "heal", flatHealing: 2, powerMultiplierBps: 2_500 } }],
+    });
+  });
+
   test("valida regras e snapshots congelados sem alterar entradas", () => {
     const before = structuredClone({ experimentalContent, experimentalRules, experimentalPveSolo });
 

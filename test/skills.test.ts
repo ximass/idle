@@ -6,6 +6,8 @@ import {
   experimentalSkillRules,
 } from "../packages/game-content/src/index.js";
 import {
+  advanceCombat,
+  resumeCombat,
   simulate,
   simulateDiagnosticDuel,
   validateCombatContent,
@@ -788,7 +790,7 @@ describe("controle, gatilhos e determinismo", () => {
       ],
     };
     const content = catalog([stun, cast, cleanse]);
-    const result = completed(simulate(input, rules, content, { trace: true }));
+    const result = completed(simulate(input, rules, content, { trace: true, measureControl: true }));
     expect(
       result.trace?.filter((event) => event.kind === "skill" && event.skillId === cast.id),
     ).toMatchObject([
@@ -806,15 +808,50 @@ describe("controle, gatilhos e determinismo", () => {
     expect(result.finalResources.find(({ combatantId }) => combatantId === "b-warrior")?.mp).toBe(
       93,
     );
+    expect(
+      result.metrics.combatants.find(({ combatantId }) => combatantId === "b-warrior")?.controlledMs,
+    ).toBe(100);
     const mirrored = completed(
       simulate(
         { ...input, attackers: input.defenders, defenders: input.attackers },
         rules,
         content,
-        { trace: true },
+        { trace: true, measureControl: true },
       ),
     );
     expect(mirrored).toEqual(result);
+  });
+
+  test("mede a união dos intervalos de controle até o prazo sem depender do trace", () => {
+    const hold = action("test-hold", [
+      { kind: "control", control: "stun", durationMs: 500 },
+      { kind: "control", control: "taunt", durationMs: 500 },
+    ]);
+    const input = {
+      attacker: actor("caster", { actions: [equip(hold.id)] }),
+      defender: actor("target"),
+      maxDurationMs: 180,
+      versions: rules.versions,
+      seed,
+    };
+    const content = catalog([hold]);
+    const result = completed(simulateDiagnosticDuel(input, rules, content, { measureControl: true }));
+    const { trace, ...traced } = completed(
+      simulateDiagnosticDuel(input, rules, content, { measureControl: true, trace: true }),
+    );
+    expect(trace).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "status", change: "applied", durationMs: 500 }),
+        expect.objectContaining({ kind: "status", change: "applied", durationMs: 375 }),
+      ]),
+    );
+    expect(traced).toEqual(result);
+    expect(result.metrics.combatants).toMatchObject([
+      { combatantId: "caster", controlledMs: 0 },
+      { combatantId: "target", controlledMs: 80 },
+    ]);
+    const regular = completed(simulateDiagnosticDuel(input, rules, content));
+    expect(regular.metrics.combatants[1]).not.toHaveProperty("controlledMs");
   });
 
   test("gatilhos de acerto respeitam recarga, rodam em nova onda e compartilham o limite", () => {
@@ -847,15 +884,73 @@ describe("controle, gatilhos e determinismo", () => {
     expect(result.finalResources[1]?.hp).toBe(90);
     expect(result.metrics.processedEvents).toBe(10);
 
+    const content = catalog([passive]);
+    const input = {
+      mode: "diagnostic-duel" as const,
+      attacker: source,
+      defender: target,
+      maxDurationMs: 401,
+      seed,
+      versions: rules.versions,
+    };
+    const segment = advanceCombat(input, rules, content, 201, { trace: true });
+    if (segment.status !== "in-progress") throw new Error("Esperado checkpoint após o gatilho.");
+    expect(segment.checkpoint.combatants[0]?.triggerReadyAtMs).toEqual([300]);
+    const resumed = resumeCombat(segment.checkpoint, rules, content, undefined, { trace: true });
+    if (resumed.status === "in-progress") throw new Error("Esperado encerramento do combate.");
+    const final = completed(resumed);
+    expect({ ...final, trace: [...(segment.trace ?? []), ...(final.trace ?? [])] }).toEqual(result);
+
     const limits: SimulationOptions = { eventLimits: { maxEvents: 99, maxEventsPerInstant: 2 } };
-    expect(
-      simulateDiagnosticDuel(
-        { attacker: source, defender: target, maxDurationMs: 101, seed, versions: rules.versions },
-        rules,
-        catalog([passive]),
-        limits,
-      ),
-    ).toMatchObject({ status: "technical-failure", reason: "event-limit" });
+    const failure = simulateDiagnosticDuel(input, rules, content, limits);
+    expect(failure).toMatchObject({ status: "technical-failure", reason: "event-limit" });
+    const exact = advanceCombat(input, rules, content, 100, limits);
+    if (exact.status !== "in-progress") throw new Error("Esperado checkpoint antes do lote.");
+    expect(resumeCombat(exact.checkpoint, rules, content)).toEqual(failure);
+  });
+
+  test("retoma barreiras na ordem original, ticks e resíduo fracionário de cura", () => {
+    const ward = action("test-layered-ward", [
+      { kind: "barrier", amount: 9, durationMs: 700 },
+      { kind: "barrier", amount: 12, durationMs: 700 },
+      {
+        kind: "modifier",
+        modifier: { kind: "flat", stat: "maxHp", amount: 20 },
+        polarity: "beneficial",
+        durationMs: 700,
+      },
+    ], { target: "self", cooldown: 1_000 });
+    const pulse = action("test-ward-pulse", [
+      { kind: "periodic", durationMs: 301, tickEveryMs: 100, effect: trueDamage(7) },
+    ], { cooldown: 1_000 });
+    const fractionalHeal = action("test-fractional-heal", [
+      { kind: "heal", flatHealing: 0, powerMultiplierBps: 10_001 },
+    ], { target: "self" });
+    const input = {
+      mode: "diagnostic-duel" as const,
+      attacker: actor("a", { actions: [equip(ward.id), equip(fractionalHeal.id)] }),
+      defender: actor("b", { actions: [equip(pulse.id)] }),
+      maxDurationMs: 480,
+      seed,
+      versions: rules.versions,
+    };
+    const content = catalog([ward, pulse, fractionalHeal]);
+    const options = { trace: true };
+    const baseline = simulateDiagnosticDuel(input, rules, content, options);
+    const segment = advanceCombat(input, rules, content, 201, options);
+    if (segment.status !== "in-progress") throw new Error("Esperado checkpoint com barreiras.");
+    const saved = segment.checkpoint.combatants[0];
+    expect(saved?.hp).toBe(120);
+    expect(saved?.statuses.filter(({ barrierRemaining }) => barrierRemaining > 0)).toMatchObject([
+      { effectIndex: 0, barrierRemaining: 2, expiresSequence: null },
+      { effectIndex: 1, barrierRemaining: 12, expiresSequence: null },
+    ]);
+    expect(saved?.healResidues).toEqual([["a", "30"]]);
+    const roundTrip: unknown = JSON.parse(JSON.stringify(segment.checkpoint));
+    const resumed = resumeCombat(roundTrip, rules, content, undefined, options);
+    if (resumed.status === "in-progress") throw new Error("Esperado encerramento do combate.");
+    const final = completed(resumed);
+    expect({ ...final, trace: [...(segment.trace ?? []), ...(final.trace ?? [])] }).toEqual(baseline);
   });
 
   test("limita efeitos e regras por rank antes de executar o combate", () => {

@@ -11,6 +11,7 @@ import {
   type EquippedCombatAction,
   scheduleCombatEvent,
   stunnedUntil,
+  tauntSource,
 } from "./combat-state.js";
 import { bpsScale } from "./numeric.js";
 import { calculateManaCost } from "./resources.js";
@@ -50,13 +51,8 @@ function enemyTarget(
   enemies: readonly CombatantState[],
   eligible?: (enemy: CombatantState) => boolean,
 ): CombatantState | undefined {
-  for (const { effect, sourceId } of actor.statuses.values()) {
-    if (effect.kind !== "control" || effect.control !== "taunt") continue;
-    const source = state.actorsById.get(sourceId);
-    if (source !== undefined && source.hp > 0 && source.side !== actor.side) {
-      return eligible?.(source) === false ? undefined : source;
-    }
-  }
+  const source = tauntSource(state, actor);
+  if (source !== undefined) return eligible?.(source) === false ? undefined : source;
   return enemies.find((enemy) => enemy.hp > 0 && eligible?.(enemy) !== false);
 }
 

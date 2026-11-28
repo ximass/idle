@@ -1,4 +1,5 @@
 export { classGrowthPerLevel } from "./class-growth.js";
+export { experimentalBalancedContent, experimentalBalancedRules } from "./experimental-balance.js";
 export {
   experimentalSkillContent,
   experimentalSkillPveTrio,

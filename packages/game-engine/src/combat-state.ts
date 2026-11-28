@@ -2,6 +2,7 @@ import type {
   ActionSkillDefinition,
   ActionSkillRankDefinition,
   CombatantId,
+  CombatEvent,
   CombatPosition,
   CombatSide,
   CombatTraceEvent,
@@ -48,22 +49,13 @@ export interface StatusInstance {
   readonly key: string;
   readonly sourceId: CombatantId;
   readonly skillId: SkillId;
+  readonly effectIndex: number;
   readonly effect: TimedEffect;
   readonly expiresAtMs: number;
   readonly expiresSequence: number | undefined;
   tickSequence: number | undefined;
   barrierRemaining: number;
 }
-
-export type CombatEvent =
-  | { readonly kind: "action" | "cast"; readonly actorId: CombatantId }
-  | { readonly kind: "expire" | "tick"; readonly actorId: CombatantId; readonly statusKey: string }
-  | {
-      readonly kind: "trigger";
-      readonly actorId: CombatantId;
-      readonly targetId: CombatantId;
-      readonly index: number;
-    };
 
 export interface CombatantState {
   readonly id: CombatantId;
@@ -99,6 +91,7 @@ export interface CombatantState {
   healingDone: bigint;
   overheal: bigint;
   damageAbsorbed: bigint;
+  controlledMs: number;
 }
 
 export interface TeamState {
@@ -115,11 +108,16 @@ export interface CombatState {
   readonly trace: CombatTraceEvent[] | undefined;
   readonly rules: GameRules;
   readonly skillsEnabled: boolean;
+  readonly measureControl: boolean;
   timeline: TimelineSnapshot<CombatEvent>;
   random: RandomState;
 }
 
 export class CombatEventLimitError extends RangeError {}
+
+export function combatStatusKey(sourceId: CombatantId, skillId: SkillId, index: number): string {
+  return JSON.stringify([sourceId, skillId, index]);
+}
 
 export function scheduleCombatEvent(
   state: CombatState,
@@ -157,6 +155,15 @@ export function stunnedUntil(actor: CombatantState): number {
     }
   }
   return until;
+}
+
+export function tauntSource(state: CombatState, actor: CombatantState): CombatantState | undefined {
+  for (const { effect, sourceId } of actor.statuses.values()) {
+    if (effect.kind !== "control" || effect.control !== "taunt") continue;
+    const source = state.actorsById.get(sourceId);
+    if (source !== undefined && source.hp > 0 && source.side !== actor.side) return source;
+  }
+  return undefined;
 }
 
 export function scheduleAction(state: CombatState, actor: CombatantState): void {

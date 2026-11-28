@@ -29,6 +29,10 @@ importers:
       '@medieval-rpg/game-engine':
         specifier: workspace:*
         version: link:../../packages/game-engine
+    devDependencies:
+      '@medieval-rpg/game-types':
+        specifier: workspace:*
+        version: link:../../packages/game-types
 
   packages/game-content:
     dependencies:

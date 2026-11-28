@@ -6,7 +6,7 @@ export {
   type CharacterProgression,
   earnedFreeAttributePoints,
 } from "./attributes.js";
-export { simulate, simulateDiagnosticDuel } from "./basic-combat.js";
+export { advanceCombat, resumeCombat, simulate, simulateDiagnosticDuel } from "./basic-combat.js";
 export { resolveElimination } from "./combat-outcome.js";
 export {
   calculateBasicAttackIntervalMs,

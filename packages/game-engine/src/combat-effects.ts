@@ -9,6 +9,7 @@ import {
 } from "@medieval-rpg/game-types";
 import {
   cancelCombatEvent,
+  combatStatusKey,
   type CombatState,
   type CombatantState,
   refreshCombatantStats,
@@ -228,13 +229,14 @@ function applyStatus(
     return false;
   }
 
-  const key = JSON.stringify([source.id, skillId, index]);
+  const key = combatStatusKey(source.id, skillId, index);
   const previous = target.statuses.get(key);
   if (previous !== undefined) removeStatus(state, target, previous, "replaced");
   const status: StatusInstance = {
     key,
     sourceId: source.id,
     skillId,
+    effectIndex: index,
     effect,
     expiresAtMs: now + Math.min(durationMs, state.cutoffMs - now),
     expiresSequence: scheduleCombatEvent(state, durationMs, {
