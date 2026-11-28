@@ -6,6 +6,7 @@ export {
   type CharacterProgression,
   earnedFreeAttributePoints,
 } from "./attributes.js";
+export { resolveElimination } from "./combat-outcome.js";
 export {
   calculateBasicAttackIntervalMs,
   calculateMitigationBps,
@@ -16,11 +17,25 @@ export {
   resolveDamage,
 } from "./damage.js";
 export {
+  createRandomState,
+  nextRandomInt,
+  nextRandomUint32,
+  type RandomDraw,
+  restoreRandomState,
+} from "./random.js";
+export {
   calculateManaCost,
   MANA_REGEN_RESIDUE_SCALE,
   reconcileCombatResources,
   regenerateMana,
 } from "./resources.js";
+export {
+  cancelTimelineEvent,
+  createTimeline,
+  restoreTimeline,
+  scheduleTimelineEvent,
+  takeNextTimelineBatch,
+} from "./timeline.js";
 export {
   assertCompatibleVersions,
   validateCombatantSnapshot,

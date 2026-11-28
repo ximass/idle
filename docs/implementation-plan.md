@@ -2,7 +2,7 @@
 
 > Versão do plano: 1.0.0 · 28/11/2026
 > Baseline: `medieval-rpg-projeto.md` v0.19.0 (D-001 a D-285)
-> Estado de implementação: M1.01 a M1.03 concluídas.
+> Estado de implementação: M1.01 a M1.05 concluídas.
 
 ## 1. Objetivo e modo de uso
 
@@ -68,19 +68,37 @@ Referências principais: seções 8.6, 9.10, 10, 14A e 14F. Nenhuma dependência
 
 ### M1.04 — PRNG determinístico e serializável
 
-- [ ] Escolher e documentar algoritmo não criptográfico versionado, formato de semente, domínio do estado e método de amostragem sem viés evitável. Semente de combate de produção será gerada no servidor futuramente, não pelo cliente.
-- [ ] Implementar geração, restauração e derivação determinística de streams; separar combate e loot quando ambos estiverem disponíveis. Não usar RNG global.
-- [ ] Criar vetores de referência de sequência e testes de serialização e restauração, incluindo sementes e estados inválidos.
+- [x] Escolher e documentar algoritmo não criptográfico versionado, formato de semente, domínio do estado e método de amostragem sem viés evitável. Semente de combate de produção será gerada no servidor futuramente, não pelo cliente.
+- [x] Implementar geração, restauração e derivação determinística de streams; separar combate e loot quando ambos estiverem disponíveis. Não usar RNG global.
+- [x] Criar vetores de referência de sequência e testes de serialização e restauração, incluindo sementes e estados inválidos.
 
 **Aceite:** mesma semente/algoritmo gera mesma sequência; restaurar o estado reproduz os valores seguintes; operações de observação não consomem RNG. **Dep.:** M1.02; pode avançar em paralelo a M1.03 se interfaces estabilizadas.
 
+**Contrato `xoshiro128ss-v1`.** A transição usa xoshiro128** 1.1, um PRNG não criptográfico. O objeto JSON contém `algorithm` e `words`, uma lista de quatro inteiros sem sinal de 32 bits com pelo menos uma palavra diferente de zero. Cada sorteio retorna o valor e um novo estado. `restoreRandomState` valida a versão e as palavras antes de copiar o estado. [Implementação de referência do xoshiro128**](https://prng.di.unimi.it/xoshiro128starstar.c)
+
+**Semente e derivação.** `createRandomState` recebe uma semente textual e, opcionalmente, um caminho de segmentos estáveis. Cada parte tem de 1 a 255 unidades UTF-16, tratadas literalmente. O FNV-1a de 64 bits recebe, na ordem, o comprimento de cada parte em um byte seguido por suas unidades UTF-16 em little-endian. O hash inicializa o SplitMix64. Cada uma das duas primeiras saídas preenche duas palavras, com a metade baixa primeiro. A derivação independe do consumo de outros fluxos e o hash admite colisões. O servidor gerará as sementes de combate em produção. A integração dos fluxos de combate e loot acompanha seus executores. [FNV-1a](https://www.rfc-editor.org/rfc/rfc9923.html) · [SplitMix64](https://prng.di.unimi.it/splitmix.c)
+
+**Amostragem.** `nextRandomInt` recebe um limite exclusivo entre 1 e 2³². Calcula o maior múltiplo do limite até 2³² e descarta valores a partir desse múltiplo antes de aplicar o módulo. Cada tentativa avança o estado. Para sorteios em BPS, o limite é 10.000 e os resultados vão de 0 a 9.999.
+
+**Verificação em 28/11/2026.** `pnpm run typecheck`, `pnpm run lint` e `pnpm run test` passaram com Node.js 26.13.1 e pnpm 11.25.0. O comando de testes executou `pnpm run build` e passou em 54 testes, dos quais 10 em `test/random.test.ts`. Os casos cobrem vetores fixos, derivação por caminho, retomada após JSON, imutabilidade, entradas inválidas e rejeição no limite de BPS. Os exports compilados reproduziram os sorteios 8.771 e 6.542 da fixture do Mago contra o Lobo, com restauração entre ambos. A próxima tarefa é a M1.05.
+
 ### M1.05 — Relógio virtual e fila de eventos
 
-- [ ] Implementar fila ordenada por instante virtual e desempate explícito, sequência estável, avanço sem timers reais e cancelamento/validação de eventos obsoletos.
-- [ ] Definir política experimental de simultaneidade (incluindo mortes no mesmo instante), com testes espelhados; não escolher prioridade de lado implicitamente pela ordem do array.
-- [ ] Definir contrato de eventos no limite temporal e de checkpoint: cada evento pertence a um único intervalo lógico, incluindo cortes que coincidem com seu instante. Limitar encadeamentos de tempo zero e eventos máximos.
+- [x] Implementar fila ordenada por instante virtual e desempate explícito, sequência estável, avanço sem timers reais e cancelamento/validação de eventos obsoletos.
+- [x] Definir política experimental de simultaneidade (incluindo mortes no mesmo instante), com testes espelhados; não escolher prioridade de lado implicitamente pela ordem do array.
+- [x] Definir contrato de eventos no limite temporal e de checkpoint: cada evento pertence a um único intervalo lógico, incluindo cortes que coincidem com seu instante. Limitar encadeamentos de tempo zero e eventos máximos.
 
 **Aceite:** ordem previsível, nenhuma regressão temporal, eventos obsoletos ignorados com segurança, proteção contra loops infinitos e equivalência ao serializar/restaurar fila. **Dep.:** M1.02.
+
+**Fila e corte experimental.** A fila ordena pelo milissegundo e usa uma sequência monotônica para desempatar. A sequência identifica o evento para cancelamento e segue crescendo ao reagendar. `takeNextTimelineBatch` entrega um lote por vez dentro de `[nowMs, cutoffMs)`. Um segmento termina quando a função retorna `cutoff`. Eventos no instante exato do corte ficam pendentes e pertencem ao segmento seguinte. O mesmo corte exclusivo pode representar o prazo máximo do encontro.
+
+**Simultaneidade experimental.** O executor prepara todas as ações elegíveis do lote a partir do estado no início dele e aplica seus efeitos em conjunto. Ações geradas para o mesmo milissegundo formam o próximo lote e veem os efeitos já aplicados. Avaliar eliminação somente depois de esgotar os lotes do instante. `resolveElimination` devolve empate se ambos os lados ficarem sem sobreviventes e vitória do lado sobrevivente se apenas o outro for eliminado. A M1.06 aplica essa política aos ataques básicos.
+
+**Checkpoint e orçamento.** O snapshot da fila usa `schemaVersion: 1` e preserva relógio, sequência, eventos pendentes, limites injetados e contagens total e por instante. O `TimelinePayload` contém dados imutáveis que preservam seu valor em JSON. Eventos sem dados usam `null`. Tanto o agendamento quanto a restauração validam esse formato. O leitor do domínio valida e copia os dados específicos de cada evento restaurado. A fila verifica a versão, a ordem, os tempos, as sequências e os contadores. No instante zero, o total processado deve ser igual ao total do instante. Os limites contam eventos retirados da fila, inclusive reações sem avanço de tempo. Um lote que excede qualquer limite retorna `event-limit` antes de retirar eventos. A M1.09 compõe a fila com o estado completo do combate.
+
+**Verificação em 28/11/2026.** `pnpm run typecheck`, `pnpm run lint` e `pnpm run test` passaram com Node.js 26.13.1 e pnpm 11.25.0. O comando de testes executou `pnpm run build` e passou em 66 testes, dos quais 12 em `test/timeline.test.ts`. Os casos cobrem ordenação, cancelamento, cortes exatos, equivalência entre execução contínua e segmentada após JSON, limites e eliminações em cenários espelhados. Os exports compilados preservaram um evento no corte de 10 ms e o entregaram após restaurar a fila. A próxima tarefa é a M1.06.
+
+**Correções da revisão em 28/11/2026.** Quatro regressões em `test/timeline.test.ts` cobrem payloads que perderiam dados, round-trip de `null` e dados aninhados, retorno inválido do leitor e contador inconsistente em 0 ms. Typecheck, lint, build e os 70 testes passaram com o mesmo ambiente. Os exports compilados também rejeitaram o agendamento de `undefined` e o checkpoint que permitiria uma reação extra em 0 ms.
 
 ### M1.06 — Combate básico
 

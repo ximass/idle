@@ -35,7 +35,7 @@ export type CombatantSnapshot = CharacterSnapshot | MonsterSnapshot;
 
 interface SimulationInputBase {
   readonly versions: VersionRef;
-  /** Semente opaca até a definição do PRNG. */
+  /** Texto literal com 1 a 255 unidades UTF-16, validado pelo PRNG. */
   readonly seed: string;
   readonly maxDurationMs: Milliseconds;
 }
@@ -71,8 +71,10 @@ export interface PvpTrioInput extends SimulationInputBase {
 
 export type SimulationInput = PveSoloInput | PveTrioInput | PvpTrioInput;
 
+export type CombatSide = "players" | "enemies" | "attackers" | "defenders";
+
 export type CombatOutcome =
-  | { readonly kind: "victory"; readonly winner: "players" | "enemies" | "attackers" | "defenders" }
+  | { readonly kind: "victory"; readonly winner: CombatSide }
   | { readonly kind: "draw" };
 
 export type SimulationResult =
