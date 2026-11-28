@@ -273,7 +273,7 @@ Use o comando da M1.10 com `--content-version 0.1.0-experimental.3` para reprodu
 
 | Entrega | Dependência para concluir |
 | --- | --- |
-| M2.04 | Definir a política para o encontro parcial na expiração, renovação e encerramento por alteração de build. Persistir versão, checkpoint, cursor, reservas e liquidação com idempotência. |
+| M2.04 | D-286 aprovada. Versões, checkpoint, cursor, reservas e liquidação idempotente verificados na M2.04. |
 | M2.05 | Aprovar curva de XP, recompensas e recursos da primeira localidade, recuperação após derrota, uso de consumíveis e critério de desbloqueio aplicável. |
 | Porta M2 | Verificar equivalência das 12 h contínuas e segmentadas com progressão intermediária, recuperação após falha e liquidação única sob concorrência. |
 
@@ -285,8 +285,8 @@ Referências: seções 2, 9, 10, 11, 14C, 14D, 14E, 14F. Introduzir componentes 
 | --- | --- | --- |
 | M2.01 [x] | NestJS/Fastify, Drizzle, PostgreSQL e migrations iniciais; configuração local reproduzível | M1; API de saúde e banco testável; nenhum Redis obrigatório |
 | M2.02 [x] | Autenticação e contas; personagens, atributos e builds mínimas | M2.01; e-mail/senha, credenciais protegidas, autorização, exclusão lógica; constraints de slots/classes |
-| M2.03 [ ] | Inventário compartilhado, equipamentos, carteira e movimentos | M2.02; propriedade, exclusividade, saldo não negativo e atomicidade |
-| M2.04 [ ] | Atividades, participantes, reservas, checkpoint e liquidação | M2.03 + M1.09; simular 12h, persistir XP/ouro/loot uma vez; retomada após falha |
+| M2.03 [x] | Inventário compartilhado, equipamentos, carteira e movimentos | M2.02; propriedade, exclusividade, saldo não negativo e atomicidade |
+| M2.04 [x] | Atividades, participantes, reservas, checkpoint e liquidação | M2.03 + M1.09; simular 12h, persistir XP/ouro/loot uma vez; retomada após falha |
 | M2.05 [ ] | PvE solo numa localidade, recuperação, encontros e progressão | M2.04; HP/MP persistentes; XP/nível intermediário afeta apenas tempo posterior; consumíveis reservados |
 | M2.06 [ ] | Contratos públicos Zod, Vue/Vite/Tailwind/Pinia, início/equipe/inventário | M2.02–05; mobile e desktop; sem import de engine/content privado |
 | M2.07 [ ] | Cena Phaser mínima, replay/visualização, relatório offline | M2.05–06; animação não altera resultado; modo simplificado e aba oculta; teste de escala de sprites |
@@ -309,6 +309,26 @@ A migration `0001_accounts_characters` cria contas, sessões, personagens e buil
 O servidor determina a conta pela sessão em todas as operações de personagens. Índices únicos parciais impedem slot ou classe repetidos entre personagens ativos da mesma conta. A exclusão lógica libera os dois e preserva o histórico. Cada personagem recebe uma build PvE e uma PvP na transação de criação. Os perfis de ataque básico de Guerreiro, Mago e Clérigo usam o catálogo experimental `0.1.0-experimental.3`. O motor calcula os atributos derivados. A alocação grava os totais dos cinco atributos sob lock de linha e o banco verifica o orçamento a partir do nível. A API serializa XP como string decimal.
 
 **Verificação em 28/11/2026.** Passaram a instalação limpa pelo lockfile, `pnpm run typecheck`, `pnpm run lint`, o build executado por `pnpm run test`, 191 testes do workspace, `db:check` e os três testes da harness. Com PostgreSQL 18.7, os quatro testes de `pnpm --filter @medieval-rpg/api test:db` cobriram migrations, cadastro concorrente, autenticação, isolamento entre contas, expiração e revogação, exclusão lógica, integridade de slots e classes, XP acima da precisão de `number` e concorrência na alocação. A atualização sequencial da M2.01 para a M2.02 registrou duas migrations. A API compilada completou por HTTP cadastro, login, criação de personagem e logout no banco atualizado.
+
+### M2.03 — Inventário, equipamentos e carteira
+
+A migration `0002_inventory_equipment_economy` separa pilhas, instâncias e carteira por conta. Chaves estrangeiras compostas impedem equipar bens de outra conta. Restrições impedem múltiplos itens no mesmo slot, o uso simultâneo da mesma instância e saldos ou estoques negativos. `GET /inventory` lê um snapshot consistente da conta autenticada e serializa ouro e quantidades como strings decimais. Contas preexistentes começam com saldo zero e inventário vazio.
+
+As rotas de equipar e desequipar exigem uma chave idempotente vinculada ao pedido. O servidor verifica slot, classe e nível. Uma mudança efetiva atualiza as revisões das duas builds e registra os movimentos na mesma transação. A exclusão lógica libera os equipamentos para a conta e registra a devolução. A operação interna `applyAssetChanges` agrega ouro, pilhas, concessões de instâncias e lançamentos sob um lock por conta, com uma chave estável por operação de origem. A M2.04 deve obter o lock da conta antes de bloquear personagens ou bens e integrar a liquidação à mesma transação. Mutações que afetam atividades exigirão reconciliação e encerramento antes de aplicar a mudança.
+
+**Recorte experimental.** O catálogo versionado do Vertical Slice usa os nomes de slots sugeridos na seção 11.2, as três armas básicas de referência, botas de treino para validar nível e uma pilha de material de treino. A definição final dos slots, requisitos e regras de duas mãos segue pendente. As builds mantêm o ataque básico de referência quando o slot principal está livre. Os ganhos jogáveis dependem das atividades e recompensas das próximas tarefas.
+
+**Verificação em 28/11/2026.** Passaram `pnpm run typecheck`, `pnpm run lint`, o build executado por `pnpm run test`, 191 testes do workspace, `db:check` e os três testes da harness. Em PostgreSQL 18.7, os sete testes de `pnpm --filter @medieval-rpg/api test:db` verificaram migrations concorrentes, isolamento, precisão de BigInt, integridade das referências, disputa pela mesma instância, substituição, exclusão, saldos e estoques não negativos, rollback parcial e repetição idempotente. A atualização de um banco com as duas migrations anteriores preservou conta, sessão, personagem e builds, e a API compilada retornou inventário inicial vazio.
+
+### M2.04 — Atividades, reservas e liquidação
+
+A migration `0003_activity_settlements` registra cada atividade, seu participante, as reservas, os recursos do personagem e as liquidações. Um personagem só pode ocupar uma atividade produtiva. O início exige uma chave idempotente e registra semente do servidor, versões, checkpoint, cursor e prazo fixo de 12 horas. A expiração limita a simulação e o participante só é liberado após a liquidação. Um início explícito após o fechamento abre outro período.
+
+`ActivitiesService` simula até 15 minutos virtuais por lote fora da transação de escrita. Ao liquidar, revalida revisão, cursor, participante e reservas sob o lock da conta. XP, HP, MP, ouro, itens, consumos, checkpoint e cursor são gravados na mesma transação. Reservar retira os itens do estoque livre. No encerramento só o saldo reservado restante volta ao estoque. Falhas deixam o último lote confirmado disponível para retomada.
+
+**D-286.** A expiração e as mudanças efetivas de equipamento ou atributos cortam um encontro ainda aberto sem recompensa, preservando HP, MP e consumos anteriores ao corte. A exclusão lógica também reconcilia e encerra a atividade antes de liberar o personagem. O adaptador de combate usa o corte exclusivo da M1.09. O executor de integração usa o Game Engine com regras experimentais. A M2.05 conecta a primeira localidade e define recuperação, curva de XP, recompensas jogáveis e gatilhos de consumíveis. O suporte a trios segue na M3.03.
+
+**Verificação em 28/11/2026.** Passaram `pnpm run typecheck`, `pnpm run lint`, o build executado por `pnpm run test`, 192 testes do workspace, `db:check` e três testes da harness. Os 11 testes de integração passaram em PostgreSQL 18.7. Eles compararam 12 horas contínuas com a reconciliação segmentada e concorrente para a mesma semente, verificaram renovação, encerramento no corte, preservação de recursos, disputa por reservas, rollback e retomada após falha ou ausência de versão.
 
 ## 5. Marco 3 — Alpha fechada
 
@@ -393,4 +413,4 @@ Formato sugerido de registro: `ID | estado | evidência (comandos/arquivos) | pe
 
 Não implementar monetização, loja, assinaturas, passe, pagamentos, temporadas e reset sazonal, guildas, torneios, chat, amigos, mensagens, eventos mundiais, conjuntos de equipamentos, gemas, encantamentos, dificuldades superiores de dungeon, ordens de compra, comércio direto ou apps nativos. Funcionalidades desejáveis (bestiário, auto-reciclagem, fragmentos, rankings secundários, conquistas gerais) somente após o essencial e com revisão de prioridade. Não criar infraestrutura antecipada para a visão futura.
 
-**Próxima tarefa do plano** — M2.03, inventário compartilhado, equipamentos, carteira e movimentos.
+**Próxima tarefa do plano** — M2.05, PvE solo numa localidade, recuperação, encontros e progressão.

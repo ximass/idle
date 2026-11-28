@@ -51,6 +51,24 @@ As requisições com corpo usam JSON. Envie o `accessToken` retornado pelo login
 
 O Vertical Slice aceita `warrior`, `mage` e `cleric` nos slots 1 a 3. O personagem começa no nível 1, com XP `"0"` e dois perfis básicos, um PvE e um PvP. A API envia XP como string decimal e calcula os atributos pelo Game Engine usando o conteúdo experimental versionado. O `PUT` recebe o total investido em cada atributo e preserva os pontos já aplicados. A progressão que concede pontos chega na M2.05.
 
+### Inventário e equipamentos
+
+| Método e rota | Entrada | Resultado |
+| --- | --- | --- |
+| `GET /inventory` | Bearer | `200` com `gold`, `stacks` e `equipment` da conta |
+| `PUT /characters/:id/equipment/:slot` | Bearer, `Idempotency-Key`, `equipmentId` | `204` após equipar ou substituir o item no slot |
+| `DELETE /characters/:id/equipment/:slot` | Bearer e `Idempotency-Key` | `204` após liberar o slot |
+
+O ouro e as quantidades são strings decimais. Cada instância de equipamento informa `id`, `definitionId`, `definitionVersion` e `equipped`, que vale `null` quando livre ou contém `characterId` e `slot`. O equipamento é compartilhado entre as builds PvE e PvP do personagem. Ao excluir um personagem, seus equipamentos ficam livres no inventário da conta.
+
+Gere um UUID para cada intenção de equipar ou desequipar e reenvie a mesma chave no cabeçalho `Idempotency-Key` ao repetir a requisição. Reutilizar uma chave da conta com outro personagem, slot ou item retorna `409`. O servidor verifica a propriedade e os requisitos do equipamento pelo catálogo experimental do Vertical Slice.
+
+As contas começam com ouro zero e inventário vazio. O servidor registra créditos, débitos e concessões pelo fluxo transacional de economia. Os primeiros ganhos jogáveis entram com as atividades e recompensas do Vertical Slice.
+
+### Atividades e liquidação
+
+A M2.04 entrega o serviço interno de atividades solo, com checkpoints de combate, reservas e liquidação. A M2.05 conecta a primeira localidade jogável a esse serviço. Para validar a simulação de 12 horas, o corte de encontros e a retomada após falha, rode `pnpm --filter @medieval-rpg/api test:db` com PostgreSQL conforme a configuração acima.
+
 ## Simulador
 
 O CLI executa o motor com fixtures experimentais para Guerreiro, Mago e Clérigo. Os cenários disponíveis são `diagnostic-duel`, `pve-solo`, `pve-trio` e `pvp-trio`. O duelo é um diagnóstico interno. O PvP usa um trio espelhado. A equipe de referência alterna entre ataque e defesa no duelo e no PvP.

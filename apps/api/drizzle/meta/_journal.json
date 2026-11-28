@@ -15,6 +15,20 @@
       "when": 1795890250878,
       "tag": "0001_accounts_characters",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795891191846,
+      "tag": "0002_inventory_equipment_economy",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795891809596,
+      "tag": "0003_activity_settlements",
+      "breakpoints": true
     }
   ]
 }

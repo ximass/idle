@@ -1,0 +1,81 @@
+import { experimentalInventoryContent } from "@medieval-rpg/game-content";
+import { BadRequestException, ConflictException } from "@nestjs/common";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import type { DatabaseTransaction } from "../db/database.service.js";
+import { accountWallets, equipmentInstances, inventoryMovements, inventoryStacks, walletTransactions } from "../db/schema.js";
+import { readInput } from "../read-input.js";
+import { claimEconomyOperation, lockEconomyAccount } from "./economy-operation.js";
+
+const maxQuantity = 9_223_372_036_854_775_807n;
+const delta = z.bigint().min(-maxQuantity).max(maxQuantity);
+const assetChange = z.strictObject({
+  operationKey: z.uuidv7().transform((value) => value.toLowerCase()),
+  reason: z.string().max(64).regex(/^[a-z][a-z0-9-]*$/),
+  gold: delta.default(0n),
+  stacks: z.array(z.strictObject({
+    itemId: z.string().refine((id) => experimentalInventoryContent.stackIds.includes(id)),
+    quantity: delta.refine((value) => value !== 0n),
+  })).default([]),
+  equipmentGrants: z.array(z.string().refine((id) => experimentalInventoryContent.equipment.some((item) => item.id === id)))
+    .default([]),
+}).refine(({ gold, stacks, equipmentGrants }) => gold !== 0n || stacks.length > 0 || equipmentGrants.length > 0)
+  .refine(({ stacks }) => new Set(stacks.map(({ itemId }) => itemId)).size === stacks.length);
+
+function updatedQuantity(current: bigint, change: bigint): bigint {
+  const next = current + change;
+  if (next < 0n) throw new ConflictException("Saldo ou estoque insuficiente.");
+  if (next > maxQuantity) throw new BadRequestException("Saldo ou estoque excede o limite de armazenamento.");
+  return next;
+}
+
+// O chamador pode gravar a liquidação na mesma transação, mantendo a chave estável entre tentativas.
+export function applyAssetChanges(tx: DatabaseTransaction, accountId: string, input: z.input<typeof assetChange>) {
+  const { operationKey, reason, gold, stacks, equipmentGrants } = readInput(assetChange, input);
+  const orderedStacks = stacks.toSorted((a, b) => a.itemId.localeCompare(b.itemId, "en"));
+  const orderedEquipment = equipmentGrants.toSorted();
+
+  return tx.transaction(async (savepoint) => {
+    await lockEconomyAccount(savepoint, accountId);
+    const operation = await claimEconomyOperation(savepoint, {
+      accountId, kind: "assets", operationKey, reason,
+      payload: {
+        gold: gold.toString(), stacks: orderedStacks.map(({ itemId, quantity }) => [itemId, quantity.toString()]),
+        equipmentGrants: orderedEquipment,
+      },
+    });
+    if (operation.repeated) return operation;
+
+    if (gold !== 0n) {
+      const [wallet] = await savepoint.select().from(accountWallets).where(eq(accountWallets.accountId, accountId));
+      const balanceAfter = updatedQuantity(wallet?.goldBalance ?? 0n, gold);
+      await savepoint.insert(accountWallets).values({ accountId, goldBalance: balanceAfter })
+        .onConflictDoUpdate({ target: accountWallets.accountId, set: { goldBalance: balanceAfter } });
+      await savepoint.insert(walletTransactions).values({ operationId: operation.id, amount: gold, balanceAfter });
+    }
+
+    for (const { itemId, quantity } of orderedStacks) {
+      const [stack] = await savepoint.select().from(inventoryStacks).where(and(
+        eq(inventoryStacks.accountId, accountId), eq(inventoryStacks.itemId, itemId),
+      ));
+      const quantityAfter = updatedQuantity(stack?.quantity ?? 0n, quantity);
+      await savepoint.insert(inventoryStacks).values({ accountId, itemId, quantity: quantityAfter }).onConflictDoUpdate({
+        target: [inventoryStacks.accountId, inventoryStacks.itemId], set: { quantity: quantityAfter },
+      });
+      await savepoint.insert(inventoryMovements).values({
+        operationId: operation.id, kind: "stack", itemId, quantity, quantityAfter,
+      });
+    }
+
+    if (orderedEquipment.length > 0) {
+      const granted = await savepoint.insert(equipmentInstances).values(orderedEquipment.map((definitionId) => ({
+        accountId, definitionId, definitionVersion: experimentalInventoryContent.version,
+      }))).returning({ id: equipmentInstances.id });
+      await savepoint.insert(inventoryMovements).values(granted.map(({ id }) => ({
+        operationId: operation.id, kind: "grant" as const, equipmentId: id,
+      })));
+    }
+
+    return operation;
+  });
+}

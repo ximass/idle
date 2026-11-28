@@ -1,11 +1,15 @@
-import type { ClassId } from "@medieval-rpg/game-types";
+import { type ClassId, equipmentSlots } from "@medieval-rpg/game-types";
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
+  foreignKey,
   index,
   integer,
+  jsonb,
   pgSchema,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -56,6 +60,7 @@ export const characters = gameSchema.table("characters", {
     .where(sql`${table.deletedAt} is null`),
   uniqueIndex("characters_active_account_class_uq").on(table.accountId, table.classId)
     .where(sql`${table.deletedAt} is null`),
+  unique("characters_account_id_uq").on(table.accountId, table.id),
   check("characters_slot_range", sql`${table.slot} between 1 and 3`),
   check("characters_progression", sql`${table.level} >= 1 and ${table.experience} >= 0`),
   check("characters_allocated_nonnegative", sql`
@@ -78,4 +83,172 @@ export const characterBuilds = gameSchema.table("character_builds", {
 }, (table) => [
   unique("character_builds_character_mode_uq").on(table.characterId, table.mode),
   check("character_builds_revision_nonnegative", sql`${table.revision} >= 0`),
+]);
+
+export const equipmentSlot = gameSchema.enum("equipment_slot", equipmentSlots);
+
+export const accountWallets = gameSchema.table("account_wallets", {
+  accountId: uuid("account_id").primaryKey().references(() => accounts.id),
+  goldBalance: bigint("gold_balance", { mode: "bigint" }).notNull(),
+}, (table) => [
+  check("account_wallets_balance_nonnegative", sql`${table.goldBalance} >= 0`),
+]);
+
+export const inventoryStacks = gameSchema.table("inventory_stacks", {
+  accountId: uuid("account_id").notNull().references(() => accounts.id),
+  itemId: text("item_id").notNull(),
+  quantity: bigint({ mode: "bigint" }).notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.accountId, table.itemId] }),
+  check("inventory_stacks_quantity_nonnegative", sql`${table.quantity} >= 0`),
+]);
+
+export const equipmentInstances = gameSchema.table("equipment_instances", {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  accountId: uuid("account_id").notNull().references(() => accounts.id),
+  definitionId: text("definition_id").notNull(),
+  definitionVersion: text("definition_version").notNull(),
+}, (table) => [
+  unique("equipment_instances_account_id_uq").on(table.accountId, table.id),
+]);
+
+export const characterEquipment = gameSchema.table("character_equipment", {
+  accountId: uuid("account_id").notNull(),
+  characterId: uuid("character_id").notNull(),
+  slot: equipmentSlot().notNull(),
+  equipmentId: uuid("equipment_id").notNull().unique(),
+}, (table) => [
+  primaryKey({ columns: [table.characterId, table.slot] }),
+  foreignKey({
+    name: "character_equipment_character_owner_fk",
+    columns: [table.accountId, table.characterId],
+    foreignColumns: [characters.accountId, characters.id],
+  }),
+  foreignKey({
+    name: "character_equipment_instance_owner_fk",
+    columns: [table.accountId, table.equipmentId],
+    foreignColumns: [equipmentInstances.accountId, equipmentInstances.id],
+  }),
+]);
+
+export const economyOperationKind = gameSchema.enum("economy_operation_kind", ["assets", "equip", "character-delete", "activity-start"]);
+
+export const economyOperations = gameSchema.table("economy_operations", {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  accountId: uuid("account_id").notNull().references(() => accounts.id),
+  kind: economyOperationKind().notNull(),
+  operationKey: uuid("operation_key").notNull(),
+  fingerprint: varchar({ length: 64 }).notNull(),
+  reason: text().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  unique("economy_operations_account_kind_key_uq").on(table.accountId, table.kind, table.operationKey),
+]);
+
+export const walletTransactions = gameSchema.table("wallet_transactions", {
+  operationId: uuid("operation_id").primaryKey().references(() => economyOperations.id),
+  amount: bigint({ mode: "bigint" }).notNull(),
+  balanceAfter: bigint("balance_after", { mode: "bigint" }).notNull(),
+}, (table) => [
+  check("wallet_transactions_valid_amount", sql`${table.amount} <> 0 and ${table.balanceAfter} >= 0`),
+]);
+
+export const inventoryMovementKind = gameSchema.enum("inventory_movement_kind", ["stack", "grant", "equip", "unequip"]);
+
+export const inventoryMovements = gameSchema.table("inventory_movements", {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  operationId: uuid("operation_id").notNull().references(() => economyOperations.id),
+  kind: inventoryMovementKind().notNull(),
+  itemId: text("item_id"),
+  quantity: bigint({ mode: "bigint" }),
+  quantityAfter: bigint("quantity_after", { mode: "bigint" }),
+  equipmentId: uuid("equipment_id").references(() => equipmentInstances.id),
+  characterId: uuid("character_id").references(() => characters.id),
+  slot: equipmentSlot(),
+}, (table) => [
+  index("inventory_movements_operation_idx").on(table.operationId),
+  check("inventory_movements_valid_fields", sql`case ${table.kind}
+    when 'stack' then ${table.itemId} is not null and ${table.quantity} is not null and ${table.quantity} <> 0
+      and ${table.quantityAfter} is not null and ${table.quantityAfter} >= 0
+      and ${table.equipmentId} is null and ${table.characterId} is null and ${table.slot} is null
+    when 'grant' then ${table.itemId} is null and ${table.quantity} is null and ${table.quantityAfter} is null
+      and ${table.equipmentId} is not null and ${table.characterId} is null and ${table.slot} is null
+    else ${table.itemId} is null and ${table.quantity} is null and ${table.quantityAfter} is null
+      and ${table.equipmentId} is not null and ${table.characterId} is not null and ${table.slot} is not null
+    end`),
+]);
+
+export const activityDurationMs = 43_200_000;
+
+export const characterResources = gameSchema.table("character_resources", {
+  characterId: uuid("character_id").primaryKey().references(() => characters.id),
+  hp: bigint({ mode: "number" }).notNull(),
+  mp: bigint({ mode: "number" }).notNull(),
+}, (table) => [
+  check("character_resources_safe_range", sql`least(${table.hp}, ${table.mp}) >= 0
+    and greatest(${table.hp}, ${table.mp}) <= 9007199254740991`),
+]);
+
+export const activities = gameSchema.table("activities", {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  accountId: uuid("account_id").notNull().references(() => accounts.id),
+  runnerId: text("runner_id").notNull(),
+  engineVersion: text("engine_version").notNull(),
+  contentVersion: text("content_version").notNull(),
+  schemaVersion: integer("schema_version").notNull(),
+  seed: text().notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true, precision: 3 }).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true, precision: 3 }).notNull(),
+  stopMs: integer("stop_ms"),
+  processedMs: integer("processed_ms").notNull().default(0),
+  revision: integer().notNull().default(0),
+  checkpoint: jsonb().notNull(),
+  finishedAt: timestamp("finished_at", { withTimezone: true, precision: 3 }),
+}, (table) => [
+  unique("activities_account_id_uq").on(table.accountId, table.id),
+  check("activities_fixed_duration", sql`${table.expiresAt} - ${table.startedAt} = interval '12 hours'`),
+  check("activities_cursor_range", sql`${table.processedMs} between 0 and 43200000
+    and (${table.stopMs} is null or ${table.stopMs} between ${table.processedMs} and 43200000)`),
+  check("activities_closed_at_cutoff", sql`${table.finishedAt} is null or ${table.processedMs} = coalesce(${table.stopMs}, 43200000)`),
+  check("activities_valid_versions", sql`${table.revision} >= 0 and ${table.schemaVersion} > 0`),
+]);
+
+export const activityParticipants = gameSchema.table("activity_participants", {
+  activityId: uuid("activity_id").primaryKey(),
+  accountId: uuid("account_id").notNull(),
+  characterId: uuid("character_id").notNull(),
+  releasedAt: timestamp("released_at", { withTimezone: true, precision: 3 }),
+}, (table) => [
+  uniqueIndex("activity_participants_active_character_uq").on(table.characterId).where(sql`${table.releasedAt} is null`),
+  foreignKey({
+    name: "activity_participants_activity_owner_fk",
+    columns: [table.accountId, table.activityId], foreignColumns: [activities.accountId, activities.id],
+  }),
+  foreignKey({
+    name: "activity_participants_character_owner_fk",
+    columns: [table.accountId, table.characterId], foreignColumns: [characters.accountId, characters.id],
+  }),
+]);
+
+export const inventoryReservations = gameSchema.table("inventory_reservations", {
+  activityId: uuid("activity_id").notNull().references(() => activities.id),
+  itemId: text("item_id").notNull(),
+  remaining: bigint({ mode: "bigint" }).notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.activityId, table.itemId] }),
+  check("inventory_reservations_nonnegative", sql`${table.remaining} >= 0`),
+]);
+
+export const activitySettlements = gameSchema.table("activity_settlements", {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  activityId: uuid("activity_id").notNull().references(() => activities.id),
+  fromMs: integer("from_ms").notNull(),
+  toMs: integer("to_ms").notNull(),
+  closing: boolean().notNull(),
+  summary: jsonb().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  unique("activity_settlements_period_start_uq").on(table.activityId, table.fromMs),
+  check("activity_settlements_interval", sql`${table.fromMs} between 0 and ${table.toMs}
+    and ${table.toMs} <= 43200000 and (${table.closing} or ${table.fromMs} < ${table.toMs})`),
 ]);

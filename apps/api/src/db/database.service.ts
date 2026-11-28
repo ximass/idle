@@ -3,6 +3,8 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 
+export type DatabaseTransaction = Parameters<Parameters<ReturnType<typeof drizzle>["transaction"]>[0]>[0];
+
 export class DatabaseService implements OnApplicationShutdown {
   private readonly pool: Pool;
   readonly db: ReturnType<typeof drizzle>;

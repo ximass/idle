@@ -3,14 +3,12 @@ import { calculateCharacterStats, earnedFreeAttributePoints } from "@medieval-rp
 import { type ClassId, type CombatBuild, type PrimaryStats, primaryStatNames } from "@medieval-rpg/game-types";
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { ActivitiesService } from "../activities/activities.service.js";
 import { DatabaseService } from "../db/database.service.js";
 import { characterBuilds, characters } from "../db/schema.js";
-
-const initialWeapons = new Map<ClassId, string>([
-  ["warrior", "training-sword"],
-  ["mage", "apprentice-staff"],
-  ["cleric", "acolyte-mace"],
-]);
+import { releaseCharacterEquipment } from "../economy/equipment.service.js";
+import { activeCharacter } from "./active-character.js";
+import { allocatedPoints, initialWeapon, readCombatWeapon } from "./combat-profile.js";
 
 interface NewCharacter {
   readonly classId: ClassId;
@@ -21,21 +19,11 @@ interface NewCharacter {
 type CharacterRow = typeof characters.$inferSelect;
 type BuildRow = typeof characterBuilds.$inferSelect;
 
-function activeCharacter(accountId: string, id: string) {
-  return and(eq(characters.id, id), eq(characters.accountId, accountId), isNull(characters.deletedAt));
-}
-
-function allocatedPoints({ strength, intelligence, vitality, agility, spirit }: PrimaryStats): PrimaryStats {
-  return { strength, intelligence, vitality, agility, spirit };
-}
-
 function totalAllocated(allocated: PrimaryStats): bigint {
   return primaryStatNames.reduce((total, name) => total + BigInt(allocated[name]), 0n);
 }
 
-function projectBuild({ id, mode, revision }: BuildRow, classId: ClassId) {
-  const weaponId = initialWeapons.get(classId);
-  if (weaponId === undefined) throw new Error("Perfil inicial da classe ausente.");
+function projectBuild({ id, mode, revision }: BuildRow, weaponId: string) {
   const basicBuild: CombatBuild = { weaponId, actions: [], passives: [] };
   return { id, mode, revision, ...basicBuild };
 }
@@ -61,10 +49,14 @@ function projectCharacter(character: CharacterRow) {
 
 @Injectable()
 export class CharactersService {
-  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(ActivitiesService) private readonly activities: ActivitiesService,
+  ) {}
 
   async create(accountId: string, input: NewCharacter) {
-    if (!initialWeapons.has(input.classId)) {
+    const weaponId = initialWeapon(input.classId);
+    if (weaponId === undefined) {
       throw new BadRequestException("Classe indisponível no Vertical Slice.");
     }
     return this.database.db.transaction(async (tx) => {
@@ -76,7 +68,7 @@ export class CharactersService {
         { characterId: character.id, mode: "pve" },
         { characterId: character.id, mode: "pvp" },
       ]).returning();
-      return { ...projectCharacter(character), builds: builds.map((build) => projectBuild(build, character.classId)) };
+      return { ...projectCharacter(character), builds: builds.map((build) => projectBuild(build, weaponId)) };
     });
   }
 
@@ -88,17 +80,20 @@ export class CharactersService {
   }
 
   async get(accountId: string, id: string) {
-    const [character] = await this.database.db.select().from(characters)
-      .where(activeCharacter(accountId, id));
-    if (character === undefined) throw new NotFoundException("Personagem indisponível.");
+    return this.database.db.transaction(async (tx) => {
+      const [character] = await tx.select().from(characters).where(activeCharacter(accountId, id));
+      if (character === undefined) throw new NotFoundException("Personagem indisponível.");
 
-    const builds = await this.database.db.select().from(characterBuilds)
-      .where(eq(characterBuilds.characterId, id)).orderBy(characterBuilds.mode);
-    return { ...projectCharacter(character), builds: builds.map((build) => projectBuild(build, character.classId)) };
+      const weaponId = await readCombatWeapon(tx, id, character.classId);
+
+      const builds = await tx.select().from(characterBuilds)
+        .where(eq(characterBuilds.characterId, id)).orderBy(characterBuilds.mode);
+      return { ...projectCharacter(character), builds: builds.map((build) => projectBuild(build, weaponId)) };
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
   }
 
   async allocate(accountId: string, id: string, allocated: PrimaryStats) {
-    return this.database.db.transaction(async (tx) => {
+    return this.activities.mutateCharacter(accountId, id, async (tx, requireInactive) => {
       const [character] = await tx.select().from(characters).where(activeCharacter(accountId, id)).for("update");
       if (character === undefined) throw new NotFoundException("Personagem indisponível.");
       if (totalAllocated(allocated) > earnedFreeAttributePoints(character.level)) {
@@ -110,6 +105,7 @@ export class CharactersService {
       if (primaryStatNames.every((stat) => allocated[stat] === character[stat])) {
         return projectCharacter(character);
       }
+      await requireInactive();
       const [updated] = await tx.update(characters).set({ ...allocated, updatedAt: sql`now()` })
         .where(eq(characters.id, id)).returning();
       if (updated === undefined) throw new Error("Falha ao gravar atributos.");
@@ -118,9 +114,12 @@ export class CharactersService {
   }
 
   async delete(accountId: string, id: string): Promise<void> {
-    const [deleted] = await this.database.db.update(characters)
-      .set({ deletedAt: sql`now()`, updatedAt: sql`now()` })
-      .where(activeCharacter(accountId, id)).returning({ id: characters.id });
-    if (deleted === undefined) throw new NotFoundException("Personagem indisponível.");
+    await this.activities.mutateCharacter(accountId, id, async (tx, requireInactive) => {
+      await requireInactive();
+      const [deleted] = await tx.update(characters).set({ deletedAt: sql`now()`, updatedAt: sql`now()` })
+        .where(activeCharacter(accountId, id)).returning({ id: characters.id });
+      if (deleted === undefined) throw new NotFoundException("Personagem indisponível.");
+      await releaseCharacterEquipment(tx, accountId, id);
+    });
   }
 }

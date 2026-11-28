@@ -1,0 +1,227 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { z } from "zod";
+import { ActivitiesService } from "../src/activities/activities.service.js";
+import { createApp } from "../src/app.js";
+import { DatabaseService } from "../src/db/database.service.js";
+import { activityDurationMs } from "../src/db/schema.js";
+import { applyAssetChanges } from "../src/economy/asset-changes.js";
+import { fixtureItem, fixtureRunner } from "./activity-fixture.js";
+import { migrateTestDatabase, testDatabaseUrl } from "./postgres.js";
+
+const url = testDatabaseUrl();
+const pool = new Pool({ connectionString: url, connectionTimeoutMillis: 2_000 });
+const epoch = Date.UTC(2026, 10, 28);
+const idSchema = z.object({ id: z.uuidv7() });
+let now = epoch;
+let failFromMs: number | undefined;
+let app: Awaited<ReturnType<typeof createApp>> | undefined;
+
+const failingRunner: typeof fixtureRunner = {
+  ...fixtureRunner, id: "activity-failure-fixture-v1",
+  advance(input) {
+    if (input.fromMs === failFromMs) throw new Error("Falha controlada no executor.");
+    return fixtureRunner.advance(input);
+  },
+};
+
+function api() {
+  if (app === undefined) throw new Error("API de teste indisponível.");
+  return app;
+}
+
+function service() {
+  return api().get(ActivitiesService);
+}
+
+async function newAccount() {
+  const payload = { email: `${randomUUID()}@example.test`, password: randomBytes(18).toString("base64url") };
+  const register = await api().inject({ method: "POST", url: "/auth/register", payload });
+  expect(register.statusCode).toBe(201);
+  const login = await api().inject({ method: "POST", url: "/auth/login", payload });
+  expect(login.statusCode).toBe(200);
+  const { accessToken } = z.object({ accessToken: z.string() }).parse(login.json());
+  return { id: idSchema.parse(register.json()).id, headers: { authorization: `Bearer ${accessToken}` } };
+}
+
+async function newCharacter(owner: Awaited<ReturnType<typeof newAccount>>, classId = "mage", slot = 1) {
+  const result = await api().inject({ method: "POST", url: "/characters", headers: owner.headers,
+    payload: { classId, slot, name: "Referência" } });
+  expect(result.statusCode).toBe(201);
+  return idSchema.parse(result.json()).id;
+}
+
+async function changeAssets(accountId: string, input: Omit<Parameters<typeof applyAssetChanges>[2], "operationKey" | "reason">) {
+  const key = (await pool.query("select uuidv7() as id")).rows[0];
+  return api().get(DatabaseService).db.transaction((tx) => applyAssetChanges(tx, accountId, {
+    ...input, operationKey: idSchema.parse(key).id, reason: "test-activity-fixture",
+  }));
+}
+
+async function savedCheckpoint(id: string) {
+  const record = await pool.query("select seed, checkpoint from game.activities where id = $1", [id]);
+  return z.object({ seed: z.string(), checkpoint: z.json() }).parse(record.rows[0]);
+}
+
+function settlements(id: string) {
+  return pool.query<{ from_ms: number; to_ms: number; closing: boolean }>(
+    "select from_ms, to_ms, closing from game.activity_settlements where activity_id = $1 order by from_ms", [id],
+  );
+}
+
+async function inventoryOf(owner: Awaited<ReturnType<typeof newAccount>>) {
+  const result = await api().inject({ method: "GET", url: "/inventory", headers: owner.headers });
+  expect(result.statusCode).toBe(200);
+  return z.object({ gold: z.string(), stacks: z.array(z.object({ itemId: z.string(), quantity: z.string() })),
+    equipment: z.array(idSchema) }).parse(result.json());
+}
+
+beforeAll(async () => {
+  await migrateTestDatabase(url);
+  app = await createApp(url, { runners: [fixtureRunner, failingRunner], now: () => now });
+  await app.init();
+}, 10_000);
+
+beforeEach(() => {
+  now = epoch;
+  failFromMs = undefined;
+});
+
+afterAll(async () => {
+  try { await app?.close(); } finally { await pool.end(); }
+});
+
+test("liquida 12 horas uma vez sob concorrência e reproduz a execução contínua", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner);
+  const reserved = [{ itemId: fixtureItem, quantity: 3n }] as const;
+  await changeAssets(owner.id, { stacks: [...reserved] });
+  const request = { characterId, runnerId: fixtureRunner.id, operationKey: randomUUID(), reserved: [...reserved] };
+  const [started, repeated] = await Promise.all([service().start(owner.id, request), service().start(owner.id, request)]);
+  expect(repeated).toEqual(started);
+  expect(started.expiresAt.getTime() - started.startedAt.getTime()).toBe(activityDurationMs);
+  const initial = await savedCheckpoint(started.id);
+  expect((await inventoryOf(owner)).stacks).toEqual([]);
+  const expected = fixtureRunner.advance({ ...initial, fromMs: 0, toMs: activityDurationMs, closing: true, reserved });
+  expect(expected.experience).toBeGreaterThan(0n);
+
+  now += 31;
+  expect((await service().reconcile(owner.id, started.id)).processedMs).toBe(31);
+  expect((await savedCheckpoint(started.id)).checkpoint).toMatchObject({ encounter: { timeline: { nowMs: 31 } } });
+  now += 89_000;
+  expect((await service().reconcile(owner.id, started.id)).processedMs).toBe(89_031);
+  now = epoch + activityDurationMs + 8_000;
+  await expect(service().start(owner.id, { ...request, operationKey: randomUUID() })).rejects.toMatchObject({ status: 409 });
+  const outcomes = await Promise.all([service().reconcile(owner.id, started.id), service().reconcile(owner.id, started.id)]);
+  expect(outcomes[0]).toEqual(outcomes[1]);
+  expect(outcomes[0]).toMatchObject({ processedMs: activityDurationMs, expiresAt: started.expiresAt, finishedAt: new Date(now) });
+
+  const periods = (await settlements(started.id)).rows;
+  expect(periods.map(({ from_ms }) => from_ms)).toEqual([0, ...periods.slice(0, -1).map(({ to_ms }) => to_ms)]);
+  expect(periods.filter(({ closing }) => closing)).toEqual([periods.at(-1)]);
+  expect((await savedCheckpoint(started.id)).checkpoint).toEqual(expected.checkpoint);
+  expect((await pool.query("select experience from game.characters where id = $1", [characterId])).rows)
+    .toEqual([{ experience: expected.experience.toString() }]);
+  const expectedStock = (expected.loot[0]?.quantity ?? 0n) + reserved[0].quantity - (expected.consumed[0]?.quantity ?? 0n);
+  expect(await inventoryOf(owner)).toMatchObject({ gold: expected.gold.toString(),
+    stacks: [{ itemId: fixtureItem, quantity: expectedStock.toString() }] });
+  expect((await inventoryOf(owner)).equipment).toHaveLength(expected.equipmentGrants.length);
+  expect(await service().reconcile(owner.id, started.id)).toEqual(outcomes[0]);
+  expect((await settlements(started.id)).rows).toEqual(periods);
+
+  const renewed = await service().start(owner.id, { ...request, reserved: [], operationKey: randomUUID() });
+  expect(renewed.id).not.toBe(started.id);
+  expect(renewed.startedAt).toEqual(new Date(now));
+  expect(renewed.expiresAt.getTime() - now).toBe(activityDurationMs);
+  expect((await service().start(owner.id, request)).id).toBe(started.id);
+}, 20_000);
+
+test("troca de equipamento encerra o encontro parcial, conserva HP, MP e consumo e permite reinício explícito", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner);
+  const reserved = [{ itemId: fixtureItem, quantity: 3n }];
+  await changeAssets(owner.id, { stacks: reserved, equipmentGrants: ["apprentice-staff"] });
+  const equipmentId = idSchema.parse((await inventoryOf(owner)).equipment[0]).id;
+  const request = { characterId, runnerId: fixtureRunner.id, operationKey: randomUUID(), reserved };
+  const started = await service().start(owner.id, request);
+  const baseline = await savedCheckpoint(started.id);
+  const cutoff = 3_000;
+  now += cutoff;
+  const expected = fixtureRunner.advance({ ...baseline, fromMs: 0, toMs: cutoff, closing: true, reserved });
+  expect(expected.experience).toBe(0n);
+  expect(expected.resources).not.toEqual({ hp: 100_000, mp: 90 });
+  const key = randomUUID();
+  const equip = (slot: string) => api().inject({ method: "PUT", url: `/characters/${characterId}/equipment/${slot}`,
+    headers: { ...owner.headers, "idempotency-key": key }, payload: { equipmentId } });
+  expect((await equip("head")).statusCode).toBe(400);
+  expect((await settlements(started.id)).rows).toEqual([]);
+  expect((await equip("main-hand")).statusCode).toBe(204);
+  expect(await service().reconcile(owner.id, started.id)).toMatchObject({ processedMs: cutoff, stopMs: cutoff, finishedAt: new Date(now) });
+  expect((await savedCheckpoint(started.id)).checkpoint).toMatchObject({ resources: expected.resources, encounter: null });
+  expect((await settlements(started.id)).rows).toEqual([{ from_ms: 0, to_ms: cutoff, closing: true }]);
+  expect(await inventoryOf(owner)).toMatchObject({ gold: "0", stacks: [{ itemId: fixtureItem, quantity: "2" }] });
+
+  now += 9_000;
+  const restarted = await service().start(owner.id, { ...request, reserved: [], operationKey: randomUUID() });
+  expect((await savedCheckpoint(restarted.id)).checkpoint).toMatchObject({ resources: expected.resources });
+  expect((await equip("main-hand")).statusCode).toBe(204);
+  expect((await settlements(restarted.id)).rows).toEqual([]);
+  const deleted = await api().inject({ method: "DELETE", url: `/characters/${characterId}`, headers: owner.headers });
+  expect(deleted.statusCode).toBe(204);
+  expect((await settlements(restarted.id)).rows).toEqual([{ from_ms: 0, to_ms: 0, closing: true }]);
+}, 15_000);
+
+test("recupera do último checkpoint quando o executor falha ou a versão fica indisponível", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner);
+  const started = await service().start(owner.id, { characterId, runnerId: failingRunner.id, operationKey: randomUUID() });
+  failFromMs = 900_000;
+  now += 1_950_000;
+  await expect(service().reconcile(owner.id, started.id)).rejects.toMatchObject({ status: 503 });
+  const committed = [{ from_ms: 0, to_ms: 900_000, closing: false }];
+  expect((await settlements(started.id)).rows).toEqual(committed);
+  const saved = await savedCheckpoint(started.id);
+  const restarted = new ActivitiesService(api().get(DatabaseService), { runners: [fixtureRunner], now: () => now });
+  await expect(restarted.reconcile(owner.id, started.id)).rejects.toMatchObject({ status: 503 });
+  expect(await savedCheckpoint(started.id)).toEqual(saved);
+  expect((await settlements(started.id)).rows).toEqual(committed);
+
+  failFromMs = undefined;
+  const recovered = new ActivitiesService(api().get(DatabaseService), { runners: [failingRunner], now: () => now });
+  expect(await recovered.reconcile(owner.id, started.id)).toMatchObject({ processedMs: 1_950_000, finishedAt: null });
+  expect((await settlements(started.id)).rows).toEqual([...committed,
+    { from_ms: 900_000, to_ms: 1_800_000, closing: false }, { from_ms: 1_800_000, to_ms: 1_950_000, closing: false }]);
+}, 15_000);
+
+test("impede reserva concorrente e reverte a liquidação inteira quando a carteira não comporta a recompensa", async () => {
+  const owner = await newAccount();
+  const other = await newAccount();
+  const characters = [await newCharacter(owner), await newCharacter(owner, "warrior", 2)];
+  const reserved = [{ itemId: fixtureItem, quantity: 2n }];
+  const gold = 9_223_372_036_854_775_807n;
+  await changeAssets(owner.id, { gold, stacks: reserved });
+  const requests = characters.map((characterId) => ({ characterId, runnerId: fixtureRunner.id, operationKey: randomUUID(), reserved }));
+  const outcomes = await Promise.allSettled(requests.map((request) => service().start(owner.id, request)));
+  const started = outcomes.find((outcome) => outcome.status === "fulfilled")?.value;
+  expect(outcomes.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+  const rejected = outcomes.find((outcome) => outcome.status === "rejected");
+  expect(rejected?.reason).toMatchObject({ status: 409 });
+  if (started === undefined) throw new Error("Atividade de teste indisponível.");
+  await expect(service().stop(other.id, started.id)).rejects.toMatchObject({ status: 404 });
+  const saved = await savedCheckpoint(started.id);
+  now += 89_000;
+  await expect(service().stop(owner.id, started.id)).rejects.toMatchObject({ status: 503 });
+  expect(await savedCheckpoint(started.id)).toEqual(saved);
+  expect((await settlements(started.id)).rows).toEqual([]);
+  expect((await pool.query("select experience from game.characters where id = $1", [started.characterId])).rows)
+    .toEqual([{ experience: "0" }]);
+  expect((await pool.query("select remaining from game.inventory_reservations where activity_id = $1", [started.id])).rows)
+    .toEqual([{ remaining: "2" }]);
+  expect((await inventoryOf(owner)).gold).toBe(gold.toString());
+
+  await changeAssets(owner.id, { gold: -100n });
+  now += 8_000;
+  expect(await service().stop(owner.id, started.id)).toMatchObject({ processedMs: 89_000, stopMs: 89_000 });
+  expect((await settlements(started.id)).rows).toEqual([{ from_ms: 0, to_ms: 89_000, closing: true }]);
+}, 15_000);

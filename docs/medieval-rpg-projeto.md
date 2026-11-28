@@ -1,6 +1,6 @@
 # RPG Idle Medieval — Documento vivo do projeto
 
-> Versão 0.19.0 · 28/11/2026 · Contratos TypeScript consolidados; planejamento encerrado; próximo marco: Game Engine
+> Versão 0.20.0 · 28/11/2026 · Corte de encontros PvE e renovação manual no Vertical Slice
 >
 > Este documento centraliza as decisões do projeto. Deve ser atualizado ao longo das discussões, preservando a distinção entre decisões consolidadas, diretrizes propostas e questões em aberto.
 
@@ -717,7 +717,8 @@ Efeitos terão dados estruturados de duração, intensidade, periodicidade, orig
 - Após derrota, não perder diretamente níveis, XP, equipamentos ou moedas; recuperação consome tempo dentro do prazo original de 12 horas. Comportamentos previstos: encerrar, recuperar e tentar novamente, ou encerrar após um número configurado de derrotas consecutivas. Definir tempos, critérios e valores padrão.
 - Em trio, personagens incapacitados permanecem fora do encontro até seu encerramento, salvo eventual habilidade de ressurreição; os sobreviventes podem continuar. Ressurreição e recuperação após vitória ainda dependem de detalhamento.
 - Consumíveis PvE são automáticos, sujeitos a gatilhos, estoque e recargas. Poções, alimentos e elixires são categorias propostas. Evitar duplicação ou consumo concorrente indevido no inventário compartilhado.
-- Arena usa estado de combate independente, com HP/MP iniciais completos e sem consumo de recursos ou interrupção do PvE; consumíveis proibidos inicialmente. Utilizar snapshots de builds como recomendação técnica. Empate ao atingir tempo máximo, ausência de normalização, matchmaking e recompensas consolidados na seção 14; duração exata e demais parâmetros permanecem pendentes. Definir também como expiração da atividade idle no meio de um encontro afeta custos e recompensas.
+- Arena usa estado de combate independente, com HP/MP iniciais completos e sem consumo de recursos ou interrupção do PvE; consumíveis proibidos inicialmente. Utilizar snapshots de builds como recomendação técnica. Empate ao atingir tempo máximo, ausência de normalização, matchmaking e recompensas consolidados na seção 14; duração exata e demais parâmetros permanecem pendentes.
+- **D-286.** Na expiração de uma atividade PvE ou no encerramento exigido por uma mudança de build, o servidor processa apenas os eventos anteriores ao corte. Encontros ainda abertos são encerrados sem recompensa. HP, MP e consumos já ocorridos permanecem aplicados. Depois de liquidar a atividade, a renovação manual começa outro período de 12 horas.
 
 ### 10.5. Direção visual e responsabilidades técnicas
 
@@ -746,7 +747,7 @@ O Phaser apresenta deslocamentos, ataques e animações no cenário; o motor Typ
 | Consumo concorrente do inventário compartilhado | Transações idempotentes, regras de alocação e ordem determinística. |
 | Escopo artístico excessivo | Atlas, reutilização de sprites e mapas; priorizar animações e equipamentos visíveis conforme MVP. |
 
-**Em aberto:** atributos secundários e fórmulas, coeficientes e limites de dano/defesa/velocidade, tempos de ataque/recarga/conjuração, prioridade de eventos simultâneos, funcionamento de suprema, catálogo de habilidades e efeitos, regras exatas de seleção de alvos, recuperação e consumíveis, duração máxima e derrota simultânea, parâmetros PvP (empate por tempo máximo aprovado na seção 14), retenção de replays, regras de expiração no meio de encontro e escopo artístico. As propostas numéricas exemplificadas na discussão não são valores oficiais.
+**Em aberto:** atributos secundários e fórmulas, coeficientes e limites de dano/defesa/velocidade, tempos de ataque/recarga/conjuração, prioridade de eventos simultâneos, funcionamento de suprema, catálogo de habilidades e efeitos, regras exatas de seleção de alvos, recuperação e consumíveis, duração máxima e derrota simultânea, parâmetros PvP (empate por tempo máximo aprovado na seção 14), retenção de replays e escopo artístico. As propostas numéricas exemplificadas na discussão não são valores oficiais.
 
 **Etapa seguinte:** equipamentos, itens, raridades e loot (consolidados na seção 11); detalhar atributos secundários, fórmulas e catálogo de habilidades em conjunto com os testes do motor.
 
@@ -1469,7 +1470,7 @@ Tipos: solo_combat, party_combat, gathering, crafting e dungeon. Solo/coleta/cra
 
 Fluxo proposto: (1) ler checkpoint, cursor, revisão, versões e reservas; (2) determinar limite elegível pelo mínimo entre horário autoritativo, expiração e interrupção; (3) simular lote limitado fora da transação de escrita; (4) bloquear registros relevantes e conferir revisões de todas as dependências mutáveis; (5) aplicar XP, ouro, loot e consumos e gravar settlement; (6) atualizar checkpoint e cursor; (7) commit único. Resultado obsoleto é descartado e recalculado; uma falha não gera recompensas parciais. O estado do gerador aleatório, relógio virtual, encontro, recursos, efeitos e recargas deve permitir retomar no mesmo instante. Exigir equivalência entre simulação em lote único e segmentada para os mesmos inputs e horizonte. Evitar logs completos de farming e processamentos sem progresso.
 
-Estados candidatos: running, stopping, completed, expired, cancelled. Fixar um instante de parada persistente (`stop_requested_at` ou equivalente) para que a liquidação não avance indefinidamente; expiração não libera participantes antes da liquidação. Erro técnico não equivale a derrota. Limites de processamento, política de encontro incompleto e transições definitivas ainda pendentes.
+Estados candidatos: running, stopping, completed, expired, cancelled. Fixar um instante de parada persistente (`stop_requested_at` ou equivalente) para que a liquidação não avance indefinidamente; expiração não libera participantes antes da liquidação. Erro técnico não equivale a derrota. D-286 define o tratamento do encontro incompleto e a renovação manual. Limites de processamento e outras transições definitivas permanecem pendentes.
 
 Mudanças manuais que afetem uma atividade (atributos, equipamentos, aprimoramento, habilidades e estratégia PvE) exigem reconciliação e encerramento prévios. Em trio, encerrar a atividade dos três. Mudanças exclusivamente PvP que não alteram o estado produtivo não devem interromper o PvE. Progressão natural obtida dentro da própria atividade deve ser tratada pelo motor na linha do tempo, sem cancelar automaticamente a atividade. Ação explícita de equipar e reiniciar pode simplificar a interface, mas não dispensa validações, nem permite renovação automática. Política de HP/MP, cancelamento e recuperação ao reiniciar deve evitar abusos.
 
@@ -1954,6 +1955,7 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-283 | 28/11/2026 | Equivalência entre processamento contínuo e segmentado. | Consolidada |
 | D-284 | 28/11/2026 | Versionamento de motor, conteúdo e schemas. | Consolidada |
 | D-285 | 28/11/2026 | Inicialização somente dos pacotes necessários ao Game Engine. | Consolidada |
+| D-286 | 28/11/2026 | Encontro PvE incompleto no corte da atividade encerra sem recompensa e preserva HP, MP e consumos anteriores ao corte. Renovação manual abre novo período de 12 horas após a liquidação. | Consolidada |
 
 ## 18. Histórico de versões
 
@@ -1981,6 +1983,8 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | 0.18.0 | 28/11/2026 | Consolidação das 20 decisões de modelagem e arquitetura (D-248 a D-267), seção 14E; entidades candidatas, reconciliação e reservas, auditoria, custódia, arena, versões e concorrência. Preservados os 247 registros anteriores. Próxima etapa: contratos e interfaces TypeScript. |
 
 | 0.19.0 | 28/11/2026 | Consolidação das 18 diretrizes dos contratos TypeScript (D-268 a D-285), seção 14F; fronteiras, tipos, efeitos, determinismo, checkpoints e versionamento. Preservados os 267 registros anteriores. Planejamento estrutural encerrado; próximo marco: Game Engine. |
+
+| 0.20.0 | 28/11/2026 | D-286 define o corte de encontros PvE incompletos na expiração ou na mudança de build e a renovação manual após liquidação. |
 
 ## 19. Manutenção deste documento
 
