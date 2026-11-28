@@ -1,0 +1,5 @@
+packages:
+  - apps/simulator
+  - packages/game-content
+  - packages/game-engine
+  - packages/game-types

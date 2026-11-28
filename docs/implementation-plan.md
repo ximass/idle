@@ -2,7 +2,7 @@
 
 > Versão do plano: 1.0.0 · 28/11/2026
 > Baseline: `medieval-rpg-projeto.md` v0.19.0 (D-001 a D-285)
-> Estado inicial: planejamento encerrado; implementação ainda não verificada/iniciada por este artefato.
+> Estado de implementação: M1.01 a M1.03 concluídas.
 
 ## 1. Objetivo e modo de uso
 
@@ -30,29 +30,41 @@ Referências principais: seções 8.6, 9.10, 10, 14A e 14F. Nenhuma dependência
 
 ### M1.01 — Bootstrap do workspace
 
-- [ ] Criar `package.json` raiz privado, `pnpm-workspace.yaml`, `tsconfig.base.json`, `.gitignore` e configuração do Vitest. Escolher Node LTS compatível, fixar versão de pnpm e versionar lockfile; não presumir versões já instaladas.
-- [ ] Inicializar apenas `packages/game-types`, `packages/game-content`, `packages/game-engine` e `apps/simulator`, com manifests privados, exports e dependências workspace explícitas.
-- [ ] Configurar TypeScript estrito (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`); escolher estratégia de módulos coerente e documentar como executar o CLI.
-- [ ] Criar scripts raiz `typecheck`, `test`, `build` e `lint` (este último com configuração mínima); incluir teste smoke e README curto de execução. Não criar infraestrutura de produção.
+- [x] Criar `package.json` raiz privado, `pnpm-workspace.yaml`, `tsconfig.base.json`, `.gitignore` e configuração do Vitest. Escolher Node LTS compatível, fixar versão de pnpm e versionar lockfile; não presumir versões já instaladas.
+- [x] Inicializar apenas `packages/game-types`, `packages/game-content`, `packages/game-engine` e `apps/simulator`, com manifests privados, exports e dependências workspace explícitas.
+- [x] Configurar TypeScript estrito (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`); escolher estratégia de módulos coerente e documentar como executar o CLI.
+- [x] Criar scripts raiz `typecheck`, `test`, `build` e `lint` (este último com configuração mínima); incluir teste smoke e README curto de execução. Não criar infraestrutura de produção.
 
 **Aceite:** instalação limpa via lockfile, scripts executáveis e aprovados; imports entre pacotes resolvem; nenhuma dependência de NestJS, PostgreSQL, Redis, Vue ou Phaser. Dependências sem ciclos: engine/content → types; CLI → engine/content. **Dependências:** nenhuma.
 
+**Verificação em 28/11/2026.** `pnpm install --frozen-lockfile`, `pnpm run typecheck`, `pnpm run build`, `pnpm run lint` e `pnpm run test` passaram com Node.js 26.13.1 e pnpm 11.25.0. O build seguiu a ordem das dependências e o lockfile confirma o grafo acima. O smoke importou engine e content pelo CLI compilado. A resolução de `game-types` foi verificada a partir de engine e content com `pnpm --filter @medieval-rpg/game-content --filter @medieval-rpg/game-engine exec node --input-type=module -e 'await import("@medieval-rpg/game-types")'`. `pnpm --filter @medieval-rpg/simulator start` confirmou a inicialização. O CLI terá cenários e relatórios na M1.08. A próxima tarefa é a M1.02.
+
 ### M1.02 — Contratos internos e conteúdo mínimo
 
-- [ ] Definir `PrimaryStats`, `SecondaryStats`, `ClassId`, `CharacterDefinition`, `WeaponProfile`, `StatModifier`, `VersionRef` e IDs/unidades. Usar a seção 14F como referência; o arquivo TypeScript de proposta fornecido separadamente pode ser aproveitado se disponível, mas não é obrigatório nem definitivo.
-- [ ] Definir contratos de entrada/saída, snapshots de personagens/monstros, builds, habilidades e efeitos necessários ao primeiro incremento. Representar PvE solo/trio e PvP trio/trio por uniões discriminadas. Fixtures diagnósticas podem utilizar um executor interno de duelos, sem abrir essa modalidade na API pública do jogo.
-- [ ] Criar conteúdo experimental versionado: três classes de referência, armas mínimas, um inimigo e regras iniciais. Identificar números experimentais explicitamente. Validar IDs únicos, referências, ranks, intervalos, unidades e compatibilidade de versões.
+- [x] Definir `PrimaryStats`, `SecondaryStats`, `ClassId`, `CharacterDefinition`, `WeaponProfile`, `StatModifier`, `VersionRef` e IDs/unidades. Usar a seção 14F como referência; o arquivo TypeScript de proposta fornecido separadamente pode ser aproveitado se disponível, mas não é obrigatório nem definitivo.
+- [x] Definir contratos de entrada/saída, snapshots de personagens/monstros, builds, habilidades e efeitos necessários ao primeiro incremento. Representar PvE solo/trio e PvP trio/trio por uniões discriminadas. Fixtures diagnósticas podem utilizar um executor interno de duelos, sem abrir essa modalidade na API pública do jogo.
+- [x] Criar conteúdo experimental versionado: três classes de referência, armas mínimas, um inimigo e regras iniciais. Identificar números experimentais explicitamente. Validar IDs únicos, referências, ranks, intervalos, unidades e compatibilidade de versões.
 
 **Aceite:** tipos compilam, fixtures válidas passam e casos inválidos são rejeitados; snapshots readonly e não mutados; nenhum catálogo privado importado pelo engine. **Dep.:** M1.01.
 
+**Verificação em 28/11/2026.** `pnpm run typecheck`, `pnpm run build`, `pnpm run lint` e `pnpm run test` passaram com Node.js 26.13.1 e pnpm 11.25.0. Os 21 testes incluem o smoke do CLI e os casos de `test/combat-data.test.ts` para versões, referências, unidades, ranks, slots e imutabilidade. A validação de regras, catálogo e snapshots também passou pelo JavaScript compilado em Node.js. O motor recebe o catálogo por parâmetro e importa apenas `game-types`.
+
+**Recorte.** O conteúdo `0.1.0-experimental.1` contém Guerreiro, Mago, Clérigo, quatro perfis de ataque básico, três habilidades e o encontro solo Mago contra Lobo. Bases, tempos, custos e coeficientes são experimentais. O crescimento das três classes segue D-157. A semente é um texto opaco até a M1.04. A formação é representada por tuplas readonly, com validação da equipe completa prevista na M1.06. A próxima tarefa é a M1.03.
+
 ### M1.03 — Atributos, modificadores e matemática
 
-- [ ] Implementar as funções puras de atributos primários, crescimento automático, pontos livres e secundários, com tabela das seis classes aprovada, mesmo que apenas três tenham fixtures jogáveis inicialmente.
-- [ ] Utilizar coeficientes experimentais da seção 9.10 como configuração injetada, nunca como números definitivos embutidos. Manter precisão e multiplicador crítico nas regras, não como atributos extras.
-- [ ] Definir política explícita de arredondamento, limites de inteiros seguros, conversões BigInt/number, BPS absoluto/relativo e resíduos fracionários. Testar ordem de aplicação de modificadores e recálculo quando máximos de HP/MP mudarem; política ainda não aprovada deve ser marcada experimental.
-- [ ] Implementar pipeline de dano físico e mágico, mitigação, acerto/evasão, crítico e bloqueio conforme fórmulas de referência; dano verdadeiro ignora defesas. Isolar subtipos e regras não calibradas.
+- [x] Implementar as funções puras de atributos primários, crescimento automático, pontos livres e secundários, com tabela das seis classes aprovada, mesmo que apenas três tenham fixtures jogáveis inicialmente.
+- [x] Utilizar coeficientes experimentais da seção 9.10 como configuração injetada, nunca como números definitivos embutidos. Manter precisão e multiplicador crítico nas regras, não como atributos extras.
+- [x] Definir política explícita de arredondamento, limites de inteiros seguros, conversões BigInt/number, BPS absoluto/relativo e resíduos fracionários. Testar ordem de aplicação de modificadores e recálculo quando máximos de HP/MP mudarem; política ainda não aprovada deve ser marcada experimental.
+- [x] Implementar pipeline de dano físico e mágico, mitigação, acerto/evasão, crítico e bloqueio conforme fórmulas de referência; dano verdadeiro ignora defesas. Isolar subtipos e regras não calibradas.
 
 **Aceite:** fixtures numéricas reproduzíveis, monotonicidade das fórmulas relevantes, ausência de NaN/overflow silencioso, limites de recursos válidos e bônus não aplicados duas vezes. Testes de borda, incluindo nível 1 e valores extremos. **Dep.:** M1.02.
+
+**Verificação em 28/11/2026.** `pnpm run typecheck`, `pnpm run build`, `pnpm run lint` e `pnpm run test` passaram com Node.js 26.13.1 e pnpm 11.25.0. Os 44 testes incluem vetores das seis classes, monotonicidade, ordem dos modificadores, limites de HP/MP, dano e regeneração segmentada. Os exports compilados também reproduziram os atributos da fixture do Mago e o ataque básico contra o Lobo, com 38 de dano e resíduo de 0,7114. As regras numéricas estão no motor `0.1.0-experimental.2`, associado ao conteúdo `0.1.0-experimental.1`.
+
+**Política numérica experimental.** O orçamento livre parte de zero no nível 1. Em cada grupo de modificadores, somar os absolutos, aplicar de uma vez a soma dos relativos e arredondar para baixo. Aplicar o grupo permanente antes do temporário. Derivar os secundários a partir dos primários efetivos, aplicar cada grupo de modificadores secundários uma vez e então aplicar os limites. Usar inteiros seguros nas fronteiras e BigInt nos intermediários. Arredondar os BPS naturais ao mais próximo, com empate para cima, e a mitigação para baixo. Arredondar custos de mana e intervalos básicos para cima.
+
+**Recursos e dano.** Preservar HP/MP atuais até os novos máximos. Carregar o resíduo de dano com escala de 10¹⁶ e o de regeneração de mana com escala de 10⁷, ambos como BigInt. Zerar o resíduo de mana ao atingir o máximo. O executor recebe a responsabilidade pela aplicação de dano ao HP e pelo armazenamento dos resíduos. O dano verdadeiro aplica diretamente o valor fixo. Os subtipos mágicos ficam para calibração posterior. A próxima tarefa é a M1.04, que fornece os sorteios determinísticos.
 
 ### M1.04 — PRNG determinístico e serializável
 
@@ -208,10 +220,10 @@ Os números abaixo são referências experimentais do planejamento, não condiç
 - [ ] Dados e cálculos validados, sem dependências circulares ou violações das fronteiras de pacotes.
 - [ ] Nenhum segredo, artefato gerado desnecessário ou mudança destrutiva incluído.
 
-Formato sugerido de registro: `ID | estado | evidência (comandos/arquivos) | pendências | próximo passo`. Os estados acima são todos pendentes; este arquivo não comprova que qualquer código já exista.
+Formato sugerido de registro: `ID | estado | evidência (comandos/arquivos) | pendências | próximo passo`.
 
 ## 10. Fora do escopo inicial
 
 Não implementar monetização, loja, assinaturas, passe, pagamentos, temporadas e reset sazonal, guildas, torneios, chat, amigos, mensagens, eventos mundiais, conjuntos de equipamentos, gemas, encantamentos, dificuldades superiores de dungeon, ordens de compra, comércio direto ou apps nativos. Funcionalidades desejáveis (bestiário, auto-reciclagem, fragmentos, rankings secundários, conquistas gerais) somente após o essencial e com revisão de prioridade. Não criar infraestrutura antecipada para a visão futura.
 
-**Primeira tarefa executável:** M1.01 — Bootstrap do workspace. Não iniciar backend ou frontend neste passo.
+**Próxima tarefa executável** — M1.04, PRNG determinístico e serializável.
