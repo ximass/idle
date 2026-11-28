@@ -1,5 +1,9 @@
 packages:
+  - apps/api
   - apps/simulator
   - packages/game-content
   - packages/game-engine
   - packages/game-types
+
+allowBuilds:
+  esbuild@0.18.20 || 0.25.12 || 0.28.2: true

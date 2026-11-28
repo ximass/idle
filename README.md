@@ -10,6 +10,29 @@ pnpm run build
 pnpm --filter @medieval-rpg/simulator start --help
 ```
 
+## API e PostgreSQL local
+
+Com Docker e Docker Compose, copie o exemplo para `.env` na raiz. As portas padrão são `3000` para a API e `5432` para PostgreSQL, ambas em loopback. Se mudar `POSTGRES_PORT` ou `POSTGRES_PASSWORD`, ajuste também as URLs do banco no `.env`. Codifique caracteres reservados da senha nas URLs.
+
+```sh
+cp .env.example .env
+docker compose up -d --wait
+pnpm run build
+pnpm --filter @medieval-rpg/api db:migrate
+pnpm --filter @medieval-rpg/api start
+```
+
+Em outro terminal, `curl -i http://127.0.0.1:3000/health` retorna `200` com `{"status":"ok"}` quando a consulta a PostgreSQL funciona e `503` com `{"status":"unavailable"}` quando falha. O Compose inicia apenas PostgreSQL 18.7. `docker compose down` para o serviço e preserva o volume de dados.
+
+O schema do jogo é `game`. Para gerar uma migration após alterar `apps/api/src/db/schema.ts`, use `pnpm --filter @medieval-rpg/api db:generate --name <nome>`. Revise e versione o SQL e os metadados gerados em `apps/api/drizzle/`. `pnpm --filter @medieval-rpg/api db:check` valida o histórico local. `db:migrate` aplica as migrations pendentes de `DATABASE_URL`. Execute-o antes de iniciar a API após mudanças de schema.
+
+Para testar com PostgreSQL real, crie o banco de testes uma vez e rode o teste após o build. O comando usa `TEST_DATABASE_URL` para executar migrations em paralelo, conferir que cada uma foi aplicada uma vez e consultar a rota de saúde.
+
+```sh
+docker compose exec postgres createdb -U medieval_rpg medieval_rpg_test
+pnpm --filter @medieval-rpg/api test:db
+```
+
 ## Simulador
 
 O CLI executa o motor com fixtures experimentais para Guerreiro, Mago e Clérigo. Os cenários disponíveis são `diagnostic-duel`, `pve-solo`, `pve-trio` e `pvp-trio`. O duelo é um diagnóstico interno. O PvP usa um trio espelhado. A equipe de referência alterna entre ataque e defesa no duelo e no PvP.
@@ -49,4 +72,4 @@ pnpm run lint
 
 O projeto usa TypeScript estrito com ESM e resolução `NodeNext`. Use a extensão `.js` nos imports relativos entre fontes TypeScript e o nome do pacote nos imports entre workspaces. O build emite JavaScript e declarações em `dist/` na ordem das dependências. O Vitest roda em Node.js e o teste smoke executa o CLI após o build.
 
-Consulte o [plano de implementação](docs/implementation-plan.md) para acompanhar o Marco 1.
+Consulte o [plano de implementação](docs/implementation-plan.md) para acompanhar os marcos.

@@ -12,13 +12,13 @@ Desenvolver um RPG idle online de fantasia medieval clássica, com progressão a
 
 ## Fase atual
 
-Marco 1 — Game Engine. Inicializar somente o workspace pnpm, `packages/game-types`, `packages/game-content`, `packages/game-engine` e `apps/simulator`, conforme as tarefas do plano. Guerreiro, Mago e Clérigo são classes de referência, não uma redução das seis classes do MVP público.
+Marco 2 — Vertical Slice. Introduzir API, persistência e interface na ordem do plano para entregar o primeiro ciclo jogável. Guerreiro, Mago e Clérigo foram as classes de referência do Marco 1. O MVP público mantém seis classes.
 
-Não inicializar NestJS, Vue, Phaser, Drizzle, PostgreSQL, Redis, BullMQ, Socket.IO, infraestrutura de deploy ou assets de produção neste marco. Introduzir cada componente quando sua tarefa e dependências justificarem. Não criar módulos vazios para funcionalidades futuras.
+Introduzir cada componente quando sua tarefa e dependências justificarem. Não criar módulos vazios para funcionalidades futuras.
 
 ## Arquitetura e dependências
 
-- Monorepo TypeScript com pnpm workspaces; monólito modular NestJS + Fastify no marco posterior.
+- Monorepo TypeScript com pnpm workspaces; monólito modular NestJS + Fastify em `apps/api`.
 - `game-types`: tipos internos, sem dependências de frameworks. `game-content`: conteúdo e regras declarativos versionados. `game-engine`: regras puras, recebe conteúdo e regras como parâmetros; não importa o catálogo de produção.
 - `apps/simulator`: CLI e experimentos usando exatamente o mesmo motor que será utilizado pelo backend. I/O, arquivos, relatórios e paralelismo ficam fora do motor.
 - `contracts`: DTOs públicos e schemas Zod quando houver API. Frontend não importa motor nem conteúdo privado. Vue/Vite/Tailwind/Pinia para interface; Phaser apenas apresentação e replay.
