@@ -3,7 +3,8 @@
   "compilerOptions": {
     "types": ["node"],
     "paths": {
-      "@medieval-rpg/game-*": ["../../packages/game-*/src/index.ts"]
+      "@medieval-rpg/game-*": ["../../packages/game-*/src/index.ts"],
+      "@medieval-rpg/contracts": ["../../packages/contracts/src/index.ts"]
     },
     "experimentalDecorators": true,
     "skipLibCheck": true

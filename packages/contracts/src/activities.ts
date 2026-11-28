@@ -1,0 +1,116 @@
+import { z } from "zod";
+import { classId } from "./characters.js";
+import { decimalString } from "./common.js";
+
+/** Duração máxima de uma atividade produtiva, em milissegundos. */
+export const activityDurationMs = 43_200_000;
+
+const positiveDecimal = z.string().regex(/^[1-9][0-9]{0,18}$/)
+  .refine((value) => BigInt(value) <= 9_223_372_036_854_775_807n);
+
+export const activityStack = z.object({ itemId: z.string(), quantity: decimalString });
+
+export const startActivityRequest = z.strictObject({
+  characterId: z.uuidv7(),
+  locationId: z.string().min(1).max(64),
+  reserved: z.array(z.strictObject({ itemId: z.string().min(1).max(64), quantity: positiveDecimal })).max(16).default([]),
+});
+
+export const location = z.object({
+  id: z.string(),
+  mode: z.literal("solo"),
+  minimumLevel: z.int().positive(),
+  reservableItems: z.array(z.string()),
+});
+
+export const locationList = z.array(location);
+
+const count = z.int().nonnegative();
+
+/** Resultado acumulado das liquidações confirmadas pelo servidor. */
+export const activityResult = z.object({
+  experience: decimalString,
+  gold: decimalString,
+  loot: z.array(activityStack),
+  equipmentGrants: z.array(z.string()),
+  consumed: z.array(activityStack),
+  returned: z.array(activityStack),
+  victories: count,
+  defeats: count,
+  draws: count,
+  interrupted: count,
+  /** Maior nível alcançado no período; `null` quando nenhum lote informou nível. */
+  level: z.int().positive().nullable(),
+});
+
+export const activity = z.object({
+  id: z.uuidv7(),
+  characterId: z.uuidv7(),
+  runnerId: z.string(),
+  locationId: z.string().nullable(),
+  startedAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime(),
+  processedMs: count,
+  stopMs: count.nullable(),
+  finishedAt: z.iso.datetime().nullable(),
+  result: activityResult,
+});
+
+export const activityList = z.array(activity);
+
+export const offlineReport = z.object({
+  since: z.iso.datetime(),
+  generatedAt: z.iso.datetime(),
+  characters: z.array(activityResult.extend({
+    characterId: z.uuidv7(),
+    finishedActivities: count,
+  })),
+});
+
+export const replayCombatant = z.object({
+  id: z.string(),
+  side: z.enum(["player", "enemy"]),
+  classId: classId.nullable(),
+  monsterId: z.string().nullable(),
+  level: z.int().positive(),
+  maxHp: z.int().positive(),
+  maxMp: z.int().nonnegative(),
+  hp: z.int().nonnegative(),
+  mp: z.int().nonnegative(),
+});
+
+export const replayEvent = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("attack"),
+    atMs: count,
+    sourceId: z.string(),
+    targetId: z.string(),
+    hit: z.boolean(),
+    critical: z.boolean(),
+    blocked: z.boolean(),
+    damage: count,
+  }),
+  z.object({ kind: z.literal("heal"), atMs: count, sourceId: z.string(), targetId: z.string(), amount: count }),
+  z.object({ kind: z.literal("knockout"), atMs: count, combatantId: z.string() }),
+]);
+
+/** Eventos confirmados de um encontro, reproduzidos pelo servidor; o cliente não recalcula o resultado. */
+export const encounterReplay = z.object({
+  activityId: z.uuidv7(),
+  encounterIndex: count,
+  monsterId: z.string(),
+  startedAtMs: count,
+  durationMs: count,
+  outcome: z.enum(["victory", "defeat", "draw"]),
+  combatants: z.array(replayCombatant),
+  events: z.array(replayEvent),
+});
+
+export type StartActivityRequest = z.input<typeof startActivityRequest>;
+export type Location = z.infer<typeof location>;
+export type ActivityResult = z.infer<typeof activityResult>;
+export type Activity = z.infer<typeof activity>;
+export type OfflineReport = z.infer<typeof offlineReport>;
+export type ReplayCombatant = z.infer<typeof replayCombatant>;
+export type ReplayEvent = z.infer<typeof replayEvent>;
+export type EncounterReplay = z.infer<typeof encounterReplay>;

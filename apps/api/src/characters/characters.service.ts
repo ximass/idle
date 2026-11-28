@@ -1,14 +1,14 @@
-import { experimentalBalancedContent, experimentalBalancedRules } from "@medieval-rpg/game-content";
-import { calculateCharacterStats, earnedFreeAttributePoints } from "@medieval-rpg/game-engine";
-import { type ClassId, type CombatBuild, type PrimaryStats, primaryStatNames } from "@medieval-rpg/game-types";
+import { verticalSliceContent, verticalSliceRules } from "@medieval-rpg/game-content";
+import { calculateCharacterStats, earnedFreeAttributePoints, reconcileCombatResources } from "@medieval-rpg/game-engine";
+import { type ClassId, type CombatBuild, type CombatResources, type PrimaryStats, primaryStatNames } from "@medieval-rpg/game-types";
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { ActivitiesService } from "../activities/activities.service.js";
-import { DatabaseService } from "../db/database.service.js";
-import { characterBuilds, characters } from "../db/schema.js";
+import { DatabaseService, type DatabaseTransaction } from "../db/database.service.js";
+import { characterBuilds, characterResources, characters } from "../db/schema.js";
 import { releaseCharacterEquipment } from "../economy/equipment.service.js";
 import { activeCharacter } from "./active-character.js";
-import { allocatedPoints, initialWeapon, readCombatWeapon } from "./combat-profile.js";
+import { type CombatProfile, allocatedPoints, initialWeapon, readCombatProfile, readCombatProfiles } from "./combat-profile.js";
 
 interface NewCharacter {
   readonly classId: ClassId;
@@ -28,23 +28,37 @@ function projectBuild({ id, mode, revision }: BuildRow, weaponId: string) {
   return { id, mode, revision, ...basicBuild };
 }
 
-function projectCharacter(character: CharacterRow) {
+// Atributos efetivos com o equipamento; HP e MP ausentes valem o máximo.
+function projectCharacter(character: CharacterRow, profile: CombatProfile, resources: CombatResources | null) {
   const { id, classId, name, slot, level, experience } = character;
-  const definition = experimentalBalancedContent.characters.find((entry) => entry.id === classId);
+  const definition = verticalSliceContent.characters.find((entry) => entry.id === classId);
   if (definition === undefined) throw new Error("Definição experimental da classe ausente.");
 
   const allocated = allocatedPoints(character);
-  const stats = calculateCharacterStats({ definition, level, allocated }, experimentalBalancedRules);
+  const stats = calculateCharacterStats({ definition, level, allocated }, verticalSliceRules, { permanent: profile.modifiers });
+  const { maxHp, maxMp } = stats.secondaryStats;
   return {
     id, classId, name, slot, level,
     experience: experience.toString(),
+    resources: resources === null ? { hp: maxHp, mp: maxMp } : reconcileCombatResources(resources, stats.secondaryStats),
     attributes: {
       allocated,
       availablePoints: Number(earnedFreeAttributePoints(level) - totalAllocated(allocated)),
       ...stats,
-      versions: experimentalBalancedRules.versions,
+      versions: verticalSliceRules.versions,
     },
   };
+}
+
+async function readResources(tx: DatabaseTransaction, ids: readonly string[]) {
+  const rows = ids.length === 0 ? [] : await tx.select().from(characterResources)
+    .where(inArray(characterResources.characterId, [...ids]));
+  return new Map(rows.map(({ characterId, hp, mp }) => [characterId, { hp, mp }]));
+}
+
+async function projectStored(tx: DatabaseTransaction, character: CharacterRow) {
+  const profile = await readCombatProfile(tx, character.id, character.classId);
+  return { profile, projection: projectCharacter(character, profile, (await readResources(tx, [character.id])).get(character.id) ?? null) };
 }
 
 @Injectable()
@@ -68,15 +82,24 @@ export class CharactersService {
         { characterId: character.id, mode: "pve" },
         { characterId: character.id, mode: "pvp" },
       ]).returning();
-      return { ...projectCharacter(character), builds: builds.map((build) => projectBuild(build, weaponId)) };
+      const profile = { weaponId, modifiers: [] };
+      return { ...projectCharacter(character, profile, null), builds: builds.map((build) => projectBuild(build, weaponId)) };
     });
   }
 
   async list(accountId: string) {
-    const rows = await this.database.db.select().from(characters)
-      .where(and(eq(characters.accountId, accountId), isNull(characters.deletedAt)))
-      .orderBy(characters.slot);
-    return rows.map(projectCharacter);
+    return this.database.db.transaction(async (tx) => {
+      const rows = await tx.select().from(characters)
+        .where(and(eq(characters.accountId, accountId), isNull(characters.deletedAt)))
+        .orderBy(characters.slot);
+      const profiles = await readCombatProfiles(tx, rows);
+      const resources = await readResources(tx, rows.map(({ id }) => id));
+      return rows.map((row) => {
+        const profile = profiles.get(row.id);
+        if (profile === undefined) throw new Error("Perfil de combate indisponível.");
+        return projectCharacter(row, profile, resources.get(row.id) ?? null);
+      });
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
   }
 
   async get(accountId: string, id: string) {
@@ -84,11 +107,10 @@ export class CharactersService {
       const [character] = await tx.select().from(characters).where(activeCharacter(accountId, id));
       if (character === undefined) throw new NotFoundException("Personagem indisponível.");
 
-      const weaponId = await readCombatWeapon(tx, id, character.classId);
-
+      const { profile, projection } = await projectStored(tx, character);
       const builds = await tx.select().from(characterBuilds)
         .where(eq(characterBuilds.characterId, id)).orderBy(characterBuilds.mode);
-      return { ...projectCharacter(character), builds: builds.map((build) => projectBuild(build, weaponId)) };
+      return { ...projection, builds: builds.map((build) => projectBuild(build, profile.weaponId)) };
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
   }
 
@@ -103,13 +125,13 @@ export class CharactersService {
         throw new BadRequestException("A distribuição deve preservar os pontos já investidos.");
       }
       if (primaryStatNames.every((stat) => allocated[stat] === character[stat])) {
-        return projectCharacter(character);
+        return (await projectStored(tx, character)).projection;
       }
       await requireInactive();
       const [updated] = await tx.update(characters).set({ ...allocated, updatedAt: sql`now()` })
         .where(eq(characters.id, id)).returning();
       if (updated === undefined) throw new Error("Falha ao gravar atributos.");
-      return projectCharacter(updated);
+      return (await projectStored(tx, updated)).projection;
     });
   }
 

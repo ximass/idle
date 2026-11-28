@@ -59,7 +59,7 @@ O Vertical Slice aceita `warrior`, `mage` e `cleric` nos slots 1 a 3. O personag
 | `PUT /characters/:id/equipment/:slot` | Bearer, `Idempotency-Key`, `equipmentId` | `204` após equipar ou substituir o item no slot |
 | `DELETE /characters/:id/equipment/:slot` | Bearer e `Idempotency-Key` | `204` após liberar o slot |
 
-O ouro e as quantidades são strings decimais. Cada instância de equipamento informa `id`, `definitionId`, `definitionVersion` e `equipped`, que vale `null` quando livre ou contém `characterId` e `slot`. O equipamento é compartilhado entre as builds PvE e PvP do personagem. Ao excluir um personagem, seus equipamentos ficam livres no inventário da conta.
+O ouro e as quantidades são strings decimais. Cada instância de equipamento informa `id`, `definitionId`, `definitionVersion`, os requisitos públicos da definição (`slot`, `classes`, `minimumLevel`), seus `modifiers` e `equipped`, que vale `null` quando livre ou contém `characterId` e `slot`. O equipamento é compartilhado entre as builds PvE e PvP do personagem. Ao excluir um personagem, seus equipamentos ficam livres no inventário da conta.
 
 Gere um UUID para cada intenção de equipar ou desequipar e reenvie a mesma chave no cabeçalho `Idempotency-Key` ao repetir a requisição. Reutilizar uma chave da conta com outro personagem, slot ou item retorna `409`. O servidor verifica a propriedade e os requisitos do equipamento pelo catálogo experimental do Vertical Slice.
 
@@ -67,7 +67,53 @@ As contas começam com ouro zero e inventário vazio. O servidor registra crédi
 
 ### Atividades e liquidação
 
-A M2.04 entrega o serviço interno de atividades solo, com checkpoints de combate, reservas e liquidação. A M2.05 conecta a primeira localidade jogável a esse serviço. Para validar a simulação de 12 horas, o corte de encontros e a retomada após falha, rode `pnpm --filter @medieval-rpg/api test:db` com PostgreSQL conforme a configuração acima.
+| Método e rota | Entrada | Resultado |
+| --- | --- | --- |
+| `POST /activities` | Bearer, `Idempotency-Key`, `characterId`, `locationId`, `reserved` opcional | `201` com a atividade iniciada |
+| `GET /activities` | Bearer | `200` com as atividades ainda não liquidadas da conta |
+| `GET /activities/latest` | Bearer | `200` com a última atividade de cada personagem ativo, aberta ou encerrada, sem reconciliar |
+| `GET /activities/locations` | Bearer | `200` com as localidades, o nível mínimo e os itens que podem ser reservados |
+| `GET /activities/report?since=<ISO 8601>` | Bearer | `200` com o resultado liquidado por personagem após `since`, limitado aos últimos 30 dias |
+| `GET /activities/:id` | Bearer | `200` após reconciliar até o horário do servidor ou o prazo |
+| `GET /activities/:id/replay` | Bearer | `200` com os eventos do último encontro concluído; `404` antes do primeiro |
+| `POST /activities/:id/stop` | Bearer | `200` após liquidar até o instante da parada |
+
+Cada atividade inclui `result`, a soma das liquidações: XP, ouro, itens, equipamentos, consumo, devolução, vitórias, derrotas, empates, interrupções e o maior nível alcançado. O relatório offline usa o relógio do serviço de atividades e devolve `generatedAt`, que serve como próximo `since`. Ele só descreve o que já foi liquidado e não concede nada.
+
+O replay reproduz no servidor o último encontro concluído de cada lote, a partir da entrada gravada na liquidação, e confere duração e desfecho antes de responder. A resposta traz apenas combatentes e eventos públicos de ataque, cura e queda; a semente não sai do servidor.
+
+A localidade do Vertical Slice é `green-fields`, a partir do nível 1. Cada atividade dura no máximo 12 horas. O servidor processa os encontros quando a atividade é consultada, parada ou alterada por uma mudança de build. `reserved` aceita somente `minor-health-potion`, com quantidade em string decimal. As poções saem do estoque livre no início, e o saldo não usado volta ao inventário no encerramento. Três derrotas ou empates seguidos encerram a atividade antes do prazo. Os parâmetros experimentais estão em D-287.
+
+Para validar as 12 horas, o corte de encontros e a retomada após falha, rode `pnpm --filter @medieval-rpg/api test:db` com PostgreSQL conforme a configuração acima.
+
+## Interface web
+
+`apps/web` usa Vue, Vite, Tailwind CSS e Pinia. A interface consome somente `@medieval-rpg/contracts`, que reúne os schemas Zod das requisições e respostas públicas, e valida cada resposta antes de exibi-la. O servidor de desenvolvimento encaminha `/api` para a API em `http://127.0.0.1:3000`; use `WEB_API_TARGET` para outro endereço.
+
+```sh
+pnpm run build
+pnpm --filter @medieval-rpg/api start
+pnpm --filter @medieval-rpg/web dev
+```
+
+A interface abre em `http://127.0.0.1:5173`. O token da sessão fica no `localStorage` do navegador e é descartado no logout ou quando a API responde `401`.
+
+Ao abrir a página, a interface carrega a última atividade de cada personagem, reconcilia as abertas e mostra o relatório do período desde a última visualização neste navegador. Enquanto a página está visível, ela sincroniza a cada 60 s. O replay do último combate usa Phaser, carregado só nessa tela, com velocidades 1x, 2x e 4x, salto ao resultado e modo simplificado sem animação. A renderização dorme com a aba oculta.
+
+Abaixo de 768 px a navegação fica na base da tela e os diálogos abrem como bottom sheet. A partir de 768 px a navegação passa para a lateral e os diálogos viram modais centralizados. A partir de 1280 px o painel da equipe fica sempre visível à direita. A largura mínima suportada é 320 px.
+
+Os testes de Playwright simulam a API com fixtures validadas pelos contratos. Eles verificam os fluxos principais, a ausência de rolagem horizontal e a geometria dos diálogos em 320, 390, 768, 1280 e 1440 px. As capturas de cada largura ficam em `apps/web/test-results/screens/` para revisão visual.
+
+```sh
+pnpm --filter @medieval-rpg/web exec playwright install chromium
+pnpm --filter @medieval-rpg/web test:e2e
+```
+
+O fluxo completo do Vertical Slice roda pela interface com a API compilada e o banco de testes: cadastro, login, recrutamento, atividade, retorno com relatório, replay, equipamento obtido e reinício. `apps/api/test/e2e-server.mjs` aplica as migrations em `TEST_DATABASE_URL`, registra uma variante de teste de Campos Verdes com botas garantidas e aceita `POST /test/clock` para avançar o relógio. Esse servidor só existe para o teste e não é usado por `src/main.ts`.
+
+```sh
+pnpm --filter @medieval-rpg/web test:flow
+```
 
 ## Simulador
 

@@ -1,0 +1,287 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import { useRoute } from "vue-router";
+import { describeError } from "../api/client";
+import RecruitDialog from "../dialogs/RecruitDialog.vue";
+import RenewDialog from "../dialogs/RenewDialog.vue";
+import ReportDialog from "../dialogs/ReportDialog.vue";
+import { useActivitiesStore } from "../stores/activities";
+import { useInventoryStore } from "../stores/inventory";
+import { useRosterStore } from "../stores/roster";
+import { useSessionStore } from "../stores/session";
+import AdaptiveDialog from "./AdaptiveDialog.vue";
+import GoldAmount from "./GoldAmount.vue";
+import type { IconName } from "./icons";
+import PixelIcon from "./PixelIcon.vue";
+import TeamRoster from "./TeamRoster.vue";
+
+const route = useRoute();
+const session = useSessionStore();
+const roster = useRosterStore();
+const inventory = useInventoryStore();
+const activities = useActivitiesStore();
+
+const moreOpen = ref(false);
+const failure = ref<string | null>(null);
+
+interface NavItem {
+  readonly name: "home" | "team" | "inventory";
+  readonly label: string;
+  readonly icon: IconName;
+}
+
+const navItems: readonly NavItem[] = [
+  { name: "home", label: "Início", icon: "keep" },
+  { name: "team", label: "Equipe", icon: "party" },
+  { name: "inventory", label: "Inventário", icon: "bag" },
+];
+
+const section = computed(() => (route.name === "character" ? "team" : route.name));
+const title = computed(() => route.meta.title ?? "");
+
+/** Intervalo moderado de polling enquanto a página está visível (REST antes de WebSocket). */
+const syncIntervalMs = 60_000;
+let timer: ReturnType<typeof setInterval> | undefined;
+
+async function load(): Promise<void> {
+  failure.value = null;
+  try {
+    await Promise.all([roster.load(), inventory.load()]);
+    // O retorno reconcilia as atividades antes do relatório, que só lista o que foi liquidado.
+    await activities.sync();
+    await activities.loadReport();
+  } catch (error) {
+    failure.value = describeError(error);
+  }
+}
+
+async function refresh(): Promise<void> {
+  if (document.hidden || activities.syncing) return;
+  try {
+    await activities.sync();
+  } catch (error) {
+    failure.value = describeError(error);
+  }
+}
+
+async function onVisibility(): Promise<void> {
+  if (document.hidden) return;
+  await refresh();
+  await activities.loadReport().catch(() => undefined);
+}
+
+async function logout(): Promise<void> {
+  moreOpen.value = false;
+  await session.logout();
+}
+
+onMounted(() => {
+  void load();
+  timer = setInterval(refresh, syncIntervalMs);
+  document.addEventListener("visibilitychange", onVisibility);
+});
+
+onUnmounted(() => {
+  clearInterval(timer);
+  document.removeEventListener("visibilitychange", onVisibility);
+});
+</script>
+
+<template>
+  <div class="shell min-h-dvh">
+    <aside class="rail hidden md:flex">
+      <RouterLink to="/" class="flex items-center gap-2.5 px-5 py-5 text-gold">
+        <PixelIcon name="sword" :size="24" />
+        <span class="font-display text-heading leading-none text-parchment">RPG Idle Medieval</span>
+      </RouterLink>
+      <nav aria-label="Principal" class="grid gap-1 px-3">
+        <RouterLink
+          v-for="item in navItems"
+          :key="item.name"
+          :to="{ name: item.name }"
+          class="rail-link"
+          :aria-current="section === item.name ? 'page' : undefined"
+        >
+          <PixelIcon :name="item.icon" />
+          <span>{{ item.label }}</span>
+        </RouterLink>
+      </nav>
+      <div class="mt-auto border-t border-iron px-5 py-4">
+        <p class="truncate text-sm text-ash" :title="session.account?.email">{{ session.account?.email }}</p>
+        <button type="button" class="mt-2 font-bold text-bone underline decoration-iron-strong underline-offset-4 hover:decoration-gold" @click="logout">
+          Sair
+        </button>
+      </div>
+    </aside>
+
+    <div class="flex min-w-0 flex-col">
+      <header class="topbar">
+        <h1 class="min-w-0 truncate text-heading md:text-title">{{ title }}</h1>
+        <GoldAmount :amount="inventory.inventory?.gold ?? null" />
+      </header>
+      <main class="min-w-0 flex-1 px-4 pt-5 pb-28 md:px-8 md:pb-12">
+        <div v-if="failure" role="alert" class="pixel-frame mb-5 flex flex-wrap items-center gap-3 p-4 [--frame-line:var(--color-blood)]">
+          <p class="min-w-0 flex-1 text-ember">{{ failure }}</p>
+          <button type="button" class="btn btn-secondary pixel-frame" @click="load">Tentar de novo</button>
+        </div>
+        <RouterView />
+      </main>
+    </div>
+
+    <aside class="team-panel hidden xl:block" aria-labelledby="team-panel-title">
+      <h2 id="team-panel-title" class="px-5 pt-6 pb-3 text-heading">Sua equipe</h2>
+      <div class="px-4 pb-6">
+        <TeamRoster />
+      </div>
+    </aside>
+
+    <nav aria-label="Principal" class="tabbar">
+      <RouterLink
+        v-for="item in navItems"
+        :key="item.name"
+        :to="{ name: item.name }"
+        class="tab"
+        :aria-current="section === item.name ? 'page' : undefined"
+      >
+        <PixelIcon :name="item.icon" />
+        <span>{{ item.label }}</span>
+      </RouterLink>
+      <button type="button" class="tab" :aria-expanded="moreOpen" @click="moreOpen = true">
+        <PixelIcon name="more" />
+        <span>Mais</span>
+      </button>
+    </nav>
+
+    <AdaptiveDialog v-model:open="moreOpen" title="Mais">
+      <p class="text-sm text-ash">Conectado como</p>
+      <p class="break-all font-bold">{{ session.account?.email }}</p>
+      <template #footer>
+        <button type="button" class="btn btn-secondary pixel-frame" @click="logout">Sair da conta</button>
+      </template>
+    </AdaptiveDialog>
+
+    <RecruitDialog />
+    <RenewDialog />
+    <ReportDialog />
+  </div>
+</template>
+
+<style scoped>
+@media (width >= 48rem) {
+  .shell {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+  }
+}
+
+@media (width >= 80rem) {
+  .shell {
+    grid-template-columns: 15rem minmax(0, 1fr) 20rem;
+  }
+}
+
+.rail,
+.team-panel {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow-y: auto;
+  background: var(--color-crypt);
+}
+
+.rail {
+  flex-direction: column;
+  border-right: 1px solid var(--color-iron);
+}
+
+.team-panel {
+  border-left: 1px solid var(--color-iron);
+}
+
+.rail-link {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid transparent;
+  color: var(--color-ash);
+  font-weight: 700;
+}
+
+.rail-link:hover {
+  color: var(--color-bone);
+}
+
+.rail-link[aria-current="page"] {
+  border-left-color: var(--color-gold);
+  background: var(--color-slate);
+  color: var(--color-parchment);
+}
+
+.rail-link[aria-current="page"] svg {
+  color: var(--color-gold);
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  min-height: 3.5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--color-iron);
+  background: var(--color-ink);
+}
+
+@media (width >= 48rem) {
+  .topbar {
+    min-height: 4.5rem;
+    padding-inline: 2rem;
+  }
+}
+
+.tabbar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--color-iron);
+  background: var(--color-crypt);
+}
+
+/* Estilos sem camada vencem os utilitários do Tailwind; a visibilidade fica aqui. */
+@media (width >= 48rem) {
+  .tabbar {
+    display: none;
+  }
+}
+
+.tab {
+  display: flex;
+  min-height: 3.5rem;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  border-top: 3px solid transparent;
+  color: var(--color-ash);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.tab[aria-current="page"] {
+  border-top-color: var(--color-gold);
+  color: var(--color-parchment);
+}
+
+.tab[aria-current="page"] svg {
+  color: var(--color-gold);
+}
+</style>

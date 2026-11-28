@@ -178,7 +178,8 @@ export const inventoryMovements = gameSchema.table("inventory_movements", {
     end`),
 ]);
 
-export const activityDurationMs = 43_200_000;
+/** Fonte única em `@medieval-rpg/contracts`; reexportada para os módulos que já importam daqui. */
+export { activityDurationMs } from "@medieval-rpg/contracts";
 
 export const characterResources = gameSchema.table("character_resources", {
   characterId: uuid("character_id").primaryKey().references(() => characters.id),

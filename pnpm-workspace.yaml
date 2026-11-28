@@ -1,6 +1,8 @@
 packages:
   - apps/api
   - apps/simulator
+  - apps/web
+  - packages/contracts
   - packages/game-content
   - packages/game-engine
   - packages/game-types

@@ -1,0 +1,287 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { greenFields, verticalSliceActivityRules, verticalSliceContent, verticalSliceRules } from "@medieval-rpg/game-content";
+import { Pool } from "pg";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { z } from "zod";
+import { InvalidEncounterInputError } from "../src/activities/pve-encounter-input.js";
+import { createPveRunner, greenFieldsRunner } from "../src/activities/pve-runner.js";
+import { createApp } from "../src/app.js";
+import { DatabaseService } from "../src/db/database.service.js";
+import { activityDurationMs } from "../src/db/schema.js";
+import { applyAssetChanges } from "../src/economy/asset-changes.js";
+import { migrateTestDatabase, testDatabaseUrl } from "./postgres.js";
+
+const url = testDatabaseUrl();
+const pool = new Pool({ connectionString: url, connectionTimeoutMillis: 2_000 });
+const epoch = Date.UTC(2026, 10, 29);
+const potion = verticalSliceActivityRules.potion.itemId;
+const idSchema = z.object({ id: z.uuidv7() });
+const activitySchema = z.object({
+  id: z.uuidv7(), characterId: z.uuidv7(), runnerId: z.string(), locationId: z.string().nullable(),
+  startedAt: z.string(), expiresAt: z.string(), processedMs: z.int(), stopMs: z.int().nullable(), finishedAt: z.string().nullable(),
+});
+const characterSchema = z.object({
+  level: z.int(), experience: z.string(), resources: z.object({ hp: z.int(), mp: z.int() }),
+  attributes: z.object({ secondaryStats: z.object({ maxHp: z.int(), physicalDefense: z.int() }) }),
+});
+let now = epoch;
+let app: Awaited<ReturnType<typeof createApp>> | undefined;
+
+const brutalBoar = createPveRunner({
+  rules: verticalSliceActivityRules,
+  combatRules: verticalSliceRules,
+  location: { ...greenFields, id: "test-boar-den", encounters: [{ ...greenFields.encounters[0], monsterId: "wild-boar" }] },
+  content: {
+    ...verticalSliceContent,
+    monsters: verticalSliceContent.monsters.map((monster) => monster.id !== "wild-boar" ? monster : {
+      ...monster, secondaryStats: { ...monster.secondaryStats, physicalAttack: 900, maxHp: 100_000 },
+    }),
+  },
+});
+
+function api() {
+  if (app === undefined) throw new Error("API de teste indisponível.");
+  return app;
+}
+
+async function newAccount() {
+  const payload = { email: `${randomUUID()}@example.test`, password: randomBytes(18).toString("base64url") };
+  const register = await api().inject({ method: "POST", url: "/auth/register", payload });
+  expect(register.statusCode).toBe(201);
+  const login = await api().inject({ method: "POST", url: "/auth/login", payload });
+  const { accessToken } = z.object({ accessToken: z.string() }).parse(login.json());
+  return { id: idSchema.parse(register.json()).id, headers: { authorization: `Bearer ${accessToken}` } };
+}
+
+type Owner = Awaited<ReturnType<typeof newAccount>>;
+
+async function newCharacter(owner: Owner, classId = "warrior", slot = 1) {
+  const result = await api().inject({ method: "POST", url: "/characters", headers: owner.headers,
+    payload: { classId, slot, name: "Campos" } });
+  expect(result.statusCode).toBe(201);
+  return idSchema.parse(result.json()).id;
+}
+
+async function grant(accountId: string, input: Omit<Parameters<typeof applyAssetChanges>[2], "operationKey" | "reason">) {
+  const key = idSchema.parse((await pool.query("select uuidv7() as id")).rows[0]).id;
+  await api().get(DatabaseService).db.transaction((tx) => applyAssetChanges(tx, accountId, {
+    ...input, operationKey: key, reason: "test-green-fields",
+  }));
+}
+
+function startActivity(owner: Owner, payload: object, key: string = randomUUID()) {
+  return api().inject({ method: "POST", url: "/activities", headers: { ...owner.headers, "idempotency-key": key }, payload });
+}
+
+async function reconcile(owner: Owner, id: string) {
+  const result = await api().inject({ method: "GET", url: `/activities/${id}`, headers: owner.headers });
+  expect(result.statusCode).toBe(200);
+  return activitySchema.parse(result.json());
+}
+
+async function characterOf(owner: Owner, id: string) {
+  const result = await api().inject({ method: "GET", url: `/characters/${id}`, headers: owner.headers });
+  expect(result.statusCode).toBe(200);
+  return characterSchema.parse(result.json());
+}
+
+async function inventoryOf(owner: Owner) {
+  const result = await api().inject({ method: "GET", url: "/inventory", headers: owner.headers });
+  return z.object({
+    gold: z.string(), stacks: z.array(z.object({ itemId: z.string(), quantity: z.string() })),
+    equipment: z.array(z.object({ id: z.uuidv7(), definitionId: z.string(), definitionVersion: z.string() })),
+  }).parse(result.json());
+}
+
+async function stored(id: string) {
+  const record = await pool.query("select seed, checkpoint, stop_ms from game.activities where id = $1", [id]);
+  return z.object({ seed: z.string(), checkpoint: z.json(), stop_ms: z.int().nullable() }).parse(record.rows[0]);
+}
+
+beforeAll(async () => {
+  await migrateTestDatabase(url);
+  app = await createApp(url, { runners: [greenFieldsRunner, brutalBoar], now: () => now });
+  await app.init();
+}, 10_000);
+
+beforeEach(() => {
+  now = epoch;
+});
+
+afterAll(async () => {
+  try { await app?.close(); } finally { await pool.end(); }
+});
+
+test("Campos Verdes liquida 12 horas segmentadas como a execução contínua, com nível, poções e loot", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner);
+  await grant(owner.id, { stacks: [{ itemId: potion, quantity: 7n }] });
+  const key = randomUUID();
+  const payload = { characterId, locationId: greenFields.id, reserved: [{ itemId: potion, quantity: "5" }] };
+  const created = await startActivity(owner, payload, key);
+  expect(created.statusCode).toBe(201);
+  const started = activitySchema.parse(created.json());
+  expect(started).toMatchObject({ locationId: greenFields.id, runnerId: greenFieldsRunner.id, processedMs: 0 });
+  expect(activitySchema.parse((await startActivity(owner, payload, key)).json()).id).toBe(started.id);
+  expect((await startActivity(owner, payload)).statusCode).toBe(409);
+  const listed = await api().inject({ method: "GET", url: "/activities", headers: owner.headers });
+  expect(z.array(activitySchema).parse(listed.json()).map(({ id }) => id)).toEqual([started.id]);
+  expect((await inventoryOf(owner)).stacks).toEqual([{ itemId: potion, quantity: "2" }]);
+
+  const initial = await stored(started.id);
+  const expected = greenFieldsRunner.advance({
+    checkpoint: initial.checkpoint, seed: initial.seed, fromMs: 0, toMs: activityDurationMs, closing: true,
+    reserved: [{ itemId: potion, quantity: 5n }],
+  });
+
+  for (const elapsed of [1, 777_777, 3_600_000, 18_000_123]) {
+    now = epoch + elapsed;
+    expect((await reconcile(owner, started.id)).processedMs).toBe(elapsed);
+    const progress = await characterOf(owner, characterId);
+    expect(BigInt(progress.experience)).toBeGreaterThanOrEqual(0n);
+  }
+  now = epoch + activityDurationMs + 5_000;
+  const finished = await reconcile(owner, started.id);
+  expect(finished).toMatchObject({ processedMs: activityDurationMs, stopMs: null, finishedAt: new Date(now).toISOString() });
+  expect((await stored(started.id)).checkpoint).toEqual(expected.checkpoint);
+
+  const character = await characterOf(owner, characterId);
+  expect(character.level).toBe(expected.level);
+  expect(character.level).toBeGreaterThanOrEqual(8);
+  expect(character.experience).toBe(expected.experience.toString());
+  expect(character.resources).toEqual(expected.resources);
+  const used = expected.consumed[0]?.quantity ?? 0n;
+  expect(used).toBeGreaterThan(0n);
+  const dropped = expected.loot.find(({ itemId }) => itemId === potion)?.quantity ?? 0n;
+  const inventory = await inventoryOf(owner);
+  expect(inventory.gold).toBe(expected.gold.toString());
+  expect(inventory.stacks).toEqual(expected.loot.map(({ itemId, quantity }) => ({
+    itemId, quantity: (itemId === potion ? quantity + 2n + 5n - used : quantity).toString(),
+  })));
+  expect(inventory.equipment.map(({ definitionId }) => definitionId)).toEqual(expected.equipmentGrants);
+  expect(dropped).toBeGreaterThan(0n);
+  const report = await pool.query<{ summary: { totals?: { victories: number } } }>(
+    "select summary from game.activity_settlements where activity_id = $1", [started.id]);
+  const victories = report.rows.reduce((sum, { summary }) => sum + (summary.totals?.victories ?? 0), 0);
+  expect(victories).toBe(expected.totals?.victories);
+  // O resultado agregado ignora o replay gravado em cada liquidação, mas continua igual à soma das linhas.
+  const withReplay = await pool.query("select 1 from game.activity_settlements where activity_id = $1 and summary ? 'replay'", [started.id]);
+  expect(withReplay.rowCount).toBeGreaterThan(1);
+  const summed = await pool.query<{ experience: string; gold: string }>(
+    `select sum((summary ->> 'experience')::numeric)::text as experience, sum((summary ->> 'gold')::numeric)::text as gold
+     from game.activity_settlements where activity_id = $1`, [started.id]);
+  const aggregate = await api().inject({ method: "GET", url: `/activities/${started.id}`, headers: owner.headers });
+  expect(z.object({ result: z.object({ experience: z.string(), gold: z.string(), victories: z.int() }) }).parse(aggregate.json()).result)
+    .toEqual({ experience: summed.rows[0]?.experience, gold: summed.rows[0]?.gold, victories: expected.totals?.victories });
+  const replayed = await api().inject({ method: "GET", url: `/activities/${started.id}/replay`, headers: owner.headers });
+  expect(replayed.statusCode).toBe(200);
+  expect(z.object({ events: z.array(z.unknown()).min(1) }).parse(replayed.json()).events.length).toBeGreaterThan(0);
+  expect(z.array(activitySchema).parse((await api().inject({ method: "GET", url: "/activities", headers: owner.headers })).json()))
+    .toEqual([]);
+}, 60_000);
+
+test("valida localidade, reservas, chave idempotente e propriedade do personagem", async () => {
+  const owner = await newAccount();
+  const other = await newAccount();
+  const characterId = await newCharacter(owner, "cleric");
+  await grant(owner.id, { stacks: [{ itemId: "wolf-pelt", quantity: 3n }] });
+  const base = { characterId, locationId: greenFields.id, reserved: [] };
+  expect((await startActivity(owner, { ...base, locationId: "unknown-place" })).statusCode).toBe(404);
+  expect((await startActivity(owner, { ...base, reserved: [{ itemId: "wolf-pelt", quantity: "1" }] })).statusCode).toBe(400);
+  expect((await startActivity(owner, { ...base, reserved: [{ itemId: potion, quantity: "0" }] })).statusCode).toBe(400);
+  expect((await startActivity(owner, { ...base, reserved: [{ itemId: potion, quantity: "1" }] })).statusCode).toBe(409);
+  expect((await api().inject({ method: "POST", url: "/activities", headers: owner.headers, payload: base })).statusCode).toBe(400);
+  expect((await startActivity(other, base)).statusCode).toBe(404);
+  const started = activitySchema.parse((await startActivity(owner, base)).json());
+  expect((await api().inject({ method: "GET", url: `/activities/${started.id}`, headers: other.headers })).statusCode).toBe(404);
+
+  now += 90_000;
+  const stop = await api().inject({ method: "POST", url: `/activities/${started.id}/stop`, headers: owner.headers });
+  expect(stop.statusCode).toBe(200);
+  expect(activitySchema.parse(stop.json())).toMatchObject({ processedMs: 90_000, stopMs: 90_000 });
+  expect((await inventoryOf(owner)).stacks).toContainEqual({ itemId: "wolf-pelt", quantity: expect.any(String) });
+});
+
+test("botas da versão atual aplicam atributos e encerram a atividade; a versão histórica permanece sem atributos", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner);
+  await pool.query("update game.characters set level = 2, experience = 50 where id = $1", [characterId]);
+  await grant(owner.id, { equipmentGrants: ["training-boots"] });
+  const current = (await inventoryOf(owner)).equipment[0];
+  expect(current).toMatchObject({ definitionId: "training-boots", definitionVersion: "inventory-0.1.0-experimental.2" });
+  const historic = idSchema.parse((await pool.query(
+    "insert into game.equipment_instances (account_id, definition_id, definition_version) values ($1, 'training-boots', $2) returning id",
+    [owner.id, "inventory-0.1.0-experimental.1"],
+  )).rows[0]).id;
+  const before = await characterOf(owner, characterId);
+  const started = activitySchema.parse((await startActivity(owner, { characterId, locationId: greenFields.id })).json());
+  now += 200_000;
+
+  const equip = (equipmentId: string) => api().inject({ method: "PUT", url: `/characters/${characterId}/equipment/feet`,
+    headers: { ...owner.headers, "idempotency-key": randomUUID() }, payload: { equipmentId } });
+  expect((await equip(current?.id ?? "")).statusCode).toBe(204);
+  expect(await reconcile(owner, started.id)).toMatchObject({ processedMs: 200_000, stopMs: 200_000 });
+  const equipped = await characterOf(owner, characterId);
+  expect(equipped.attributes.secondaryStats).toEqual({
+    maxHp: before.attributes.secondaryStats.maxHp + 20,
+    physicalDefense: before.attributes.secondaryStats.physicalDefense + 4,
+  });
+  expect(equipped.resources.hp).toBeLessThanOrEqual(equipped.attributes.secondaryStats.maxHp);
+
+  const restarted = activitySchema.parse((await startActivity(owner, { characterId, locationId: greenFields.id })).json());
+  const checkpoint = z.object({ character: z.object({ modifiers: z.array(z.unknown()) }) })
+    .parse((await stored(restarted.id)).checkpoint);
+  expect(checkpoint.character.modifiers).toHaveLength(2);
+  expect((await equip(historic)).statusCode).toBe(204);
+  expect((await characterOf(owner, characterId)).attributes.secondaryStats).toEqual(before.attributes.secondaryStats);
+}, 20_000);
+
+test("três derrotas consecutivas encerram a atividade antes do prazo e liberam o personagem", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner, "mage");
+  await grant(owner.id, { stacks: [{ itemId: potion, quantity: 2n }] });
+  const started = activitySchema.parse((await startActivity(owner, {
+    characterId, locationId: "test-boar-den", reserved: [{ itemId: potion, quantity: "2" }],
+  })).json());
+  now += 3_600_000;
+  const ended = await reconcile(owner, started.id);
+  expect(ended.finishedAt).toBe(new Date(now).toISOString());
+  expect(ended.stopMs).toBe(ended.processedMs);
+  expect(ended.processedMs).toBeLessThan(600_000);
+  expect((await stored(started.id)).stop_ms).toBe(ended.processedMs);
+  const periods = await pool.query<{ closing: boolean; summary: { totals: { defeats: number }; experience: string } }>(
+    "select closing, summary from game.activity_settlements where activity_id = $1 order by from_ms", [started.id]);
+  expect(periods.rows).toEqual([{ closing: true, summary: expect.objectContaining({ experience: "0", totals: expect.objectContaining({ defeats: 3 }) }) }]);
+  const character = await characterOf(owner, characterId);
+  expect(character).toMatchObject({ level: 1, experience: "0", resources: { hp: 0 } });
+  expect((await inventoryOf(owner)).stacks).toEqual([{ itemId: potion, quantity: "2" }]);
+
+  const again = await startActivity(owner, { characterId, locationId: greenFields.id });
+  expect(again.statusCode).toBe(201);
+  now += 1;
+  const recovering = z.object({ phase: z.object({ kind: z.string(), cause: z.string().optional() }) });
+  await reconcile(owner, activitySchema.parse(again.json()).id);
+  expect(recovering.parse((await stored(activitySchema.parse(again.json()).id)).checkpoint).phase)
+    .toEqual({ kind: "recovering", cause: "defeat" });
+}, 20_000);
+
+test("replay valida em runtime a entrada de encontro lida do banco", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner, "mage");
+  const started = activitySchema.parse((await startActivity(owner, { characterId, locationId: "test-boar-den" })).json());
+  now += 3_600_000;
+  await reconcile(owner, started.id);
+  const url = `/activities/${started.id}/replay`;
+  expect((await api().inject({ method: "GET", url, headers: owner.headers })).statusCode).toBe(200);
+
+  const row = await pool.query("select id, summary -> 'replay' as replay from game.activity_settlements where activity_id = $1 and summary ? 'replay' order by to_ms desc limit 1", [started.id]);
+  const { input } = z.object({ input: z.record(z.string(), z.json()) }).parse(row.rows[0]?.replay);
+  const { players: _players, ...withoutPlayers } = input;
+  const base = { encounterIndex: 0, monsterId: "wild-boar", startedAtMs: 0, durationMs: 1, outcome: "defeat" as const };
+  expect(() => brutalBoar.replay?.({ ...base, input: { ...input, players: [] } })).toThrow(InvalidEncounterInputError);
+  expect(() => brutalBoar.replay?.({ ...base, input: withoutPlayers })).toThrow(InvalidEncounterInputError);
+  expect(() => brutalBoar.replay?.({ ...base, input: null })).toThrow(/Entrada de encontro gravada inválida/);
+
+  await pool.query("update game.activity_settlements set summary = jsonb_set(summary, '{replay,input,players}', '[]') where id = $1", [row.rows[0]?.id]);
+  expect((await api().inject({ method: "GET", url, headers: owner.headers })).statusCode).toBe(503);
+}, 20_000);

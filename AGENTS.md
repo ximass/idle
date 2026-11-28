@@ -34,6 +34,12 @@ Introduzir cada componente quando sua tarefa e dependências justificarem. Não 
 - UUID v7 para entidades persistentes; IDs estáveis de conteúdo. `engineVersion`, `contentVersion`, `schemaVersion` para compatibilidade de snapshots/checkpoints; nunca alterar silenciosamente uma versão histórica.
 - Dependências mínimas, versões compatíveis, lockfile versionado. Sem segredos, dados pessoais ou tokens em código, fixtures e logs.
 
+## Interface web
+
+- Toda tela funciona a partir de 320 px de largura, sem rolagem horizontal da página.
+- Menus e janelas usam diálogo adaptativo: modal centralizado a partir de 48rem e bottom sheet abaixo disso. Reutilizar `apps/web/src/components/AdaptiveDialog.vue`.
+- Ao criar ou alterar telas, cobrir essas regras em `pnpm --filter @medieval-rpg/web test:e2e` e revisar as capturas das larguras de referência.
+
 ## Invariantes do jogo
 
 - Até três personagens ativos por conta, classes distintas; PvE solo ou trio, nunca dupla; PvP trio contra trio, assíncrono, sem normalização de atributos e independente do PvE.

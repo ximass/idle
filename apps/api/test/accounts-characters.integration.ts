@@ -179,7 +179,7 @@ test("calcula atributos pelo motor e preserva XP e orçamento de pontos sob conc
       allocated: accepted, availablePoints: 0,
       primaryStats: { strength: 16 + accepted.strength, vitality: 16 + accepted.vitality },
       secondaryStats: { maxHp: 172 + 3 * (16 + accepted.vitality) },
-      versions: { contentVersion: "0.1.0-experimental.3" },
+      versions: { contentVersion: "0.1.0-experimental.4" },
     },
   });
   expect((await allocate({ strength: 0, vitality: 0 })).statusCode).toBe(400);

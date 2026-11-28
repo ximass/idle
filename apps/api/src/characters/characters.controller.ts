@@ -1,25 +1,13 @@
-import { classIds, equipmentSlots } from "@medieval-rpg/game-types";
+import {
+  attributeAllocationRequest as attributeAllocation, createCharacterRequest as newCharacter, entityId as characterId,
+  equipmentSlot, equipRequest as equipItem, idempotencyKey,
+} from "@medieval-rpg/contracts";
 import { Body, Controller, Delete, Get, Header, Headers, HttpCode, Inject, Param, Post, Put, UseGuards } from "@nestjs/common";
-import { z } from "zod";
 import type { SessionPrincipal } from "../auth/auth.service.js";
 import { CurrentSession, SessionGuard } from "../auth/session.guard.js";
 import { EquipmentService } from "../economy/equipment.service.js";
 import { readInput } from "../read-input.js";
 import { CharactersService } from "./characters.service.js";
-
-const characterId = z.uuidv7().transform((value) => value.toLowerCase());
-const newCharacter = z.strictObject({
-  name: z.string().trim().min(1).max(32).refine((value) => value.isWellFormed() && !/[\p{Cc}]/u.test(value)),
-  classId: z.enum(classIds),
-  slot: z.int().min(1).max(3),
-});
-const points = z.int().nonnegative();
-const attributeAllocation = z.strictObject({
-  strength: points, intelligence: points, vitality: points, agility: points, spirit: points,
-});
-const equipmentSlot = z.enum(equipmentSlots);
-const equipItem = z.strictObject({ equipmentId: z.uuidv7().transform((value) => value.toLowerCase()) });
-const idempotencyKey = z.uuid().transform((value) => value.toLowerCase());
 
 @Controller("characters")
 @UseGuards(SessionGuard)

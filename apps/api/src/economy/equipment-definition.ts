@@ -1,9 +1,9 @@
-import { experimentalInventoryContent } from "@medieval-rpg/game-content";
+import { experimentalInventoryCatalogs } from "@medieval-rpg/game-content";
 
 export function equipmentDefinition({ definitionId, definitionVersion }: {
   definitionId: string;
   definitionVersion: string;
 }) {
-  if (definitionVersion !== experimentalInventoryContent.version) return undefined;
-  return experimentalInventoryContent.equipment.find(({ id }) => id === definitionId);
+  const catalog = experimentalInventoryCatalogs.find(({ version }) => version === definitionVersion);
+  return catalog?.equipment.find(({ id }) => id === definitionId);
 }

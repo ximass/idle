@@ -4,6 +4,7 @@ import type { SessionPrincipal } from "../auth/auth.service.js";
 import { CurrentSession, SessionGuard } from "../auth/session.guard.js";
 import { DatabaseService } from "../db/database.service.js";
 import { accountWallets, characterEquipment, equipmentInstances, inventoryStacks } from "../db/schema.js";
+import { describeEquipment } from "./inventory-equipment.js";
 
 @Controller("inventory")
 @UseGuards(SessionGuard)
@@ -30,7 +31,7 @@ export class InventoryController {
       return {
         gold: (wallet?.gold ?? 0n).toString(),
         stacks: stacks.map(({ itemId, quantity }) => ({ itemId, quantity: quantity.toString() })),
-        equipment,
+        ...describeEquipment(equipment),
       };
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
   }

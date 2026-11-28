@@ -274,8 +274,8 @@ Use o comando da M1.10 com `--content-version 0.1.0-experimental.3` para reprodu
 | Entrega | Dependência para concluir |
 | --- | --- |
 | M2.04 | D-286 aprovada. Versões, checkpoint, cursor, reservas e liquidação idempotente verificados na M2.04. |
-| M2.05 | Aprovar curva de XP, recompensas e recursos da primeira localidade, recuperação após derrota, uso de consumíveis e critério de desbloqueio aplicável. |
-| Porta M2 | Verificar equivalência das 12 h contínuas e segmentadas com progressão intermediária, recuperação após falha e liquidação única sob concorrência. |
+| M2.05 | D-287 aprovada. Localidade, recuperação, consumíveis entre encontros, curva de XP e recompensas verificados na M2.05. Uso de consumíveis dentro do combate segue para a M3. |
+| Porta M2 | Verificada em 28/11/2026: equivalência de 12 h contínuas e segmentadas com progressão (M2.04 e M2.05), retomada após falha ou versão ausente (M2.04), relatório offline e fluxo completo pela interface com dados reais (M2.06 a M2.08). |
 
 ## 4. Marco 2 — Vertical Slice
 
@@ -287,10 +287,10 @@ Referências: seções 2, 9, 10, 11, 14C, 14D, 14E, 14F. Introduzir componentes 
 | M2.02 [x] | Autenticação e contas; personagens, atributos e builds mínimas | M2.01; e-mail/senha, credenciais protegidas, autorização, exclusão lógica; constraints de slots/classes |
 | M2.03 [x] | Inventário compartilhado, equipamentos, carteira e movimentos | M2.02; propriedade, exclusividade, saldo não negativo e atomicidade |
 | M2.04 [x] | Atividades, participantes, reservas, checkpoint e liquidação | M2.03 + M1.09; simular 12h, persistir XP/ouro/loot uma vez; retomada após falha |
-| M2.05 [ ] | PvE solo numa localidade, recuperação, encontros e progressão | M2.04; HP/MP persistentes; XP/nível intermediário afeta apenas tempo posterior; consumíveis reservados |
-| M2.06 [ ] | Contratos públicos Zod, Vue/Vite/Tailwind/Pinia, início/equipe/inventário | M2.02–05; mobile e desktop; sem import de engine/content privado |
-| M2.07 [ ] | Cena Phaser mínima, replay/visualização, relatório offline | M2.05–06; animação não altera resultado; modo simplificado e aba oculta; teste de escala de sprites |
-| M2.08 [ ] | Fluxo completo e testes de integração | M2.01–07; login → personagem → atividade → retorno → recompensa → equipar → reiniciar |
+| M2.05 [x] | PvE solo numa localidade, recuperação, encontros e progressão | M2.04; HP/MP persistentes; XP/nível intermediário afeta apenas tempo posterior; consumíveis reservados |
+| M2.06 [x] | Contratos públicos Zod, Vue/Vite/Tailwind/Pinia, início/equipe/inventário | M2.02–05; mobile e desktop; sem import de engine/content privado |
+| M2.07 [x] | Cena Phaser mínima, replay/visualização, relatório offline | M2.05–06; animação não altera resultado; modo simplificado e aba oculta; teste de escala de sprites |
+| M2.08 [x] | Fluxo completo e testes de integração | M2.01–07; login → personagem → atividade → retorno → recompensa → equipar → reiniciar |
 
 **Regras críticas:** a atividade é limitada por timestamps de servidor e cursor persistido; processar em lotes fora de transações longas e revalidar revisão e recursos antes do commit. Expiração não equivale a liquidação. Alterações relevantes encerram a atividade após reconciliação. Em trio, toda a atividade compartilhada é afetada. Separar reservas e recursos livres para não depender da ordem de processamento. Não duplicar bônus ou recompensas em retries, acessos simultâneos ou falha após commit.
 
@@ -329,6 +329,46 @@ A migration `0003_activity_settlements` registra cada atividade, seu participant
 **D-286.** A expiração e as mudanças efetivas de equipamento ou atributos cortam um encontro ainda aberto sem recompensa, preservando HP, MP e consumos anteriores ao corte. A exclusão lógica também reconcilia e encerra a atividade antes de liberar o personagem. O adaptador de combate usa o corte exclusivo da M1.09. O executor de integração usa o Game Engine com regras experimentais. A M2.05 conecta a primeira localidade e define recuperação, curva de XP, recompensas jogáveis e gatilhos de consumíveis. O suporte a trios segue na M3.03.
 
 **Verificação em 28/11/2026.** Passaram `pnpm run typecheck`, `pnpm run lint`, o build executado por `pnpm run test`, 192 testes do workspace, `db:check` e três testes da harness. Os 11 testes de integração passaram em PostgreSQL 18.7. Eles compararam 12 horas contínuas com a reconciliação segmentada e concorrente para a mesma semente, verificaram renovação, encerramento no corte, preservação de recursos, disputa por reservas, rollback e retomada após falha ou ausência de versão.
+
+### M2.05 — PvE solo em Campos Verdes
+
+`advancePveActivity` e `startPveActivity`, no Game Engine, executam o ciclo da atividade a partir de um checkpoint JSON de schema 1 com fases `ready`, `searching`, `recovering`, `fighting` e `ended`. O motor sorteia o monstro por peso, avança o combate pelo corte exclusivo da M1.09, concede XP, ouro e drops e aplica o nível novo somente aos encontros seguintes. Antes de cada encontro, decide entre recuperação após derrota, poção e descanso. A recuperação interpola HP e MP pelo tempo decorrido, o que preserva a equivalência entre lotes. O PRNG da atividade (`pve-activity`, localidade) fica no checkpoint, e cada combate usa a semente `<semente>:<índice>`. A curva `50·L²` resolve o nível por busca binária sobre o XP acumulado em BigInt.
+
+O conteúdo `0.1.0-experimental.4` acrescenta o Javali ao catálogo `0.1.0-experimental.3`. As regras `pve-activity-0.1.0-experimental.1` e a localidade `green-fields` seguem D-287. O inventário `inventory-0.1.0-experimental.2` acrescenta pele, presa e poção e dá atributos às botas de treino. As instâncias da versão 1 continuam válidas e sem atributos. A API aplica os modificadores de todo o equipamento aos atributos exibidos e ao combate, e passa a exibir HP e MP persistidos.
+
+O executor `pve-solo:green-fields:pve-activity-0.1.0-experimental.1` declara localidade, nível mínimo e itens reserváveis. A liquidação grava o nível com `greatest`, registra totais de vitórias, derrotas, empates e interrupções no resumo e fixa `stop_ms` quando três falhas encerram a atividade antes do prazo. Rotas: `POST /activities` com `Idempotency-Key`, `GET /activities`, `GET /activities/:id`, que reconcilia, e `POST /activities/:id/stop`.
+
+**Calibração observada.** Em 12 horas desde o nível 1, com duas sementes, Guerreiro e Mago chegaram ao nível 13, com 2.870 a 3.282 vitórias, cerca de 7.000 a 8.000 de ouro e 121 a 144 poções obtidas. O Clérigo, sem habilidades, chegou ao nível 9, com 942 a 961 vitórias e 3 a 11 derrotas. O ritmo supera a estimativa da proposta (nível 10 em 8–10 horas) porque o descanso fica raro com o nível. A oferta de poções excede o uso entre encontros, e o ouro ainda não tem destino. Avaliar esses pontos com habilidades na M3.02 e com a economia da M4, sem alterar D-287 sem nova aprovação. Uma execução de 12 horas levou de 0,14 a 0,6 s em Node.js 26.
+
+**Verificação em 28/11/2026.** Passaram `pnpm run typecheck`, `pnpm run lint`, o build executado por `pnpm run test`, 203 testes do workspace e `db:check`. `test/pve-activity.test.ts` cobre curva, determinismo, imutabilidade, equivalência de 12 horas com cortes de 15 minutos e irregulares, corte D-286 em combate e em descanso, poção, derrotas consecutivas, subida de nível, equipamento e rejeições. Em PostgreSQL 18.7, os 15 testes de `test:db` incluem `apps/api/test/pve-activity.integration.ts`. Eles conferiram por HTTP 12 horas reconciliadas em cortes intermediários contra a execução contínua do mesmo executor, com nível, XP, HP, MP, ouro, loot, poções e totais. Também verificaram validações, parada manual, botas das duas versões e encerramento por três derrotas com liberação do personagem e devolução da reserva.
+
+### M2.06 — Contratos públicos e interface
+
+`packages/contracts` reúne os schemas Zod públicos de autenticação, personagens, equipamentos, inventário, atividades, localidades, relatório e replay. A API valida as entradas com esses schemas e a interface valida cada resposta. `contracts.integration.ts` e `vertical-slice-flow.integration.ts` conferem as respostas reais. `GET /inventory` informa `slot`, `classes`, `minimumLevel` e `modifiers` de cada instância, para a interface filtrar e comparar itens sem importar o catálogo.
+
+`apps/web` usa Vue, Vite, Tailwind CSS, Pinia e Vue Router e consome apenas os contratos. As telas são acesso, Início com pendências e resumo do inventário, Equipe, Personagem com as abas Atividade, Atributos e Equipamento e Inventário em grade com comparação de modificadores. A aba Atividade inicia Campos Verdes com reserva de poções, mostra andamento e resultado confirmado, para com confirmação e reinicia. A Equipe mostra o estado de cada atividade (D-215) e oferece a renovação coletiva com resultado individual (D-216). Trocar equipamento ou aplicar pontos avisa que a atividade será encerrada (D-286).
+
+Abaixo de 48rem a navegação fica na base e os diálogos abrem como bottom sheet. A partir de 48rem a navegação é lateral e os diálogos são modais. A partir de 80rem o painel da equipe fica fixo à direita. A largura mínima de 320 px e o diálogo adaptativo foram definidos pelo usuário em 28/11/2026 e registrados como regra em `AGENTS.md`. `AdaptiveDialog` usa `<dialog>` nativo.
+
+**Recorte experimental.** Os tokens seguem a paleta de referência da seção 14C.3, com tons auxiliares para contraste AA. Os títulos usam Grenze Gotisch e os textos Alegreya Sans. Molduras com cantos em degraus de pixel e ícones próprios em grade 12×12 são propostas visuais, não assets definitivos. O token da sessão fica no `localStorage`. A interface sincroniza a cada 60 s com a página visível. `apps/web` fixa TypeScript 6.0.3 porque `vue-tsc` depende da API JavaScript ausente no TypeScript 7.
+
+**Verificação em 28/11/2026.** Ver M2.08.
+
+### M2.07 — Replay, cena Phaser e relatório offline
+
+`advancePveActivity` devolve em `lastEncounter` a entrada do último encontro iniciado e concluído no lote. A liquidação grava esse registro no resumo, e `GET /activities/:id/replay` reproduz o encontro no servidor com trace, confere duração e desfecho e devolve só combatentes e eventos públicos. A semente derivada não sai do servidor. A interface não recalcula resultados: `frameAt` aplica os eventos confirmados, e o estado final independe de velocidade, pausa ou salto.
+
+A cena Phaser tem resolução lógica de 256×144 com zoom inteiro, `pixelArt` e tiles de grama de 32×32 px. Os sprites provisórios são bitmaps 16×16 desenhados em código e ampliados para frames de 48×48 px. A tela oferece reprodução em 1x, 2x e 4x, salto ao resultado e modo simplificado sem canvas, com a lista de eventos. A renderização dorme com a aba oculta (D-228), e o Phaser fica num chunk carregado só nessa tela.
+
+`GET /activities/report` soma, por personagem, as liquidações gravadas após `since` (D-223). As liquidações passaram a registrar o horário pelo relógio do serviço, o mesmo do relatório. `GET /activities/latest` devolve a última atividade de cada personagem, para a interface manter o resultado encerrado após recarregar a página.
+
+**Hipóteses experimentais.** O relatório só abre quando a última visualização neste navegador tem ao menos 10 minutos; intervalos menores ficam no painel da atividade. A marca de visualização é local ao navegador. Uma liquidação que confirme depois de um relatório já gerado, com horário anterior a ele, não volta a aparecer no relatório, embora as recompensas sejam entregues. O replay guarda um encontro por lote de 15 minutos.
+
+### M2.08 — Fluxo completo e testes de integração
+
+`vertical-slice-flow.integration.ts` percorre pela API, com relógio controlado, cadastro, login, personagem, início com reserva, retorno após duas horas, relatório, replay, recompensa, equipamento obtido com encerramento da atividade e devolução das poções, e reinício. `e2e-flow/vertical-slice.spec.ts` percorre o mesmo ciclo pela interface em 320 e 1280 px, com a API compilada e PostgreSQL. `apps/api/test/e2e-server.mjs` só existe para esse teste: aplica as migrations, registra uma variante de Campos Verdes com botas garantidas e permite avançar o relógio.
+
+**Verificação em 28/11/2026.** Passaram `pnpm run typecheck`, `pnpm run lint`, o build executado por `pnpm run test`, 207 testes do workspace e os três testes da harness. Em PostgreSQL 18.7 passaram os 18 testes de `test:db`. Os 70 testes de `pnpm --filter @medieval-rpg/web test:e2e` (14 cenários em 320, 390, 768, 1280 e 1440 px) usam a API simulada e verificam fluxos, ausência de rolagem horizontal, geometria dos diálogos, zoom inteiro do canvas, pausa com a aba oculta e o mesmo resultado no modo simplificado. As capturas foram revisadas. Os dois testes de `test:flow` passaram com a API real. O bundle principal não contém o motor, o conteúdo nem o Phaser.
 
 ## 5. Marco 3 — Alpha fechada
 
@@ -413,4 +453,4 @@ Formato sugerido de registro: `ID | estado | evidência (comandos/arquivos) | pe
 
 Não implementar monetização, loja, assinaturas, passe, pagamentos, temporadas e reset sazonal, guildas, torneios, chat, amigos, mensagens, eventos mundiais, conjuntos de equipamentos, gemas, encantamentos, dificuldades superiores de dungeon, ordens de compra, comércio direto ou apps nativos. Funcionalidades desejáveis (bestiário, auto-reciclagem, fragmentos, rankings secundários, conquistas gerais) somente após o essencial e com revisão de prioridade. Não criar infraestrutura antecipada para a visão futura.
 
-**Próxima tarefa do plano** — M2.05, PvE solo numa localidade, recuperação, encontros e progressão.
+**Próxima tarefa do plano** — M2.06, contratos públicos Zod e interface Vue/Vite/Tailwind/Pinia para início, equipe e inventário.

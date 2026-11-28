@@ -1,0 +1,295 @@
+import { describe, expect, test } from "vitest";
+import {
+  greenFields,
+  verticalSliceActivityRules,
+  verticalSliceContent,
+  verticalSliceRules,
+} from "../packages/game-content/src/index.js";
+import {
+  advancePveActivity,
+  calculateCharacterStats,
+  experienceForLevel,
+  experienceToNextLevel,
+  levelForExperience,
+  type PveActivityDefinition,
+  startPveActivity,
+} from "../packages/game-engine/src/index.js";
+import type {
+  ClassId,
+  PveActivityBatch,
+  PveActivityCharacter,
+  PveActivityCheckpoint,
+  PveActivityStack,
+} from "../packages/game-types/src/index.js";
+
+const definition: PveActivityDefinition = {
+  rules: verticalSliceActivityRules,
+  location: greenFields,
+  combatRules: verticalSliceRules,
+  content: verticalSliceContent,
+};
+const twelveHours = 43_200_000;
+const potion = verticalSliceActivityRules.potion.itemId;
+const seed = "a".repeat(64);
+const curve = verticalSliceActivityRules.experienceCurve;
+const weapons: Record<"warrior" | "mage" | "cleric", string> = {
+  warrior: "training-sword", mage: "apprentice-staff", cleric: "acolyte-mace",
+};
+const noPoints = { strength: 0, intelligence: 0, vitality: 0, agility: 0, spirit: 0 };
+
+function character(classId: "warrior" | "mage" | "cleric", overrides: Partial<PveActivityCharacter> = {}): PveActivityCharacter {
+  return {
+    id: `018f0000-0000-7000-8000-00000000000${classId.length}`,
+    classId, level: 1, experience: 0n, allocated: noPoints, modifiers: [], weaponId: weapons[classId], resources: null,
+    ...overrides,
+  };
+}
+
+function maxima(classId: ClassId, level = 1) {
+  const classDefinition = verticalSliceContent.characters.find(({ id }) => id === classId);
+  if (classDefinition === undefined) throw new Error("Classe ausente.");
+  return calculateCharacterStats({ definition: classDefinition, level, allocated: noPoints }, verticalSliceRules).secondaryStats;
+}
+
+interface Aggregate {
+  experience: bigint;
+  gold: bigint;
+  loot: Map<string, bigint>;
+  grants: string[];
+  consumed: bigint;
+  totals: PveActivityBatch["totals"];
+  endedAtMs: number | null;
+}
+
+function emptyAggregate(): Aggregate {
+  return {
+    experience: 0n, gold: 0n, loot: new Map(), grants: [], consumed: 0n,
+    totals: { victories: 0, defeats: 0, draws: 0, interrupted: 0 }, endedAtMs: null,
+  };
+}
+
+function absorb(total: Aggregate, batch: PveActivityBatch) {
+  total.experience += batch.experience;
+  total.gold += batch.gold;
+  for (const { itemId, quantity } of batch.loot) total.loot.set(itemId, (total.loot.get(itemId) ?? 0n) + quantity);
+  total.grants.push(...batch.equipmentGrants);
+  total.consumed += batch.consumed.reduce((sum, { quantity }) => sum + quantity, 0n);
+  total.totals = {
+    victories: total.totals.victories + batch.totals.victories,
+    defeats: total.totals.defeats + batch.totals.defeats,
+    draws: total.totals.draws + batch.totals.draws,
+    interrupted: total.totals.interrupted + batch.totals.interrupted,
+  };
+  total.endedAtMs ??= batch.endedAtMs;
+}
+
+/** Simula a liquidação em lotes, devolvendo ao executor apenas o saldo reservado restante. */
+function runSegments(checkpoint: PveActivityCheckpoint, cuts: readonly number[], reserved: bigint, activity = definition) {
+  const total = emptyAggregate();
+  let current = checkpoint;
+  let remaining = reserved;
+  let last: PveActivityBatch | undefined;
+  for (const [index, cut] of cuts.entries()) {
+    const closing = index === cuts.length - 1;
+    const reservation: PveActivityStack[] = remaining > 0n ? [{ itemId: potion, quantity: remaining }] : [];
+    const batch = advancePveActivity(JSON.parse(JSON.stringify(current)), activity, { untilMs: cut, closing, reserved: reservation });
+    absorb(total, batch);
+    remaining -= batch.consumed.reduce((sum, { quantity }) => sum + quantity, 0n);
+    current = batch.checkpoint;
+    last = batch;
+    if (batch.endedAtMs !== null) break;
+  }
+  if (last === undefined) throw new Error("Nenhum lote executado.");
+  return { total, last, remaining };
+}
+
+function boarEncounter() {
+  const encounter = greenFields.encounters.find(({ monsterId }) => monsterId === "wild-boar");
+  if (encounter === undefined) throw new Error("Encontro ausente.");
+  return encounter;
+}
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null) {
+    for (const entry of Object.values(value)) deepFreeze(entry);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+describe("curva de experiência", () => {
+  test("aplica 50·L² por nível e acumula a soma dos quadrados", () => {
+    expect([1, 2, 3, 4].map((level) => experienceToNextLevel(level, curve))).toEqual([50n, 200n, 450n, 800n]);
+    expect([1, 2, 3, 5, 10, 15].map((level) => experienceForLevel(level, curve)))
+      .toEqual([0n, 50n, 250n, 1_500n, 14_250n, 50_750n]);
+    expect([0n, 49n, 50n, 249n, 250n, 1_499n, 1_500n].map((xp) => levelForExperience(xp, curve)))
+      .toEqual([1, 1, 2, 2, 3, 4, 5]);
+  });
+
+  test("resolve vários níveis de uma vez sem perder precisão", () => {
+    const experience = 9_223_372_036_854_775_807n;
+    const level = levelForExperience(experience, curve);
+    expect(experienceForLevel(level, curve)).toBeLessThanOrEqual(experience);
+    expect(experienceForLevel(level + 1, curve)).toBeGreaterThan(experience);
+    expect(() => levelForExperience(-1n, curve)).toThrow(RangeError);
+  });
+});
+
+describe("atividade PvE solo", () => {
+  test("12 horas contínuas equivalem a cortes arbitrários com progressão e poções", () => {
+    const start = startPveActivity({ character: character("mage"), seed, reserved: [{ itemId: potion, quantity: 40n }] }, definition);
+    const continuous = runSegments(start, [twelveHours], 40n);
+    const quarterHours = Array.from({ length: 48 }, (_, index) => (index + 1) * 900_000);
+    const irregular = [1, 7_919, 104_729, 1_299_709, 9_999_991, 15_485_863, 32_452_843, twelveHours];
+    for (const cuts of [quarterHours, irregular]) {
+      const segmented = runSegments(start, cuts, 40n);
+      expect(segmented.last.checkpoint).toEqual(continuous.last.checkpoint);
+      expect(segmented.total).toEqual(continuous.total);
+      expect(segmented.last.level).toBe(continuous.last.level);
+    }
+
+    const { total, last } = continuous;
+    expect(total.totals.victories).toBeGreaterThan(500);
+    expect(total.experience).toBe(BigInt(last.checkpoint.character.experience));
+    expect(last.level).toBe(levelForExperience(total.experience, curve));
+    expect(last.level).toBeGreaterThanOrEqual(8);
+    expect(total.gold).toBeGreaterThan(0n);
+    expect(total.loot.get("wolf-pelt")).toBeGreaterThan(0n);
+    expect(total.consumed).toBeGreaterThan(0n);
+    expect(total.consumed).toBeLessThanOrEqual(40n);
+    expect(last.checkpoint.phase.kind).toBe("ended");
+    expect(last.checkpoint.processedMs).toBe(twelveHours);
+  });
+
+  test("é determinística e não altera o checkpoint nem as reservas recebidas", () => {
+    const start = deepFreeze(startPveActivity({ character: character("warrior"), seed, reserved: [] }, definition));
+    const reserved = deepFreeze([{ itemId: potion, quantity: 3n }]);
+    const snapshot = JSON.stringify(start);
+    const first = advancePveActivity(start, definition, { untilMs: 3_600_000, closing: false, reserved });
+    const second = advancePveActivity(start, definition, { untilMs: 3_600_000, closing: false, reserved });
+    expect(second).toEqual(first);
+    expect(JSON.stringify(start)).toBe(snapshot);
+    expect(reserved).toEqual([{ itemId: potion, quantity: 3n }]);
+    const otherSeed = startPveActivity({ character: character("warrior"), seed: "b".repeat(64), reserved: [] }, definition);
+    expect(advancePveActivity(otherSeed, definition, { untilMs: 3_600_000, closing: false, reserved }).checkpoint)
+      .not.toEqual(first.checkpoint);
+  });
+
+  test("o corte encerra o encontro aberto sem recompensa e preserva HP e MP (D-286)", () => {
+    const start = startPveActivity({ character: character("cleric"), seed, reserved: [] }, definition);
+    let cut = 5_001;
+    let open = advancePveActivity(start, definition, { untilMs: cut, closing: false, reserved: [] });
+    while (open.checkpoint.phase.kind !== "fighting" || open.resources.hp === maxima("cleric").maxHp) {
+      cut += 500;
+      open = advancePveActivity(start, definition, { untilMs: cut, closing: false, reserved: [] });
+    }
+    const closed = advancePveActivity(open.checkpoint, definition, { untilMs: cut, closing: true, reserved: [] });
+    expect(closed.totals).toEqual({ victories: 0, defeats: 0, draws: 0, interrupted: 1 });
+    expect(closed).toMatchObject({ experience: 0n, gold: 0n, loot: [], equipmentGrants: [], consumed: [], endedAtMs: null });
+    expect(closed.resources).toEqual(open.resources);
+    expect(closed.checkpoint.phase).toEqual({ kind: "ended", atMs: cut });
+
+    const direct = advancePveActivity(start, definition, { untilMs: cut, closing: true, reserved: [] });
+    expect(direct.checkpoint).toEqual(closed.checkpoint);
+    expect(direct.experience + open.experience).toBe(open.experience);
+  });
+
+  test("descansa a partir de 70% do HP e regenera proporcionalmente até o corte", () => {
+    const max = maxima("warrior");
+    const half = { hp: Math.floor(max.maxHp / 2), mp: max.maxMp };
+    const start = startPveActivity({ character: character("warrior", { resources: half }), seed, reserved: [] }, definition);
+    expect(start.phase).toEqual({ kind: "ready", atMs: 0 });
+    const restDuration = Math.ceil(((max.maxHp - half.hp) * 10_000 * 1_000) / (max.maxHp * 200));
+    const resting = advancePveActivity(start, definition, { untilMs: 10_000, closing: false, reserved: [] });
+    expect(resting.checkpoint.phase).toEqual({
+      kind: "recovering", cause: "rest", startedAtMs: 0, untilMs: restDuration, from: half,
+    });
+    const expectedHp = half.hp + Math.floor(((max.maxHp - half.hp) * 10_000) / restDuration);
+    expect(resting.resources).toEqual({ hp: expectedHp, mp: max.maxMp });
+    const closed = advancePveActivity(resting.checkpoint, definition, { untilMs: 10_000, closing: true, reserved: [] });
+    expect(closed.resources).toEqual(resting.resources);
+    const rested = advancePveActivity(resting.checkpoint, definition, { untilMs: restDuration + 1, closing: false, reserved: [] });
+    expect(rested.resources).toEqual({ hp: max.maxHp, mp: max.maxMp });
+    expect(rested.checkpoint.phase).toEqual({ kind: "searching", untilMs: restDuration + verticalSliceActivityRules.searchMs });
+  });
+
+  test("usa poção reservada abaixo de 50% do HP antes de decidir o descanso", () => {
+    const max = maxima("mage");
+    const low = { hp: Math.floor(max.maxHp * 0.45), mp: max.maxMp };
+    const start = startPveActivity({ character: character("mage", { resources: low }), seed, reserved: [] }, definition);
+    const withPotion = advancePveActivity(start, definition, { untilMs: 1, closing: false, reserved: [{ itemId: potion, quantity: 1n }] });
+    const healed = low.hp + Math.floor((max.maxHp * 4_000) / 10_000);
+    expect(withPotion.consumed).toEqual([{ itemId: potion, quantity: 1n }]);
+    expect(withPotion.resources).toEqual({ hp: healed, mp: max.maxMp });
+    expect(withPotion.checkpoint.phase.kind).toBe("searching");
+    const without = advancePveActivity(start, definition, { untilMs: 1, closing: false, reserved: [{ itemId: "wolf-pelt", quantity: 9n }] });
+    expect(without.consumed).toEqual([]);
+    expect(without.checkpoint.phase).toMatchObject({ kind: "recovering", cause: "rest" });
+  });
+
+  test("recupera após derrota e encerra depois de três falhas consecutivas", () => {
+    const brutal: PveActivityDefinition = {
+      ...definition,
+      content: {
+        ...verticalSliceContent,
+        monsters: verticalSliceContent.monsters.map((monster) => monster.id !== "wild-boar" ? monster : {
+          ...monster, secondaryStats: { ...monster.secondaryStats, physicalAttack: 900, maxHp: 100_000 },
+        }),
+      },
+      location: { ...greenFields, encounters: [boarEncounter()] },
+    };
+    const start = startPveActivity({ character: character("cleric"), seed, reserved: [] }, brutal);
+    const { total, last } = runSegments(start, [twelveHours], 0n, brutal);
+    expect(total.totals).toEqual({ victories: 0, defeats: 3, draws: 0, interrupted: 0 });
+    expect(total.experience).toBe(0n);
+    expect(last.endedAtMs).not.toBeNull();
+    expect(last.checkpoint).toMatchObject({ processedMs: last.endedAtMs, phase: { kind: "ended", atMs: last.endedAtMs } });
+    expect(last.resources.hp).toBe(0);
+    // Duas recuperações de 120 s e três buscas de 5 s precedem a terceira derrota.
+    expect(last.endedAtMs).toBeGreaterThan(2 * 120_000 + 3 * 5_000);
+
+    const segmented = runSegments(start, [60_000, 130_000, 200_000, twelveHours], 0n, brutal);
+    expect(segmented.last.checkpoint).toEqual(last.checkpoint);
+    expect(segmented.total).toEqual(total);
+  });
+
+  test("aplica o novo nível somente aos encontros posteriores", () => {
+    const start = startPveActivity({ character: character("warrior", { experience: 45n }), seed, reserved: [] }, definition);
+    let cut = 1_000;
+    let batch = advancePveActivity(start, definition, { untilMs: cut, closing: false, reserved: [] });
+    while (batch.totals.victories === 0) {
+      cut += 1_000;
+      batch = advancePveActivity(start, definition, { untilMs: cut, closing: false, reserved: [] });
+    }
+    expect(batch.level).toBe(2);
+    expect(batch.checkpoint.character.level).toBe(2);
+    expect(batch.resources.hp).toBeLessThanOrEqual(maxima("warrior", 2).maxHp);
+    expect(batch.resources.hp).toBeLessThan(maxima("warrior", 2).maxHp);
+
+    const veteran = startPveActivity({ character: character("warrior", { experience: 1_000n }), seed, reserved: [] }, definition);
+    expect(veteran.character.level).toBe(4);
+  });
+
+  test("aplica modificadores de equipamento aos atributos do combate", () => {
+    const boots = [{ kind: "flat", stat: "maxHp", amount: 20 }, { kind: "flat", stat: "physicalDefense", amount: 4 }] as const;
+    const equipped = startPveActivity({ character: character("warrior", { modifiers: boots }), seed, reserved: [] }, definition);
+    const batch = advancePveActivity(equipped, definition, { untilMs: 1, closing: false, reserved: [] });
+    expect(batch.resources.hp).toBe(maxima("warrior").maxHp + 20);
+  });
+
+  test("rejeita nível insuficiente, versões incompatíveis e cortes inválidos", () => {
+    const locked = { ...definition, location: { ...greenFields, minimumLevel: 5 } };
+    expect(() => startPveActivity({ character: character("mage"), seed, reserved: [] }, locked)).toThrow(RangeError);
+    const start = startPveActivity({ character: character("mage"), seed, reserved: [] }, definition);
+    const later = advancePveActivity(start, definition, { untilMs: 10_000, closing: false, reserved: [] });
+    expect(() => advancePveActivity(later.checkpoint, definition, { untilMs: 9_999, closing: false, reserved: [] })).toThrow(RangeError);
+    expect(() => advancePveActivity(later.checkpoint, definition, { untilMs: 10_000, closing: false, reserved: [] })).toThrow(RangeError);
+    const newer = { ...definition, rules: { ...verticalSliceActivityRules, version: "pve-activity-9" } };
+    expect(() => advancePveActivity(later.checkpoint, newer, { untilMs: 20_000, closing: false, reserved: [] }))
+      .toThrow(/versão incompatível/);
+    expect(() => advancePveActivity({ ...later.checkpoint, random: { algorithm: "x", words: [0, 0, 0, 0] } }, definition,
+      { untilMs: 20_000, closing: false, reserved: [] })).toThrow(RangeError);
+    expect(() => advancePveActivity({ ...later.checkpoint, character: { ...later.checkpoint.character, classId: "bard" } },
+      definition, { untilMs: 20_000, closing: false, reserved: [] })).toThrow(RangeError);
+  });
+});

@@ -13,6 +13,7 @@
     "test:db": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
+    "@medieval-rpg/contracts": "workspace:*",
     "@medieval-rpg/game-content": "workspace:*",
     "@medieval-rpg/game-engine": "workspace:*",
     "@medieval-rpg/game-types": "workspace:*",

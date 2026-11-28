@@ -42,3 +42,13 @@ export {
   validateCombatantSnapshot,
   validateCombatContent,
 } from "./validate-combat-data.js";
+export {
+  advancePveActivity,
+  experienceForLevel,
+  experienceToNextLevel,
+  levelForExperience,
+  type PveActivityAdvance,
+  type PveActivityDefinition,
+  startPveActivity,
+  validatePveActivityDefinition,
+} from "./pve-activity.js";

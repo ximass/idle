@@ -2,7 +2,9 @@ import { BadRequestException, ConflictException } from "@nestjs/common";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { activeCharacter } from "../characters/active-character.js";
 import type { DatabaseTransaction } from "../db/database.service.js";
-import { activities, activityParticipants, activitySettlements, characterResources, characters, inventoryReservations } from "../db/schema.js";
+import {
+  activities, activityDurationMs, activityParticipants, activitySettlements, characterResources, characters, inventoryReservations,
+} from "../db/schema.js";
 import { applyAssetChanges } from "../economy/asset-changes.js";
 import { type ActivityBatchResult, type ActivityStack, simulationFailure } from "./activity-runner.js";
 
@@ -14,22 +16,28 @@ export function readReservations(tx: DatabaseTransaction, id: string) {
     .from(inventoryReservations).where(eq(inventoryReservations.activityId, id)).orderBy(inventoryReservations.itemId);
 }
 
+/**
+ * `recordedAt` vem do relógio do serviço e deve ser lido com o lock da conta já adquirido e mantido até
+ * o commit: o relatório offline depende disso para não pular liquidações. Devolve `null` quando o estado
+ * lido ficou obsoleto; senão, o `stopMs` gravado na atividade.
+ */
 export async function settleBatch(
   tx: DatabaseTransaction, state: ActivityState, toMs: number, batch: ActivityBatchResult, finishedAt: Date | null,
-) {
+  recordedAt: Date,
+): Promise<{ stopMs: number | null } | null> {
   const [current] = await tx.select({
     revision: activities.revision, processedMs: activities.processedMs, characterId: activityParticipants.characterId,
   }).from(activities).innerJoin(activityParticipants, eq(activities.id, activityParticipants.activityId))
     .where(and(eq(activities.id, state.id), eq(activities.accountId, state.accountId),
       isNull(activities.finishedAt), isNull(activityParticipants.releasedAt)));
   if (current?.revision !== state.revision || current.processedMs !== state.processedMs
-    || current.characterId !== state.characterId) return false;
+    || current.characterId !== state.characterId) return null;
 
   const reserved = await readReservations(tx, state.id);
   if (reserved.length !== state.reserved.length || reserved.some((entry, index) => {
     const previous = state.reserved[index];
     return entry.itemId !== previous?.itemId || entry.quantity !== previous.quantity;
-  })) return false;
+  })) return null;
 
   const consumed = new Map(batch.consumed.map(({ itemId, quantity }) => [itemId, quantity]));
   const returned: ActivityStack[] = [];
@@ -47,8 +55,10 @@ export async function settleBatch(
   }
   if (consumed.size > 0) throw simulationFailure();
 
+  // O nível só avança; a progressão obtida no lote vale para os encontros seguintes do próprio executor.
+  const level = batch.level === undefined ? {} : { level: sql`greatest(${characters.level}, ${batch.level})` };
   const [character] = await tx.update(characters).set({
-    experience: sql`${characters.experience} + ${batch.experience}`, updatedAt: sql`now()`,
+    experience: sql`${characters.experience} + ${batch.experience}`, ...level, updatedAt: sql`now()`,
   }).where(and(activeCharacter(state.accountId, state.characterId),
     sql`${characters.experience} <= ${9_223_372_036_854_775_807n - batch.experience}`,
   )).returning({ id: characters.id });
@@ -58,10 +68,13 @@ export async function settleBatch(
 
   const decimalStacks = (entries: ActivityStack[]) => entries.map(({ itemId, quantity }) => ({ itemId, quantity: quantity.toString() }));
   const [settlement] = await tx.insert(activitySettlements).values({
-    activityId: state.id, fromMs: state.processedMs, toMs, closing: finishedAt !== null,
+    activityId: state.id, fromMs: state.processedMs, toMs, closing: finishedAt !== null, createdAt: recordedAt,
     summary: {
       experience: batch.experience.toString(), gold: batch.gold.toString(), loot: decimalStacks(batch.loot),
       equipmentGrants: batch.equipmentGrants, consumed: decimalStacks(batch.consumed), returned: decimalStacks(returned),
+      ...(batch.level === undefined ? {} : { level: batch.level }),
+      ...(batch.totals === undefined ? {} : { totals: batch.totals }),
+      ...(batch.lastEncounter ? { replay: batch.lastEncounter } : {}),
     },
   }).returning({ id: activitySettlements.id });
   if (settlement === undefined) throw new Error("Falha ao registrar liquidação da atividade.");
@@ -82,8 +95,10 @@ export async function settleBatch(
   if (finishedAt !== null) {
     await tx.update(activityParticipants).set({ releasedAt: finishedAt }).where(eq(activityParticipants.activityId, state.id));
   }
+  // Um encerramento antes do corte previsto fixa o instante de parada no ponto liquidado.
+  const stopMs = finishedAt !== null && toMs !== (state.stopMs ?? activityDurationMs) ? toMs : state.stopMs;
   await tx.update(activities).set({
-    processedMs: toMs, checkpoint: batch.checkpoint, revision: state.revision + 1, finishedAt,
+    processedMs: toMs, stopMs, checkpoint: batch.checkpoint, revision: state.revision + 1, finishedAt,
   }).where(eq(activities.id, state.id));
-  return true;
+  return { stopMs };
 }

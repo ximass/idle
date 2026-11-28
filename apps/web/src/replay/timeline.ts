@@ -1,0 +1,50 @@
+import type { EncounterReplay, ReplayEvent } from "@medieval-rpg/contracts";
+
+export interface CombatantFrame {
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly knockedOut: boolean;
+}
+
+export interface ReplayFrame {
+  /** Quantidade de eventos com `atMs` menor ou igual ao instante. */
+  readonly applied: number;
+  readonly combatants: ReadonlyMap<string, CombatantFrame>;
+}
+
+/**
+ * Estado visual após os eventos confirmados até `atMs`. Depende só dos eventos recebidos;
+ * velocidade, pausa ou saltos não mudam o resultado exibido.
+ */
+export function frameAt(replay: EncounterReplay, atMs: number): ReplayFrame {
+  const combatants = new Map<string, CombatantFrame>(
+    replay.combatants.map(({ id, hp, maxHp }) => [id, { hp, maxHp, knockedOut: hp === 0 }]),
+  );
+  let applied = 0;
+  for (const event of replay.events) {
+    if (event.atMs > atMs) break;
+    applied += 1;
+    apply(combatants, event);
+  }
+  return { applied, combatants };
+}
+
+function apply(combatants: Map<string, CombatantFrame>, event: ReplayEvent): void {
+  if (event.kind === "knockout") {
+    const target = combatants.get(event.combatantId);
+    if (target !== undefined) combatants.set(event.combatantId, { ...target, hp: 0, knockedOut: true });
+    return;
+  }
+  const target = combatants.get(event.targetId);
+  if (target === undefined) return;
+  const hp = event.kind === "attack" ? Math.max(0, target.hp - event.damage) : Math.min(target.maxHp, target.hp + event.amount);
+  combatants.set(event.targetId, { ...target, hp });
+}
+
+/** Eventos estritamente depois de `fromMs` e até `toMs`, na ordem confirmada. */
+export function eventsBetween(replay: EncounterReplay, fromMs: number, toMs: number): ReplayEvent[] {
+  return replay.events.filter(({ atMs }) => atMs > fromMs && atMs <= toMs);
+}
+
+export const replaySpeeds = [1, 2, 4] as const;
+export type ReplaySpeed = (typeof replaySpeeds)[number];

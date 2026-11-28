@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2024", "DOM"],
+    "types": ["node"],
+    "noEmit": true,
+    "skipLibCheck": true,
+    "paths": {
+      "@medieval-rpg/contracts": ["../../packages/contracts/src/index.ts"],
+      "@medieval-rpg/game-types": ["../../packages/game-types/src/index.ts"]
+    }
+  },
+  "include": ["vite.config.ts", "playwright.config.ts", "playwright.flow.config.ts", "e2e/**/*.ts", "e2e-flow/**/*.ts"]
+}

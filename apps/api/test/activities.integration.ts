@@ -2,10 +2,11 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
+import { lockEconomyAccount } from "../src/economy/economy-operation.js";
 import { ActivitiesService } from "../src/activities/activities.service.js";
 import { createApp } from "../src/app.js";
 import { DatabaseService } from "../src/db/database.service.js";
-import { activityDurationMs } from "../src/db/schema.js";
+import { activitySettlements, activityDurationMs } from "../src/db/schema.js";
 import { applyAssetChanges } from "../src/economy/asset-changes.js";
 import { fixtureItem, fixtureRunner } from "./activity-fixture.js";
 import { migrateTestDatabase, testDatabaseUrl } from "./postgres.js";
@@ -23,6 +24,15 @@ const failingRunner: typeof fixtureRunner = {
   advance(input) {
     if (input.fromMs === failFromMs) throw new Error("Falha controlada no executor.");
     return fixtureRunner.advance(input);
+  },
+};
+
+// Encerra a atividade por regra de jogo exatamente no corte de 12 horas.
+const endingAtCutoffRunner: typeof fixtureRunner = {
+  ...fixtureRunner, id: "activity-ending-at-cutoff-fixture-v1",
+  advance(input) {
+    const batch = fixtureRunner.advance(input);
+    return input.toMs === activityDurationMs ? { ...batch, endedAtMs: input.toMs } : batch;
   },
 };
 
@@ -79,7 +89,7 @@ async function inventoryOf(owner: Awaited<ReturnType<typeof newAccount>>) {
 
 beforeAll(async () => {
   await migrateTestDatabase(url);
-  app = await createApp(url, { runners: [fixtureRunner, failingRunner], now: () => now });
+  app = await createApp(url, { runners: [fixtureRunner, failingRunner, endingAtCutoffRunner], now: () => now });
   await app.init();
 }, 10_000);
 
@@ -224,4 +234,73 @@ test("impede reserva concorrente e reverte a liquidação inteira quando a carte
   now += 8_000;
   expect(await service().stop(owner.id, started.id)).toMatchObject({ processedMs: 89_000, stopMs: 89_000 });
   expect((await settlements(started.id)).rows).toEqual([{ from_ms: 0, to_ms: 89_000, closing: true }]);
+}, 15_000);
+
+test("a projeção devolvida reflete o stopMs gravado quando a regra encerra exatamente no corte", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner);
+  const started = await service().start(owner.id, { characterId, runnerId: endingAtCutoffRunner.id, operationKey: randomUUID() });
+  now = epoch + activityDurationMs + 1_000;
+  const settled = await service().reconcile(owner.id, started.id);
+  const stored = await pool.query("select processed_ms, stop_ms, finished_at from game.activities where id = $1", [started.id]);
+  expect(stored.rows).toEqual([{ processed_ms: activityDurationMs, stop_ms: null, finished_at: new Date(now) }]);
+  expect(settled).toMatchObject({ processedMs: activityDurationMs, stopMs: null, finishedAt: new Date(now) });
+  const [latest] = await service().listLatest(owner.id);
+  expect(latest).toMatchObject({ id: started.id, processedMs: activityDurationMs, stopMs: null });
+
+  // Encerramento antes do corte previsto continua fixando o instante liquidado.
+  const early = await service().start(owner.id, { characterId, runnerId: fixtureRunner.id, operationKey: randomUUID() });
+  now += 3_000;
+  const stopped = await service().stop(owner.id, early.id);
+  expect(stopped).toMatchObject({ processedMs: 3_000, stopMs: 3_000 });
+  expect((await pool.query("select stop_ms from game.activities where id = $1", [early.id])).rows).toEqual([{ stop_ms: 3_000 }]);
+}, 30_000);
+
+test("o relatório espera a liquidação em andamento e não pula o resultado dela", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner);
+  const started = await service().start(owner.id, { characterId, runnerId: fixtureRunner.id, operationKey: randomUUID() });
+  const since = new Date(now - 1_000);
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let locked: () => void = () => undefined;
+  const lockTaken = new Promise<void>((resolve) => { locked = resolve; });
+
+  // Liquidação em andamento: lê o relógio (T) sob o lock da conta, insere a linha e só depois faz commit.
+  now += 1_000;
+  const settling = api().get(DatabaseService).db.transaction(async (tx) => {
+    await lockEconomyAccount(tx, owner.id);
+    await tx.insert(activitySettlements).values({
+      activityId: started.id, fromMs: 0, toMs: 1_000, closing: false, createdAt: new Date(now),
+      summary: { experience: "0", gold: "7", loot: [], equipmentGrants: [], consumed: [], returned: [] },
+    });
+    locked();
+    await gate;
+  });
+  await lockTaken;
+
+  // O relatório chega 5 ms depois, com a linha ainda invisível, e não pode devolver um cursor que a pule.
+  now += 5;
+  let reported = false;
+  const report = service().report(owner.id, since).then((result) => { reported = true; return result; });
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  expect(reported).toBe(false);
+  release();
+  await settling;
+  const result = await report;
+  expect(result.characters).toEqual([expect.objectContaining({ characterId, gold: "7" })]);
+  const next = await service().report(owner.id, new Date(result.generatedAt));
+  expect(next.characters).toEqual([]);
+
+  // Liquidação posterior no mesmo milissegundo do cursor entra no relatório seguinte.
+  await api().get(DatabaseService).db.transaction(async (tx) => {
+    await lockEconomyAccount(tx, owner.id);
+    await tx.insert(activitySettlements).values({
+      activityId: started.id, fromMs: 1_000, toMs: 2_000, closing: false, createdAt: new Date(result.generatedAt),
+      summary: { experience: "0", gold: "3", loot: [], equipmentGrants: [], consumed: [], returned: [] },
+    });
+  });
+  now += 1;
+  expect((await service().report(owner.id, new Date(result.generatedAt))).characters)
+    .toEqual([expect.objectContaining({ gold: "3" })]);
 }, 15_000);

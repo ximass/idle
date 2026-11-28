@@ -4,9 +4,10 @@
     "noEmit": true,
     "types": ["node"],
     "paths": {
-      "@medieval-rpg/game-*": ["./packages/game-*/src/index.ts"]
+      "@medieval-rpg/game-*": ["./packages/game-*/src/index.ts"],
+      "@medieval-rpg/contracts": ["./packages/contracts/src/index.ts"]
     }
   },
   "include": ["apps/**/*.ts", "packages/**/*.ts", "test/**/*.ts", "vitest.config.ts"],
-  "exclude": ["apps/api", "**/dist", "**/node_modules"]
+  "exclude": ["apps/api", "apps/web", "**/dist", "**/node_modules"]
 }

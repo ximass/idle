@@ -1,6 +1,6 @@
 # RPG Idle Medieval — Documento vivo do projeto
 
-> Versão 0.20.0 · 28/11/2026 · Corte de encontros PvE e renovação manual no Vertical Slice
+> Versão 0.21.0 · 28/11/2026 · Primeira localidade, recuperação, consumíveis e curva de XP experimentais do Vertical Slice
 >
 > Este documento centraliza as decisões do projeto. Deve ser atualizado ao longo das discussões, preservando a distinção entre decisões consolidadas, diretrizes propostas e questões em aberto.
 
@@ -719,6 +719,7 @@ Efeitos terão dados estruturados de duração, intensidade, periodicidade, orig
 - Consumíveis PvE são automáticos, sujeitos a gatilhos, estoque e recargas. Poções, alimentos e elixires são categorias propostas. Evitar duplicação ou consumo concorrente indevido no inventário compartilhado.
 - Arena usa estado de combate independente, com HP/MP iniciais completos e sem consumo de recursos ou interrupção do PvE; consumíveis proibidos inicialmente. Utilizar snapshots de builds como recomendação técnica. Empate ao atingir tempo máximo, ausência de normalização, matchmaking e recompensas consolidados na seção 14; duração exata e demais parâmetros permanecem pendentes.
 - **D-286.** Na expiração de uma atividade PvE ou no encerramento exigido por uma mudança de build, o servidor processa apenas os eventos anteriores ao corte. Encontros ainda abertos são encerrados sem recompensa. HP, MP e consumos já ocorridos permanecem aplicados. Depois de liquidar a atividade, a renovação manual começa outro período de 12 horas.
+- **D-287.** Parâmetros experimentais do Vertical Slice, versionados no conteúdo e revisáveis por calibração. Campos Verdes é uma localidade solo de nível mínimo 1; o nível mínimo é o único critério de acesso. Cada encontro sorteia um monstro por peso: Lobo Selvagem (nível 1, 70%) e Javali (nível 3, 30%). Antes de cada encontro: com HP zero, recuperação de 120 s até HP e MP máximos; com HP abaixo de 50% e poção reservada, consumo de uma Poção de Vida Menor (40% do HP máximo); com HP abaixo de 70% ou MP abaixo de 30%, descanso até os máximos à taxa de 2% por segundo. A recuperação é linear no tempo, de modo que um corte preserva a parte já regenerada. Depois vêm 5 s de busca e o encontro, limitado a 60 s; empate não concede recompensa. Três derrotas ou empates consecutivos encerram a atividade antes do prazo. Consumíveis são usados somente entre encontros nesta etapa. XP para passar do nível L ao L+1 = 50·L²; o nível novo vale a partir do encontro seguinte e não restaura HP ou MP. Recompensas por vitória: Lobo 10 XP, 1–3 de ouro, pele 25%, poção 3%; Javali 16 XP, 2–5 de ouro, presa 20%, poção 6%, botas de treino 0,5% (+20 HP máximo e +4 de defesa física, nível 2).
 
 ### 10.5. Direção visual e responsabilidades técnicas
 
@@ -1956,6 +1957,7 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-284 | 28/11/2026 | Versionamento de motor, conteúdo e schemas. | Consolidada |
 | D-285 | 28/11/2026 | Inicialização somente dos pacotes necessários ao Game Engine. | Consolidada |
 | D-286 | 28/11/2026 | Encontro PvE incompleto no corte da atividade encerra sem recompensa e preserva HP, MP e consumos anteriores ao corte. Renovação manual abre novo período de 12 horas após a liquidação. | Consolidada |
+| D-287 | 28/11/2026 | Parâmetros experimentais do Vertical Slice: Campos Verdes (Lobo 70%, Javali 30%), busca de 5 s, encontro de até 60 s, descanso abaixo de 70% de HP ou 30% de MP, poção entre encontros abaixo de 50% de HP, recuperação de 120 s após derrota, encerramento após três falhas consecutivas, curva 50·L² e recompensas por monstro. | Consolidada (experimental) |
 
 ## 18. Histórico de versões
 
@@ -1985,6 +1987,8 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | 0.19.0 | 28/11/2026 | Consolidação das 18 diretrizes dos contratos TypeScript (D-268 a D-285), seção 14F; fronteiras, tipos, efeitos, determinismo, checkpoints e versionamento. Preservados os 267 registros anteriores. Planejamento estrutural encerrado; próximo marco: Game Engine. |
 
 | 0.20.0 | 28/11/2026 | D-286 define o corte de encontros PvE incompletos na expiração ou na mudança de build e a renovação manual após liquidação. |
+
+| 0.21.0 | 28/11/2026 | D-287 registra os parâmetros experimentais da primeira localidade, da recuperação entre encontros, dos consumíveis, da curva de XP e das recompensas do Vertical Slice. |
 
 ## 19. Manutenção deste documento
 

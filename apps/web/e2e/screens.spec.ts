@@ -1,0 +1,169 @@
+import { expect, type Page, test } from "@playwright/test";
+import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, isSheetLayout } from "./helpers";
+import { emptyState, ids, mockApi, populatedState } from "./mock-api";
+
+async function openPrimaryNav(page: Page, name: string): Promise<void> {
+  await page.getByRole("navigation", { name: "Principal" }).filter({ visible: true }).getByRole("link", { name }).click();
+}
+
+test("acesso: entrar e criar conta", async ({ page }) => {
+  const state = emptyState();
+  state.authenticated = false;
+  await mockApi(page, state);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/entrar$/);
+  await expect(page.getByRole("heading", { name: "RPG Idle Medieval" })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "01-entrar");
+
+  await page.getByRole("tab", { name: "Criar conta" }).click();
+  await page.getByRole("button", { name: "Criar conta" }).last().click();
+  await expect(page.getByText("Informe um e-mail válido.")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "02-criar-conta-erros");
+
+  await page.getByLabel("E-mail").fill("aventura@example.test");
+  await page.getByLabel("Senha", { exact: true }).fill("uma frase longa de acesso");
+  await page.getByRole("button", { name: "Criar conta" }).last().click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "Sua equipe começa aqui" })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "03-inicio-vazio");
+});
+
+test("início com equipe e pendências", async ({ page }) => {
+  await mockApi(page, populatedState());
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Pendências" })).toBeVisible();
+  await expect(page.getByText("Aldric Pedraferro tem 3 pontos livres de atributo.")).toBeVisible();
+  await expect(page.getByText("Lyra pode usar Botas de treino, que está livre no inventário.")).toBeVisible();
+  await expect(page.getByRole("banner").getByText("Ouro: 12.480")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "04-inicio");
+});
+
+test("recrutar personagem", async ({ page }) => {
+  await mockApi(page, populatedState());
+  await page.goto("/equipe");
+  await page.getByRole("button", { name: /Recrutar personagem/ }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Recrutar personagem" });
+  await expectAdaptiveDialog(page, dialog);
+  await expect(dialog.getByRole("radio", { name: /Guerreiro/ })).toBeDisabled();
+  await capture(page, "05-recrutar");
+
+  await dialog.getByLabel("Nome").fill("Irmã Benedita");
+  await dialog.getByRole("button", { name: "Recrutar" }).click();
+  await expect(page).toHaveURL(/\/equipe\/[0-9a-f-]+$/);
+  await expect(page.getByRole("heading", { name: "Irmã Benedita" })).toBeVisible();
+});
+
+test("personagem: distribuir atributos", async ({ page }) => {
+  await mockApi(page, populatedState());
+  await page.goto(`/equipe/${ids.warrior}?aba=atributos`);
+  await expect(page.getByRole("heading", { name: "Aldric Pedraferro" })).toBeVisible();
+  await page.getByRole("button", { name: "Adicionar ponto em Força" }).click();
+  await page.getByRole("button", { name: "Adicionar ponto em Vitalidade" }).click();
+  const panel = page.getByRole("tabpanel");
+  await expect(panel.getByText("1 ponto livre", { exact: true })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "06-personagem-atributos");
+
+  await page.getByRole("button", { name: "Aplicar 2 pontos" }).click();
+  await expect(page.getByRole("button", { name: /Aplicar/ })).toHaveCount(0);
+  await expect(panel.getByText("1 ponto livre", { exact: true })).toBeVisible();
+  await expect(panel.getByText("23", { exact: true })).toBeVisible();
+});
+
+test("personagem: equipamento e diálogo do espaço", async ({ page }) => {
+  await mockApi(page, populatedState());
+  await page.goto(`/equipe/${ids.mage}?aba=equipamento`);
+  await expect(page.getByRole("tab", { name: "Equipamento" })).toHaveAttribute("aria-selected", "true");
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "07-personagem-equipamento");
+
+  await page.getByRole("button", { name: /Pés\s*Vazio/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Pés" });
+  await expectAdaptiveDialog(page, dialog);
+  await capture(page, "08-dialogo-espaco");
+
+  await dialog.getByRole("button", { name: "Equipar" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: /Pés\s*Botas de treino/ })).toBeVisible();
+});
+
+test("inventário e comparação de item", async ({ page }) => {
+  await mockApi(page, populatedState());
+  await page.goto("/inventario");
+  await expect(page.getByRole("button", { name: /Presa de javali/ })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "09-inventario");
+
+  await page.getByRole("button", { name: /Botas de treino\s*Pés, livre/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Botas de treino" });
+  await expectAdaptiveDialog(page, dialog);
+  await expect(dialog.getByText("Aldric Pedraferro")).toBeVisible();
+  await capture(page, "10-dialogo-item");
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.getByText("Consumíveis").click();
+  await expect(page.getByRole("button", { name: /Poção de vida menor/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Presa de javali/ })).toHaveCount(0);
+});
+
+test("equipamento fora do catálogo aparece como indisponível sem afetar o restante", async ({ page }) => {
+  const state = populatedState();
+  state.inventory = {
+    ...state.inventory,
+    unavailableEquipment: [{
+      id: "019ac9f0-0000-7000-8000-000000000031", definitionId: "removed-sword", definitionVersion: "inventory-9.9.9", equipped: null,
+    }],
+  };
+  await mockApi(page, state);
+  await page.goto("/inventario");
+  await expect(page.getByRole("button", { name: /Presa de javali/ })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole("button", { name: /Item indisponível/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Item indisponível" });
+  await expectAdaptiveDialog(page, dialog);
+  await expect(dialog.getByText(/não consta no catálogo/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Equipar" })).toHaveCount(0);
+});
+
+test("dispensar personagem pede confirmação", async ({ page }) => {
+  await mockApi(page, populatedState());
+  await page.goto(`/equipe/${ids.mage}`);
+  await page.getByRole("button", { name: "Dispensar Lyra" }).click();
+  const dialog = page.getByRole("dialog", { name: "Dispensar Lyra?" });
+  await expectAdaptiveDialog(page, dialog);
+  await capture(page, "11-dispensar");
+  await dialog.getByRole("button", { name: "Dispensar Lyra" }).click();
+  await expect(page).toHaveURL(/\/equipe$/);
+  await expect(page.getByText("Lyra")).toHaveCount(0);
+});
+
+test("menu Mais e saída da conta", async ({ page }) => {
+  await mockApi(page, populatedState());
+  await page.goto("/");
+  if (isSheetLayout(page)) {
+    await page.getByRole("button", { name: "Mais" }).click();
+    const dialog = page.getByRole("dialog", { name: "Mais" });
+    await expectAdaptiveDialog(page, dialog);
+    await capture(page, "12-mais");
+    await dialog.getByRole("button", { name: "Sair da conta" }).click();
+  } else {
+    await page.getByRole("button", { name: "Sair" }).click();
+  }
+  await expect(page).toHaveURL(/\/entrar$/);
+});
+
+test("navegação principal", async ({ page }) => {
+  await mockApi(page, populatedState());
+  await page.goto("/");
+  await openPrimaryNav(page, "Equipe");
+  await expect(page).toHaveURL(/\/equipe$/);
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "13-equipe");
+  await openPrimaryNav(page, "Inventário");
+  await expect(page).toHaveURL(/\/inventario$/);
+});

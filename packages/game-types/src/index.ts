@@ -1,3 +1,4 @@
+export * from "./activity.js";
 export * from "./combat-checkpoint.js";
 export * from "./combat-content.js";
 export * from "./equipment.js";

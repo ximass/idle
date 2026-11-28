@@ -1,18 +1,9 @@
+import { loginRequest as loginInput, registerRequest as registerInput } from "@medieval-rpg/contracts";
 import { Body, Controller, Get, Header, HttpCode, Inject, Post, UseGuards } from "@nestjs/common";
 import { ThrottlerGuard } from "@nestjs/throttler";
-import { z } from "zod";
 import { readInput } from "../read-input.js";
 import { AuthService, type SessionPrincipal } from "./auth.service.js";
 import { CurrentSession, SessionGuard } from "./session.guard.js";
-
-const password = z.string().min(1).max(256).refine((value) => value.isWellFormed())
-  .transform((value) => value.normalize("NFC"))
-  .refine((value) => Array.from(value).length <= 128);
-const loginInput = z.strictObject({
-  email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
-  password,
-});
-const registerInput = loginInput.extend({ password: password.refine((value) => Array.from(value).length >= 15) });
 
 @Controller("auth")
 export class AuthController {

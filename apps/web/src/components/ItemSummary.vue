@@ -1,0 +1,38 @@
+<script setup lang="ts">
+import { classId, type EquipmentInstance } from "@medieval-rpg/contracts";
+import { computed } from "vue";
+import { classPresentation, itemPresentation, slotPresentation } from "../content/labels";
+import { formatModifier } from "../format";
+import PixelIcon from "./PixelIcon.vue";
+
+const props = defineProps<{ item: EquipmentInstance }>();
+const presentation = computed(() => itemPresentation(props.item.definitionId));
+const classes = computed(() => {
+  if (classId.options.every((id) => props.item.classes.includes(id))) return "Todas as classes";
+  return props.item.classes.map((id) => classPresentation[id].name).join(", ");
+});
+</script>
+
+<template>
+  <div class="flex gap-3">
+    <span class="tile-icon grid size-12 shrink-0 place-items-center text-parchment" aria-hidden="true">
+      <PixelIcon :name="presentation.icon" />
+    </span>
+    <div class="min-w-0 flex-1">
+      <p class="font-bold text-parchment">{{ presentation.name }}</p>
+      <p class="text-sm text-ash">{{ slotPresentation[props.item.slot].name }}, nível {{ props.item.minimumLevel }}+</p>
+      <p class="text-sm text-ash">{{ classes }}</p>
+      <ul v-if="props.item.modifiers.length" class="mt-1 text-sm text-moss">
+        <li v-for="(modifier, index) in props.item.modifiers" :key="index">{{ formatModifier(modifier) }}</li>
+      </ul>
+      <p v-else class="mt-1 text-sm text-ash">Sem bônus de atributos.</p>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.tile-icon {
+  border: 1px solid var(--color-iron);
+  background: var(--color-ink);
+}
+</style>

@@ -1,0 +1,66 @@
+import { entityId as activityId, idempotencyKey, startActivityRequest } from "@medieval-rpg/contracts";
+import { Body, Controller, Get, Header, Headers, HttpCode, Inject, Param, Post, Query, UseGuards } from "@nestjs/common";
+import { z } from "zod";
+import type { SessionPrincipal } from "../auth/auth.service.js";
+import { CurrentSession, SessionGuard } from "../auth/session.guard.js";
+import { readInput } from "../read-input.js";
+import { ActivitiesService } from "./activities.service.js";
+
+const reportQuery = z.object({ since: z.iso.datetime().transform((value) => new Date(value)) });
+
+@Controller("activities")
+@UseGuards(SessionGuard)
+export class ActivitiesController {
+  constructor(@Inject(ActivitiesService) private readonly activities: ActivitiesService) {}
+
+  @Post()
+  start(@CurrentSession() { account }: SessionPrincipal, @Body() body: unknown, @Headers("idempotency-key") key: unknown) {
+    const { characterId, locationId, reserved } = readInput(startActivityRequest, body);
+    return this.activities.startAtLocation(account.id, {
+      characterId, locationId,
+      reserved: reserved.map(({ itemId, quantity }) => ({ itemId, quantity: BigInt(quantity) })),
+      operationKey: readInput(idempotencyKey, key),
+    });
+  }
+
+  @Get()
+  @Header("Cache-Control", "no-store")
+  list(@CurrentSession() { account }: SessionPrincipal) {
+    return this.activities.listActive(account.id);
+  }
+
+  @Get("latest")
+  @Header("Cache-Control", "no-store")
+  latest(@CurrentSession() { account }: SessionPrincipal) {
+    return this.activities.listLatest(account.id);
+  }
+
+  @Get("locations")
+  locations() {
+    return this.activities.listLocations();
+  }
+
+  @Get("report")
+  @Header("Cache-Control", "no-store")
+  report(@CurrentSession() { account }: SessionPrincipal, @Query() query: unknown) {
+    return this.activities.report(account.id, readInput(reportQuery, query).since);
+  }
+
+  @Get(":id")
+  @Header("Cache-Control", "no-store")
+  reconcile(@CurrentSession() { account }: SessionPrincipal, @Param("id") id: unknown) {
+    return this.activities.reconcile(account.id, readInput(activityId, id));
+  }
+
+  @Get(":id/replay")
+  @Header("Cache-Control", "no-store")
+  replay(@CurrentSession() { account }: SessionPrincipal, @Param("id") id: unknown) {
+    return this.activities.replay(account.id, readInput(activityId, id));
+  }
+
+  @Post(":id/stop")
+  @HttpCode(200)
+  stop(@CurrentSession() { account }: SessionPrincipal, @Param("id") id: unknown) {
+    return this.activities.stop(account.id, readInput(activityId, id));
+  }
+}

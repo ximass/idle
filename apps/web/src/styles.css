@@ -1,0 +1,202 @@
+@import "tailwindcss";
+@import "@fontsource-variable/grenze-gotisch/wght.css";
+@import "@fontsource/alegreya-sans/latin-400.css";
+@import "@fontsource/alegreya-sans/latin-500.css";
+@import "@fontsource/alegreya-sans/latin-700.css";
+
+/*
+ * Tokens do tema escuro medieval (seção 14C.3). A paleta de referência não é definitiva;
+ * os tons auxiliares foram derivados para contraste AA sobre `ink` e `slate`.
+ */
+@theme {
+  --color-ink: #15191d;
+  --color-crypt: #1c2126;
+  --color-slate: #23292f;
+  --color-iron: #394149;
+  --color-iron-strong: #727b84;
+  --color-gold: #c2a46e;
+  --color-gold-bright: #dcc08a;
+  --color-parchment: #d8c5a0;
+  --color-bone: #e4e0d8;
+  --color-ash: #a39e94;
+  --color-blood: #c95f52;
+  --color-ember: #e08a7a;
+  --color-lapis: #6f9bd8;
+  --color-moss: #6dba7d;
+
+  --font-display: "Grenze Gotisch Variable", "Grenze Gotisch", Georgia, serif;
+  --font-sans: "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
+
+  --text-title: 2rem;
+  --text-title--line-height: 1.05;
+  --text-heading: 1.375rem;
+  --text-heading--line-height: 1.15;
+
+  --breakpoint-md: 48rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 80rem;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-ink);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    background: var(--color-ink);
+    color: var(--color-bone);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    color: var(--color-parchment);
+    letter-spacing: 0.01em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-gold-bright);
+    outline-offset: 2px;
+  }
+
+  /* O <dialog> modal não bloqueia a rolagem da página por conta própria. */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+}
+
+/*
+ * Moldura em pixel: cantos em degraus de 2 px, linha de 1 px. O `clip-path` corta o contorno
+ * de foco, então a moldura engrossa e clareia a própria linha quando recebe foco.
+ */
+@layer components {
+  .pixel-frame {
+    --frame-line: var(--color-iron);
+    --frame-fill: var(--color-slate);
+    --frame-width: 1px;
+    --notch: polygon(
+      0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0,
+      calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px,
+      100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px),
+      calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%,
+      4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px)
+    );
+    position: relative;
+    isolation: isolate;
+    background: var(--frame-line);
+    clip-path: var(--notch);
+  }
+
+  .pixel-frame::before {
+    content: "";
+    position: absolute;
+    inset: var(--frame-width);
+    z-index: -1;
+    background: var(--frame-fill);
+    clip-path: var(--notch);
+  }
+
+  .pixel-frame:focus-visible,
+  .pixel-frame:has(:focus-visible) {
+    outline: none;
+    --frame-line: var(--color-gold-bright);
+    --frame-width: 2px;
+  }
+
+  .btn {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1.125rem;
+    font-weight: 700;
+    line-height: 1.1;
+    text-align: center;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .btn-primary {
+    --frame-line: var(--color-gold);
+    --frame-fill: var(--color-gold);
+    color: var(--color-ink);
+  }
+
+  .btn-primary:not(:disabled):hover {
+    --frame-fill: var(--color-gold-bright);
+    --frame-line: var(--color-gold-bright);
+  }
+
+  .btn-primary:not(:disabled):focus-visible {
+    --frame-line: var(--color-bone);
+  }
+
+  .btn-secondary {
+    --frame-line: var(--color-iron-strong);
+    --frame-fill: var(--color-crypt);
+    color: var(--color-bone);
+  }
+
+  .btn-secondary:not(:disabled):hover {
+    --frame-line: var(--color-gold);
+  }
+
+  .btn-danger {
+    --frame-line: var(--color-blood);
+    --frame-fill: var(--color-crypt);
+    color: var(--color-ember);
+  }
+
+  .field {
+    display: block;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-iron-strong);
+    border-radius: 0;
+    background: var(--color-ink);
+    color: var(--color-bone);
+    font: inherit;
+  }
+
+  .field:focus-visible {
+    border-color: var(--color-gold-bright);
+    outline: 1px solid var(--color-gold-bright);
+    outline-offset: 0;
+  }
+
+  .field[aria-invalid="true"] {
+    border-color: var(--color-ember);
+  }
+
+  .pixelated {
+    image-rendering: pixelated;
+    shape-rendering: crispEdges;
+  }
+}
+
+/* A preferência de movimento reduzido precisa prevalecer sobre as animações dos componentes. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: preferência do sistema */
+    animation-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: preferência do sistema */
+    animation-iteration-count: 1 !important;
+    /* biome-ignore lint/complexity/noImportantStyles: preferência do sistema */
+    transition-duration: 0.01ms !important;
+  }
+}
