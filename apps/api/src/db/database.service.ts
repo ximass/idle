@@ -5,7 +5,7 @@ import { Pool } from "pg";
 
 export class DatabaseService implements OnApplicationShutdown {
   private readonly pool: Pool;
-  private readonly db: ReturnType<typeof drizzle>;
+  readonly db: ReturnType<typeof drizzle>;
 
   constructor(databaseUrl: string) {
     this.pool = new Pool({

@@ -2,7 +2,7 @@
 
 > Versão do plano: 1.0.0 · 28/11/2026
 > Baseline: `medieval-rpg-projeto.md` v0.19.0 (D-001 a D-285)
-> Estado de implementação: M1.01 a M1.10 e M2.01 concluídas.
+> Estado de implementação: M1.01 a M1.10 e M2.01 a M2.02 concluídas.
 
 ## 1. Objetivo e modo de uso
 
@@ -284,7 +284,7 @@ Referências: seções 2, 9, 10, 11, 14C, 14D, 14E, 14F. Introduzir componentes 
 | ID / estado | Entrega | Dependências / critérios de aceite |
 | --- | --- | --- |
 | M2.01 [x] | NestJS/Fastify, Drizzle, PostgreSQL e migrations iniciais; configuração local reproduzível | M1; API de saúde e banco testável; nenhum Redis obrigatório |
-| M2.02 [ ] | Autenticação e contas; personagens, atributos e builds mínimas | M2.01; e-mail/senha, credenciais protegidas, autorização, exclusão lógica; constraints de slots/classes |
+| M2.02 [x] | Autenticação e contas; personagens, atributos e builds mínimas | M2.01; e-mail/senha, credenciais protegidas, autorização, exclusão lógica; constraints de slots/classes |
 | M2.03 [ ] | Inventário compartilhado, equipamentos, carteira e movimentos | M2.02; propriedade, exclusividade, saldo não negativo e atomicidade |
 | M2.04 [ ] | Atividades, participantes, reservas, checkpoint e liquidação | M2.03 + M1.09; simular 12h, persistir XP/ouro/loot uma vez; retomada após falha |
 | M2.05 [ ] | PvE solo numa localidade, recuperação, encontros e progressão | M2.04; HP/MP persistentes; XP/nível intermediário afeta apenas tempo posterior; consumíveis reservados |
@@ -301,6 +301,14 @@ Referências: seções 2, 9, 10, 11, 14C, 14D, 14E, 14F. Introduzir componentes 
 `apps/api` inicia NestJS com Fastify e consulta PostgreSQL por Drizzle em `GET /health`. A rota retorna `200` quando a consulta funciona e `503` quando falha. O Compose local usa somente PostgreSQL 18.7. A migration `0000_bootstrap` cria o schema `game`. O comando `db:migrate` registra migrations aplicadas e serializa execuções concorrentes com um lock por banco. As tabelas de contas e personagens entram na M2.02. A configuração e os comandos locais estão no README.
 
 **Verificação em 28/11/2026.** Com Node.js 26.13.1 e pnpm 11.25.0, passaram a instalação limpa com `pnpm install --frozen-lockfile`, `pnpm run typecheck`, `pnpm run lint`, `pnpm run build` e os 188 testes de `pnpm run test`. `pnpm --filter @medieval-rpg/api db:check` validou o histórico. Em PostgreSQL 18.7 iniciado pelo Compose, `db:migrate` funcionou no banco local e `pnpm --filter @medieval-rpg/api test:db` verificou migrations concorrentes em banco vazio, reaplicação sem duplicidade, suporte nativo a UUID v7 e saúde da API. Por HTTP, a API compilada respondeu `200 → 503 → 200` ao parar e reativar o PostgreSQL durante a mesma execução. Os três testes de `node --test harness/harness.test.mjs` também passaram.
+
+### M2.02 — Autenticação, contas e personagens
+
+A migration `0001_accounts_characters` cria contas, sessões, personagens e builds com UUID v7. Cadastro e login validam os dados na API. O e-mail é normalizado e as senhas de 15 a 128 caracteres Unicode são armazenadas com Argon2id e salt individual. O login emite um token Bearer opaco de 24 horas. PostgreSQL armazena seu hash SHA-256 e registra a revogação no logout. O limite de tentativas de cadastro e login é local por rota e IP. [Parâmetros de Argon2id](https://www.rfc-editor.org/rfc/rfc9106.html#section-7.4)
+
+O servidor determina a conta pela sessão em todas as operações de personagens. Índices únicos parciais impedem slot ou classe repetidos entre personagens ativos da mesma conta. A exclusão lógica libera os dois e preserva o histórico. Cada personagem recebe uma build PvE e uma PvP na transação de criação. Os perfis de ataque básico de Guerreiro, Mago e Clérigo usam o catálogo experimental `0.1.0-experimental.3`. O motor calcula os atributos derivados. A alocação grava os totais dos cinco atributos sob lock de linha e o banco verifica o orçamento a partir do nível. A API serializa XP como string decimal.
+
+**Verificação em 28/11/2026.** Passaram a instalação limpa pelo lockfile, `pnpm run typecheck`, `pnpm run lint`, o build executado por `pnpm run test`, 191 testes do workspace, `db:check` e os três testes da harness. Com PostgreSQL 18.7, os quatro testes de `pnpm --filter @medieval-rpg/api test:db` cobriram migrations, cadastro concorrente, autenticação, isolamento entre contas, expiração e revogação, exclusão lógica, integridade de slots e classes, XP acima da precisão de `number` e concorrência na alocação. A atualização sequencial da M2.01 para a M2.02 registrou duas migrations. A API compilada completou por HTTP cadastro, login, criação de personagem e logout no banco atualizado.
 
 ## 5. Marco 3 — Alpha fechada
 
@@ -385,4 +393,4 @@ Formato sugerido de registro: `ID | estado | evidência (comandos/arquivos) | pe
 
 Não implementar monetização, loja, assinaturas, passe, pagamentos, temporadas e reset sazonal, guildas, torneios, chat, amigos, mensagens, eventos mundiais, conjuntos de equipamentos, gemas, encantamentos, dificuldades superiores de dungeon, ordens de compra, comércio direto ou apps nativos. Funcionalidades desejáveis (bestiário, auto-reciclagem, fragmentos, rankings secundários, conquistas gerais) somente após o essencial e com revisão de prioridade. Não criar infraestrutura antecipada para a visão futura.
 
-**Próxima tarefa do plano** — M2.02, autenticação, contas, personagens, atributos e builds mínimas.
+**Próxima tarefa do plano** — M2.03, inventário compartilhado, equipamentos, carteira e movimentos.

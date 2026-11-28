@@ -26,12 +26,30 @@ Em outro terminal, `curl -i http://127.0.0.1:3000/health` retorna `200` com `{"s
 
 O schema do jogo é `game`. Para gerar uma migration após alterar `apps/api/src/db/schema.ts`, use `pnpm --filter @medieval-rpg/api db:generate --name <nome>`. Revise e versione o SQL e os metadados gerados em `apps/api/drizzle/`. `pnpm --filter @medieval-rpg/api db:check` valida o histórico local. `db:migrate` aplica as migrations pendentes de `DATABASE_URL`. Execute-o antes de iniciar a API após mudanças de schema.
 
-Para testar com PostgreSQL real, crie o banco de testes uma vez e rode o teste após o build. O comando usa `TEST_DATABASE_URL` para executar migrations em paralelo, conferir que cada uma foi aplicada uma vez e consultar a rota de saúde.
+Para testar com PostgreSQL real, crie o banco de testes uma vez e rode a suíte após o build. `TEST_DATABASE_URL` aponta para o banco de testes, onde a suíte aplica migrations e cria contas e personagens de teste.
 
 ```sh
 docker compose exec postgres createdb -U medieval_rpg medieval_rpg_test
 pnpm --filter @medieval-rpg/api test:db
 ```
+
+### Contas e personagens
+
+As requisições com corpo usam JSON. Envie o `accessToken` retornado pelo login no cabeçalho `Authorization: Bearer <token>` nas rotas autenticadas. O cadastro normaliza o e-mail e aceita senhas de 15 a 128 caracteres Unicode. A sessão expira em 24 horas e o logout revoga o token usado na requisição. Cadastro e login têm limite local de dez requisições por minuto por IP e por rota.
+
+| Método e rota | Entrada | Resultado |
+| --- | --- | --- |
+| `POST /auth/register` | `email`, `password` | `201` com a conta |
+| `POST /auth/login` | `email`, `password` | `200` com `accessToken`, `tokenType` e `expiresAt` |
+| `GET /auth/me` | Bearer | `200` com a conta da sessão |
+| `POST /auth/logout` | Bearer | `204` |
+| `POST /characters` | Bearer, `name`, `classId`, `slot` | `201` com personagem e builds |
+| `GET /characters` | Bearer | `200` com os personagens ativos da conta, em ordem de slot |
+| `GET /characters/:id` | Bearer | `200` com personagem e builds |
+| `PUT /characters/:id/attributes` | Bearer e totais de `strength`, `intelligence`, `vitality`, `agility` e `spirit` | `200` com a distribuição e os atributos atualizados |
+| `DELETE /characters/:id` | Bearer | `204` e liberação de slot e classe |
+
+O Vertical Slice aceita `warrior`, `mage` e `cleric` nos slots 1 a 3. O personagem começa no nível 1, com XP `"0"` e dois perfis básicos, um PvE e um PvP. A API envia XP como string decimal e calcula os atributos pelo Game Engine usando o conteúdo experimental versionado. O `PUT` recebe o total investido em cada atributo e preserva os pontos já aplicados. A progressão que concede pontos chega na M2.05.
 
 ## Simulador
 

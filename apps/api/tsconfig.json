@@ -2,6 +2,9 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "types": ["node"],
+    "paths": {
+      "@medieval-rpg/game-*": ["../../packages/game-*/src/index.ts"]
+    },
     "experimentalDecorators": true,
     "skipLibCheck": true
   },
