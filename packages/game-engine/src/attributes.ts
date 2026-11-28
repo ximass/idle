@@ -203,6 +203,39 @@ export function calculateSecondaryStats(primary: PrimaryStats, rules: GameRules)
   return deriveSecondaryStats(primary, rules, [], []);
 }
 
+/** Aplica apenas o delta das fórmulas aos secundários que já incluem equipamento. */
+export function applySnapshotModifiers(
+  basePrimary: PrimaryStats,
+  baseStats: SecondaryStats,
+  rules: GameRules,
+  permanent: readonly StatModifier[],
+  temporary: readonly StatModifier[],
+): SecondaryStats {
+  if (permanent.length === 0 && temporary.length === 0) return baseStats;
+  const primary = { ...basePrimary };
+  let primaryChanged = false;
+  for (const key of primaryStatNames) {
+    const effective = safeNumber(
+      applyModifierGroups(BigInt(primary[key]), key, permanent, temporary),
+      key,
+    );
+    if (effective !== primary[key]) primaryChanged = true;
+    primary[key] = effective;
+  }
+  const before = primaryChanged ? calculateSecondaryStats(basePrimary, rules) : undefined;
+  const after = primaryChanged ? calculateSecondaryStats(primary, rules) : undefined;
+  const stats = { ...baseStats };
+  for (const key of secondaryStatNames) {
+    const delta =
+      before !== undefined && after !== undefined ? BigInt(after[key]) - BigInt(before[key]) : 0n;
+    const value = applyModifierGroups(BigInt(baseStats[key]) + delta, key, permanent, temporary);
+    if (key === "maxHp" && value === 0n) stats[key] = 1;
+    else if (key.endsWith("ChanceBps") && value > bpsScale) stats[key] = BPS_SCALE;
+    else stats[key] = safeNumber(value, key);
+  }
+  return stats;
+}
+
 /**
  * Recalcula a partir de bases e alocação. Atributos já efetivos de snapshots
  * entram diretamente no combate, sem passar novamente pelos modificadores.

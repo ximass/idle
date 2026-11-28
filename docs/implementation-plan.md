@@ -2,7 +2,7 @@
 
 > Versão do plano: 1.0.0 · 28/11/2026
 > Baseline: `medieval-rpg-projeto.md` v0.19.0 (D-001 a D-285)
-> Estado de implementação: M1.01 a M1.05 concluídas.
+> Estado de implementação: M1.01 a M1.07 concluídas.
 
 ## 1. Objetivo e modo de uso
 
@@ -102,20 +102,40 @@ Referências principais: seções 8.6, 9.10, 10, 14A e 14F. Nenhuma dependência
 
 ### M1.06 — Combate básico
 
-- [ ] Construir estado próprio a partir de snapshots imutáveis. HP/MP, ataque básico por arma, seleção de alvos, posição lógica e dano; sem colisão ou movimento autoritativo.
-- [ ] Usar M1.03–05; validar equipes, identidades únicas, recursos, posições e versões. Implementar duelo diagnóstico e PvE básico, e validar entrada PvP trio/trio sem consumíveis.
-- [ ] Encerrar confrontos por vitória, derrota (vitória adversária) ou empate conforme política experimental. Falhas técnicas retornam resultado discriminado, nunca derrota. Definir métricas básicas e trace opcional.
+- [x] Construir estado próprio a partir de snapshots imutáveis. HP/MP, ataque básico por arma, seleção de alvos, posição lógica e dano; sem colisão ou movimento autoritativo.
+- [x] Usar M1.03–05; validar equipes, identidades únicas, recursos, posições e versões. Implementar duelo diagnóstico e PvE básico, e validar entrada PvP trio/trio sem consumíveis.
+- [x] Encerrar confrontos por vitória, derrota (vitória adversária) ou empate conforme política experimental. Falhas técnicas retornam resultado discriminado, nunca derrota. Definir métricas básicas e trace opcional.
 
 **Aceite:** mesmos inputs/seed/versões reproduzem resultado; HP/MP válidos; snapshots congelados em testes permanecem intactos; casos espelhados não favorecem estruturalmente um lado; trace ligado/desligado não altera resultado. **Dep.:** M1.03, M1.04, M1.05.
 
+**Entradas e versão.** `simulate` executa PvE solo ou trio e PvP trio contra trio. `simulateDiagnosticDuel` recebe um combatente de cada lado em contrato próprio. Ambos usam `game-engine` `0.1.0-experimental.3` e schema de entrada `1`, com regras e catálogo injetados. O catálogo de referência continua na versão `0.1.0-experimental.1`. O PvE e o duelo partem dos recursos do snapshot. A arena inicia com HP e MP máximos de cada personagem e mantém seus atributos efetivos.
+
+**Política experimental.** O primeiro ataque espera um intervalo da arma e os seguintes mantêm a mesma cadência. O alvo vivo é escolhido na ordem frontal, intermediário e retaguarda, com empate pelo ID em ordem de unidades UTF-16. O fluxo `combat` consome três sorteios por ataque elegível, para acerto, crítico e bloqueio. Os eventos simultâneos têm sequência estável a partir da ordem canônica dos IDs e resolvem os alvos antes de aplicar o dano. O resíduo de dano fica no par origem e alvo. A ordem dos impactos no lote atribui o dano efetivo até o HP disponível. Combatentes vivos regeneram mana pelo tempo transcorrido. Um nocaute cancela o próximo ataque da origem incapacitada. Eliminação dos dois lados no mesmo instante e chegada ao prazo exclusivo resultam em empate.
+
+**Resultados e limites.** O resultado inclui recursos finais, eventos processados e métricas por combatente de ataques, acertos, críticos, bloqueios efetuados e dano efetivo causado e recebido em strings decimais. O trace opcional acrescenta ataques e nocautes. Falhas de entrada, versão, orçamento de eventos ou faixa numérica retornam `technical-failure`. O orçamento padrão é de 100.000 eventos por execução e 256 por instante, com substituição técnica em `SimulationOptions`. O recorte executa ataques básicos e valida as reservas PvE. Habilidades e efeitos entram na M1.07, cenários no CLI na M1.08 e retomada completa na M1.09.
+
+**Verificação em 28/11/2026.** `pnpm run typecheck`, `pnpm run lint` e `pnpm run test` passaram com Node.js 26.13.1 e pnpm 11.25.0. O comando de testes executou `pnpm run build` e passou em 87 testes, dos quais 17 em `test/basic-combat.test.ts`. Os casos incluem 16 sementes PvP espelhadas, simultaneidade letal, seleção de alvos, cancelamento, prazo exclusivo, imutabilidade, limites e invariância ao trace. O pacote compilado reproduziu a vitória da fixture do Mago contra o Lobo em 10.115 ms, com 22 HP, 93 MP e 11 ataques processados. A próxima tarefa é a M1.07.
+
 ### M1.07 — Habilidades, alvos e efeitos declarativos
 
-- [ ] Definir tipos e handlers reutilizáveis para dano, cura, barreiras, modificadores, controle, periódicos, dissipação e interrupção. Implementar por incrementos: dano/cura; buffs/barreiras/periódicos; controle, resistência progressiva, interrupção e dissipação.
-- [ ] Implementar mana, recarga e conjuração conforme regras experimentais; ataques básicos não reduzem automaticamente recargas de habilidades. Validar prioridade, condições predefinidas, armas, classe, rank e slots.
-- [ ] Implementar passivas separadas e mecanismos de gatilhos limitados; definir empilhamento, duração, expiração, alvos mortos, overheal e recálculo de recursos. Suportar provocação e demais efeitos conforme necessidades das fixtures, sem serviços exclusivos por habilidade.
-- [ ] Criar conjunto mínimo de habilidades de Guerreiro, Mago e Clérigo que exercite dano físico, mágico, cura, controle e sinergias. Não produzir as 60 habilidades nesta tarefa.
+- [x] Definir tipos e handlers reutilizáveis para dano, cura, barreiras, modificadores, controle, periódicos, dissipação e interrupção. Implementar por incrementos: dano/cura; buffs/barreiras/periódicos; controle, resistência progressiva, interrupção e dissipação.
+- [x] Implementar mana, recarga e conjuração conforme regras experimentais; ataques básicos não reduzem automaticamente recargas de habilidades. Validar prioridade, condições predefinidas, armas, classe, rank e slots.
+- [x] Implementar passivas separadas e mecanismos de gatilhos limitados; definir empilhamento, duração, expiração, alvos mortos, overheal e recálculo de recursos. Suportar provocação e demais efeitos conforme necessidades das fixtures, sem serviços exclusivos por habilidade.
+- [x] Criar conjunto mínimo de habilidades de Guerreiro, Mago e Clérigo que exercite dano físico, mágico, cura, controle e sinergias. Não produzir as 60 habilidades nesta tarefa.
 
 **Aceite:** testes de custo/recarga, prioridades, alvos, dissipação, ticks, cura efetiva, proteção, controle progressivo, simultaneidade, gatilhos e casos extremos. Motor compartilhado por personagens/monstros. **Dep.:** M1.06.
+
+**Versões e recorte.** `simulate` e `simulateDiagnosticDuel` aceitam o motor `0.1.0-experimental.4`, que exige `skillCombat` nas regras. O catálogo experimental `0.1.0-experimental.2` traz 12 habilidades declarativas de Guerreiro, Mago, Clérigo e Lobo. O motor `0.1.0-experimental.3` continua disponível para reproduzir os encontros de ataques básicos. As habilidades deste incremento usam alvos individuais. A seleção final do catálogo e o balanceamento seguem pendentes.
+
+**Janelas e recursos.** A primeira janela e as janelas após uma ação ou interrupção usam o intervalo efetivo da arma no agendamento. Selecionar a primeira ativa ou suprema elegível na lista e usar o básico como fallback. A condição é avaliada antes do início e o alvo fica fixo até a conclusão. Cobrar mana e iniciar recarga absoluta no começo da ação. Interrupção ou perda do alvo preservam custo e recarga. Atordoamento adia janelas prontas. Removê-lo pode liberar uma nova onda no mesmo instante. Alvos aliados são selecionados pelo menor percentual de HP entre os elegíveis vivos, com empate por formação e ID.
+
+**Ordem experimental dos efeitos.** Regenerar mana pelo tempo transcorrido e expirar estados antes de preparar ações e ticks do lote. Preparar os efeitos com os atributos e elegibilidade do início do lote. Resolver a absorção por barreiras antes de reduzir HP. Em seguida, aplicar cura, dissipação e interrupção, e então os novos estados. Conjurações com conclusão naquele instante resolvem antes das interrupções. A cura pode estabilizar um alvo que começou o lote vivo. O nocaute é avaliado após o lote e a eliminação após todas as ondas do instante. Efeitos de uma mesma ação são independentes. O dano verdadeiro usa o valor fixo e pode ser absorvido por barreiras.
+
+**Estados e passivas.** Reaplicar o mesmo efeito da mesma habilidade e origem renova o estado. Origens ou efeitos distintos coexistem. Barreiras e dissipações consomem primeiro os estados compatíveis mais antigos. Ticks ocorrem estritamente antes da expiração. Um periódico já aplicado pode continuar enquanto o alvo estiver vivo. Modificadores e passivas preservam o equipamento incluído no snapshot e aplicam apenas o delta das fórmulas quando mudam primários. HP e MP ficam limitados aos novos máximos. Gatilhos passivos respondem a acerto básico, têm recarga própria e executam efeitos diretos em nova onda sujeita ao orçamento de eventos. Atordoamento e provocação compartilham resistência progressiva por alvo. A fixture acrescenta 2.500 BPS a cada tentativa, até 10.000 BPS, com reinício após 8.000 ms sem tentativa de controle. Provocação redireciona o ataque comum e habilidades de alvo inimigo para a origem viva.
+
+**Verificação em 28/11/2026.** `pnpm run typecheck`, `pnpm run lint` e `pnpm run test` passaram com Node.js 26.13.1 e pnpm 11.25.0. O comando de testes executou `pnpm run build` e passou em 107 testes, dos quais 20 em `test/skills.test.ts`. Os testes cobrem custo, prioridade e condições, recarga, conjuração e interrupção, cura e overheal, proteção, ticks, dissipação, provocação, resistência, gatilhos e simultaneidade espelhada. No pacote compilado, a fixture com habilidades terminou em vitória do trio em 5.202 ms, com 14 eventos processados e interrupção do Lobo. A fixture de combate básico reproduziu o resultado de 10.115 ms. A próxima tarefa é a M1.08.
+
+**Correções da revisão em 28/11/2026.** O nocaute recalcula os atributos sem os modificadores temporários da origem para os ticks posteriores. A seleção de inimigo aplica provocação antes de verificar se o alvo está conjurando. Uma origem provocadora inelegível faz o executor tentar a próxima ação da lista ou o ataque básico. O catálogo com habilidades admite até 16 efeitos por rank de ação e 16 regras por rank passivo. A fila verifica o orçamento total e por instante antes de inserir um evento para o instante em curso. Seis regressões verificam essas correções em `test/skills.test.ts`. Typecheck, lint, build e os 113 testes passaram. As duas fixtures compiladas reproduziram os resultados de 10.115 ms e 5.202 ms.
 
 ### M1.08 — Simulador CLI e experimentos básicos
 

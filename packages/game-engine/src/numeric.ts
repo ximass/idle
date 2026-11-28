@@ -30,12 +30,12 @@ export function chance(value: unknown, field: string): number {
   return integer(value, field, 0, BPS_SCALE);
 }
 
+export class NumericLimitError extends RangeError {}
+
 export function safeNumber(value: bigint, field: string): number {
-  requireValue(
-    value >= BigInt(Number.MIN_SAFE_INTEGER) && value <= BigInt(Number.MAX_SAFE_INTEGER),
-    field,
-    "resultado fora da faixa de inteiros seguros",
-  );
+  if (value < BigInt(Number.MIN_SAFE_INTEGER) || value > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new NumericLimitError(`${field}: resultado fora da faixa de inteiros seguros`);
+  }
   return Number(value);
 }
 

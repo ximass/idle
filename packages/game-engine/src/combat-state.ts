@@ -1,0 +1,191 @@
+import type {
+  ActionSkillDefinition,
+  ActionSkillRankDefinition,
+  CombatantId,
+  CombatPosition,
+  CombatSide,
+  CombatTraceEvent,
+  GameRules,
+  PassiveRule,
+  PrimaryStats,
+  RandomState,
+  SecondaryStats,
+  SkillCondition,
+  SkillId,
+  StatModifier,
+  TimedEffect,
+  TimelineSnapshot,
+  VersionRef,
+  WeaponProfile,
+} from "@medieval-rpg/game-types";
+import { applySnapshotModifiers } from "./attributes.js";
+import { calculateBasicAttackIntervalMs, type DamagePower } from "./damage.js";
+import { reconcileCombatResources } from "./resources.js";
+import { cancelTimelineEvent, scheduleTimelineEvent } from "./timeline.js";
+
+export interface EquippedCombatAction {
+  readonly skillId: SkillId;
+  readonly target: ActionSkillDefinition["target"];
+  readonly rank: ActionSkillRankDefinition;
+  readonly condition: SkillCondition;
+  readyAtMs: number;
+}
+
+export interface CombatTrigger {
+  readonly skillId: SkillId;
+  readonly rule: Extract<PassiveRule, { readonly kind: "trigger" }>;
+  readyAtMs: number;
+}
+
+export interface ActiveCast {
+  readonly action: EquippedCombatAction;
+  readonly targetId: CombatantId;
+  readonly completesAtMs: number;
+  readonly sequence: number | undefined;
+}
+
+export interface StatusInstance {
+  readonly key: string;
+  readonly sourceId: CombatantId;
+  readonly skillId: SkillId;
+  readonly effect: TimedEffect;
+  readonly expiresAtMs: number;
+  readonly expiresSequence: number | undefined;
+  tickSequence: number | undefined;
+  barrierRemaining: number;
+}
+
+export type CombatEvent =
+  | { readonly kind: "action" | "cast"; readonly actorId: CombatantId }
+  | { readonly kind: "expire" | "tick"; readonly actorId: CombatantId; readonly statusKey: string }
+  | {
+      readonly kind: "trigger";
+      readonly actorId: CombatantId;
+      readonly targetId: CombatantId;
+      readonly index: number;
+    };
+
+export interface CombatantState {
+  readonly id: CombatantId;
+  readonly side: CombatSide;
+  readonly position: CombatPosition;
+  readonly primary: PrimaryStats;
+  readonly baseStats: SecondaryStats;
+  readonly weapon: WeaponProfile;
+  readonly power: DamagePower & { readonly damageType: WeaponProfile["basicDamageType"] };
+  readonly actions: readonly EquippedCombatAction[];
+  readonly passives: readonly StatModifier[];
+  readonly triggers: readonly CombatTrigger[];
+  readonly statuses: Map<string, StatusInstance>;
+  readonly damageResidues: Map<CombatantId, bigint>;
+  readonly healResidues: Map<CombatantId, bigint>;
+  stats: SecondaryStats;
+  hp: number;
+  mp: number;
+  manaResidue: bigint;
+  nextActionSequence: number | undefined;
+  waitingForStun: boolean;
+  cast: ActiveCast | undefined;
+  lastControlAtMs: number | undefined;
+  resistanceBps: number;
+  basicAttacks: number;
+  hits: number;
+  criticalHits: number;
+  blocks: number;
+  damageDealt: bigint;
+  damageReceived: bigint;
+  skillsCast: number;
+  manaSpent: bigint;
+  healingDone: bigint;
+  overheal: bigint;
+  damageAbsorbed: bigint;
+}
+
+export interface TeamState {
+  readonly side: CombatSide;
+  readonly actors: readonly CombatantState[];
+}
+
+export interface CombatState {
+  readonly teams: readonly [TeamState, TeamState];
+  readonly actors: readonly CombatantState[];
+  readonly actorsById: ReadonlyMap<CombatantId, CombatantState>;
+  readonly versions: VersionRef;
+  readonly cutoffMs: number;
+  readonly trace: CombatTraceEvent[] | undefined;
+  readonly rules: GameRules;
+  readonly skillsEnabled: boolean;
+  timeline: TimelineSnapshot<CombatEvent>;
+  random: RandomState;
+}
+
+export class CombatEventLimitError extends RangeError {}
+
+export function scheduleCombatEvent(
+  state: CombatState,
+  delayMs: number,
+  event: CombatEvent,
+): number | undefined {
+  if (delayMs >= state.cutoffMs - state.timeline.nowMs) return undefined;
+  const { timeline } = state;
+  if (delayMs === 0) {
+    const firstFuture = timeline.pending.findIndex(({ atMs }) => atMs > timeline.nowMs);
+    const pendingNow = firstFuture === -1 ? timeline.pending.length : firstFuture;
+    if (pendingNow >= timeline.limits.maxEvents - timeline.processedEvents) {
+      throw new CombatEventLimitError(`maxEvents: limite excedido em ${timeline.nowMs} ms`);
+    }
+    if (pendingNow >= timeline.limits.maxEventsPerInstant - timeline.eventsAtCurrentMs) {
+      throw new CombatEventLimitError(
+        `maxEventsPerInstant: limite excedido em ${timeline.nowMs} ms`,
+      );
+    }
+  }
+  const scheduled = scheduleTimelineEvent(timeline, timeline.nowMs + delayMs, event);
+  state.timeline = scheduled.timeline;
+  return scheduled.sequence;
+}
+
+export function cancelCombatEvent(state: CombatState, sequence: number | undefined): void {
+  if (sequence !== undefined) state.timeline = cancelTimelineEvent(state.timeline, sequence);
+}
+
+export function stunnedUntil(actor: CombatantState): number {
+  let until = 0;
+  for (const status of actor.statuses.values()) {
+    if (status.effect.kind === "control" && status.effect.control === "stun") {
+      until = Math.max(until, status.expiresAtMs);
+    }
+  }
+  return until;
+}
+
+export function scheduleAction(state: CombatState, actor: CombatantState): void {
+  if (actor.hp === 0 || actor.cast !== undefined || actor.nextActionSequence !== undefined) return;
+  const interval = calculateBasicAttackIntervalMs(
+    actor.weapon.baseAttackIntervalMs,
+    actor.stats.attackSpeedBonusBps,
+    state.rules.minBasicAttackIntervalMs,
+  );
+  actor.nextActionSequence = scheduleCombatEvent(state, interval, {
+    kind: "action",
+    actorId: actor.id,
+  });
+}
+
+export function refreshCombatantStats(actor: CombatantState, rules: GameRules): void {
+  const temporary: StatModifier[] = [];
+  for (const { effect } of actor.statuses.values()) {
+    if (effect.kind === "modifier") temporary.push(effect.modifier);
+  }
+  actor.stats = applySnapshotModifiers(
+    actor.primary,
+    actor.baseStats,
+    rules,
+    actor.passives,
+    temporary,
+  );
+  const resources = reconcileCombatResources(actor, actor.stats);
+  actor.hp = resources.hp;
+  actor.mp = resources.mp;
+  if (actor.mp === actor.stats.maxMp) actor.manaResidue = 0n;
+}

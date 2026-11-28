@@ -9,7 +9,7 @@ import type {
 } from "@medieval-rpg/game-types";
 import { classGrowthPerLevel } from "./class-growth.js";
 
-function freezeFixture<T extends object>(fixture: T): T {
+export function freezeFixture<T extends object>(fixture: T): T {
   const values: unknown[] = Object.values(fixture);
   for (const value of values) {
     if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
@@ -51,7 +51,7 @@ const wolf: MonsterDefinition = {
 };
 
 export const experimentalRules = freezeFixture<GameRules>({
-  versions: { engineVersion: "0.1.0-experimental.2", contentVersion, schemaVersion: 1 },
+  versions: { engineVersion: "0.1.0-experimental.3", contentVersion, schemaVersion: 1 },
   // Coeficientes de referência da seção 9.10.2.
   attributes: {
     maxHp: { base: 100, perPoint: 12 },

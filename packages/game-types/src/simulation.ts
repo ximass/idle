@@ -1,5 +1,14 @@
-import type { ClassId, CombatBuild, MonsterId, VersionRef } from "./combat-content.js";
+import type {
+  ClassId,
+  CombatBuild,
+  DamageType,
+  MonsterId,
+  SkillId,
+  TimedEffect,
+  VersionRef,
+} from "./combat-content.js";
 import type { Milliseconds, PrimaryStats, SecondaryStats } from "./stats.js";
+import type { TimelineLimits } from "./timeline.js";
 
 export type CombatantId = string;
 export type ConsumableId = string;
@@ -71,11 +80,101 @@ export interface PvpTrioInput extends SimulationInputBase {
 
 export type SimulationInput = PveSoloInput | PveTrioInput | PvpTrioInput;
 
+/** Entrada exclusiva do executor de diagnóstico. */
+export interface DiagnosticDuelInput extends SimulationInputBase {
+  readonly attacker: CombatantSnapshot;
+  readonly defender: CombatantSnapshot;
+  readonly consumables?: never;
+}
+
+export interface SimulationOptions {
+  readonly trace?: boolean;
+  readonly eventLimits?: TimelineLimits;
+}
+
 export type CombatSide = "players" | "enemies" | "attackers" | "defenders";
 
 export type CombatOutcome =
   | { readonly kind: "victory"; readonly winner: CombatSide }
   | { readonly kind: "draw" };
+
+export interface CombatantMetrics {
+  readonly combatantId: CombatantId;
+  readonly basicAttacks: number;
+  readonly hits: number;
+  readonly criticalHits: number;
+  readonly blocks: number;
+  /** Total efetivo sem overkill, em string decimal canônica. */
+  readonly damageDealt: string;
+  readonly damageReceived: string;
+  readonly skillsCast?: number;
+  readonly manaSpent?: string;
+  readonly healingDone?: string;
+  readonly overheal?: string;
+  readonly damageAbsorbed?: string;
+}
+
+export type CombatTraceEvent =
+  | {
+      readonly kind: "basic-attack";
+      readonly atMs: Milliseconds;
+      readonly attackerId: CombatantId;
+      readonly targetId: CombatantId;
+      readonly damageType: Exclude<DamageType, "true">;
+      readonly hit: boolean;
+      readonly critical: boolean;
+      readonly blocked: boolean;
+      readonly resolvedDamage: number;
+      readonly effectiveDamage: number;
+      readonly absorbedDamage?: number;
+    }
+  | {
+      readonly kind: "skill";
+      readonly stage: "start" | "complete" | "fizzle" | "interrupted" | "trigger";
+      readonly atMs: Milliseconds;
+      readonly actorId: CombatantId;
+      readonly targetId: CombatantId;
+      readonly skillId: SkillId;
+      readonly manaCost?: number;
+    }
+  | {
+      readonly kind: "skill-damage";
+      readonly atMs: Milliseconds;
+      readonly attackerId: CombatantId;
+      readonly targetId: CombatantId;
+      readonly skillId: SkillId;
+      readonly damageType: DamageType;
+      readonly hit: boolean;
+      readonly critical: boolean;
+      readonly blocked: boolean;
+      readonly resolvedDamage: number;
+      readonly effectiveDamage: number;
+      readonly absorbedDamage: number;
+    }
+  | {
+      readonly kind: "heal";
+      readonly atMs: Milliseconds;
+      readonly sourceId: CombatantId;
+      readonly targetId: CombatantId;
+      readonly skillId: SkillId;
+      readonly effectiveHealing: number;
+      readonly overheal: number;
+    }
+  | {
+      readonly kind: "status";
+      readonly change: "applied" | "expired" | "dispelled" | "replaced" | "depleted" | "resisted";
+      readonly atMs: Milliseconds;
+      readonly sourceId: CombatantId;
+      readonly targetId: CombatantId;
+      readonly skillId: SkillId;
+      readonly effect: TimedEffect["kind"];
+      readonly durationMs?: Milliseconds;
+    }
+  | {
+      readonly kind: "knockout";
+      readonly atMs: Milliseconds;
+      readonly combatantId: CombatantId;
+    };
 
 export type SimulationResult =
   | {
@@ -84,9 +183,14 @@ export type SimulationResult =
       readonly outcome: CombatOutcome;
       readonly durationMs: Milliseconds;
       readonly finalResources: readonly (CombatResources & { readonly combatantId: CombatantId })[];
+      readonly metrics: {
+        readonly processedEvents: number;
+        readonly combatants: readonly CombatantMetrics[];
+      };
+      readonly trace?: readonly CombatTraceEvent[];
     }
   | {
       readonly status: "technical-failure";
-      readonly reason: "invalid-input" | "incompatible-versions" | "event-limit";
+      readonly reason: "invalid-input" | "incompatible-versions" | "event-limit" | "numeric-limit";
       readonly message: string;
     };

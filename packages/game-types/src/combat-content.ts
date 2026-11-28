@@ -46,7 +46,7 @@ export interface WeaponProfile {
   readonly baseAttackIntervalMs: Milliseconds;
 }
 
-export type EffectDefinition =
+export type DirectEffect =
   | {
       readonly kind: "damage";
       readonly damageType: DamageType;
@@ -59,10 +59,34 @@ export type EffectDefinition =
       readonly powerMultiplierBps: Bps;
     };
 
-export interface PassiveRule {
-  readonly kind: "stat-modifier";
-  readonly modifier: StatModifier;
-}
+export type EffectPolarity = "beneficial" | "harmful";
+
+export type TimedEffect = { readonly durationMs: Milliseconds } & (
+  | { readonly kind: "barrier"; readonly amount: number }
+  | {
+      readonly kind: "modifier";
+      readonly modifier: StatModifier;
+      readonly polarity: EffectPolarity;
+    }
+  | { readonly kind: "control"; readonly control: "stun" | "taunt" }
+  | { readonly kind: "periodic"; readonly tickEveryMs: Milliseconds; readonly effect: DirectEffect }
+);
+
+export type EffectDefinition =
+  | DirectEffect
+  | TimedEffect
+  | { readonly kind: "dispel"; readonly polarity: EffectPolarity; readonly maxEffects: number }
+  | { readonly kind: "interrupt" };
+
+export type PassiveRule =
+  | { readonly kind: "stat-modifier"; readonly modifier: StatModifier }
+  | {
+      readonly kind: "trigger";
+      readonly on: "basic-hit";
+      readonly target: "self" | "hit-target";
+      readonly cooldownMs: Milliseconds;
+      readonly effect: DirectEffect;
+    };
 
 export interface ActionSkillRankDefinition {
   readonly manaCost: {
@@ -93,7 +117,7 @@ interface SkillBase {
 
 export interface ActionSkillDefinition extends SkillBase {
   readonly kind: "active" | "ultimate";
-  readonly target: "self" | "enemy" | "lowest-hp-ally";
+  readonly target: "self" | "enemy" | "lowest-hp-ally" | "afflicted-ally" | "casting-enemy";
   /** Ranks 1 a 5, em ordem. */
   readonly ranks: readonly ActionSkillRankDefinition[];
 }
@@ -145,11 +169,20 @@ export interface CombatContent {
   readonly monsters: readonly MonsterDefinition[];
 }
 
+export interface SkillCombatRules {
+  readonly controlResistance: {
+    readonly stepBps: Bps;
+    readonly maxBps: Bps;
+    readonly resetAfterMs: Milliseconds;
+  };
+}
+
 export interface GameRules {
   readonly versions: VersionRef;
   readonly attributes: SecondaryStatFormulas;
   readonly mitigation: SaturatingBpsFormula;
   readonly minBasicAttackIntervalMs: Milliseconds;
+  readonly skillCombat?: SkillCombatRules;
   readonly hit: {
     readonly baseChanceBps: Bps;
     readonly minChanceBps: Bps;

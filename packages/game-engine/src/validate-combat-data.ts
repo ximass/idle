@@ -5,6 +5,8 @@ import {
   type CombatantSnapshot,
   type CombatBuild,
   type CombatContent,
+  type DirectEffect,
+  type EffectDefinition,
   type GameRules,
   MAX_SKILL_RANK,
   type RankedSkill,
@@ -43,11 +45,15 @@ function validateVersions(versions: VersionRef): void {
   integer(versions.schemaVersion, "schemaVersion", 1);
 }
 
+export class IncompatibleVersionsError extends RangeError {}
+
 export function assertCompatibleVersions(actual: VersionRef, expected: VersionRef): void {
   validateVersions(actual);
   validateVersions(expected);
   for (const key of ["engineVersion", "contentVersion", "schemaVersion"] as const) {
-    requireValue(actual[key] === expected[key], key, "versão incompatível");
+    if (actual[key] !== expected[key]) {
+      throw new IncompatibleVersionsError(`${key}: versão incompatível`);
+    }
   }
 }
 
@@ -56,6 +62,12 @@ function validateRules(rules: GameRules): void {
   integer(rules.minBasicAttackIntervalMs, "rules.minBasicAttackIntervalMs", 1);
   validateAttributeFormulas(rules.attributes);
   validateDamageRules(rules);
+  if (rules.skillCombat !== undefined) {
+    const resistance = rules.skillCombat.controlResistance;
+    chance(resistance.stepBps, "controlResistance.stepBps");
+    integer(resistance.maxBps, "controlResistance.maxBps", resistance.stepBps, BPS_SCALE);
+    integer(resistance.resetAfterMs, "controlResistance.resetAfterMs", 1);
+  }
 }
 
 function validateSecondaryStats(stats: SecondaryStats, field: string): void {
@@ -68,7 +80,77 @@ function validateSecondaryStats(stats: SecondaryStats, field: string): void {
   }
 }
 
-function validateSkill(skill: SkillDefinition, content: CombatContent): void {
+function validateDirectEffect(effect: DirectEffect, field: string): void {
+  requireValue(effect.kind === "damage" || effect.kind === "heal", field, "esperado dano ou cura");
+  integer(effect.powerMultiplierBps, `${field}.powerMultiplierBps`);
+  if (effect.kind === "heal") {
+    integer(effect.flatHealing, `${field}.flatHealing`);
+  } else {
+    requireValue(
+      ["physical", "magic", "true"].includes(effect.damageType),
+      field,
+      "tipo de dano desconhecido",
+    );
+    integer(effect.flatDamage, `${field}.flatDamage`);
+  }
+}
+
+function validateEffect(effect: EffectDefinition, field: string): void {
+  switch (effect.kind) {
+    case "damage":
+    case "heal":
+      validateDirectEffect(effect, field);
+      return;
+    case "interrupt":
+      return;
+    case "dispel":
+      requireValue(
+        effect.polarity === "beneficial" || effect.polarity === "harmful",
+        field,
+        "polaridade inválida",
+      );
+      integer(effect.maxEffects, `${field}.maxEffects`, 1);
+      return;
+    case "barrier":
+      integer(effect.amount, `${field}.amount`, 1);
+      break;
+    case "modifier":
+      requireValue(
+        effect.polarity === "beneficial" || effect.polarity === "harmful",
+        field,
+        "polaridade inválida",
+      );
+      validateStatModifier(effect.modifier, field);
+      break;
+    case "control":
+      requireValue(
+        effect.control === "stun" || effect.control === "taunt",
+        field,
+        "controle inválido",
+      );
+      break;
+    case "periodic":
+      integer(effect.tickEveryMs, `${field}.tickEveryMs`, 1);
+      validateDirectEffect(effect.effect, field);
+      break;
+    default:
+      requireValue(false, field, "tipo de efeito inválido");
+  }
+  integer(effect.durationMs, `${field}.durationMs`, 1);
+  if (effect.kind === "periodic") {
+    requireValue(
+      effect.tickEveryMs < effect.durationMs,
+      field,
+      "efeito periódico sem ticks antes da expiração",
+    );
+  }
+}
+
+function validateSkill(
+  skill: SkillDefinition,
+  content: CombatContent,
+  maxRankEntries: number,
+): void {
   const field = `skills.${skill.id}`;
   const { owner } = skill;
   if (owner.kind === "class") {
@@ -96,15 +178,42 @@ function validateSkill(skill: SkillDefinition, content: CombatContent): void {
     }
   }
 
-  requireValue(skill.ranks.length === MAX_SKILL_RANK, field, `esperados ${MAX_SKILL_RANK} ranks`);
+  requireValue(
+    Array.isArray(skill.ranks) && skill.ranks.length === MAX_SKILL_RANK,
+    field,
+    `esperados ${MAX_SKILL_RANK} ranks`,
+  );
 
   if (skill.kind === "passive") {
     for (const [index, rank] of skill.ranks.entries()) {
       const rankField = `${field}.ranks[${index}]`;
-      requireValue(rank !== undefined && rank.rules.length > 0, rankField, "rank sem regras");
+      requireValue(
+        rank !== undefined && Array.isArray(rank.rules) && rank.rules.length > 0,
+        rankField,
+        "rank sem regras",
+      );
+      requireValue(
+        rank.rules.length <= maxRankEntries,
+        rankField,
+        `limite de ${maxRankEntries} regras passivas por rank`,
+      );
       for (const rule of rank.rules) {
-        requireValue(rule.kind === "stat-modifier", rankField, "regra passiva inválida");
-        validateStatModifier(rule.modifier, rankField);
+        if (rule.kind === "stat-modifier") {
+          validateStatModifier(rule.modifier, rankField);
+        } else {
+          requireValue(
+            rule.kind === "trigger" && rule.on === "basic-hit",
+            rankField,
+            "gatilho passivo inválido",
+          );
+          requireValue(
+            rule.target === "self" || rule.target === "hit-target",
+            rankField,
+            "alvo de gatilho inválido",
+          );
+          integer(rule.cooldownMs, `${rankField}.cooldownMs`, 1);
+          validateDirectEffect(rule.effect, rankField);
+        }
       }
     }
     return;
@@ -116,30 +225,28 @@ function validateSkill(skill: SkillDefinition, content: CombatContent): void {
     "tipo de habilidade inválido",
   );
   requireValue(
-    ["self", "enemy", "lowest-hp-ally"].includes(skill.target),
+    ["self", "enemy", "lowest-hp-ally", "afflicted-ally", "casting-enemy"].includes(skill.target),
     field,
     "alvo desconhecido",
   );
   for (const [index, rank] of skill.ranks.entries()) {
     const rankField = `${field}.ranks[${index}]`;
-    requireValue(rank !== undefined && rank.effects.length > 0, rankField, "rank sem efeitos");
+    requireValue(
+      rank !== undefined && Array.isArray(rank.effects) && rank.effects.length > 0,
+      rankField,
+      "rank sem efeitos",
+    );
+    requireValue(
+      rank.effects.length <= maxRankEntries,
+      rankField,
+      `limite de ${maxRankEntries} efeitos por rank`,
+    );
     integer(rank.cooldownMs, `${rankField}.cooldownMs`, skill.kind === "ultimate" ? 1 : 0);
     integer(rank.castTimeMs, `${rankField}.castTimeMs`);
     integer(rank.manaCost.flat, `${rankField}.manaCost.flat`);
     integer(rank.manaCost.maxMpCostBps, `${rankField}.manaCost.maxMpCostBps`, 0, BPS_SCALE);
     for (const effect of rank.effects) {
-      integer(effect.powerMultiplierBps, `${rankField}.powerMultiplierBps`);
-      if (effect.kind === "damage") {
-        requireValue(
-          ["physical", "magic", "true"].includes(effect.damageType),
-          rankField,
-          "tipo de dano desconhecido",
-        );
-        integer(effect.flatDamage, `${rankField}.flatDamage`);
-      } else {
-        requireValue(effect.kind === "heal", rankField, "tipo de efeito inválido");
-        integer(effect.flatHealing, `${rankField}.flatHealing`);
-      }
+      validateEffect(effect, rankField);
     }
   }
 }
@@ -155,6 +262,8 @@ function validateBuild(
     "build.weaponId",
     "arma desconhecida",
   );
+  requireValue(Array.isArray(build.actions), "build.actions", "esperada lista de ações");
+  requireValue(Array.isArray(build.passives), "build.passives", "esperada lista de passivas");
   requireValue(build.actions.length <= 4, "build.actions", "mais de quatro ações");
   requireValue(build.passives.length <= 2, "build.passives", "mais de duas passivas");
   uniqueIds(
@@ -262,8 +371,9 @@ export function validateCombatContent(content: CombatContent, rules: GameRules):
     integer(weapon.baseAttackIntervalMs, `${field}.baseAttackIntervalMs`, 1);
   }
 
+  const maxRankEntries = rules.skillCombat === undefined ? Number.MAX_SAFE_INTEGER : 16;
   for (const skill of content.skills) {
-    validateSkill(skill, content);
+    validateSkill(skill, content, maxRankEntries);
   }
 
   for (const monster of content.monsters) {
