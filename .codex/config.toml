@@ -1,0 +1,3 @@
+# Configuração versionada da harness deste projeto.
+[features]
+hooks = true

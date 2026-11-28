@@ -1,0 +1,17 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": ["harness/memories/project.md"],
+  "permission": {
+    "bash": {
+      "git commit *": "ask",
+      "git push *": "ask",
+      "git reset --hard *": "ask",
+      "rtk git commit *": "ask",
+      "rtk git push *": "ask",
+      "rtk git reset --hard *": "ask",
+      "rtk proxy git commit *": "ask",
+      "rtk proxy git push *": "ask",
+      "rtk proxy git reset --hard *": "ask"
+    }
+  }
+}

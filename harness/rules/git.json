@@ -1,0 +1,4 @@
+{
+  "invocations": [["git"], ["rtk", "git"], ["rtk", "proxy", "git"]],
+  "requireApproval": [["commit"], ["push"], ["reset", "--hard"]]
+}

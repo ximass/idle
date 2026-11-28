@@ -1,0 +1,48 @@
+# Cobrir Git direto e as formas usuais com o RTK.
+prefix_rule(
+    pattern = ["git", ["commit", "push"]],
+    decision = "prompt",
+    justification = "Confirme a autorização para criar commits ou publicar alterações deste projeto.",
+    match = ["git commit -m exemplo", "git push origin HEAD"],
+    not_match = ["git status", "git diff --check", "git log -1"],
+)
+
+prefix_rule(
+    pattern = ["rtk", "git", ["commit", "push"]],
+    decision = "prompt",
+    justification = "Confirme a autorização para criar commits ou publicar alterações deste projeto.",
+    match = ["rtk git commit -m exemplo", "rtk git push origin HEAD"],
+    not_match = ["rtk git status", "rtk git diff --check"],
+)
+
+prefix_rule(
+    pattern = ["rtk", "proxy", "git", ["commit", "push"]],
+    decision = "prompt",
+    justification = "Confirme a autorização para criar commits ou publicar alterações deste projeto.",
+    match = ["rtk proxy git commit -m exemplo", "rtk proxy git push origin HEAD"],
+    not_match = ["rtk proxy git log -1", "rtk proxy git diff --check"],
+)
+
+prefix_rule(
+    pattern = ["git", "reset", "--hard"],
+    decision = "prompt",
+    justification = "Um reset --hard pode descartar alterações. Confirme a autorização antes de executá-lo.",
+    match = ["git reset --hard HEAD"],
+    not_match = ["git reset --soft HEAD"],
+)
+
+prefix_rule(
+    pattern = ["rtk", "git", "reset", "--hard"],
+    decision = "prompt",
+    justification = "Um reset --hard pode descartar alterações. Confirme a autorização antes de executá-lo.",
+    match = ["rtk git reset --hard HEAD"],
+    not_match = ["rtk git reset --soft HEAD"],
+)
+
+prefix_rule(
+    pattern = ["rtk", "proxy", "git", "reset", "--hard"],
+    decision = "prompt",
+    justification = "Um reset --hard pode descartar alterações. Confirme a autorização antes de executá-lo.",
+    match = ["rtk proxy git reset --hard HEAD"],
+    not_match = ["rtk proxy git reset --soft HEAD"],
+)

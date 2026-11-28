@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "^(startup|resume|compact)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=\"$(git rev-parse --show-toplevel)\" && node \"$root/harness/hooks/session-start.mjs\"",
+            "timeout": 5,
+            "statusMessage": "Carregando memória do RPG Idle Medieval"
+          }
+        ]
+      }
+    ]
+  }
+}

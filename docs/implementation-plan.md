@@ -1,0 +1,217 @@
+# Plano incremental de implementação — RPG Idle Medieval
+
+> Versão do plano: 1.0.0 · 28/11/2026
+> Baseline: `medieval-rpg-projeto.md` v0.19.0 (D-001 a D-285)
+> Estado inicial: planejamento encerrado; implementação ainda não verificada/iniciada por este artefato.
+
+## 1. Objetivo e modo de uso
+
+Transformar as decisões aprovadas em entregas testáveis. Este plano operacional não aprova novas regras de jogo. As tarefas, nomes de scripts, fixtures e divisões de trabalho são propostas de execução; o documento principal continua sendo a fonte de verdade.
+
+O primeiro marco é detalhado em tarefas pequenas, utilizáveis por agentes de codificação. Os marcos posteriores têm escopo e portas de qualidade, mas serão refinados com a evidência obtida no motor. Não atribuir prazos sem conhecer equipe, disponibilidade, pipeline artístico e benchmarks.
+
+Estados: `[ ]` pendente; `[x]` concluída com evidência; bloqueios e decisões pendentes devem ser registrados na própria tarefa. IDs de tarefas permanecem estáveis. Executar uma tarefa por vez ou paralelizar somente as que não disputam contratos e arquivos. Ao concluir, registrar comandos, resultados, limitações e referência ao commit, se houver.
+
+## 2. Marcos e dependências
+
+| Marco | Entrega | Dependência / porta de entrada |
+| --- | --- | --- |
+| M1 — Game Engine | Motor puro, CLI, testes e evidências reproduzíveis | Planejamento v0.19.0 |
+| M2 — Vertical Slice | Primeiro ciclo jogável com persistência e interface | M1 aprovado |
+| M3 — Alpha fechada | Seis classes, builds, trio, dungeon e treino | M2 estável |
+| M4 — Beta fechada | Economia, mercado, ranqueada contínua e conteúdo completo | M3 validada |
+| M5 — MVP público | Produto testado, balanceado e operacional | M4 e critérios de lançamento |
+
+Não iniciar todos os módulos do MVP simultaneamente. O simulador deve exercitar o motor real, não um motor descartável. Toda alteração de regra relevante deve possuir testes e identificação de versão.
+
+## 3. Marco 1 — Game Engine (prioridade imediata)
+
+Referências principais: seções 8.6, 9.10, 10, 14A e 14F. Nenhuma dependência de banco, API, navegador, assets ou serviços externos. Fixtures mínimas de Guerreiro, Mago e Clérigo; duelos 1v1 são diagnósticos internos, não uma modalidade pública.
+
+### M1.01 — Bootstrap do workspace
+
+- [ ] Criar `package.json` raiz privado, `pnpm-workspace.yaml`, `tsconfig.base.json`, `.gitignore` e configuração do Vitest. Escolher Node LTS compatível, fixar versão de pnpm e versionar lockfile; não presumir versões já instaladas.
+- [ ] Inicializar apenas `packages/game-types`, `packages/game-content`, `packages/game-engine` e `apps/simulator`, com manifests privados, exports e dependências workspace explícitas.
+- [ ] Configurar TypeScript estrito (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`); escolher estratégia de módulos coerente e documentar como executar o CLI.
+- [ ] Criar scripts raiz `typecheck`, `test`, `build` e `lint` (este último com configuração mínima); incluir teste smoke e README curto de execução. Não criar infraestrutura de produção.
+
+**Aceite:** instalação limpa via lockfile, scripts executáveis e aprovados; imports entre pacotes resolvem; nenhuma dependência de NestJS, PostgreSQL, Redis, Vue ou Phaser. Dependências sem ciclos: engine/content → types; CLI → engine/content. **Dependências:** nenhuma.
+
+### M1.02 — Contratos internos e conteúdo mínimo
+
+- [ ] Definir `PrimaryStats`, `SecondaryStats`, `ClassId`, `CharacterDefinition`, `WeaponProfile`, `StatModifier`, `VersionRef` e IDs/unidades. Usar a seção 14F como referência; o arquivo TypeScript de proposta fornecido separadamente pode ser aproveitado se disponível, mas não é obrigatório nem definitivo.
+- [ ] Definir contratos de entrada/saída, snapshots de personagens/monstros, builds, habilidades e efeitos necessários ao primeiro incremento. Representar PvE solo/trio e PvP trio/trio por uniões discriminadas. Fixtures diagnósticas podem utilizar um executor interno de duelos, sem abrir essa modalidade na API pública do jogo.
+- [ ] Criar conteúdo experimental versionado: três classes de referência, armas mínimas, um inimigo e regras iniciais. Identificar números experimentais explicitamente. Validar IDs únicos, referências, ranks, intervalos, unidades e compatibilidade de versões.
+
+**Aceite:** tipos compilam, fixtures válidas passam e casos inválidos são rejeitados; snapshots readonly e não mutados; nenhum catálogo privado importado pelo engine. **Dep.:** M1.01.
+
+### M1.03 — Atributos, modificadores e matemática
+
+- [ ] Implementar as funções puras de atributos primários, crescimento automático, pontos livres e secundários, com tabela das seis classes aprovada, mesmo que apenas três tenham fixtures jogáveis inicialmente.
+- [ ] Utilizar coeficientes experimentais da seção 9.10 como configuração injetada, nunca como números definitivos embutidos. Manter precisão e multiplicador crítico nas regras, não como atributos extras.
+- [ ] Definir política explícita de arredondamento, limites de inteiros seguros, conversões BigInt/number, BPS absoluto/relativo e resíduos fracionários. Testar ordem de aplicação de modificadores e recálculo quando máximos de HP/MP mudarem; política ainda não aprovada deve ser marcada experimental.
+- [ ] Implementar pipeline de dano físico e mágico, mitigação, acerto/evasão, crítico e bloqueio conforme fórmulas de referência; dano verdadeiro ignora defesas. Isolar subtipos e regras não calibradas.
+
+**Aceite:** fixtures numéricas reproduzíveis, monotonicidade das fórmulas relevantes, ausência de NaN/overflow silencioso, limites de recursos válidos e bônus não aplicados duas vezes. Testes de borda, incluindo nível 1 e valores extremos. **Dep.:** M1.02.
+
+### M1.04 — PRNG determinístico e serializável
+
+- [ ] Escolher e documentar algoritmo não criptográfico versionado, formato de semente, domínio do estado e método de amostragem sem viés evitável. Semente de combate de produção será gerada no servidor futuramente, não pelo cliente.
+- [ ] Implementar geração, restauração e derivação determinística de streams; separar combate e loot quando ambos estiverem disponíveis. Não usar RNG global.
+- [ ] Criar vetores de referência de sequência e testes de serialização e restauração, incluindo sementes e estados inválidos.
+
+**Aceite:** mesma semente/algoritmo gera mesma sequência; restaurar o estado reproduz os valores seguintes; operações de observação não consomem RNG. **Dep.:** M1.02; pode avançar em paralelo a M1.03 se interfaces estabilizadas.
+
+### M1.05 — Relógio virtual e fila de eventos
+
+- [ ] Implementar fila ordenada por instante virtual e desempate explícito, sequência estável, avanço sem timers reais e cancelamento/validação de eventos obsoletos.
+- [ ] Definir política experimental de simultaneidade (incluindo mortes no mesmo instante), com testes espelhados; não escolher prioridade de lado implicitamente pela ordem do array.
+- [ ] Definir contrato de eventos no limite temporal e de checkpoint: cada evento pertence a um único intervalo lógico, incluindo cortes que coincidem com seu instante. Limitar encadeamentos de tempo zero e eventos máximos.
+
+**Aceite:** ordem previsível, nenhuma regressão temporal, eventos obsoletos ignorados com segurança, proteção contra loops infinitos e equivalência ao serializar/restaurar fila. **Dep.:** M1.02.
+
+### M1.06 — Combate básico
+
+- [ ] Construir estado próprio a partir de snapshots imutáveis. HP/MP, ataque básico por arma, seleção de alvos, posição lógica e dano; sem colisão ou movimento autoritativo.
+- [ ] Usar M1.03–05; validar equipes, identidades únicas, recursos, posições e versões. Implementar duelo diagnóstico e PvE básico, e validar entrada PvP trio/trio sem consumíveis.
+- [ ] Encerrar confrontos por vitória, derrota (vitória adversária) ou empate conforme política experimental. Falhas técnicas retornam resultado discriminado, nunca derrota. Definir métricas básicas e trace opcional.
+
+**Aceite:** mesmos inputs/seed/versões reproduzem resultado; HP/MP válidos; snapshots congelados em testes permanecem intactos; casos espelhados não favorecem estruturalmente um lado; trace ligado/desligado não altera resultado. **Dep.:** M1.03, M1.04, M1.05.
+
+### M1.07 — Habilidades, alvos e efeitos declarativos
+
+- [ ] Definir tipos e handlers reutilizáveis para dano, cura, barreiras, modificadores, controle, periódicos, dissipação e interrupção. Implementar por incrementos: dano/cura; buffs/barreiras/periódicos; controle, resistência progressiva, interrupção e dissipação.
+- [ ] Implementar mana, recarga e conjuração conforme regras experimentais; ataques básicos não reduzem automaticamente recargas de habilidades. Validar prioridade, condições predefinidas, armas, classe, rank e slots.
+- [ ] Implementar passivas separadas e mecanismos de gatilhos limitados; definir empilhamento, duração, expiração, alvos mortos, overheal e recálculo de recursos. Suportar provocação e demais efeitos conforme necessidades das fixtures, sem serviços exclusivos por habilidade.
+- [ ] Criar conjunto mínimo de habilidades de Guerreiro, Mago e Clérigo que exercite dano físico, mágico, cura, controle e sinergias. Não produzir as 60 habilidades nesta tarefa.
+
+**Aceite:** testes de custo/recarga, prioridades, alvos, dissipação, ticks, cura efetiva, proteção, controle progressivo, simultaneidade, gatilhos e casos extremos. Motor compartilhado por personagens/monstros. **Dep.:** M1.06.
+
+### M1.08 — Simulador CLI e experimentos básicos
+
+- [ ] Criar CLI para cenários, sementes, número de execuções, versões, trace e saída JSON/CSV. Inputs inválidos retornam erro; relatórios registram hipóteses e falhas separadas de resultados de jogo.
+- [ ] Implementar duelo diagnóstico, PvE solo, trio PvE e trio PvP com fixtures compatíveis. Cenários iniciais não representam balanceamento das seis classes.
+- [ ] Agregar vitórias/derrotas/empates, pontuação esperada, duração/TTK, DPS, HPS, overheal, mana, controle e custo de consumíveis quando disponíveis. Registrar tamanho amostral e medida de incerteza adequada.
+- [ ] Testar seeds derivadas por cenário/índice independentes da ordem de execução. Medir throughput e memória serialmente antes de considerar Piscina.
+
+**Aceite:** repetir experimento com a mesma configuração gera resultados equivalentes (exceto metadados de tempo real explicitamente separados); JSON/CSV legíveis e consistentes; smoke de CLI automatizado; comando de reprodução documentado. **Dep.:** M1.06; ampliar após M1.07.
+
+### M1.09 — Checkpoint e retomada de combate
+
+- [ ] Introduzir contratos de avanço parcial e retomada, com snapshot inicial, relógio, fila, sequência, estado RNG, efeitos, conjurações, recargas, recursos, resíduos e estatísticas.
+- [ ] Garantir versão compatível e serialização sem perda. Comparar execução integral com cortes arbitrários, cortes no instante de eventos, repetição da restauração e trace opcional.
+- [ ] Preparar fronteira de retomada para atividades idle, sem persistência nem dependências de infraestrutura.
+
+**Aceite:** resultado final e eventos relevantes equivalentes aos da execução integral; checkpoints independentes e sem referências mutáveis às entradas; versão incompatível falha explicitamente. **Dep.:** M1.07, M1.05.
+
+### M1.10 — Regressão, calibração inicial e entrega do marco
+
+- [ ] Executar regressões matemáticas, de determinismo, limites, imutabilidade, simetria e retomada. Registrar resultados, seeds, regras/versões e comandos; separar bugs de hipóteses de balanceamento.
+- [ ] Executar Monte Carlo nas fixtures e builds de referência/extremas; investigar VIT dominante, AGI pouco eficiente, desigualdade de nível, sustain e empates. Não afirmar balanceamento global a partir de duelos ou de três classes.
+- [ ] Consolidar casos de regressão e identificar bloqueios do Vertical Slice. Documentar performance e necessidade (ou não) de paralelismo.
+
+**Aceite M1:** typecheck/build/test/lint pertinentes aprovados; CLI executável; combate determinístico e retomável; pelo menos um caso de cada família de efeito implementada validado; resultados experimentais reproduzíveis e pendências explicitadas. Ainda não há jogo persistente nem catálogo final. **Dep.:** M1.08, M1.09.
+
+## 4. Marco 2 — Vertical Slice
+
+Referências: seções 2, 9, 10, 11, 14C, 14D, 14E, 14F. Introduzir componentes gradualmente e apenas o necessário para uma localidade jogável.
+
+| ID / estado | Entrega | Dependências / critérios de aceite |
+| --- | --- | --- |
+| M2.01 [ ] | NestJS/Fastify, Drizzle, PostgreSQL e migrations iniciais; configuração local reproduzível | M1; API de saúde e banco testável; nenhum Redis obrigatório |
+| M2.02 [ ] | Autenticação e contas; personagens, atributos e builds mínimas | M2.01; e-mail/senha, credenciais protegidas, autorização, exclusão lógica; constraints de slots/classes |
+| M2.03 [ ] | Inventário compartilhado, equipamentos, carteira e movimentos | M2.02; propriedade, exclusividade, saldo não negativo e atomicidade |
+| M2.04 [ ] | Atividades, participantes, reservas, checkpoint e liquidação | M2.03 + M1.09; simular 12h, persistir XP/ouro/loot uma vez; retomada após falha |
+| M2.05 [ ] | PvE solo numa localidade, recuperação, encontros e progressão | M2.04; HP/MP persistentes; XP/nível intermediário afeta apenas tempo posterior; consumíveis reservados |
+| M2.06 [ ] | Contratos públicos Zod, Vue/Vite/Tailwind/Pinia, início/equipe/inventário | M2.02–05; mobile e desktop; sem import de engine/content privado |
+| M2.07 [ ] | Cena Phaser mínima, replay/visualização, relatório offline | M2.05–06; animação não altera resultado; modo simplificado e aba oculta; teste de escala de sprites |
+| M2.08 [ ] | Fluxo completo e testes de integração | M2.01–07; login → personagem → atividade → retorno → recompensa → equipar → reiniciar |
+
+**Regras críticas:** a atividade é limitada por timestamps de servidor e cursor persistido; processar em lotes fora de transações longas e revalidar revisão e recursos antes do commit. Expiração não equivale a liquidação. Alterações relevantes encerram a atividade após reconciliação. Em trio, toda a atividade compartilhada é afetada. Separar reservas e recursos livres para não depender da ordem de processamento. Não duplicar bônus ou recompensas em retries, acessos simultâneos ou falha após commit.
+
+**Porta M2:** primeiro ciclo jogável com dados reais, relatório offline e testes de concorrência/retomada; equivalência de 12h integrais e segmentadas sob as mesmas condições. REST/polling moderado antes de WebSocket. Validar versão antiga ainda necessária a atividade expirada e não liquidada.
+
+## 5. Marco 3 — Alpha fechada
+
+| ID / estado | Entrega | Critério de aceite |
+| --- | --- | --- |
+| M3.01 [ ] | Fechar seleção e distribuição das 60 habilidades do MVP (aprovação de produto); ampliar conteúdo gradualmente | Seis classes, três caminhos cada; nenhuma alteração estrutural sem decisão registrada |
+| M3.02 [ ] | Habilidades completas de referência e especializações; pontos, respec, condições, builds PvE/PvP | Limites de pontos/ranks, requisitos e slots testados; sinergias reais |
+| M3.03 [ ] | Atividades em trio, renovação coletiva, posições, defeat policies | Um ou três participantes, nunca dupla; alterações de build encerrando atividade relevante |
+| M3.04 [ ] | Dungeon Normal e chefes; acesso, sequência de encontros, loot | Trio obrigatório; recompensas e recuperação consistentes em reinícios |
+| M3.05 [ ] | Arena de treinamento e snapshots PvP | Trio/trio sem normalização/consumíveis; HP/MP iniciais completos; treino não gera Elo, XP ou recompensas |
+| M3.06 [ ] | Interfaces de estratégia, equipamento, mapa e tutorial inicial | Fluxos principais validados com usuários em desktop/mobile |
+| M3.07 [ ] | Simulações com seis classes e alpha convidada | Solo viável; matriz de 20 composições e relatório de builds/matchups; problemas críticos triados |
+
+**Porta M3:** validar qualitativamente diversão, progressão e variedade estratégica. A seleção do catálogo precisa anteceder a publicação do conteúdo completo, mas a distribuição 4/3/3 por classe continua proposta, não regra automaticamente aprovada.
+
+## 6. Marco 4 — Beta fechada
+
+| ID / estado | Entrega | Critério de aceite |
+| --- | --- | --- |
+| M4.01 [ ] | Oito profissões, coleta, crafting e filas | XP individual, receitas da conta, reservas e cancelamento devolvem somente insumos não consumidos |
+| M4.02 [ ] | Aprimoramento probabilístico até +10, reciclagem e NPCs | Sem perda de nível na falha; ouro/itens movimentados atomicamente |
+| M4.03 [ ] | Marketplace a preço fixo de materiais/equipamentos | Custódia, compra/cancelamento e taxa ajustável; evitar venda dupla, estoque negativo e replay de operação |
+| M4.04 [ ] | Arena ranqueada contínua, Elo, tentativas, matchmaking e limites defensivos | Uma partida pendente por conta; snapshots atuais; débito/resultado/Elo idempotentes; sem adversário elegível não consumir tentativa; recuperação após falha |
+| M4.05 [ ] | Rankings, títulos e emblemas competitivos | Critérios aprovados antes da implementação; sem temporadas/reset sazonal |
+| M4.06 [ ] | Conteúdo completo do MVP | Capital + 2 regiões, 8 comuns/4 elites/2 chefes, 1 dungeon Normal, 60 habilidades, 40–60 equipamentos-base, 20–40 receitas; missões introdutórias |
+| M4.07 [ ] | Simulação econômica e balanceamento de PvE/PvP/idle | Medir emissão e remoção de ouro, oferta, demanda, consumo, preços e produtividade por hora-personagem; versão e seeds registradas |
+| M4.08 [ ] | Beta convidada e observabilidade básica | Métricas de retenção e uso; auditoria, logs e testes de carga iniciais; priorização dos problemas reais |
+
+**Porta M4:** economia íntegra sob concorrência, PvP sem bots disfarçados, regras e parâmetros aprovados, conteúdo completo. Nenhuma temporada, monetização ou sistema social avançado. Redis/BullMQ/Piscina/Socket.IO somente se evidências de carga, filas ou UX justificarem; R2/CDN conforme necessidades de assets.
+
+## 7. Marco 5 — MVP público
+
+| ID / estado | Entrega | Critério de aceite |
+| --- | --- | --- |
+| M5.01 [ ] | Segurança e testes de abuso | Autorização por recurso, validação, rate limits pertinentes, proteção contra duplicação, exposição de estratégias e manipulação de rating |
+| M5.02 [ ] | Testes de carga e otimização | Orçamento de latência, memória e throughput definido por benchmarks e população esperada; lotes não bloqueiam API |
+| M5.03 [ ] | Deploy e recuperação | Docker/Nginx, HTTPS, secrets, migrations, backups e restauração ensaiada; rollback/compatibilidade de versões |
+| M5.04 [ ] | QA web e acessibilidade | Playwright nos fluxos críticos, desktop/mobile, teclado, contraste, indicadores além da cor e modo sem animações |
+| M5.05 [ ] | Calibração final e revisão de lançamento | Simulações reproduzíveis, métricas e problemas de alpha/beta revistos; riscos aceitos explicitamente |
+
+**Porta M5:** nenhum defeito crítico conhecido de integridade, segurança ou recuperação; conteúdo e fluxos essenciais completos; operação documentada; critérios de desempenho e população definidos e testados. Lançamento depende de revisão humana, não apenas de testes verdes.
+
+## 8. Experimentos e decisões pendentes
+
+Os números abaixo são referências experimentais do planejamento, não condições de aprovação automáticas. Não ajustar coeficientes somente para atingir um número nem declarar sucesso sem tamanho amostral, distribuição de adversários, equipamento, versões e seeds.
+
+| Experimento / indicador | Referência e procedimento |
+| --- | --- |
+| PvP trio | Mediana 30–90s; máximo experimental 180s; investigar empates acima de 5% |
+| PvE | Comum 5–20s; chefe 30–120s; dungeon 3–10min |
+| Controle e produtividade | Investigar controle médio acima de 25% e diferenças solo superiores a 20% em cenários comparáveis |
+| Composições | Investigar mais de 65% de vitórias contra suíte representativa; alternar lados, reportar empate e pontuação esperada |
+| Monte Carlo | 20 × 20 pares ordenados de trios, 1.000 por célula é exemplo, não obrigação; usar seeds independentes para validação |
+| Idle | 12h contínuas versus cortes arbitrários; recompensas, consumos, estados e progressão equivalentes |
+| Economia | Diferenciar emissão, remoção e transferência; medir oferta, demanda e horas-personagem, sem antecipar dashboard avançado |
+| Produto | Metas internas: tutorial ≥80%; D1 ≥40%, D7 ≥20%, D30 ≥10%; PvP semanal ≥50%, três personagens ≥70%, mercado semanal ≥30% entre jogadores elegíveis (conforme população e definições do evento) |
+
+### Questões a resolver no momento apropriado
+
+| Questão | Quando | Evidência necessária |
+| --- | --- | --- |
+| PRNG, desempate simultâneo, arredondamentos, resíduos, agregação de modificadores | M1.03–05 | Testes determinísticos e de simetria |
+| Bases de atributos, coeficientes, intervalos, mitigação, mana, controle e custos | M1 e calibrações posteriores | Fixtures, experimentos, regressão |
+| Política de cancelamento de encontro parcial, curva XP, recuperação, reservas de consumíveis, desbloqueios regionais por profissão/combate | M2 antes dos fluxos afetados | Regras aprovadas e testes de equivalência |
+| Distribuição e seleção das 60 habilidades, requisitos de armas, conteúdo de monstros, receitas e equipamentos | M3–M4 | Catálogo validado e testes de variedade; distribuição 10 por classe ainda proposta |
+| Poder de combate, Elo, limite defensivo, elegibilidade, tolerância de matchmaking e recompensas | Antes de M4.04–05 | Simulação de população, teste de abuso e aprovação; não assumir limite defensivo numérico já decidido |
+| Taxa do marketplace, arredondamento, política de venda parcial e consumo de materiais | Antes de M4.03 | Simulação econômica, transações e validação de regras |
+| Versionamento, retenção de replays e recuperação de partidas/atividades pendentes | M2 e M4 | Testes de deploy, falhas e restauração |
+| Pipeline de arte, escala, layouts, acessibilidade e orçamento de performance | M2–M5 | Cena de referência e validação em dispositivos reais |
+
+## 9. Definição de pronto por tarefa
+
+- [ ] Escopo e dependências atendidos, sem funcionalidades postergadas introduzidas incidentalmente.
+- [ ] Testes pertinentes aprovados e comandos/resultados registrados; erros e limitações informados.
+- [ ] Contratos, versões e documentação atualizados quando aplicável; decisões novas aprovadas antes de alterar o documento principal.
+- [ ] Dados e cálculos validados, sem dependências circulares ou violações das fronteiras de pacotes.
+- [ ] Nenhum segredo, artefato gerado desnecessário ou mudança destrutiva incluído.
+
+Formato sugerido de registro: `ID | estado | evidência (comandos/arquivos) | pendências | próximo passo`. Os estados acima são todos pendentes; este arquivo não comprova que qualquer código já exista.
+
+## 10. Fora do escopo inicial
+
+Não implementar monetização, loja, assinaturas, passe, pagamentos, temporadas e reset sazonal, guildas, torneios, chat, amigos, mensagens, eventos mundiais, conjuntos de equipamentos, gemas, encantamentos, dificuldades superiores de dungeon, ordens de compra, comércio direto ou apps nativos. Funcionalidades desejáveis (bestiário, auto-reciclagem, fragmentos, rankings secundários, conquistas gerais) somente após o essencial e com revisão de prioridade. Não criar infraestrutura antecipada para a visão futura.
+
+**Primeira tarefa executável:** M1.01 — Bootstrap do workspace. Não iniciar backend ou frontend neste passo.

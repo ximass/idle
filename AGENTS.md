@@ -1,0 +1,71 @@
+# AGENTS.md — RPG Idle Medieval
+
+## Missão e fonte de verdade
+
+Desenvolver um RPG idle online de fantasia medieval clássica, com progressão automatizada, construção de builds e PvP assíncrono. Priorizar correção, determinismo, segurança econômica e simplicidade arquitetural.
+
+- `docs/medieval-rpg-projeto.md`: fonte de verdade do produto e da arquitetura (baseline v0.19.0, D-001 a D-285).
+- `docs/implementation-plan.md`: sequência de trabalho, dependências e critérios de aceite; não substitui as decisões do projeto.
+- Antes de implementar, ler as seções pertinentes ao domínio e à tarefa. Não carregar todo o documento quando bastar uma seção.
+- Decisões mais recentes e recortes explícitos do MVP prevalecem sobre propostas antigas; preservar o histórico. Coeficientes, exemplos, schemas candidatos e metas experimentais não são requisitos finais.
+- Se houver conflito real ou regra de produto indefinida, registrar a questão e pedir decisão quando bloquear a tarefa. Não inventar regras definitivas. Hipóteses técnicas reversíveis devem ser isoladas, testadas e identificadas como experimentais.
+
+## Fase atual
+
+Marco 1 — Game Engine. Inicializar somente o workspace pnpm, `packages/game-types`, `packages/game-content`, `packages/game-engine` e `apps/simulator`, conforme as tarefas do plano. Guerreiro, Mago e Clérigo são classes de referência, não uma redução das seis classes do MVP público.
+
+Não inicializar NestJS, Vue, Phaser, Drizzle, PostgreSQL, Redis, BullMQ, Socket.IO, infraestrutura de deploy ou assets de produção neste marco. Introduzir cada componente quando sua tarefa e dependências justificarem. Não criar módulos vazios para funcionalidades futuras.
+
+## Arquitetura e dependências
+
+- Monorepo TypeScript com pnpm workspaces; monólito modular NestJS + Fastify no marco posterior.
+- `game-types`: tipos internos, sem dependências de frameworks. `game-content`: conteúdo e regras declarativos versionados. `game-engine`: regras puras, recebe conteúdo e regras como parâmetros; não importa o catálogo de produção.
+- `apps/simulator`: CLI e experimentos usando exatamente o mesmo motor que será utilizado pelo backend. I/O, arquivos, relatórios e paralelismo ficam fora do motor.
+- `contracts`: DTOs públicos e schemas Zod quando houver API. Frontend não importa motor nem conteúdo privado. Vue/Vite/Tailwind/Pinia para interface; Phaser apenas apresentação e replay.
+- Motor não consulta banco, rede, filesystem, relógio real, timers ou `Math.random()`. PRNG próprio, com semente e estado serializável. Entradas e snapshots não podem ser alterados.
+- Preferir funções puras, composição, efeitos declarativos e fronteiras explícitas. Evitar microserviços, Event Sourcing, CQRS completo, heranças e abstrações especulativas.
+
+## Convenções de código
+
+- Identificadores em inglês; TypeScript camelCase/PascalCase, banco snake_case; nomes de arquivos claros e consistentes. Documentação e comunicação do projeto em português.
+- `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; evitar `any`, casts sem validação e supressões de erros. Validar fronteiras externas em runtime.
+- Tempo virtual em milissegundos inteiros. Probabilidades e percentuais em BPS (10.000 = 100%); distinguir chance absoluta, pontos percentuais e multiplicadores. Validar limites e arredondamento.
+- Ouro, XP e quantidades persistentes em BigInt quando aplicável; JSON usa strings decimais canônicas. Verificar precisão de conversões e intermediários. Valores de combate inteiros em faixa segura como referência inicial; preservar resíduos fracionários.
+- UUID v7 para entidades persistentes; IDs estáveis de conteúdo. `engineVersion`, `contentVersion`, `schemaVersion` para compatibilidade de snapshots/checkpoints; nunca alterar silenciosamente uma versão histórica.
+- Dependências mínimas, versões compatíveis, lockfile versionado. Sem segredos, dados pessoais ou tokens em código, fixtures e logs.
+
+## Invariantes do jogo
+
+- Até três personagens ativos por conta, classes distintas; PvE solo ou trio, nunca dupla; PvP trio contra trio, assíncrono, sem normalização de atributos e independente do PvE.
+- Uma atividade produtiva por personagem; eficiência offline igual à online; limite de 12h por atividade e renovação manual (inclusive coletiva). Nenhuma recompensa após o limite ou em duplicidade.
+- Cinco atributos primários, doze secundários (seção 9.10); precisão e multiplicador crítico são regras. Crescimento aprovado de cinco pontos automáticos e dois livres por nível; um ponto de habilidade por nível; rank máximo 5. Sem limite de nível de design.
+- Seis slots de habilidades: três ativas, duas passivas, uma suprema; ações ativas e suprema em ordem de prioridade, uma condição predefinida por habilidade. Catálogo MVP de 60, catálogo de 72 como referência; distribuição e seleção final pendentes.
+- HP/MP persistem entre encontros PvE; recuperação após derrota sem perda de níveis, XP, equipamentos ou ouro. Consumíveis reservados no PvE; nenhum consumível na arena. Ataque básico, recarga e apresentação gráfica são independentes.
+- Inventário e ouro compartilhados pela conta; nenhum saldo negativo, item duplicado ou equipamento equipado simultaneamente em dois personagens. Alteração que afeta atividade exige reconciliação e encerramento prévios.
+- Arena contínua no MVP, ranqueada e treinamento; Elo ofensivo/defensivo, no máximo 12 tentativas acumuladas, uma regenerada a cada 2h. Uma partida ranqueada em processamento por conta. Sem temporadas no MVP; limites defensivos e parâmetros de matchmaking pendentes.
+- Sem monetização no escopo atual. Não antecipar loja, assinatura, passes, pagamentos, guildas, chat, torneios, conjuntos de equipamentos, gemas, encantamentos ou apps nativos.
+
+## Persistência e segurança (quando aplicável)
+
+Servidor é autoridade sobre tempo, seed, elegibilidade, regras, recompensas, inventário, transações e rating. Nunca confiar em valores autoritativos enviados pelo cliente.
+
+- Usar transações PostgreSQL, locks com ordem consistente, revisões e idempotência. Calcular simulações custosas fora de transações longas; revalidar todos os dados relevantes antes do commit.
+- Liquidar recompensas, consumos, checkpoint e cursor atomicamente. Reservar insumos por atividade e itens anunciados em custódia. Manter saldo/estoque corrente e histórico auditável de movimentações.
+- Partidas PvP usam snapshots imutáveis atualizados; reservar participantes, executar, liquidar e liberar com recuperação de falhas. Não consumir tentativa sem adversário elegível.
+- Falha técnica, versão ausente ou limite computacional não constitui derrota do jogador. Não gerar recompensas ou Elo em resultados inválidos.
+
+## Fluxo de trabalho e qualidade
+
+1. Identificar a tarefa do plano, dependências, decisões relevantes e critérios de aceite. Ler o código existente antes de alterar.
+2. Fazer a menor mudança coerente com o marco; implementar testes junto das regras. Não refatorar áreas não relacionadas nem reverter alterações do usuário.
+3. Usar Vitest para unitários, invariantes, determinismo e regressão; Playwright apenas quando houver web. Separar correção funcional de avaliação estatística de balanceamento.
+4. Validar casos normais, limites, entradas inválidas, simetria de lados, imutabilidade e equivalência entre execução contínua/segmentada quando pertinentes. Trace não pode alterar resultados.
+5. Executar scripts disponíveis de typecheck, teste, lint e build pertinentes; não declarar sucesso se não executados. Os scripts iniciais a criar constam no plano.
+6. Atualizar o estado da tarefa somente com evidência. Reportar arquivos alterados, testes executados, limitações, hipóteses experimentais e próximo passo. Alterar o documento principal e seu registro de decisões apenas quando houver decisão de produto/arquitetura aprovada.
+
+Não realizar commits, pushes, deploys, resets de banco ou mudanças destrutivas sem autorização. Não afirmar que a tarefa está concluída quando seus critérios de aceite não foram satisfeitos.
+
+## Harness do projeto
+
+- Consulte [a memória do projeto](harness/memories/project.md) ao retomar trabalho. Registre nela aprendizados duráveis com referência à evidência. Registre o estado das tarefas e os bloqueios no plano.
+- Consulte [o guia da harness](harness/README.md) para configurar e verificar a integração com o agente em uso.

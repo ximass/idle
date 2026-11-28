@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(git reset --hard *)",
+      "Bash(rtk git commit *)",
+      "Bash(rtk git push *)",
+      "Bash(rtk git reset --hard *)",
+      "Bash(rtk proxy git commit *)",
+      "Bash(rtk proxy git push *)",
+      "Bash(rtk proxy git reset --hard *)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/harness/hooks/session-start.mjs\"",
+            "timeout": 5,
+            "statusMessage": "Carregando memória do RPG Idle Medieval"
+          }
+        ]
+      }
+    ]
+  }
+}
