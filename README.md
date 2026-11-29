@@ -2,27 +2,39 @@
 
 ## Executar localmente
 
-Use o Node.js 26 LTS (`26.13.1` no `.nvmrc`) e o pnpm `11.25.0`. Se precisar instalar o pnpm, rode `npm install --global pnpm@11.25.0` com o Node já configurado. Na raiz do projeto, execute os comandos abaixo.
+Use Node.js `26.13.1` (definido em `.nvmrc`), pnpm `11.25.0` e Docker com Compose. Com o `nvm`, rode `nvm install` e `nvm use` na raiz. Para instalar o pnpm, rode `npm install --global pnpm@11.25.0` com o Node já configurado. Inicie o Docker antes de executar os comandos do Compose.
+
+**1. Instale as dependências e configure o ambiente.** Rode os comandos na raiz do repositório. Crie o `.env` somente na primeira execução.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm run build
-pnpm --filter @medieval-rpg/simulator start --help
+cp .env.example .env
 ```
 
-## API e PostgreSQL local
+O PostgreSQL usa a porta `5432` por padrão. Se ela estiver ocupada, configure uma porta livre, como `5433`, em `POSTGRES_PORT`, `DATABASE_URL` e `TEST_DATABASE_URL` no `.env`. Se alterar `POSTGRES_PASSWORD`, use a mesma senha nas duas URLs e codifique os caracteres reservados.
 
-Com Docker e Docker Compose, copie o exemplo para `.env` na raiz. As portas padrão são `3000` para a API e `5432` para PostgreSQL, ambas em loopback. Se mudar `POSTGRES_PORT` ou `POSTGRES_PASSWORD`, ajuste também as URLs do banco no `.env`. Codifique caracteres reservados da senha nas URLs.
+**2. Suba o PostgreSQL, aplique as migrations e inicie a API.** O Compose inicia o PostgreSQL `18.7`. A API fica em `http://127.0.0.1:3000`.
 
 ```sh
-cp .env.example .env
 docker compose up -d --wait
 pnpm run build
 pnpm --filter @medieval-rpg/api db:migrate
 pnpm --filter @medieval-rpg/api start
 ```
 
-Em outro terminal, `curl -i http://127.0.0.1:3000/health` retorna `200` com `{"status":"ok"}` quando a consulta a PostgreSQL funciona e `503` com `{"status":"unavailable"}` quando falha. O Compose inicia apenas PostgreSQL 18.7. `docker compose down` para o serviço e preserva o volume de dados.
+**3. Inicie a interface.** Em outro terminal, use a mesma versão do Node e rode na raiz:
+
+```sh
+pnpm --filter @medieval-rpg/web dev
+```
+
+Abra [o jogo em `127.0.0.1:5173`](http://127.0.0.1:5173). Crie uma conta, recrute um personagem e inicie uma atividade em Campos Verdes.
+
+Para conferir a conexão da API com o banco, rode `curl -i http://127.0.0.1:3000/health`. Uma conexão saudável retorna `200` com `{"status":"ok"}`. Uma falha de conexão retorna `503` com `{"status":"unavailable"}`. Se mudar `API_PORT` no `.env`, inicie a interface com `WEB_API_TARGET` apontando para o novo endereço da API.
+
+Para encerrar, use `Ctrl+C` nos terminais da API e da interface e rode `docker compose down` na raiz. O volume do PostgreSQL preserva os dados para a próxima execução. Para voltar a rodar, retome a partir do passo 2.
+
+## API e PostgreSQL local
 
 O schema do jogo é `game`. Para gerar uma migration após alterar `apps/api/src/db/schema.ts`, use `pnpm --filter @medieval-rpg/api db:generate --name <nome>`. Revise e versione o SQL e os metadados gerados em `apps/api/drizzle/`. `pnpm --filter @medieval-rpg/api db:check` valida o histórico local. `db:migrate` aplica as migrations pendentes de `DATABASE_URL`. Execute-o antes de iniciar a API após mudanças de schema.
 
@@ -75,6 +87,7 @@ As contas começam com ouro zero e inventário vazio. O servidor registra crédi
 | `GET /activities/locations` | Bearer | `200` com as localidades, o nível mínimo e os itens que podem ser reservados |
 | `GET /activities/report?since=<ISO 8601>` | Bearer | `200` com o resultado liquidado por personagem após `since`, limitado aos últimos 30 dias |
 | `GET /activities/:id` | Bearer | `200` após reconciliar até o horário do servidor ou o prazo |
+| `GET /activities/:id/scene` | Bearer | `200` com a fase atual e os eventos públicos já ocorridos no encontro em exibição |
 | `GET /activities/:id/replay` | Bearer | `200` com os eventos do último encontro concluído; `404` antes do primeiro |
 | `POST /activities/:id/stop` | Bearer | `200` após liquidar até o instante da parada |
 
@@ -90,15 +103,9 @@ Para validar as 12 horas, o corte de encontros e a retomada após falha, rode `p
 
 `apps/web` usa Vue, Vite, Tailwind CSS e Pinia. A interface consome somente `@medieval-rpg/contracts`, que reúne os schemas Zod das requisições e respostas públicas, e valida cada resposta antes de exibi-la. O servidor de desenvolvimento encaminha `/api` para a API em `http://127.0.0.1:3000`; use `WEB_API_TARGET` para outro endereço.
 
-```sh
-pnpm run build
-pnpm --filter @medieval-rpg/api start
-pnpm --filter @medieval-rpg/web dev
-```
+O token da sessão fica no `localStorage` do navegador e é descartado no logout ou quando a API responde `401`.
 
-A interface abre em `http://127.0.0.1:5173`. O token da sessão fica no `localStorage` do navegador e é descartado no logout ou quando a API responde `401`.
-
-Ao abrir a página, a interface carrega a última atividade de cada personagem, reconcilia as abertas e mostra o relatório do período desde a última visualização neste navegador. Enquanto a página está visível, ela sincroniza a cada 60 s. O replay do último combate usa Phaser, carregado só nessa tela, com velocidades 1x, 2x e 4x, salto ao resultado e modo simplificado sem animação. A renderização dorme com a aba oculta.
+Ao abrir a página, a interface carrega a última atividade de cada personagem, reconcilia as abertas e mostra o relatório do período desde a última visualização neste navegador. Enquanto a página está visível, ela sincroniza a cada 60 s. Na aba Atividade, o campo de batalha acompanha o personagem desde a busca até o combate e a recuperação. Os próximos encontros aparecem automaticamente. A cena e o replay histórico carregam o Phaser sob demanda. O replay oferece velocidades 1x, 2x e 4x e salto ao resultado. Ambas as telas oferecem modo simplificado e suspendem a renderização com a aba oculta.
 
 Abaixo de 768 px a navegação fica na base da tela e os diálogos abrem como bottom sheet. A partir de 768 px a navegação passa para a lateral e os diálogos viram modais centralizados. A partir de 1280 px o painel da equipe fica sempre visível à direita. A largura mínima suportada é 320 px.
 
@@ -116,6 +123,8 @@ pnpm --filter @medieval-rpg/web test:flow
 ```
 
 ## Simulador
+
+Para rodar só o simulador, instale as dependências com `pnpm install --frozen-lockfile`, rode `pnpm run build` e consulte `pnpm --filter @medieval-rpg/simulator start --help`. O simulador roda com Node e pnpm.
 
 O CLI executa o motor com fixtures experimentais para Guerreiro, Mago e Clérigo. Os cenários disponíveis são `diagnostic-duel`, `pve-solo`, `pve-trio` e `pvp-trio`. O duelo é um diagnóstico interno. O PvP usa um trio espelhado. A equipe de referência alterna entre ataque e defesa no duelo e no PvP.
 

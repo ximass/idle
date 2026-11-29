@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { classId } from "./characters.js";
+import { classId, equipmentSlot } from "./characters.js";
 import { decimalString } from "./common.js";
 
 /** Duração máxima de uma atividade produtiva, em milissegundos. */
@@ -67,6 +67,14 @@ export const offlineReport = z.object({
   })),
 });
 
+export const equipmentAppearance = z.array(z.object({
+  slot: equipmentSlot,
+  definitionId: z.string().min(1),
+  definitionVersion: z.string().min(1),
+})).max(equipmentSlot.options.length);
+
+export type EquipmentAppearance = z.infer<typeof equipmentAppearance>;
+
 export const replayCombatant = z.object({
   id: z.string(),
   side: z.enum(["player", "enemy"]),
@@ -77,6 +85,7 @@ export const replayCombatant = z.object({
   maxMp: z.int().nonnegative(),
   hp: z.int().nonnegative(),
   mp: z.int().nonnegative(),
+  equipmentAppearance: equipmentAppearance.optional(),
 });
 
 export const replayEvent = z.discriminatedUnion("kind", [
@@ -95,17 +104,29 @@ export const replayEvent = z.discriminatedUnion("kind", [
 ]);
 
 /** Eventos confirmados de um encontro, reproduzidos pelo servidor; o cliente não recalcula o resultado. */
-export const encounterReplay = z.object({
-  activityId: z.uuidv7(),
+export const encounterScene = z.object({
   encounterIndex: count,
   monsterId: z.string(),
   startedAtMs: count,
   durationMs: count,
-  outcome: z.enum(["victory", "defeat", "draw"]),
   combatants: z.array(replayCombatant),
   events: z.array(replayEvent),
 });
 
+export const encounterReplay = encounterScene.extend({
+  activityId: z.uuidv7(),
+  outcome: z.enum(["victory", "defeat", "draw"]),
+});
+
+/** Janela visual confirmada até o relógio do servidor, sem entrada privada nem eventos futuros. */
+export const liveActivityScene = z.discriminatedUnion("phase", [
+  z.object({ phase: z.literal("combat"), encounter: encounterScene }),
+  z.object({ phase: z.enum(["searching", "recovering"]), remainingMs: count, equipmentAppearance: equipmentAppearance.optional() }),
+  z.object({ phase: z.literal("finished") }),
+]);
+
+export type LiveActivityScene = z.infer<typeof liveActivityScene>;
+export type EncounterScene = z.infer<typeof encounterScene>;
 export type StartActivityRequest = z.input<typeof startActivityRequest>;
 export type Location = z.infer<typeof location>;
 export type ActivityResult = z.infer<typeof activityResult>;

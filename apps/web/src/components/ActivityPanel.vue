@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Character } from "@medieval-rpg/contracts";
-import { computed, onMounted, ref, useId, watch } from "vue";
+import { computed, nextTick, onMounted, ref, useId, watch } from "vue";
 import { activityProgress } from "../activity";
 import { describeError } from "../api/client";
 import { useNow } from "../composables/now";
@@ -11,6 +11,7 @@ import { useActivitiesStore } from "../stores/activities";
 import { useInventoryStore } from "../stores/inventory";
 import ActivityResultList from "./ActivityResultList.vue";
 import AdaptiveDialog from "./AdaptiveDialog.vue";
+import LiveCombat from "./LiveCombat.vue";
 import PixelIcon from "./PixelIcon.vue";
 
 const props = defineProps<{ character: Character }>();
@@ -29,6 +30,7 @@ const reserved = ref(new Map<string, bigint>());
 const starting = ref(false);
 const failure = ref<string | null>(null);
 const reserveId = useId();
+const battlefield = ref<HTMLElement | null>(null);
 
 function available(itemId: string): bigint {
   return BigInt(inventory.inventory?.stacks.find((stack) => stack.itemId === itemId)?.quantity ?? "0");
@@ -95,6 +97,11 @@ async function start(): Promise<void> {
     await activities.start(props.character.id, selected.value.id, reserve, intents.get(intent));
     intents.settle(intent);
     reserved.value = new Map();
+    await nextTick();
+    const bounds = battlefield.value?.getBoundingClientRect();
+    if (bounds && (bounds.top < 0 || bounds.top > window.innerHeight / 2)) {
+      battlefield.value?.scrollIntoView({ block: "start" });
+    }
   } catch (error) {
     failure.value = describeError(error);
   } finally {
@@ -120,6 +127,14 @@ async function stop(): Promise<void> {
   }
 }
 
+async function refreshFinished(): Promise<void> {
+  try {
+    await activities.sync();
+  } catch (error) {
+    failure.value = describeError(error);
+  }
+}
+
 function clock(iso: string): string {
   return new Date(iso).toLocaleString("pt-BR", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
 }
@@ -127,12 +142,14 @@ function clock(iso: string): string {
 
 <template>
   <div class="grid gap-6">
-    <section v-if="current && progress && running" aria-labelledby="activity-current">
+    <section v-if="current && progress && running" ref="battlefield" aria-labelledby="activity-current">
       <div class="flex flex-wrap items-baseline justify-between gap-x-4">
         <h3 id="activity-current" class="text-heading">{{ locationName(current.locationId) }}</h3>
         <p v-if="progress.phase === 'running'" class="text-ash">termina em {{ formatDuration(progress.remainingMs) }}</p>
         <p v-else class="text-ash">Período concluído. Sincronize para receber o restante.</p>
       </div>
+      <LiveCombat v-if="progress.phase === 'running' && current.stopMs === null" :key="current.id"
+        :activity-id="current.id" :character="character" @finished="refreshFinished" />
       <div
         class="track mt-2"
         role="progressbar"
@@ -145,6 +162,7 @@ function clock(iso: string): string {
       </div>
       <p class="mt-1 text-sm text-ash">Iniciada em {{ clock(current.startedAt) }}. Limite em {{ clock(current.expiresAt) }}.</p>
 
+      <p v-if="failure" role="alert" class="mt-3 text-ember">{{ failure }}</p>
       <h4 class="mt-5 font-bold text-ash">Resultado confirmado até agora</h4>
       <div class="mt-2">
         <ActivityResultList :result="current.result" />

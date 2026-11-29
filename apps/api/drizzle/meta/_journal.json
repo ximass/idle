@@ -29,6 +29,13 @@
       "when": 1795891809596,
       "tag": "0003_activity_settlements",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795965341451,
+      "tag": "0004_activity_equipment_appearance",
+      "breakpoints": true
     }
   ]
 }

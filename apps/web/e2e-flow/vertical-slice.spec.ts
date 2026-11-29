@@ -41,6 +41,11 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await panel.getByRole("button", { name: "Iniciar atividade" }).click();
   await expect(panel.getByRole("progressbar", { name: "Andamento da atividade" })).toBeVisible();
 
+  const field = panel.getByRole("figure", { name: "Campo de batalha" });
+  await expect(field).toHaveAttribute("data-phase", "searching");
+  await expect(field).toHaveAttribute("data-phase", "combat", { timeout: 12_000 });
+  await expect(field.locator("canvas")).toBeVisible();
+
   const clock = await request.post(`${api}/test/clock`, { data: { advanceMs: 2 * hourMs } });
   expect(clock.ok()).toBe(true);
 
@@ -71,6 +76,7 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await expect(panel.getByRole("heading", { name: "Última atividade" })).toBeVisible();
   await page.getByRole("tab", { name: "Equipamento" }).click();
   await expect(page.getByRole("button", { name: /Pés\s*Botas de treino/ })).toBeVisible();
+  await expect(page.locator('[data-layer="training-boots"]')).toBeVisible();
   await page.getByRole("tab", { name: "Atividade" }).click();
   await panel.getByText("Campos Verdes").click();
   await panel.getByRole("button", { name: "Reiniciar atividade" }).click();

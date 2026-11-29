@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { greenFields, verticalSliceActivityRules, verticalSliceContent, verticalSliceRules } from "@medieval-rpg/game-content";
+import { encounterReplay, liveActivityScene } from "@medieval-rpg/contracts";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
@@ -232,8 +233,28 @@ test("botas da versão atual aplicam atributos e encerram a atividade; a versão
   const checkpoint = z.object({ character: z.object({ modifiers: z.array(z.unknown()) }) })
     .parse((await stored(restarted.id)).checkpoint);
   expect(checkpoint.character.modifiers).toHaveLength(2);
+  const equipmentAppearance = [{ slot: "feet", definitionId: "training-boots", definitionVersion: current?.definitionVersion }];
+  const sceneUrl = `/activities/${restarted.id}/scene`;
+  const observe = async () => {
+    const response = await api().inject({ method: "GET", url: sceneUrl, headers: owner.headers });
+    expect(response.statusCode).toBe(200);
+    return liveActivityScene.parse(response.json());
+  };
+  now += 1_000;
+  expect(await observe()).toMatchObject({ equipmentAppearance });
+
+  now += 80_000;
   expect((await equip(historic)).statusCode).toBe(204);
   expect((await characterOf(owner, characterId)).attributes.secondaryStats).toEqual(before.attributes.secondaryStats);
+  const replay = async (activityId: string) => {
+    const response = await api().inject({ method: "GET", url: `/activities/${activityId}/replay`, headers: owner.headers });
+    expect(response.statusCode).toBe(200);
+    return encounterReplay.parse(response.json());
+  };
+  expect((await replay(started.id)).combatants.find(({ id }) => id === characterId)?.equipmentAppearance).toEqual([]);
+  expect((await replay(restarted.id)).combatants.find(({ id }) => id === characterId)?.equipmentAppearance).toEqual(equipmentAppearance);
+  await pool.query("update game.activity_participants set equipment_appearance = null where activity_id = $1", [restarted.id]);
+  expect((await replay(restarted.id)).combatants.find(({ id }) => id === characterId)?.equipmentAppearance).toBeUndefined();
 }, 20_000);
 
 test("três derrotas consecutivas encerram a atividade antes do prazo e liberam o personagem", async () => {
@@ -285,3 +306,42 @@ test("replay valida em runtime a entrada de encontro lida do banco", async () =>
   await pool.query("update game.activity_settlements set summary = jsonb_set(summary, '{replay,input,players}', '[]') where id = $1", [row.rows[0]?.id]);
   expect((await api().inject({ method: "GET", url, headers: owner.headers })).statusCode).toBe(503);
 }, 20_000);
+
+test("a cena acompanha o encontro aberto, respeita o corte e não liquida cada consulta", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner);
+  await grant(owner.id, { equipmentGrants: ["training-sword"] });
+  const sword = (await inventoryOf(owner)).equipment.find(({ definitionId }) => definitionId === "training-sword");
+  if (sword === undefined) throw new Error("Espada de teste indisponível.");
+  const equipped = await api().inject({ method: "PUT", url: `/characters/${characterId}/equipment/main-hand`,
+    headers: { ...owner.headers, "idempotency-key": randomUUID() }, payload: { equipmentId: sword.id } });
+  expect(equipped.statusCode).toBe(204);
+  const equipmentAppearance = [{ slot: "main-hand", definitionId: sword.definitionId, definitionVersion: sword.definitionVersion }];
+  const started = activitySchema.parse((await startActivity(owner, { characterId, locationId: greenFields.id })).json());
+  const url = `/activities/${started.id}/scene`;
+  const observe = async () => {
+    const response = await api().inject({ method: "GET", url, headers: owner.headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).not.toMatch(/"(seed|checkpoint|random|input|outcome)"/);
+    return liveActivityScene.parse(response.json());
+  };
+  const stranger = await newAccount();
+  expect((await api().inject({ method: "GET", url, headers: stranger.headers })).statusCode).toBe(404);
+  const before = await stored(started.id);
+  now += 1000;
+  expect(await observe()).toEqual({ phase: "searching", remainingMs: 4000, equipmentAppearance });
+  now += 6200;
+  const first = await observe();
+  if (first.phase !== "combat") throw new Error("Esperado primeiro encontro.");
+  expect(first.encounter.combatants.find(({ id }) => id === characterId)?.equipmentAppearance).toEqual(equipmentAppearance);
+  expect(first.encounter.encounterIndex).toBe(0);
+  expect(first.encounter.durationMs).toBe(2200);
+  expect(first.encounter.events.length).toBeGreaterThan(0);
+  expect(first.encounter.events.every(event => event.atMs < 2200)).toBe(true);
+  expect(await observe()).toEqual(first);
+  expect(await stored(started.id)).toEqual(before);
+  await reconcile(owner, started.id);
+  expect(await observe()).toEqual(first);
+  await api().inject({ method: "POST", url: `/activities/${started.id}/stop`, headers: owner.headers });
+  expect(await observe()).toEqual({ phase: "finished" });
+});

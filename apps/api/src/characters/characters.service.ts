@@ -29,7 +29,7 @@ function projectBuild({ id, mode, revision }: BuildRow, weaponId: string) {
 }
 
 // Atributos efetivos com o equipamento; HP e MP ausentes valem o máximo.
-function projectCharacter(character: CharacterRow, profile: CombatProfile, resources: CombatResources | null) {
+function projectCharacter(character: CharacterRow, profile: Pick<CombatProfile, "modifiers">, resources: CombatResources | null) {
   const { id, classId, name, slot, level, experience } = character;
   const definition = verticalSliceContent.characters.find((entry) => entry.id === classId);
   if (definition === undefined) throw new Error("Definição experimental da classe ausente.");

@@ -18,6 +18,7 @@ test("iniciar atividade com poções reservadas e acompanhar o andamento", async
   await page.getByRole("button", { name: "Iniciar atividade" }).click();
   await expect(page.getByRole("progressbar", { name: "Andamento da atividade" })).toBeVisible();
   await expect(page.getByText(/termina em 1[12] h/).first()).toBeVisible();
+  await expect(page.getByRole("figure", { name: "Campo de batalha" }).locator("canvas")).toBeVisible();
   expect(state.inventory.stacks.find(({ itemId }) => itemId === "minor-health-potion")?.quantity).toBe("4");
 });
 
@@ -35,15 +36,30 @@ test("localidade sem item reservável não oferece reserva e inicia sem itens", 
 
 test("atividade em andamento, resultado e parada confirmada", async ({ page }) => {
   const state = populatedState();
-  state.activities = [runningActivity(ids.warrior, 2 * hourMs + 15 * 60_000, sampleResult)];
+  const current = runningActivity(ids.warrior, 2 * hourMs + 15 * 60_000, sampleResult);
+  state.activities = [current];
   await mockApi(page, state);
   await page.goto(`/equipe/${ids.warrior}`);
   await expect(page.getByRole("heading", { name: "Campos Verdes" })).toBeVisible();
   const panel = page.getByRole("tabpanel");
   await expect(panel.getByText("1.840 XP")).toBeVisible();
   await expect(panel.getByText("Presa de javali")).toBeVisible();
+  const feed = page.getByRole("figure", { name: "Campo de batalha" });
+  await expect(feed).toHaveAttribute("data-phase", "searching");
+  const replay = sampleReplay(current.id, ids.warrior);
+  state.liveScene = { phase: "combat", encounter: { ...replay, durationMs: 2200, events: replay.events.filter(e => e.atMs < 2200) } };
+  await expect(feed.getByRole("heading", { name: "Lobo Selvagem" })).toBeVisible();
+  await expect(feed.locator("[data-render-state]")).toHaveAttribute("data-render-state", "running");
+  await expect(feed.getByText("49 / 60 PV")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, "21-atividade-andamento");
+  state.liveScene = { phase: "recovering", remainingMs: 400 };
+  await expect(feed.getByRole("heading", { name: "Recuperando forças" })).toBeVisible();
+  await expect(feed.locator("canvas")).toBeVisible();
+  state.liveScene = { phase: "combat", encounter: { ...replay, encounterIndex: 42, monsterId: "wild-boar" } };
+  await expect(feed.getByRole("heading", { name: "Javali" })).toBeVisible();
+  await feed.getByLabel("Modo simplificado").check();
+  await expect(feed.locator("canvas")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Parar atividade" }).click();
   const dialog = page.getByRole("dialog", { name: "Parar a atividade?" });
@@ -51,6 +67,7 @@ test("atividade em andamento, resultado e parada confirmada", async ({ page }) =
   await capture(page, "22-parar-atividade");
   await dialog.getByRole("button", { name: "Parar atividade" }).click();
   await expect(dialog).toBeHidden();
+  await expect(feed).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Última atividade" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reiniciar atividade" })).toBeVisible();
 });
@@ -93,7 +110,14 @@ test("replay do último combate: escala, aba oculta e resultado", async ({ page 
   const state = populatedState();
   const current = runningActivity(ids.warrior, 3 * hourMs, sampleResult);
   state.activities = [current];
-  state.replay = sampleReplay(current.id, ids.warrior);
+  const legacyReplay = sampleReplay(current.id, ids.warrior);
+  state.replay = legacyReplay;
+  const historicalEquipment = state.inventory.equipment
+    .filter(({ equipped }) => equipped?.characterId === ids.warrior)
+    .map(({ slot, definitionId, definitionVersion }) => ({ slot, definitionId, definitionVersion }));
+  state.inventory.equipment = state.inventory.equipment.map((item) => item.equipped?.characterId === ids.warrior
+    ? { ...item, equipped: null }
+    : item);
   await mockApi(page, state);
   await page.goto(`/equipe/${ids.warrior}/combate/${current.id}`);
   await expect(page.getByRole("heading", { name: "Aldric Pedraferro contra Lobo Selvagem" })).toBeVisible();
@@ -102,12 +126,20 @@ test("replay do último combate: escala, aba oculta e resultado", async ({ page 
   await expect(stage).toHaveAttribute("data-render-state", "running");
   const canvas = stage.locator("canvas");
   await expect(canvas).toBeVisible();
-  // Escala: zoom inteiro da cena lógica de 256×144, sem frações que borrem os pixels.
+  const renderedFrame = () => canvas.evaluate(async (element: HTMLCanvasElement) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return element.toDataURL();
+  });
+  const legacyCanvas = await renderedFrame();
+  state.replay = { ...legacyReplay, combatants: legacyReplay.combatants.map((fighter) => fighter.id === ids.warrior
+    ? { ...fighter, equipmentAppearance: historicalEquipment }
+    : fighter) };
+  await page.reload();
+  await expect(stage).toHaveAttribute("data-render-state", "running");
+  await expect.poll(renderedFrame).not.toBe(legacyCanvas);
   const box = await canvas.boundingBox();
   if (box === null) throw new Error("Canvas sem geometria.");
-  const zoom = box.width / 256;
-  expect(Number.isInteger(zoom)).toBe(true);
-  expect(box.height).toBe(144 * zoom);
+  expect(Math.abs(box.width * 9 / 16 - box.height)).toBeLessThan(1);
   await expectNoHorizontalOverflow(page);
 
   await page.getByRole("button", { name: "Reproduzir" }).click();

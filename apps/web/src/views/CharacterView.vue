@@ -11,6 +11,7 @@ import PixelIcon from "../components/PixelIcon.vue";
 import ResourceBar from "../components/ResourceBar.vue";
 import { classPresentation } from "../content/labels";
 import { formatDecimal } from "../format";
+import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
 
 const props = defineProps<{ id: string }>();
@@ -27,6 +28,9 @@ type TabId = (typeof tabs)[number]["id"];
 
 const character = computed(() => roster.find(props.id));
 const tab = computed<TabId>(() => tabs.find(({ id }) => id === route.query.aba)?.id ?? "atividade");
+
+const activities = useActivitiesStore();
+const inField = computed(() => tab.value === "atividade" && activities.isActive(props.id));
 
 function selectTab(next: TabId): void {
   void router.replace({ query: next === "atividade" ? {} : { aba: next } });
@@ -67,7 +71,7 @@ async function dismiss(): Promise<void> {
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl">
+  <div class="mx-auto max-w-3xl" :class="{ expedition: inField }">
     <RouterLink :to="{ name: 'team' }" class="inline-flex min-h-11 items-center gap-1 font-bold text-ash hover:text-bone">
       <PixelIcon name="back" />
       Equipe
@@ -81,7 +85,7 @@ async function dismiss(): Promise<void> {
 
     <template v-else>
       <header class="mt-3 flex items-center gap-4">
-        <ClassSigil :class-id="character.classId" size="lg" />
+        <ClassSigil :class-id="character.classId" :size="inField ? 'sm' : 'lg'" />
         <div class="min-w-0">
           <h2 class="text-title break-words md:text-[2.5rem]">{{ character.name }}</h2>
           <p class="text-ash">
@@ -91,7 +95,7 @@ async function dismiss(): Promise<void> {
         </div>
       </header>
 
-      <div class="mt-5 grid gap-3 sm:grid-cols-2">
+      <div class="resources mt-5 grid gap-3 sm:grid-cols-2">
         <ResourceBar label="Vida" tone="hp" :value="character.resources.hp" :max="character.attributes.secondaryStats.maxHp" />
         <ResourceBar label="Mana" tone="mp" :value="character.resources.mp" :max="character.attributes.secondaryStats.maxMp" />
       </div>
@@ -156,6 +160,12 @@ async function dismiss(): Promise<void> {
 </template>
 
 <style scoped>
+.expedition .resources { grid-template-columns: 1fr 1fr; margin-top: .65rem; }
+.expedition .tabs { margin-top: .5rem; }
+.expedition header { margin-top: 0; }
+.expedition h2 { font-size: clamp(1.45rem, 3vw, 2rem); line-height: 1.1; }
+.expedition [role="tabpanel"] { padding-top: .75rem; }
+
 .tabs {
   border-bottom: 1px solid var(--color-iron);
   overflow-x: auto;

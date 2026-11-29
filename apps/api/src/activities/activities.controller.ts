@@ -52,6 +52,12 @@ export class ActivitiesController {
     return this.activities.reconcile(account.id, readInput(activityId, id));
   }
 
+  @Get(":id/scene")
+  @Header("Cache-Control", "no-store")
+  scene(@CurrentSession() { account }: SessionPrincipal, @Param("id") id: unknown) {
+    return this.activities.observe(account.id, readInput(activityId, id));
+  }
+
   @Get(":id/replay")
   @Header("Cache-Control", "no-store")
   replay(@CurrentSession() { account }: SessionPrincipal, @Param("id") id: unknown) {

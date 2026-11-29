@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { equipmentAppearance, type ReplayCombatant } from "@medieval-rpg/contracts";
 import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 import { and, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -58,9 +59,18 @@ function findParticipation(tx: DatabaseTransaction, accountId: string, character
 }
 
 function readActivity(tx: DatabaseTransaction, accountId: string, id: string) {
-  return tx.select({ row: activities, characterId: activityParticipants.characterId }).from(activities)
+  return tx.select({
+    row: activities, characterId: activityParticipants.characterId, appearance: activityParticipants.equipmentAppearance,
+  }).from(activities)
     .innerJoin(activityParticipants, eq(activities.id, activityParticipants.activityId))
     .where(and(eq(activities.accountId, accountId), eq(activities.id, id)));
+}
+
+function combatantsWithEquipment(combatants: readonly ReplayCombatant[], characterId: string, snapshot: unknown) {
+  const { data } = equipmentAppearance.safeParse(snapshot);
+  return combatants.map((fighter) => fighter.id === characterId && data !== undefined
+    ? { ...fighter, equipmentAppearance: data }
+    : fighter);
 }
 
 export class ActivitiesService {
@@ -188,7 +198,9 @@ export class ActivitiesService {
     const [latest] = await this.database.db.select({
       summary: activitySettlements.summary, runnerId: activities.runnerId, engineVersion: activities.engineVersion,
       contentVersion: activities.contentVersion, schemaVersion: activities.schemaVersion,
+      characterId: activityParticipants.characterId, appearance: activityParticipants.equipmentAppearance,
     }).from(activitySettlements).innerJoin(activities, eq(activities.id, activitySettlements.activityId))
+      .innerJoin(activityParticipants, eq(activities.id, activityParticipants.activityId))
       .where(and(eq(activities.accountId, accountId), eq(activities.id, id), sql`${activitySettlements.summary} -> 'replay' is not null`))
       .orderBy(desc(activitySettlements.toMs)).limit(1);
     if (latest === undefined) {
@@ -204,7 +216,9 @@ export class ActivitiesService {
       throw simulationFailure();
     }
     const { encounterIndex, monsterId, startedAtMs, durationMs, outcome } = record;
-    return { activityId: id, encounterIndex, monsterId, startedAtMs, durationMs, outcome, ...replayRunner(runner, record) };
+    const { combatants, events } = replayRunner(runner, record);
+    return { activityId: id, encounterIndex, monsterId, startedAtMs, durationMs, outcome, events,
+      combatants: combatantsWithEquipment(combatants, latest.characterId, latest.appearance) };
   }
 
   start(accountId: string, input: z.input<typeof startInput>) {
@@ -240,7 +254,7 @@ export class ActivitiesService {
 
       const [resources] = await tx.select({ hp: characterResources.hp, mp: characterResources.mp })
         .from(characterResources).where(eq(characterResources.characterId, characterId));
-      const { weaponId, modifiers } = await readCombatProfile(tx, characterId, character.classId);
+      const { weaponId, modifiers, equipmentAppearance } = await readCombatProfile(tx, characterId, character.classId);
       const seed = randomBytes(32).toString("hex");
       const checkpoint = startRunner(runner, {
         seed, reserved, character: {
@@ -254,7 +268,7 @@ export class ActivitiesService {
         expiresAt: new Date(startedAt.getTime() + activityDurationMs), checkpoint,
       }).returning();
       if (row === undefined) throw simulationFailure();
-      await tx.insert(activityParticipants).values({ activityId: row.id, accountId, characterId });
+      await tx.insert(activityParticipants).values({ activityId: row.id, accountId, characterId, equipmentAppearance });
 
       if (reserved.length > 0) {
         await applyAssetChanges(tx, accountId, { operationKey: row.id, reason: "activity-reserve",
@@ -289,15 +303,46 @@ export class ActivitiesService {
     return this.withResult(await this.settle(accountId, id));
   }
 
+  private readState(accountId: string, id: string) {
+    return this.database.db.transaction(async (tx) => {
+      const [current] = await readActivity(tx, accountId, id);
+      if (current === undefined) throw new NotFoundException("Atividade indisponível.");
+      return { ...current.row, characterId: current.characterId, appearance: current.appearance, reserved: await readReservations(tx, id) };
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
+  }
+
+  async observe(accountId: string, id: string) {
+    let state = await this.readState(accountId, id);
+    // Uma retomada longa passa pela reconciliação normal em lotes antes de observar o presente.
+    if (state.finishedAt === null && this.now() - state.startedAt.getTime() - state.processedMs > 120_000) {
+      await this.settle(accountId, id);
+      state = await this.readState(accountId, id);
+    }
+    const elapsed = Math.max(state.processedMs, this.now() - state.startedAt.getTime());
+    if (state.finishedAt !== null || state.stopMs !== null || elapsed >= activityDurationMs) return { phase: "finished" } as const;
+    const runner = this.runners.get(state.runnerId);
+    if (!runner?.observe || runner.versions.engineVersion !== state.engineVersion
+      || runner.versions.contentVersion !== state.contentVersion || runner.versions.schemaVersion !== state.schemaVersion) {
+      throw simulationFailure();
+    }
+    try {
+      const scene = runner.observe(state.checkpoint, elapsed, state.reserved);
+      if (scene.phase === "combat") {
+        const combatants = combatantsWithEquipment(scene.encounter.combatants, state.characterId, state.appearance);
+        return { ...scene, encounter: { ...scene.encounter, combatants } };
+      }
+      const { data } = equipmentAppearance.safeParse(state.appearance);
+      return scene.phase === "finished" || data === undefined ? scene : { ...scene, equipmentAppearance: data };
+    } catch {
+      throw simulationFailure();
+    }
+  }
+
   private async settle(accountId: string, id: string) {
     const horizon = this.now();
     const attemptLimit = Math.ceil(activityDurationMs / batchDurationMs) + conflictLimit;
     for (let attempt = 0; attempt < attemptLimit; attempt += 1) {
-      const state = await this.database.db.transaction(async (tx) => {
-        const [current] = await readActivity(tx, accountId, id);
-        if (current === undefined) throw new NotFoundException("Atividade indisponível.");
-        return { ...current.row, characterId: current.characterId, reserved: await readReservations(tx, id) };
-      }, { isolationLevel: "repeatable read", accessMode: "read only" });
+      const state = await this.readState(accountId, id);
 
       const cutoff = state.stopMs ?? activityDurationMs;
       const target = state.stopMs ?? Math.min(horizon - state.startedAt.getTime(), cutoff);

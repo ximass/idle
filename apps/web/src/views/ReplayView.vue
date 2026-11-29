@@ -2,6 +2,7 @@
 import { type EncounterReplay, encounterReplay } from "@medieval-rpg/contracts";
 import { computed, onMounted, ref, watch } from "vue";
 import { ApiRequestError, describeError, request } from "../api/client";
+import { useSimplifiedCombat } from "../composables/simplifiedCombat";
 import PixelIcon from "../components/PixelIcon.vue";
 import ReplayStage from "../components/ReplayStage.vue";
 import { classPresentation, monsterNames } from "../content/labels";
@@ -14,31 +15,17 @@ const props = defineProps<{ id: string; activityId: string }>();
 const session = useSessionStore();
 const roster = useRosterStore();
 
-const simplifiedKey = "medieval-rpg.replay-simplified";
-function readSimplified(): boolean {
-  try {
-    return localStorage.getItem(simplifiedKey) === "1";
-  } catch {
-    return false;
-  }
-}
-
 const replay = ref<EncounterReplay | null>(null);
 const failure = ref<string | null>(null);
 const empty = ref(false);
-const simplified = ref(readSimplified());
+const simplified = useSimplifiedCombat();
 const playing = ref(false);
 const speed = ref<ReplaySpeed>(1);
 const atMs = ref(0);
 const ended = ref(false);
 const stage = ref<InstanceType<typeof ReplayStage> | null>(null);
 
-watch(simplified, (value) => {
-  try {
-    localStorage.setItem(simplifiedKey, value ? "1" : "0");
-  } catch {
-    // Preferência apenas desta visita.
-  }
+watch(simplified, () => {
   playing.value = false;
 });
 

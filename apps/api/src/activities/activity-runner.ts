@@ -1,3 +1,4 @@
+import type { LiveActivityScene } from "@medieval-rpg/contracts";
 import type { ClassId, CombatResources, PrimaryStats, StatModifier, VersionRef } from "@medieval-rpg/game-types";
 import { ServiceUnavailableException } from "@nestjs/common";
 import { z } from "zod";
@@ -105,6 +106,7 @@ export interface ActivityRunner {
     closing: boolean;
     reserved: readonly ActivityStack[];
   }): ActivityBatchOutput;
+  observe?(checkpoint: unknown, toMs: number, reserved: readonly ActivityStack[]): LiveActivityScene;
   /** Reproduz um encontro registrado; deve chegar ao mesmo resultado gravado. */
   replay?(record: EncounterRecord): EncounterReplay;
 }

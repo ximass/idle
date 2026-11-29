@@ -15,6 +15,7 @@ export class ApiRequestError extends Error {
 }
 
 interface RequestOptions {
+  readonly signal?: AbortSignal;
   readonly method?: "GET" | "POST" | "PUT" | "DELETE";
   readonly body?: unknown;
   readonly token?: string | null;
@@ -72,6 +73,7 @@ export async function request<T>(path: string, schema: ZodType<T> | null, option
     response = await fetch(`${baseUrl}${path}`, {
       method: options.method ?? "GET",
       headers,
+      signal: options.signal ?? null,
       body: options.body === undefined ? null : JSON.stringify(options.body),
     });
   } catch {

@@ -1,4 +1,6 @@
-import type { EncounterReplay, ReplayEvent } from "@medieval-rpg/contracts";
+import type { EncounterScene, ReplayEvent } from "@medieval-rpg/contracts";
+
+export type BattleTimeline = Pick<EncounterScene, "combatants" | "durationMs" | "events">;
 
 export interface CombatantFrame {
   readonly hp: number;
@@ -16,7 +18,7 @@ export interface ReplayFrame {
  * Estado visual após os eventos confirmados até `atMs`. Depende só dos eventos recebidos;
  * velocidade, pausa ou saltos não mudam o resultado exibido.
  */
-export function frameAt(replay: EncounterReplay, atMs: number): ReplayFrame {
+export function frameAt(replay: BattleTimeline, atMs: number): ReplayFrame {
   const combatants = new Map<string, CombatantFrame>(
     replay.combatants.map(({ id, hp, maxHp }) => [id, { hp, maxHp, knockedOut: hp === 0 }]),
   );
@@ -42,7 +44,7 @@ function apply(combatants: Map<string, CombatantFrame>, event: ReplayEvent): voi
 }
 
 /** Eventos estritamente depois de `fromMs` e até `toMs`, na ordem confirmada. */
-export function eventsBetween(replay: EncounterReplay, fromMs: number, toMs: number): ReplayEvent[] {
+export function eventsBetween(replay: BattleTimeline, fromMs: number, toMs: number): ReplayEvent[] {
   return replay.events.filter(({ atMs }) => atMs > fromMs && atMs <= toMs);
 }
 

@@ -78,6 +78,11 @@ test("personagem: equipamento e diálogo do espaço", async ({ page }) => {
   await mockApi(page, populatedState());
   await page.goto(`/equipe/${ids.mage}?aba=equipamento`);
   await expect(page.getByRole("tab", { name: "Equipamento" })).toHaveAttribute("aria-selected", "true");
+  const portrait = page.getByRole("img", { name: "Visual de Lyra" });
+  await expect(portrait.locator('[data-layer="mage"]')).toBeVisible();
+  await expect(portrait.locator('[data-layer="apprentice-staff"]')).toBeVisible();
+  const boots = portrait.locator('[data-layer="training-boots"]');
+  await expect(boots).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
   await capture(page, "07-personagem-equipamento");
 
@@ -89,6 +94,14 @@ test("personagem: equipamento e diálogo do espaço", async ({ page }) => {
   await dialog.getByRole("button", { name: "Equipar" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("button", { name: /Pés\s*Botas de treino/ })).toBeVisible();
+  await expect(boots).toBeVisible();
+  await capture(page, "07-personagem-botas");
+  await page.getByRole("button", { name: /Pés\s*Botas de treino/ }).click();
+  await dialog.getByRole("button", { name: "Remover" }).click();
+  await expect(boots).toHaveCount(0);
+  await page.getByRole("button", { name: /Mão principal\s*Cajado de aprendiz/ }).click();
+  await page.getByRole("dialog", { name: "Mão principal" }).getByRole("button", { name: "Remover" }).click();
+  await expect(portrait.locator('[data-layer="apprentice-staff"]')).toHaveCount(0);
 });
 
 test("inventário e comparação de item", async ({ page }) => {

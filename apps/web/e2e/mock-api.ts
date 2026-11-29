@@ -2,7 +2,7 @@ import {
   type Account, account, type Activity, activity as activitySchema, type ActivityResult, attributeAllocationRequest,
   type Character, characterDetail, characterList, createCharacterRequest, type EncounterReplay, encounterReplay,
   type EquipmentInstance, equipRequest, type Inventory, inventory as inventorySchema, locationList, offlineReport,
-  type OfflineReport, session, startActivityRequest,
+  type LiveActivityScene, type OfflineReport, session, startActivityRequest,
 } from "@medieval-rpg/contracts";
 import type { Page, Route } from "@playwright/test";
 
@@ -79,6 +79,7 @@ export interface MockState {
   activities: Activity[];
   report: OfflineReport["characters"];
   replay: EncounterReplay | null;
+  liveScene?: LiveActivityScene;
   /** Itens aceitos como reserva na localidade de teste. */
   reservableItems?: string[];
 }
@@ -248,11 +249,14 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
       };
       return json(route, 201, started);
     }
-    const activityPath = path.match(/^\/activities\/([^/]+)(\/stop|\/replay)?$/);
+    const activityPath = path.match(/^\/activities\/([^/]+)(\/stop|\/replay|\/scene)?$/);
     if (activityPath) {
       const [, activityId, action] = activityPath;
       const current = state.activities.find(({ id }) => id === activityId);
       if (current === undefined) return json(route, 404, { statusCode: 404, message: "Atividade indisponível." });
+      if (method === "GET" && action === "/scene") {
+        return json(route, 200, state.liveScene ?? { phase: "searching", remainingMs: 800 });
+      }
       if (method === "GET" && action === "/replay") {
         if (state.replay === null) return json(route, 404, { statusCode: 404, message: "Nenhum encontro concluído nesta atividade ainda." });
         return json(route, 200, { ...state.replay, activityId: current.id });

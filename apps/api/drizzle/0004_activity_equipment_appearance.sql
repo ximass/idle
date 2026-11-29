@@ -1,0 +1,1 @@
+ALTER TABLE "game"."activity_participants" ADD COLUMN "equipment_appearance" jsonb;

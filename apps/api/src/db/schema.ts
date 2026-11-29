@@ -218,6 +218,7 @@ export const activityParticipants = gameSchema.table("activity_participants", {
   activityId: uuid("activity_id").primaryKey(),
   accountId: uuid("account_id").notNull(),
   characterId: uuid("character_id").notNull(),
+  equipmentAppearance: jsonb("equipment_appearance"),
   releasedAt: timestamp("released_at", { withTimezone: true, precision: 3 }),
 }, (table) => [
   uniqueIndex("activity_participants_active_character_uq").on(table.characterId).where(sql`${table.releasedAt} is null`),

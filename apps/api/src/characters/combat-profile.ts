@@ -1,3 +1,4 @@
+import type { EquipmentAppearance } from "@medieval-rpg/contracts";
 import type { ClassId, PrimaryStats, StatModifier } from "@medieval-rpg/game-types";
 import { eq, inArray } from "drizzle-orm";
 import type { DatabaseTransaction } from "../db/database.service.js";
@@ -13,6 +14,7 @@ const initialWeapons = new Map<ClassId, string>([
 export interface CombatProfile {
   readonly weaponId: string;
   readonly modifiers: readonly StatModifier[];
+  readonly equipmentAppearance: EquipmentAppearance;
 }
 
 export function initialWeapon(classId: ClassId) {
@@ -39,14 +41,17 @@ export async function readCombatProfiles(
   return new Map(characters.map(({ id, classId }) => {
     let weaponId = initialWeapon(classId);
     const modifiers: StatModifier[] = [];
+    const equipmentAppearance: EquipmentAppearance = [];
     for (const item of items.filter(({ characterId }) => characterId === id)) {
       const definition = equipmentDefinition(item);
       if (definition === undefined) throw new Error("Definição do equipamento indisponível.");
       if (item.slot === "main-hand") weaponId = definition.weaponId;
       modifiers.push(...(definition.modifiers ?? []));
+      const { slot, definitionId, definitionVersion } = item;
+      equipmentAppearance.push({ slot, definitionId, definitionVersion });
     }
     if (weaponId === undefined) throw new Error("Definição da arma indisponível.");
-    return [id, { weaponId, modifiers }];
+    return [id, { weaponId, modifiers, equipmentAppearance }];
   }));
 }
 

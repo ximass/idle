@@ -1,10 +1,11 @@
+import type { LiveActivityScene } from "@medieval-rpg/contracts";
 import { greenFields, verticalSliceActivityRules, verticalSliceContent, verticalSliceRules } from "@medieval-rpg/game-content";
 import {
-  advancePveActivity, type PveActivityDefinition, simulate, startPveActivity, validatePveActivityDefinition,
+  advanceCombat, advancePveActivity, type PveActivityDefinition, simulate, startPveActivity, validatePveActivityDefinition,
 } from "@medieval-rpg/game-engine";
-import { type CombatTraceEvent, PVE_ACTIVITY_SCHEMA_VERSION } from "@medieval-rpg/game-types";
+import { type CombatTraceEvent, type PveSoloInput, PVE_ACTIVITY_SCHEMA_VERSION } from "@medieval-rpg/game-types";
 import { z } from "zod";
-import type { ActivityRunner, EncounterRecord, EncounterReplay } from "./activity-runner.js";
+import type { ActivityRunner, ActivityStack, EncounterRecord, EncounterReplay } from "./activity-runner.js";
 import { readEncounterInput } from "./pve-encounter-input.js";
 
 function publicEvent(event: CombatTraceEvent): EncounterReplay["events"][number][] {
@@ -25,14 +26,16 @@ function publicEvent(event: CombatTraceEvent): EncounterReplay["events"][number]
 }
 
 /** Reproduz o encontro gravado e confere duração e desfecho antes de expor os eventos. */
-function replayEncounter(definition: PveActivityDefinition, record: EncounterRecord): EncounterReplay {
-  // O JSON vem do banco: valida a estrutura antes de entregá-lo ao motor, que revalida o conteúdo.
-  const input = readEncounterInput(record.input);
+function replayEncounter(definition: PveActivityDefinition, input: PveSoloInput, record: Pick<EncounterRecord, "durationMs" | "outcome">) {
   const result = simulate(input, definition.combatRules, definition.content, { trace: true });
   if (result.status !== "completed") throw new Error("Replay sem resultado.");
   const outcome = result.outcome.kind === "draw" ? "draw" : result.outcome.winner === "players" ? "victory" : "defeat";
   if (result.durationMs !== record.durationMs || outcome !== record.outcome) throw new Error("Replay divergente.");
-  const combatants = [
+  return { combatants: publicCombatants(input), events: (result.trace ?? []).flatMap(publicEvent) };
+}
+
+function publicCombatants(input: PveSoloInput) {
+  return [
     ...input.players.map((player) => ({ ...player, side: "player" as const })),
     ...input.enemies.map((enemy) => ({ ...enemy, side: "enemy" as const })),
   ].map((entry) => ({
@@ -42,7 +45,45 @@ function replayEncounter(definition: PveActivityDefinition, record: EncounterRec
     level: entry.level, maxHp: entry.secondaryStats.maxHp, maxMp: entry.secondaryStats.maxMp,
     hp: entry.resources.hp, mp: entry.resources.mp,
   }));
-  return { combatants, events: (result.trace ?? []).flatMap(publicEvent) };
+}
+
+const sceneCheckpoint = z.object({
+  processedMs: z.int().nonnegative(),
+  phase: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("ready") }),
+    z.object({ kind: z.literal("ended") }),
+    z.object({ kind: z.enum(["recovering", "searching"]), untilMs: z.int().nonnegative() }),
+    z.object({
+      kind: z.literal("fighting"), startedAtMs: z.int().nonnegative(), encounterIndex: z.int().nonnegative(),
+      monsterId: z.string(), combat: z.object({ initialInput: z.unknown() }),
+    }),
+  ]),
+});
+
+function observeEncounter(
+  definition: PveActivityDefinition, checkpoint: unknown, toMs: number, reserved: readonly ActivityStack[],
+): LiveActivityScene {
+  const { processedMs } = position.parse(checkpoint);
+  const batch = toMs > processedMs ? advancePveActivity(checkpoint, definition, { untilMs: toMs, closing: false, reserved }) : null;
+  const { phase } = sceneCheckpoint.parse(batch?.checkpoint ?? checkpoint);
+  if (phase.kind === "ended") return { phase: "finished" };
+  // Deixa o golpe final visível por uma atualização antes de passar à busca ou ao descanso.
+  const last = batch?.lastEncounter;
+  if (last && toMs - (last.startedAtMs + last.durationMs) < 1_600 && phase.kind !== "fighting") {
+    const { input, encounterIndex, monsterId, startedAtMs, durationMs } = last;
+    return { phase: "combat", encounter: { encounterIndex, monsterId, startedAtMs, durationMs,
+      ...replayEncounter(definition, input, last) } };
+  }
+  if (phase.kind !== "fighting") {
+    if (phase.kind === "ready") return { phase: "searching", remainingMs: 0 };
+    return { phase: phase.kind, remainingMs: Math.max(0, phase.untilMs - toMs) };
+  }
+  const input = readEncounterInput(phase.combat.initialInput);
+  const durationMs = toMs - phase.startedAtMs;
+  const result = advanceCombat(input, definition.combatRules, definition.content, durationMs, { trace: true });
+  if (result.status !== "in-progress") throw new Error("Encontro divergente.");
+  return { phase: "combat", encounter: { encounterIndex: phase.encounterIndex, monsterId: phase.monsterId,
+    startedAtMs: phase.startedAtMs, durationMs, combatants: publicCombatants(input), events: (result.trace ?? []).flatMap(publicEvent) } };
 }
 
 const position = z.looseObject({ seed: z.string(), processedMs: z.int().nonnegative() });
@@ -58,7 +99,8 @@ export function createPveRunner(definition: PveActivityDefinition): ActivityRunn
     minimumLevel: location.minimumLevel,
     reservableItems: [rules.potion.itemId],
     start: ({ character, seed, reserved }) => startPveActivity({ character, seed, reserved }, definition),
-    replay: (record) => replayEncounter(definition, record),
+    observe: (checkpoint, toMs, reserved) => observeEncounter(definition, checkpoint, toMs, reserved),
+    replay: (record) => replayEncounter(definition, readEncounterInput(record.input), record),
     advance({ checkpoint, seed, fromMs, toMs, closing, reserved }) {
       const saved = position.parse(checkpoint);
       if (saved.seed !== seed || saved.processedMs !== fromMs) throw new Error("Checkpoint fora da posição liquidada.");
