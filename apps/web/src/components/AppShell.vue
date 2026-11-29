@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { characterSlots } from "@medieval-rpg/contracts";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { describeError } from "../api/client";
+import { connectPresence } from "../api/presence";
+import { classPresentation } from "../content/labels";
 import RecruitDialog from "../dialogs/RecruitDialog.vue";
 import RenewDialog from "../dialogs/RenewDialog.vue";
 import ReportDialog from "../dialogs/ReportDialog.vue";
@@ -10,6 +13,7 @@ import { useInventoryStore } from "../stores/inventory";
 import { useRosterStore } from "../stores/roster";
 import { useSessionStore } from "../stores/session";
 import AdaptiveDialog from "./AdaptiveDialog.vue";
+import ClassSigil from "./ClassSigil.vue";
 import GoldAmount from "./GoldAmount.vue";
 import type { IconName } from "./icons";
 import PixelIcon from "./PixelIcon.vue";
@@ -22,6 +26,7 @@ const inventory = useInventoryStore();
 const activities = useActivitiesStore();
 
 const moreOpen = ref(false);
+const teamOpen = ref(false);
 const failure = ref<string | null>(null);
 
 interface NavItem {
@@ -42,32 +47,41 @@ const title = computed(() => route.meta.title ?? "");
 /** Intervalo moderado de polling enquanto a página está visível (REST antes de WebSocket). */
 const syncIntervalMs = 60_000;
 let timer: ReturnType<typeof setInterval> | undefined;
+let disconnectPresence: (() => void) | undefined;
+let loading = false;
+let loadQueued = false;
+let disposed = false;
 
-async function load(): Promise<void> {
+async function syncAccount(includeReport: boolean): Promise<void> {
+  if (disposed) return;
+  if (loading) {
+    loadQueued ||= includeReport;
+    return;
+  }
+  loading = true;
   failure.value = null;
   try {
-    await Promise.all([roster.load(), inventory.load()]);
+    if (includeReport) await Promise.all([roster.load(), inventory.load()]);
     // O retorno reconcilia as atividades antes do relatório, que só lista o que foi liquidado.
     await activities.sync();
-    await activities.loadReport();
+    if (includeReport) await activities.loadReport();
   } catch (error) {
     failure.value = describeError(error);
+  } finally {
+    loading = false;
+    if (loadQueued) {
+      loadQueued = false;
+      void load();
+    }
   }
 }
 
-async function refresh(): Promise<void> {
-  if (document.hidden || activities.syncing) return;
-  try {
-    await activities.sync();
-  } catch (error) {
-    failure.value = describeError(error);
-  }
+function load(): Promise<void> {
+  return syncAccount(true);
 }
 
-async function onVisibility(): Promise<void> {
-  if (document.hidden) return;
-  await refresh();
-  await activities.loadReport().catch(() => undefined);
+function refresh(): void {
+  if (!document.hidden && !activities.syncing) void syncAccount(false);
 }
 
 async function logout(): Promise<void> {
@@ -76,14 +90,17 @@ async function logout(): Promise<void> {
 }
 
 onMounted(() => {
+  if (session.token !== null) disconnectPresence = connectPresence(session.token, () => void load());
   void load();
   timer = setInterval(refresh, syncIntervalMs);
-  document.addEventListener("visibilitychange", onVisibility);
+  document.addEventListener("visibilitychange", refresh);
 });
 
 onUnmounted(() => {
+  disposed = true;
   clearInterval(timer);
-  document.removeEventListener("visibilitychange", onVisibility);
+  disconnectPresence?.();
+  document.removeEventListener("visibilitychange", refresh);
 });
 </script>
 
@@ -117,7 +134,20 @@ onUnmounted(() => {
     <div class="flex min-w-0 flex-col">
       <header class="topbar">
         <h1 class="min-w-0 truncate text-heading md:text-title">{{ title }}</h1>
-        <GoldAmount :amount="inventory.inventory?.gold ?? null" />
+        <div class="flex items-center gap-3">
+          <GoldAmount :amount="inventory.inventory?.gold ?? null" />
+          <button
+            type="button"
+            class="team-shortcut btn btn-secondary pixel-frame px-2.5"
+            aria-label="Expandir equipe"
+            aria-haspopup="dialog"
+            :aria-expanded="teamOpen"
+            @click="teamOpen = true"
+          >
+            <PixelIcon name="party" />
+            <span class="hidden min-[24rem]:inline">Expandir equipe</span>
+          </button>
+        </div>
       </header>
       <main class="min-w-0 flex-1 px-4 pt-5 pb-28 md:px-8 md:pb-12">
         <div v-if="failure" role="alert" class="pixel-frame mb-5 flex flex-wrap items-center gap-3 p-4 [--frame-line:var(--color-blood)]">
@@ -128,11 +158,30 @@ onUnmounted(() => {
       </main>
     </div>
 
-    <aside class="team-panel hidden xl:block" aria-labelledby="team-panel-title">
-      <h2 id="team-panel-title" class="px-5 pt-6 pb-3 text-heading">Sua equipe</h2>
-      <div class="px-4 pb-6">
-        <TeamRoster />
-      </div>
+    <aside class="team-panel hidden p-4 xl:block" aria-labelledby="team-panel-title">
+      <h2 id="team-panel-title" class="text-heading">Equipe</h2>
+      <template v-if="roster.characters">
+        <p class="mt-1 text-sm text-ash">{{ roster.characters.length }} de {{ characterSlots.length }} vagas ocupadas</p>
+        <ul v-if="roster.characters.length" class="mt-4 divide-y divide-iron border-y border-iron">
+          <li v-for="character in roster.characters" :key="character.id" class="flex items-center gap-2.5 py-2.5">
+            <ClassSigil :class-id="character.classId" size="xs" />
+            <div class="min-w-0">
+              <p class="truncate font-bold text-bone" :title="character.name">{{ character.name }}</p>
+              <p class="text-sm text-ash">{{ classPresentation[character.classId].name }}, nível {{ character.level }}</p>
+            </div>
+          </li>
+        </ul>
+      </template>
+      <button
+        type="button"
+        class="btn btn-secondary pixel-frame mt-4 w-full px-2.5"
+        aria-haspopup="dialog"
+        :aria-expanded="teamOpen"
+        @click="teamOpen = true"
+      >
+        Expandir equipe
+        <PixelIcon name="back" class="rotate-180 text-gold" />
+      </button>
     </aside>
 
     <nav aria-label="Principal" class="tabbar">
@@ -160,6 +209,10 @@ onUnmounted(() => {
       </template>
     </AdaptiveDialog>
 
+    <AdaptiveDialog v-model:open="teamOpen" title="Sua equipe" desktop="side-panel">
+      <TeamRoster v-if="teamOpen" @interact="teamOpen = false" />
+    </AdaptiveDialog>
+
     <RecruitDialog />
     <RenewDialog />
     <ReportDialog />
@@ -176,7 +229,11 @@ onUnmounted(() => {
 
 @media (width >= 80rem) {
   .shell {
-    grid-template-columns: 15rem minmax(0, 1fr) 20rem;
+    grid-template-columns: 15rem minmax(0, 1fr) 13rem;
+  }
+
+  .team-shortcut {
+    display: none;
   }
 }
 

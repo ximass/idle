@@ -48,7 +48,7 @@ function writeSeen(accountId: string, value: string): void {
 
 /**
  * Atividades e relatório offline. O servidor reconcilia o período a cada consulta; a interface só
- * exibe o que foi liquidado e estima o tempo restante a partir dos timestamps confirmados.
+ * exibe o estado confirmado e os resultados liquidados.
  */
 export const useActivitiesStore = defineStore("activities", () => {
   const session = useSessionStore();
@@ -57,6 +57,7 @@ export const useActivitiesStore = defineStore("activities", () => {
   const locations = ref<Location[] | null>(null);
   const report = ref<OfflineReport | null>(null);
   const syncing = ref(false);
+  const loaded = ref(false);
   let reportBaseline: string | null = null;
 
   const active = computed(() => [...byCharacter.value.values()].filter((entry) => entry.finishedAt === null));
@@ -86,6 +87,7 @@ export const useActivitiesStore = defineStore("activities", () => {
       const reconciled = await Promise.all(latest.map((entry) => entry.finishedAt !== null ? entry
         : request(`/activities/${entry.id}`, activitySchema, { token: session.token })));
       byCharacter.value = new Map(reconciled.map((entry) => [entry.characterId, entry]));
+      loaded.value = true;
       await Promise.all([useRosterStore().load(), useInventoryStore().load()]);
     } finally {
       syncing.value = false;
@@ -157,13 +159,14 @@ export const useActivitiesStore = defineStore("activities", () => {
 
   function reset(): void {
     byCharacter.value = new Map();
+    loaded.value = false;
     locations.value = null;
     report.value = null;
     reportBaseline = null;
   }
 
   return {
-    byCharacter, locations, report, syncing, active, isActive,
+    byCharacter, locations, report, syncing, loaded, active, isActive,
     loadLocations, sync, start, stop, renew, loadReport, acknowledgeReport, forget, reset,
   };
 });

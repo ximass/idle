@@ -36,6 +36,13 @@
       "when": 1795965341451,
       "tag": "0004_activity_equipment_appearance",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795968878356,
+      "tag": "0005_expedition_presence",
+      "breakpoints": true
     }
   ]
 }

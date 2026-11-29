@@ -1,10 +1,14 @@
 import "reflect-metadata";
+import websocket from "@fastify/websocket";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { connectActivities } from "./activities/activities.module.js";
 import type { ActivityRuntime } from "./activities/activities.service.js";
-import { AuthModule } from "./auth/auth.module.js";
+import { AuthModule, connectPresence } from "./auth/auth.module.js";
+import { AuthService } from "./auth/auth.service.js";
+import { handlePresenceSocket } from "./auth/presence-socket.js";
+import { PresenceService } from "./auth/presence.service.js";
 import { CharactersModule } from "./characters/characters.module.js";
 import { connectDatabase } from "./db/database.module.js";
 import { HealthController } from "./health.controller.js";
@@ -15,13 +19,23 @@ import { HealthController } from "./health.controller.js";
 })
 class AppModule {}
 
-export function createApp(databaseUrl: string, runtime: ActivityRuntime = { runners: [] }) {
-  return NestFactory.create<NestFastifyApplication>(
+export async function createApp(databaseUrl: string, runtime: ActivityRuntime = { runners: [] }) {
+  const adapter = new FastifyAdapter();
+  const app = await NestFactory.create<NestFastifyApplication>(
     {
       module: AppModule,
-      imports: [connectDatabase(databaseUrl), connectActivities(runtime)],
+      imports: [connectDatabase(databaseUrl), connectPresence(runtime.now ?? Date.now), connectActivities(runtime)],
     },
-    new FastifyAdapter(),
+    adapter,
     { abortOnError: false },
   );
+  const server = adapter.getInstance();
+  server.register(websocket, { options: { maxPayload: 128 } });
+  const auth = app.get(AuthService);
+  const presence = app.get(PresenceService);
+  server.register((scope, _options, done) => {
+    scope.get("/presence", { websocket: true }, (socket) => handlePresenceSocket(socket, auth, presence));
+    done();
+  });
+  return app;
 }

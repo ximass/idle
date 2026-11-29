@@ -1,6 +1,6 @@
 # RPG Idle Medieval — Documento vivo do projeto
 
-> Versão 0.21.0 · 28/11/2026 · Primeira localidade, recuperação, consumíveis e curva de XP experimentais do Vertical Slice
+> Versão 0.22.0 · 29/11/2026 · Expedições solo contínuas e limite por ausência
 >
 > Este documento centraliza as decisões do projeto. Deve ser atualizado ao longo das discussões, preservando a distinção entre decisões consolidadas, diretrizes propostas e questões em aberto.
 
@@ -23,7 +23,7 @@
 | Classes iniciais | Guerreiro, Arqueiro, Mago, Ladino, Clérigo e Paladino |
 | Atributos primários | Força, Inteligência, Vitalidade, Agilidade e Espírito |
 | Nível de combate | Sem limite máximo inicial |
-| Progressão offline | 100% da eficiência online, com até 12 horas por atividade ininterrupta |
+| Progressão offline | 100% da eficiência online, com até 12 horas por ausência nas expedições solo |
 | Motor de combate | Tempo contínuo baseado em eventos, posicionamento lógico e execução automatizada |
 | Equipamentos | Oito slots por personagem; cinco raridades; aprimoramento probabilístico até +10; livre comercialização mesmo após equipar |
 | Profissões | Oito profissões disponíveis por personagem, níveis sem limite, XP individual e receitas compartilhadas pela conta |
@@ -44,7 +44,7 @@
 
 RPG idle online de fantasia medieval clássica, com pixel art 2D, no qual o jogador monta, desenvolve e otimiza uma equipe de aventureiros de classes fixas. A progressão ocorre por atividades automatizadas, incluindo períodos offline, e permite explorar regiões desbloqueáveis, adquirir recursos e competir em desafios PvE e PvP assíncronos. A competitividade e a construção de builds constituem a identidade principal do jogo.
 
-O jogador toma decisões estratégicas de preparação e gerenciamento; a execução das atividades e combates é automatizada. A classificação como idle puro não implica ausência de decisões. As atividades têm eficiência offline de 100% e duração ininterrupta máxima de 12 horas, conforme seção 9. A economia é híbrida, contemplando NPCs e interações econômicas entre jogadores. O mercado inicial utiliza anúncios a preço fixo e taxas ajustáveis; Ouro é a moeda universal e NPCs complementam o comércio (seção 12).
+O jogador toma decisões estratégicas de preparação e gerenciamento. A execução das atividades e combates é automatizada. A progressão offline tem eficiência de 100%. Nas expedições solo, as 12 horas de limite contam por ausência, conforme a seção 9 e D-288. A economia é híbrida, contemplando NPCs e interações econômicas entre jogadores. O mercado inicial utiliza anúncios a preço fixo e taxas ajustáveis. Ouro é a moeda universal e NPCs complementam o comércio (seção 12).
 
 Cada conta poderá criar até três personagens, com todos os slots disponíveis imediatamente e sem reservas. Cada personagem progride individualmente; inventário e economia são compartilhados. No PvE, os personagens podem executar atividades individuais em paralelo ou atuar em um trio. A unicidade de classe é exigida na criação dos personagens da conta. Cada classe possui três caminhos de habilidades combináveis; alterar a classe exige excluir o personagem e criar outro. Combate, coleta e outras atividades idle integram o ciclo de progressão. A arena PvP é independente das atividades PvE.
 
@@ -177,9 +177,9 @@ Fluxo de referência:
 
 Não é necessário executar um tick no backend para cada jogador a cada segundo. Eventos globais ou outras mecânicas com efeitos independentes do acesso do jogador poderão exigir processamento agendado específico.
 
-**Regras consolidadas:** eficiência offline de 100% da atividade equivalente online e limite de 12 horas de atividade ininterrupta, interpretado conforme a proposta discutida como aplicável online e offline. Sincronizações passivas não renovam automaticamente o prazo. O jogador deverá renovar ou configurar uma atividade após seu encerramento; detalhes de interface e renovação ainda abertos.
+**Regras consolidadas.** A eficiência offline é de 100% da atividade equivalente online. Nas novas expedições solo, a presença da conta mantém a expedição em andamento e o limite de 12 horas começa na ausência (D-288). O jogador inicia outra expedição manualmente após o encerramento.
 
-Recomendação técnica: calcular o intervalo elegível usando o mínimo entre o horário atual do servidor, o prazo de 12 horas desde o início/renovação e eventual encerramento antecipado por regras do jogo. Consultar o estado não deve reiniciar a contagem; preservar o cursor de processamento e o prazo original em campos distintos. As regras gerais de consumo, derrota e simulação de combate estão na seção 10; parâmetros específicos, renovação, granularidade de checkpoints e estratégia de mudanças de balanceamento ainda precisam ser definidos.
+O servidor calcula o tempo elegível até o menor valor entre seu relógio, o corte da ausência e qualquer encerramento antecipado. Consultas e reconciliações preservam o corte e o cursor em campos distintos. A regra de prazo fixo de D-049 continua aplicável às expedições antigas e aos demais tipos já regidos por ela.
 
 ## 5. Domínios do jogo — candidatos
 
@@ -521,7 +521,7 @@ Riscos e recomendações de balanceamento (não regras definitivas):
 | Progressão profissional | Individual por personagem e independente do nível de combate |
 | Endgame | Predominantemente horizontal |
 | Eficiência offline | 100% em relação à atividade equivalente online |
-| Limite de atividade ininterrupta | 12 horas |
+| Limite da expedição solo | 12 horas por ausência (D-288) |
 
 Estas 13 decisões substituem as propostas anteriores de nível máximo 60, três pontos livres e limite de 24/48 horas. Não existe limite de nível de combate definido; habilidades têm limite de cinco níveis; profissões passaram a ter nível sem limite por decisão posterior (seção 12). A classe permanece fixa e só pode ser alterada excluindo e recriando o personagem. Permanecem três caminhos de habilidades combináveis, três ativas, duas passivas e uma suprema equipáveis e condições de combate configuráveis. A economia e o inventário continuam compartilhados pela conta; níveis e profissões são individuais.
 
@@ -551,7 +551,7 @@ Avaliação qualitativa: 8/10, sem simulações ou testes de jogadores. Os ponto
 | Níveis ilimitados x competitividade | Veteranos podem acumular vantagens irreversíveis de atributos | Matchmaking por Elo e poder auxiliar e divisões adotados na seção 14; arena sem normalização. Avaliar fórmulas gerais com retornos decrescentes; não limitar o nível global nem suprimir pontos ganhos. |
 | Níveis ilimitados x endgame horizontal | A progressão vertical continua existindo; nível pode dominar equipamentos e estratégia | Considerar retornos decrescentes no efeito de atributos, XP/hora calibrada, conteúdo por marcos e equipamentos situacionais; definir entrada no endgame sem depender de nível máximo. |
 | Pontos de habilidades ilimitados x árvore finita | Eventualmente todos os caminhos podem ser maximizados; pontos excedentes ficam sem finalidade | Maximização integral permitida; excedentes acumulados para novas habilidades. Especialização pelos slots 3/2/1, mantendo máximo 5 por habilidade (seção 8.6). |
-| Limite de 12 horas | Para produtividade contínua são necessárias renovações aproximadamente duas vezes ao dia, sem margem; pode incentivar horários rígidos e punir ausências | Interface de renovação simples e coletiva para os três personagens; avaliar tolerância e recursos de conveniência posteriormente, sem alterar o limite aprovado. |
+| Limite de 12 horas | Ausências acima do limite encerram a expedição e exigem novo início | Interface de reinício simples e coletivo para os três personagens. |
 | Classes fixas e recriação | Distância entre um personagem novo e os demais pode crescer indefinidamente | Avaliar recuperação de defasagem, ambientes de teste sem progressão e requisitos de mapas/XP que evitem carregamento abusivo. |
 | Profissões individuais | Excluir personagem pode destruir investimento profissional; gestão de três personagens aumenta esforço | Definir efeito da exclusão na progressão profissional, sem presumir transferência de níveis, e garantir interface e atividades claras. |
 | Redefinição paga | Custo excessivo pode impedir experimentação competitiva; custo trivial não atua como sumidouro | Calibrar preços em moedas e avaliar redefinições iniciais gratuitas, sem presumir exceções aprovadas. |
@@ -560,7 +560,7 @@ A progressão horizontal predominante não equivale a eliminar ganhos verticais 
 
 ### 9.8. Progressão idle e requisitos técnicos
 
-- Preservar a progressão por timestamps e servidor autoritativo descrita na seção 4. Usar limite de 12 horas por atividade ininterrupta, online ou offline, conforme interpretação da proposta aprovada. Uma consulta de estado não reinicia o prazo. Renovação manual ou nova atividade inicia um novo período elegível; detalhes ainda serão definidos.
+- Preservar a progressão por timestamps e servidor autoritativo descrita na seção 4. Para expedições solo novas, o limite é de 12 horas por ausência. Uma consulta de estado não renova o prazo. O retorno antes do limite continua a mesma expedição.
 - Eficiência de 100% significa aplicar as mesmas regras de XP, loot, consumo e derrota a atividades equivalentes online e offline, e não garantir 12 horas de recompensas quando a atividade termina antes por uma condição do jogo.
 - Atividades solo podem ter prazos independentes; o trio tem um prazo comum. Arena PvP permanece independente das atividades produtivas.
 - Persistir XP, nível, pontos adquiridos e alocados, progressão de profissão e versão das regras. Utilizar tipos numéricos e serialização compatíveis com crescimento prolongado; considerar bigint/NUMERIC e representação segura de inteiros além dos limites do JavaScript, conforme necessidade e contratos. Não presumir crescimento matematicamente ilimitado de armazenamento.
@@ -714,12 +714,13 @@ Efeitos terão dados estruturados de duração, intensidade, periodicidade, orig
 ### 10.4. Encontros, derrota e consumíveis
 
 - No PvE, HP e MP permanecem entre encontros; habilidades, consumíveis e descanso permitem recuperação automática. Não restaurar integralmente os recursos após cada encontro por padrão.
-- Após derrota, não perder diretamente níveis, XP, equipamentos ou moedas; recuperação consome tempo dentro do prazo original de 12 horas. Comportamentos previstos: encerrar, recuperar e tentar novamente, ou encerrar após um número configurado de derrotas consecutivas. Definir tempos, critérios e valores padrão.
+- Após derrota, não perder diretamente níveis, XP, equipamentos ou moedas. A nova expedição solo encerra na primeira morte e pode recuperar o personagem ao começar outra (D-288). As opções para outros modos incluem recuperar e tentar novamente ou encerrar após um número configurado de derrotas consecutivas.
 - Em trio, personagens incapacitados permanecem fora do encontro até seu encerramento, salvo eventual habilidade de ressurreição; os sobreviventes podem continuar. Ressurreição e recuperação após vitória ainda dependem de detalhamento.
 - Consumíveis PvE são automáticos, sujeitos a gatilhos, estoque e recargas. Poções, alimentos e elixires são categorias propostas. Evitar duplicação ou consumo concorrente indevido no inventário compartilhado.
 - Arena usa estado de combate independente, com HP/MP iniciais completos e sem consumo de recursos ou interrupção do PvE; consumíveis proibidos inicialmente. Utilizar snapshots de builds como recomendação técnica. Empate ao atingir tempo máximo, ausência de normalização, matchmaking e recompensas consolidados na seção 14; duração exata e demais parâmetros permanecem pendentes.
 - **D-286.** Na expiração de uma atividade PvE ou no encerramento exigido por uma mudança de build, o servidor processa apenas os eventos anteriores ao corte. Encontros ainda abertos são encerrados sem recompensa. HP, MP e consumos já ocorridos permanecem aplicados. Depois de liquidar a atividade, a renovação manual começa outro período de 12 horas.
 - **D-287.** Parâmetros experimentais do Vertical Slice, versionados no conteúdo e revisáveis por calibração. Campos Verdes é uma localidade solo de nível mínimo 1; o nível mínimo é o único critério de acesso. Cada encontro sorteia um monstro por peso: Lobo Selvagem (nível 1, 70%) e Javali (nível 3, 30%). Antes de cada encontro: com HP zero, recuperação de 120 s até HP e MP máximos; com HP abaixo de 50% e poção reservada, consumo de uma Poção de Vida Menor (40% do HP máximo); com HP abaixo de 70% ou MP abaixo de 30%, descanso até os máximos à taxa de 2% por segundo. A recuperação é linear no tempo, de modo que um corte preserva a parte já regenerada. Depois vêm 5 s de busca e o encontro, limitado a 60 s; empate não concede recompensa. Três derrotas ou empates consecutivos encerram a atividade antes do prazo. Consumíveis são usados somente entre encontros nesta etapa. XP para passar do nível L ao L+1 = 50·L²; o nível novo vale a partir do encontro seguinte e não restaura HP ou MP. Recompensas por vitória: Lobo 10 XP, 1–3 de ouro, pele 25%, poção 3%; Javali 16 XP, 2–5 de ouro, presa 20%, poção 6%, botas de treino 0,5% (+20 HP máximo e +4 de defesa física, nível 2).
+- **D-288.** Nas novas expedições solo, uma conexão autenticada mantém a conta presente, inclusive com aba minimizada. A ausência começa quando a última conexão encerra ou expira. O retorno antes de 12 horas continua a mesma expedição. Ao atingir 12 horas offline, aplica-se o corte de D-286 e a próxima expedição exige novo início manual. A primeira morte encerra a expedição. Empate com sobrevivência permite continuar. Se a expedição começou com poções reservadas, ela encerra quando precisar usar outra e a reserva estiver vazia. É possível começar sem poções. Drops vão ao inventário, e iniciar outra expedição com HP zero aplica a recuperação de D-287. A mudança se aplica ao novo executor. Expedições anteriores preservam seu executor e prazo.
 
 ### 10.5. Direção visual e responsabilidades técnicas
 
@@ -1288,7 +1289,7 @@ Aprovadas em 28/11/2026 as vinte diretrizes abaixo (D-209 a D-228). Os protótip
 
 - A experiência combina a imersão de um RPG medieval em pixel art 2D, perspectiva superior oblíqua (Warspear Online como referência estética, sem copiar assets), com gerenciamento eficiente das atividades automatizadas. O cenário não precisa permanecer visível em páginas administrativas do jogo.
 - Desktop: navegação lateral, conteúdo principal e painel persistente da equipe. Barra superior com Ouro, perfil e notificações, e painel direito recolhível em telas menores são propostas de layout. Mobile: navegação inferior e composição adaptada, não mera redução do desktop. Início, Mundo, Equipe, Arena e Mais são rótulos sugeridos; atalhos e ordem permanecem em aberto. Prioridade equivalente para ambas as plataformas, sem exigir implementação nativa.
-- Equipe: exibir estado, atividade, progresso e tempo restante dos três personagens. Agrupar trio em uma única atividade visual, distinguir atividades independentes e estados de pausa, derrota, recuperação, conclusão e inatividade. Renovação coletiva é uma ação manual explícita, gratuita e sem extensão automática de prazo; preservar limite de 12 horas por sessão, regras de elegibilidade, materiais e estado de cada atividade. Recomenda-se retornar sucesso ou falha individual em ações coletivas, sem reiniciar automaticamente uma atividade pela abertura da página. Sem mudança de eficiência offline.
+- Equipe: exibir estado, atividade e progresso dos três personagens. Mostrar o tempo restante quando a atividade tiver prazo. Agrupar trio em uma única atividade visual e distinguir pausa, derrota, recuperação, conclusão e inatividade. Reinício coletivo é manual e gratuito, com elegibilidade, materiais, limites e resultado por personagem.
 - Personagem: abas para atributos, equipamentos, habilidades e profissões; estratégia com condições predefinidas e lista ordenada de ativas e suprema. Organização exata das abas ainda pendente. Preservar cinco atributos primários, doze secundários, oito slots de equipamento, três caminhos combináveis e slots de habilidades aprovados. Aprender/aprimorar e equipar/configurar habilidades são operações distintas. Três colunas como estrutura conceitual; no mobile, avaliar abas ou empilhamento mantendo os três caminhos acessíveis, sem obrigar texto ilegível ou rolagem horizontal.
 - Inventário compartilhado em grade, comparação de equipamentos e visualização de modificadores. Recomendações: filtros, favoritos, raridade identificada por texto além de cor, proteção de itens, indicação de proprietário/uso/reserva; tooltips no desktop e painel inferior no mobile. Limites de capacidade e detalhes de reciclagem permanecem pendentes.
 - Mundo: mapa visual interativo das regiões e localidades, seleção de atividade e apresentação de requisitos, encontros, recursos e probabilidades de loot. Sem deslocamento manual, mantendo viagens instantâneas e gratuitas. Geografia, nomes e níveis ainda ilustrativos.
@@ -1958,6 +1959,7 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-285 | 28/11/2026 | Inicialização somente dos pacotes necessários ao Game Engine. | Consolidada |
 | D-286 | 28/11/2026 | Encontro PvE incompleto no corte da atividade encerra sem recompensa e preserva HP, MP e consumos anteriores ao corte. Renovação manual abre novo período de 12 horas após a liquidação. | Consolidada |
 | D-287 | 28/11/2026 | Parâmetros experimentais do Vertical Slice: Campos Verdes (Lobo 70%, Javali 30%), busca de 5 s, encontro de até 60 s, descanso abaixo de 70% de HP ou 30% de MP, poção entre encontros abaixo de 50% de HP, recuperação de 120 s após derrota, encerramento após três falhas consecutivas, curva 50·L² e recompensas por monstro. | Consolidada (experimental) |
+| D-288 | 29/11/2026 | Expedição solo nova continua enquanto a conta está conectada e por até 12 horas após perda da última conexão. A primeira morte ou falta de poção reservada quando necessária também encerra a expedição. Reinício manual após encerramento. | Consolidada |
 
 ## 18. Histórico de versões
 
@@ -1989,6 +1991,7 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | 0.20.0 | 28/11/2026 | D-286 define o corte de encontros PvE incompletos na expiração ou na mudança de build e a renovação manual após liquidação. |
 
 | 0.21.0 | 28/11/2026 | D-287 registra os parâmetros experimentais da primeira localidade, da recuperação entre encontros, dos consumíveis, da curva de XP e das recompensas do Vertical Slice. |
+| 0.22.0 | 29/11/2026 | D-288 estabelece presença por conta, limite por ausência e condições de encerramento para novas expedições solo. |
 
 ## 19. Manutenção deste documento
 

@@ -1,11 +1,12 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { greenFields, verticalSliceActivityRules, verticalSliceContent, verticalSliceRules } from "@medieval-rpg/game-content";
-import { encounterReplay, liveActivityScene } from "@medieval-rpg/contracts";
+import { expeditionActivityRules, greenFields, verticalSliceActivityRules, verticalSliceContent, verticalSliceRules } from "@medieval-rpg/game-content";
+import { activity as activityDto, encounterReplay, liveActivityScene } from "@medieval-rpg/contracts";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
+import { ActivitiesService } from "../src/activities/activities.service.js";
 import { InvalidEncounterInputError } from "../src/activities/pve-encounter-input.js";
-import { createPveRunner, greenFieldsRunner } from "../src/activities/pve-runner.js";
+import { createPveRunner, greenFieldsExpeditionRunner, greenFieldsRunner } from "../src/activities/pve-runner.js";
 import { createApp } from "../src/app.js";
 import { DatabaseService } from "../src/db/database.service.js";
 import { activityDurationMs } from "../src/db/schema.js";
@@ -38,6 +39,13 @@ const brutalBoar = createPveRunner({
       ...monster, secondaryStats: { ...monster.secondaryStats, physicalAttack: 900, maxHp: 100_000 },
     }),
   },
+});
+
+const timeoutRunner = createPveRunner({
+  rules: { ...expeditionActivityRules, encounterMaxMs: 1 },
+  combatRules: verticalSliceRules,
+  location: { ...greenFields, id: "test-timeout-fields" },
+  content: verticalSliceContent,
 });
 
 function api() {
@@ -95,13 +103,13 @@ async function inventoryOf(owner: Owner) {
 }
 
 async function stored(id: string) {
-  const record = await pool.query("select seed, checkpoint, stop_ms from game.activities where id = $1", [id]);
+  const record = await pool.query("select seed, checkpoint, stop_ms::int from game.activities where id = $1", [id]);
   return z.object({ seed: z.string(), checkpoint: z.json(), stop_ms: z.int().nullable() }).parse(record.rows[0]);
 }
 
 beforeAll(async () => {
   await migrateTestDatabase(url);
-  app = await createApp(url, { runners: [greenFieldsRunner, brutalBoar], now: () => now });
+  app = await createApp(url, { runners: [greenFieldsRunner, brutalBoar, timeoutRunner], now: () => now });
   await app.init();
 }, 10_000);
 
@@ -112,6 +120,54 @@ beforeEach(() => {
 afterAll(async () => {
   try { await app?.close(); } finally { await pool.end(); }
 });
+
+test("cena e liquidação mantêm o encontro aberto no prazo exato até uma parada no mesmo instante", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner);
+  const created = await startActivity(owner, { characterId, locationId: timeoutRunner.locationId });
+  expect(created.statusCode).toBe(201);
+  const { id } = activityDto.parse(created.json());
+  const cutoff = expeditionActivityRules.searchMs + 1;
+  now += cutoff;
+  const get = (suffix = "") => api().inject({ method: "GET", url: `/activities/${id}${suffix}`, headers: owner.headers });
+  const scene = await get("/scene");
+  expect(scene.statusCode).toBe(200);
+  expect(liveActivityScene.parse(scene.json())).toMatchObject({ phase: "combat", encounter: { durationMs: 1 } });
+
+  const open = await get();
+  expect(open.statusCode).toBe(200);
+  expect(activityDto.parse(open.json())).toMatchObject({ processedMs: cutoff, result: { draws: 0, interrupted: 0 } });
+  const closed = await api().inject({ method: "POST", url: `/activities/${id}/stop`, headers: owner.headers });
+  expect(closed.statusCode).toBe(200);
+  expect(activityDto.parse(closed.json())).toMatchObject({
+    processedMs: cutoff, endReason: "stopped", result: { draws: 0, interrupted: 1, experience: "0", gold: "0" },
+  });
+  expect((await get("/replay")).statusCode).toBe(404);
+});
+
+test("o novo executor mantém o prazo, o replay e a chave idempotente da atividade anterior", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner, "mage");
+  const operationKey = randomUUID();
+  const payload = { characterId, locationId: greenFields.id };
+  const legacyResponse = await startActivity(owner, payload, operationKey);
+  expect(legacyResponse.statusCode).toBe(201);
+  const legacy = activitySchema.parse(legacyResponse.json());
+
+  const upgraded = new ActivitiesService(api().get(DatabaseService), {
+    runners: [greenFieldsRunner, greenFieldsExpeditionRunner], now: () => now,
+  });
+  expect(await upgraded.startAtLocation(owner.id, { ...payload, operationKey }))
+    .toMatchObject({ id: legacy.id, runnerId: greenFieldsRunner.id, expiresAt: new Date(legacy.expiresAt) });
+  now = epoch + 120_000;
+  expect(await upgraded.reconcile(owner.id, legacy.id))
+    .toMatchObject({ id: legacy.id, runnerId: greenFieldsRunner.id, processedMs: 120_000,
+      expiresAt: new Date(epoch + activityDurationMs), finishedAt: null });
+  expect(encounterReplay.parse(await upgraded.replay(owner.id, legacy.id)).activityId).toBe(legacy.id);
+  await upgraded.stop(owner.id, legacy.id);
+  expect(await upgraded.startAtLocation(owner.id, { ...payload, operationKey: randomUUID() }))
+    .toMatchObject({ runnerId: greenFieldsExpeditionRunner.id, expiresAt: null, finishedAt: null });
+}, 15_000);
 
 test("Campos Verdes liquida 12 horas segmentadas como a execução contínua, com nível, poções e loot", async () => {
   const owner = await newAccount();

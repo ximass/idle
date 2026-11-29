@@ -4,7 +4,7 @@ import {
   type EquipmentInstance, equipRequest, type Inventory, inventory as inventorySchema, locationList, offlineReport,
   type LiveActivityScene, type OfflineReport, session, startActivityRequest,
 } from "@medieval-rpg/contracts";
-import type { Page, Route } from "@playwright/test";
+import type { Page, Route, WebSocketRoute } from "@playwright/test";
 
 const token = "mock-token";
 
@@ -80,6 +80,8 @@ export interface MockState {
   report: OfflineReport["characters"];
   replay: EncounterReplay | null;
   liveScene?: LiveActivityScene;
+  presenceAvailable?: boolean;
+  presenceSocket?: WebSocketRoute;
   /** Itens aceitos como reserva na localidade de teste. */
   reservableItems?: string[];
 }
@@ -96,8 +98,8 @@ export function runningActivity(characterId: string, elapsedMs: number, result: 
   const started = Date.now() - elapsedMs;
   return activitySchema.parse({
     id: `019ad000-0000-7000-8000-${characterId.slice(-12)}`,
-    characterId, runnerId: "pve-solo:green-fields:pve-activity-0.1.0-experimental.1", locationId: "green-fields",
-    startedAt: new Date(started).toISOString(), expiresAt: new Date(started + 12 * hourMs).toISOString(),
+    characterId, runnerId: "pve-solo:green-fields:pve-activity-0.1.0-experimental.2", locationId: "green-fields",
+    startedAt: new Date(started).toISOString(), expiresAt: null,
     processedMs: elapsedMs, stopMs: null, finishedAt: null, result: { ...emptyResult, ...result },
   });
 }
@@ -196,6 +198,18 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
     await page.addInitScript((value) => localStorage.setItem("medieval-rpg.session", value), token);
   }
 
+  await page.routeWebSocket("**/api/presence", (socket) => {
+    socket.onMessage((message) => {
+      if (state.authenticated && message === token) {
+        if (state.presenceAvailable === false) {
+          socket.close({ code: 1013 });
+          return;
+        }
+        state.presenceSocket = socket;
+        socket.send("ready");
+      } else socket.close({ code: 1008 });
+    });
+  });
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -262,7 +276,7 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
         return json(route, 200, { ...state.replay, activityId: current.id });
       }
       if (method === "POST" && action === "/stop") {
-        const stopped: Activity = { ...current, stopMs: current.processedMs, finishedAt: new Date().toISOString() };
+        const stopped: Activity = { ...current, stopMs: current.processedMs, finishedAt: new Date().toISOString(), endReason: "stopped" };
         state.activities = state.activities.map((entry) => (entry.id === current.id ? stopped : entry));
         return json(route, 200, stopped);
       }

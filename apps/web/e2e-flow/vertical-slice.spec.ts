@@ -29,35 +29,63 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   }
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Senha", { exact: true }).fill(password);
+  const presenceReady = page.waitForEvent("websocket", (socket) => socket.url().endsWith("/api/presence"))
+    .then((socket) => socket.waitForEvent("framereceived", (event) => event.payload === "ready").then(() => socket));
   await page.getByRole("button", { name: "Entrar" }).last().click();
+  const presence = await presenceReady;
 
   await page.getByRole("button", { name: "Recrutar personagem", exact: true }).click();
   await page.getByRole("dialog", { name: "Recrutar personagem" }).getByLabel("Nome").fill(name);
   await page.getByRole("button", { name: "Recrutar", exact: true }).click();
   await expect(page.getByRole("heading", { name })).toBeVisible();
 
+  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Início" }).click();
+  await page.getByRole("button", { name: `Iniciar atividade de ${name}` }).click();
+  const start = page.getByRole("dialog", { name: "Iniciar atividade" });
+  await start.getByText("test-boots-fields").click();
+  await start.getByRole("button", { name: "Iniciar atividade" }).click();
+  await expect(start).toBeHidden();
+  await page.getByRole("link", { name: `Ver expedição de ${name}` }).click();
   const panel = page.getByRole("tabpanel");
-  await panel.getByText("test-boots-fields").click();
-  await panel.getByRole("button", { name: "Iniciar atividade" }).click();
-  await expect(panel.getByRole("progressbar", { name: "Andamento da atividade" })).toBeVisible();
+  await expect(panel.getByText("Em expedição", { exact: true })).toBeVisible();
 
   const field = panel.getByRole("figure", { name: "Campo de batalha" });
   await expect(field).toHaveAttribute("data-phase", "searching");
   await expect(field).toHaveAttribute("data-phase", "combat", { timeout: 12_000 });
   await expect(field.locator("canvas")).toBeVisible();
 
+  // Simula a aba minimizada. O combate visual é pausado, mas a presença continua conectada.
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(field.locator("[data-render-state]")).toHaveAttribute("data-render-state", "paused");
+  await presence.waitForEvent("framereceived", { predicate: (event) => event.payload === "alive", timeout: 35_000 });
+  expect(presence.isClosed()).toBe(false);
+
+  const accessToken = await page.evaluate(() => localStorage.getItem("medieval-rpg.session"));
+  expect(accessToken).toBeTruthy();
+  const path = new URL(page.url()).pathname;
+  await page.goto("about:blank");
+  const logout = await request.post(`${api}/auth/logout`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  expect(logout.status()).toBe(204);
   const clock = await request.post(`${api}/test/clock`, { data: { advanceMs: 2 * hourMs } });
   expect(clock.ok()).toBe(true);
 
-  // Retorno: a página reconcilia a atividade e mostra o relatório do período.
-  await page.reload();
-  const report = page.getByRole("dialog", { name: "Enquanto você esteve fora" });
+  await page.goto("/entrar");
+  await page.evaluate(() => localStorage.removeItem("medieval-rpg.session"));
+  await page.goto("/entrar");
+  await page.getByLabel("E-mail").fill(email);
+  await page.getByLabel("Senha", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Entrar" }).last().click();
+  const report = page.getByRole("dialog", { name: "Resumo de atividades" });
   await expect(report).toBeVisible();
   await expect(report.getByText(name)).toBeVisible();
   await expect(report.getByText("Botas de treino")).toBeVisible();
   await report.getByRole("button", { name: "Continuar" }).click();
   await expect(report).toBeHidden();
 
+  await page.goto(path);
   await panel.getByRole("link", { name: "Ver último combate" }).click();
   await expect(page.getByRole("heading", { name: new RegExp(`^${name} contra `) })).toBeVisible();
   await page.getByRole("button", { name: "Ir ao resultado" }).click();
@@ -77,9 +105,13 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await page.getByRole("tab", { name: "Equipamento" }).click();
   await expect(page.getByRole("button", { name: /Pés\s*Botas de treino/ })).toBeVisible();
   await expect(page.locator('[data-layer="training-boots"]')).toBeVisible();
-  await page.getByRole("tab", { name: "Atividade" }).click();
-  await panel.getByText("Campos Verdes").click();
-  await panel.getByRole("button", { name: "Reiniciar atividade" }).click();
-  await expect(panel.getByRole("progressbar", { name: "Andamento da atividade" })).toBeVisible();
-  await expect(panel.getByText(/termina em/)).toBeVisible();
+  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Início" }).click();
+  await page.getByRole("button", { name: `Reiniciar atividade de ${name}` }).click();
+  const restart = page.getByRole("dialog", { name: "Reiniciar atividade" });
+  await restart.getByText("Campos Verdes").click();
+  await restart.getByRole("button", { name: "Reiniciar atividade" }).click();
+  await expect(restart).toBeHidden();
+  await page.getByRole("link", { name: `Ver expedição de ${name}` }).click();
+  await expect(panel.getByText("Em expedição", { exact: true })).toBeVisible();
+  await expect(panel.getByText(/termina em/)).toHaveCount(0);
 });

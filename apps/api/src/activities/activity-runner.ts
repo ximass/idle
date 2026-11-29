@@ -48,6 +48,7 @@ const batchResult = z.strictObject({
   level: z.int().positive().max(2_147_483_647).optional(),
   /** Instante em que uma regra do jogo encerrou a atividade dentro do lote. */
   endedAtMs: z.int().nonnegative().optional(),
+  endReason: z.enum(["death", "supplies"]).optional(),
   totals: z.strictObject({
     victories: z.int().nonnegative(), defeats: z.int().nonnegative(),
     draws: z.int().nonnegative(), interrupted: z.int().nonnegative(),
@@ -92,6 +93,7 @@ export interface EncounterReplay {
 export interface ActivityRunner {
   readonly id: string;
   readonly versions: VersionRef;
+  readonly continuous?: boolean;
   /** Localidade jogável atendida; o último executor registrado para ela inicia novas atividades. */
   readonly locationId?: string;
   readonly minimumLevel?: number;

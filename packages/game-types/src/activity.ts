@@ -37,6 +37,7 @@ export interface PveActivityRules {
   readonly encounterMaxMs: Milliseconds;
   readonly defeatRecoveryMs: Milliseconds;
   readonly maxConsecutiveFailures: number;
+  readonly termination?: "death-or-supplies";
   readonly rest: {
     readonly hpBelowBps: Bps;
     readonly mpBelowBps: Bps;
@@ -99,6 +100,7 @@ export interface PveActivityCheckpoint {
   readonly phase: PveActivityPhase;
   readonly nextEncounterIndex: number;
   readonly consecutiveFailures: number;
+  readonly requiresReservedPotions?: boolean;
   readonly random: RandomState;
 }
 
@@ -136,8 +138,9 @@ export interface PveActivityBatch {
   readonly loot: readonly PveActivityStack[];
   readonly equipmentGrants: readonly string[];
   readonly consumed: readonly PveActivityStack[];
-  /** Instante em que a regra de derrotas encerrou a atividade, se ocorreu no lote. */
+  /** Instante em que uma regra encerrou a atividade, se ocorreu no lote. */
   readonly endedAtMs: Milliseconds | null;
+  readonly endReason?: "death" | "supplies";
   readonly totals: PveActivityTotals;
   readonly lastEncounter: PveEncounterRecord | null;
 }

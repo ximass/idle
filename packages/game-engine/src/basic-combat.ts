@@ -431,13 +431,21 @@ function getAdvanceFormation(input: CombatAdvanceInput): CombatFormation {
   return input.mode === "diagnostic-duel" ? getDuelFormation(input) : getSimulationFormation(input);
 }
 
+interface CombatAdvanceOptions extends SimulationOptions {
+  /** Deixa o empate por prazo no próximo segmento se o corte cair exatamente no prazo do encontro. */
+  readonly deferTimeoutAtCutoff?: boolean;
+}
+
 function runSegment(
   state: CombatState,
   initialInput: CombatCheckpointInput,
-  untilMs: number,
+  requestedMs: number,
+  deferTimeoutAtCutoff: boolean,
 ): CombatAdvanceResult {
+  const untilMs = Math.min(requestedMs, state.cutoffMs);
   const outcome = runCombat(state, untilMs);
-  if (outcome !== undefined || untilMs === state.cutoffMs) {
+  const timedOut = untilMs === state.cutoffMs && (!deferTimeoutAtCutoff || requestedMs > untilMs);
+  if (outcome !== undefined || timedOut) {
     return finish(state, outcome ?? { kind: "draw" });
   }
   return {
@@ -453,17 +461,18 @@ export function advanceCombat(
   rules: GameRules,
   content: CombatContent,
   untilMs: number,
-  options: SimulationOptions = {},
+  options: CombatAdvanceOptions = {},
 ): CombatAdvanceResult {
   return execute(
     () => {
       const state = createCombatState(input, rules, content, options, getAdvanceFormation);
-      const stopAtMs = Math.min(integer(untilMs, "untilMs"), state.cutoffMs);
-      return { state, initialInput: captureCheckpointInput(input), stopAtMs };
+      return { state, initialInput: captureCheckpointInput(input), requestedMs: integer(untilMs, "untilMs") };
     },
-    ({ state, initialInput, stopAtMs }) => {
+    ({ state, initialInput, requestedMs }) => {
       const outcome = startCombat(state);
-      return outcome === undefined ? runSegment(state, initialInput, stopAtMs) : finish(state, outcome);
+      return outcome === undefined
+        ? runSegment(state, initialInput, requestedMs, options.deferTimeoutAtCutoff === true)
+        : finish(state, outcome);
     },
   );
 }
@@ -474,7 +483,7 @@ export function resumeCombat(
   rules: GameRules,
   content: CombatContent,
   untilMs?: number,
-  options: Pick<SimulationOptions, "trace"> = {},
+  options: Pick<CombatAdvanceOptions, "trace" | "deferTimeoutAtCutoff"> = {},
 ): CombatAdvanceResult {
   return execute(
     () => {
@@ -494,12 +503,12 @@ export function resumeCombat(
         "checkpoint.measureControl",
         "motor incompatível com a medição de controle",
       );
-      restoreCombatCheckpoint(state, saved);
+      restoreCombatCheckpoint(state, saved, options.deferTimeoutAtCutoff === true);
       requireValue(eliminationAt(state.teams) === undefined, "checkpoint", "combate já encerrado");
-      const requested = untilMs === undefined ? state.cutoffMs : untilMs;
-      const stopAtMs = Math.min(integer(requested, "untilMs", state.timeline.nowMs), state.cutoffMs);
-      return { state, initialInput, stopAtMs };
+      const requestedMs = integer(untilMs === undefined ? state.cutoffMs : untilMs, "untilMs", state.timeline.nowMs);
+      return { state, initialInput, requestedMs };
     },
-    ({ state, initialInput, stopAtMs }) => runSegment(state, initialInput, stopAtMs),
+    ({ state, initialInput, requestedMs }) =>
+      runSegment(state, initialInput, requestedMs, untilMs !== undefined && options.deferTimeoutAtCutoff === true),
   );
 }

@@ -25,6 +25,7 @@ export const accounts = gameSchema.table("accounts", {
   email: varchar({ length: 254 }).notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastPresenceEndAt: timestamp("last_presence_end_at", { withTimezone: true, precision: 3 }),
 });
 
 export const accountSessions = gameSchema.table("account_sessions", {
@@ -37,6 +38,15 @@ export const accountSessions = gameSchema.table("account_sessions", {
 }, (table) => [
   index("account_sessions_account_id_idx").on(table.accountId),
   check("account_sessions_expires_after_creation", sql`${table.expiresAt} > ${table.createdAt}`),
+]);
+
+export const accountPresence = gameSchema.table("account_presence", {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  accountId: uuid("account_id").notNull().references(() => accounts.id),
+  sessionId: uuid("session_id").notNull().references(() => accountSessions.id),
+  validUntil: timestamp("valid_until", { withTimezone: true, precision: 3 }).notNull(),
+}, (table) => [
+  index("account_presence_account_id_idx").on(table.accountId),
 ]);
 
 export const characters = gameSchema.table("characters", {
@@ -179,7 +189,7 @@ export const inventoryMovements = gameSchema.table("inventory_movements", {
 ]);
 
 /** Fonte única em `@medieval-rpg/contracts`; reexportada para os módulos que já importam daqui. */
-export { activityDurationMs } from "@medieval-rpg/contracts";
+export { offlineActivityLimitMs as activityDurationMs } from "@medieval-rpg/contracts";
 
 export const characterResources = gameSchema.table("character_resources", {
   characterId: uuid("character_id").primaryKey().references(() => characters.id),
@@ -190,6 +200,8 @@ export const characterResources = gameSchema.table("character_resources", {
     and greatest(${table.hp}, ${table.mp}) <= 9007199254740991`),
 ]);
 
+export const activityEndReason = gameSchema.enum("activity_end_reason", ["death", "supplies", "offline-limit", "stopped"]);
+
 export const activities = gameSchema.table("activities", {
   id: uuid().primaryKey().default(sql`uuidv7()`),
   accountId: uuid("account_id").notNull().references(() => accounts.id),
@@ -199,18 +211,25 @@ export const activities = gameSchema.table("activities", {
   schemaVersion: integer("schema_version").notNull(),
   seed: text().notNull(),
   startedAt: timestamp("started_at", { withTimezone: true, precision: 3 }).notNull(),
-  expiresAt: timestamp("expires_at", { withTimezone: true, precision: 3 }).notNull(),
-  stopMs: integer("stop_ms"),
-  processedMs: integer("processed_ms").notNull().default(0),
+  expiresAt: timestamp("expires_at", { withTimezone: true, precision: 3 }),
+  continuous: boolean().notNull().default(false),
+  stopMs: bigint("stop_ms", { mode: "number" }),
+  processedMs: bigint("processed_ms", { mode: "number" }).notNull().default(0),
   revision: integer().notNull().default(0),
   checkpoint: jsonb().notNull(),
   finishedAt: timestamp("finished_at", { withTimezone: true, precision: 3 }),
+  endReason: activityEndReason("end_reason"),
 }, (table) => [
   unique("activities_account_id_uq").on(table.accountId, table.id),
-  check("activities_fixed_duration", sql`${table.expiresAt} - ${table.startedAt} = interval '12 hours'`),
-  check("activities_cursor_range", sql`${table.processedMs} between 0 and 43200000
-    and (${table.stopMs} is null or ${table.stopMs} between ${table.processedMs} and 43200000)`),
-  check("activities_closed_at_cutoff", sql`${table.finishedAt} is null or ${table.processedMs} = coalesce(${table.stopMs}, 43200000)`),
+  check("activities_fixed_duration", sql`
+    (${table.continuous} and (${table.expiresAt} is null or ${table.expiresAt} - ${table.startedAt} >= interval '12 hours'))
+    or (not ${table.continuous} and ${table.expiresAt} is not null and ${table.expiresAt} - ${table.startedAt} = interval '12 hours')`),
+  check("activities_cursor_range", sql`${table.processedMs} between 0 and 9007199254740991
+    and (${table.stopMs} is null or ${table.stopMs} between ${table.processedMs} and 9007199254740991)
+    and (${table.expiresAt} is null or coalesce(${table.stopMs}, ${table.processedMs}) <= extract(epoch from (${table.expiresAt} - ${table.startedAt})) * 1000)`),
+  check("activities_closed_at_cutoff", sql`${table.finishedAt} is null or
+    ${table.processedMs} = coalesce(${table.stopMs}, extract(epoch from (${table.expiresAt} - ${table.startedAt})) * 1000, -1)`),
+  check("activities_end_reason", sql`${table.endReason} is null or ${table.finishedAt} is not null`),
   check("activities_valid_versions", sql`${table.revision} >= 0 and ${table.schemaVersion} > 0`),
 ]);
 
@@ -244,13 +263,13 @@ export const inventoryReservations = gameSchema.table("inventory_reservations", 
 export const activitySettlements = gameSchema.table("activity_settlements", {
   id: uuid().primaryKey().default(sql`uuidv7()`),
   activityId: uuid("activity_id").notNull().references(() => activities.id),
-  fromMs: integer("from_ms").notNull(),
-  toMs: integer("to_ms").notNull(),
+  fromMs: bigint("from_ms", { mode: "number" }).notNull(),
+  toMs: bigint("to_ms", { mode: "number" }).notNull(),
   closing: boolean().notNull(),
   summary: jsonb().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   unique("activity_settlements_period_start_uq").on(table.activityId, table.fromMs),
   check("activity_settlements_interval", sql`${table.fromMs} between 0 and ${table.toMs}
-    and ${table.toMs} <= 43200000 and (${table.closing} or ${table.fromMs} < ${table.toMs})`),
+    and ${table.toMs} <= 9007199254740991 and (${table.closing} or ${table.fromMs} < ${table.toMs})`),
 ]);

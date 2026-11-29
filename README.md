@@ -86,7 +86,7 @@ As contas começam com ouro zero e inventário vazio. O servidor registra crédi
 | `GET /activities/latest` | Bearer | `200` com a última atividade de cada personagem ativo, aberta ou encerrada, sem reconciliar |
 | `GET /activities/locations` | Bearer | `200` com as localidades, o nível mínimo e os itens que podem ser reservados |
 | `GET /activities/report?since=<ISO 8601>` | Bearer | `200` com o resultado liquidado por personagem após `since`, limitado aos últimos 30 dias |
-| `GET /activities/:id` | Bearer | `200` após reconciliar até o horário do servidor ou o prazo |
+| `GET /activities/:id` | Bearer | `200` após reconciliar até o horário do servidor ou o corte da atividade |
 | `GET /activities/:id/scene` | Bearer | `200` com a fase atual e os eventos públicos já ocorridos no encontro em exibição |
 | `GET /activities/:id/replay` | Bearer | `200` com os eventos do último encontro concluído; `404` antes do primeiro |
 | `POST /activities/:id/stop` | Bearer | `200` após liquidar até o instante da parada |
@@ -95,19 +95,23 @@ Cada atividade inclui `result`, a soma das liquidações: XP, ouro, itens, equip
 
 O replay reproduz no servidor o último encontro concluído de cada lote, a partir da entrada gravada na liquidação, e confere duração e desfecho antes de responder. A resposta traz apenas combatentes e eventos públicos de ataque, cura e queda; a semente não sai do servidor.
 
-A localidade do Vertical Slice é `green-fields`, a partir do nível 1. Cada atividade dura no máximo 12 horas. O servidor processa os encontros quando a atividade é consultada, parada ou alterada por uma mudança de build. `reserved` aceita somente `minor-health-potion`, com quantidade em string decimal. As poções saem do estoque livre no início, e o saldo não usado volta ao inventário no encerramento. Três derrotas ou empates seguidos encerram a atividade antes do prazo. Os parâmetros experimentais estão em D-287.
+A localidade do Vertical Slice é `green-fields`, a partir do nível 1. A expedição solo continua enquanto a conta está conectada e por até 12 horas após a última desconexão. O servidor processa os encontros quando a atividade é consultada, parada ou alterada por uma mudança de build. `expiresAt` fica nulo antes de haver um corte fixado. O campo `endReason` informa o motivo quando a nova expedição termina.
+
+`reserved` aceita `minor-health-potion` com quantidade em string decimal. É possível começar sem poções. O saldo reservado sai do estoque livre e o restante volta no encerramento. A primeira morte encerra a expedição. Se ela começou com poções reservadas, tentar usar uma quando a reserva estiver vazia também encerra a expedição. Consulte D-287 e D-288.
 
 Para validar as 12 horas, o corte de encontros e a retomada após falha, rode `pnpm --filter @medieval-rpg/api test:db` com PostgreSQL conforme a configuração acima.
 
 ## Interface web
 
-`apps/web` usa Vue, Vite, Tailwind CSS e Pinia. A interface consome somente `@medieval-rpg/contracts`, que reúne os schemas Zod das requisições e respostas públicas, e valida cada resposta antes de exibi-la. O servidor de desenvolvimento encaminha `/api` para a API em `http://127.0.0.1:3000`; use `WEB_API_TARGET` para outro endereço.
+`apps/web` usa Vue, Vite, Tailwind CSS e Pinia. A interface consome somente `@medieval-rpg/contracts`, que reúne os schemas Zod das requisições e respostas públicas, e valida cada resposta antes de exibi-la. O Vite encaminha `/api` para a API em `http://127.0.0.1:3000`. Use `WEB_API_TARGET` para outro endereço. Em produção, o proxy reverso deve encaminhar o upgrade WebSocket de `/api/presence` para `/presence` na API.
 
 O token da sessão fica no `localStorage` do navegador e é descartado no logout ou quando a API responde `401`.
 
-Ao abrir a página, a interface carrega a última atividade de cada personagem, reconcilia as abertas e mostra o relatório do período desde a última visualização neste navegador. Enquanto a página está visível, ela sincroniza a cada 60 s. Na aba Atividade, o campo de batalha acompanha o personagem desde a busca até o combate e a recuperação. Os próximos encontros aparecem automaticamente. A cena e o replay histórico carregam o Phaser sob demanda. O replay oferece velocidades 1x, 2x e 4x e salto ao resultado. Ambas as telas oferecem modo simplificado e suspendem a renderização com a aba oculta.
+Ao abrir a página ou restabelecer a conexão de presença, a interface reconcilia as atividades e mostra o resumo desde a última visualização neste navegador. Enquanto a página está visível, ela sincroniza a cada 60 s. Cada aba autenticada mantém o WebSocket de presença mesmo minimizada. Na aba Atividade, o campo de batalha acompanha o personagem desde a busca até o combate e a recuperação. A cena e o replay histórico carregam o Phaser sob demanda. O replay oferece velocidades 1x, 2x e 4x e salto ao resultado. Ambas as telas oferecem modo simplificado e suspendem a renderização com a aba oculta.
 
-Abaixo de 768 px a navegação fica na base da tela e os diálogos abrem como bottom sheet. A partir de 768 px a navegação passa para a lateral e os diálogos viram modais centralizados. A partir de 1280 px o painel da equipe fica sempre visível à direita. A largura mínima suportada é 320 px.
+Na tela Início é possível iniciar ou reiniciar expedições com escolha de localidade e reserva de poções. A partir de 1280 px, a coluna direita resume a equipe e oferece o botão Expandir equipe. Em telas menores, o botão fica no cabeçalho.
+
+Abaixo de 768 px a navegação fica na base e os diálogos abrem como bottom sheet. A partir de 768 px a navegação passa para a lateral, a equipe expandida abre à direita e a preparação da expedição abre num modal centralizado. A largura mínima suportada é 320 px.
 
 Os testes de Playwright simulam a API com fixtures validadas pelos contratos. Eles verificam os fluxos principais, a ausência de rolagem horizontal e a geometria dos diálogos em 320, 390, 768, 1280 e 1440 px. As capturas de cada largura ficam em `apps/web/test-results/screens/` para revisão visual.
 

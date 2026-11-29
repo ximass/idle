@@ -6,7 +6,7 @@ import ClassSigil from "../components/ClassSigil.vue";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
 
-/** Relatório consolidado do período em que a página ficou fechada (D-223). Não concede recompensas. */
+/** Relatório consolidado das liquidações desde o último resumo (D-223). */
 const activities = useActivitiesStore();
 const roster = useRosterStore();
 
@@ -22,7 +22,7 @@ const entries = computed(() => (activities.report?.characters ?? []).map((entry)
 </script>
 
 <template>
-  <AdaptiveDialog v-model:open="open" title="Enquanto você esteve fora" description="Resultados já liquidados e entregues à sua conta.">
+  <AdaptiveDialog v-model:open="open" title="Resumo de atividades" description="Resultados já liquidados e entregues à sua conta.">
     <ul class="grid gap-5">
       <li v-for="entry in entries" :key="entry.characterId" class="grid gap-3">
         <div class="flex items-center gap-3">

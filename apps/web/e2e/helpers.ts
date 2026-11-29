@@ -6,8 +6,10 @@ const shotsDir = "test-results/screens";
 export async function capture(page: Page, name: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
   const base = `${shotsDir}/${test.info().project.name}/${name}`;
-  await page.screenshot({ path: `${base}.png` });
-  if (await page.locator("dialog[open]").count() === 0) await page.screenshot({ path: `${base}-inteira.png`, fullPage: true });
+  await page.screenshot({ path: `${base}.png`, animations: "disabled" });
+  if (await page.locator("dialog[open]").count() === 0) {
+    await page.screenshot({ path: `${base}-inteira.png`, fullPage: true, animations: "disabled" });
+  }
 }
 
 /** Nenhuma tela pode gerar rolagem horizontal, inclusive em 320 px. */

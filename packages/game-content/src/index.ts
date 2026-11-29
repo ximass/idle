@@ -12,6 +12,7 @@ export {
   experimentalSkillRules,
 } from "./experimental-skills.js";
 export {
+  expeditionActivityRules,
   greenFields,
   verticalSliceActivityRules,
   verticalSliceContent,

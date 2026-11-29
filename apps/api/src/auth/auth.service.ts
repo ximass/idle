@@ -4,6 +4,7 @@ import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { DatabaseService } from "../db/database.service.js";
 import { accounts, accountSessions } from "../db/schema.js";
 import { hashPassword, verifyPassword } from "./password.js";
+import { PresenceService } from "./presence.service.js";
 
 interface Credentials {
   readonly email: string;
@@ -18,7 +19,10 @@ function hashToken(token: string): string {
 
 @Injectable()
 export class AuthService {
-  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(PresenceService) private readonly presence: PresenceService,
+  ) {}
 
   async register({ email, password }: Credentials) {
     const passwordHash = await hashPassword(password);
@@ -60,9 +64,8 @@ export class AuthService {
     return session;
   }
 
-  async logout(session: SessionPrincipal): Promise<void> {
-    await this.database.db.update(accountSessions).set({ revokedAt: sql`now()` })
-      .where(and(eq(accountSessions.id, session.id), isNull(accountSessions.revokedAt)));
+  logout(session: SessionPrincipal): Promise<void> {
+    return this.presence.logout(session);
   }
 }
 

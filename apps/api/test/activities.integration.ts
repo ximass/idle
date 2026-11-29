@@ -1,10 +1,13 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { activity as activityDto } from "@medieval-rpg/contracts";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
 import { lockEconomyAccount } from "../src/economy/economy-operation.js";
 import { ActivitiesService } from "../src/activities/activities.service.js";
 import { createApp } from "../src/app.js";
+import { AuthService } from "../src/auth/auth.service.js";
+import { PresenceService } from "../src/auth/presence.service.js";
 import { DatabaseService } from "../src/db/database.service.js";
 import { activitySettlements, activityDurationMs } from "../src/db/schema.js";
 import { applyAssetChanges } from "../src/economy/asset-changes.js";
@@ -35,6 +38,7 @@ const endingAtCutoffRunner: typeof fixtureRunner = {
     return input.toMs === activityDurationMs ? { ...batch, endedAtMs: input.toMs } : batch;
   },
 };
+const expeditionRunner = { ...fixtureRunner, id: "expedition-fixture-v1", continuous: true };
 
 function api() {
   if (app === undefined) throw new Error("API de teste indisponível.");
@@ -45,14 +49,14 @@ function service() {
   return api().get(ActivitiesService);
 }
 
-async function newAccount() {
+async function newAccount(remoteAddress = "127.0.0.1") {
   const payload = { email: `${randomUUID()}@example.test`, password: randomBytes(18).toString("base64url") };
-  const register = await api().inject({ method: "POST", url: "/auth/register", payload });
+  const register = await api().inject({ method: "POST", url: "/auth/register", payload, remoteAddress });
   expect(register.statusCode).toBe(201);
-  const login = await api().inject({ method: "POST", url: "/auth/login", payload });
+  const login = await api().inject({ method: "POST", url: "/auth/login", payload, remoteAddress });
   expect(login.statusCode).toBe(200);
   const { accessToken } = z.object({ accessToken: z.string() }).parse(login.json());
-  return { id: idSchema.parse(register.json()).id, headers: { authorization: `Bearer ${accessToken}` } };
+  return { id: idSchema.parse(register.json()).id, accessToken, credentials: payload, headers: { authorization: `Bearer ${accessToken}` } };
 }
 
 async function newCharacter(owner: Awaited<ReturnType<typeof newAccount>>, classId = "mage", slot = 1) {
@@ -76,7 +80,7 @@ async function savedCheckpoint(id: string) {
 
 function settlements(id: string) {
   return pool.query<{ from_ms: number; to_ms: number; closing: boolean }>(
-    "select from_ms, to_ms, closing from game.activity_settlements where activity_id = $1 order by from_ms", [id],
+    "select from_ms::int, to_ms::int, closing from game.activity_settlements where activity_id = $1 order by from_ms", [id],
   );
 }
 
@@ -89,7 +93,7 @@ async function inventoryOf(owner: Awaited<ReturnType<typeof newAccount>>) {
 
 beforeAll(async () => {
   await migrateTestDatabase(url);
-  app = await createApp(url, { runners: [fixtureRunner, failingRunner, endingAtCutoffRunner], now: () => now });
+  app = await createApp(url, { runners: [fixtureRunner, failingRunner, endingAtCutoffRunner, expeditionRunner], now: () => now });
   await app.init();
 }, 10_000);
 
@@ -110,7 +114,7 @@ test("liquida 12 horas uma vez sob concorrência e reproduz a execução contín
   const request = { characterId, runnerId: fixtureRunner.id, operationKey: randomUUID(), reserved: [...reserved] };
   const [started, repeated] = await Promise.all([service().start(owner.id, request), service().start(owner.id, request)]);
   expect(repeated).toEqual(started);
-  expect(started.expiresAt.getTime() - started.startedAt.getTime()).toBe(activityDurationMs);
+  expect(started.expiresAt).toEqual(new Date(started.startedAt.getTime() + activityDurationMs));
   const initial = await savedCheckpoint(started.id);
   expect((await inventoryOf(owner)).stacks).toEqual([]);
   const expected = fixtureRunner.advance({ ...initial, fromMs: 0, toMs: activityDurationMs, closing: true, reserved });
@@ -143,9 +147,119 @@ test("liquida 12 horas uma vez sob concorrência e reproduz a execução contín
   const renewed = await service().start(owner.id, { ...request, reserved: [], operationKey: randomUUID() });
   expect(renewed.id).not.toBe(started.id);
   expect(renewed.startedAt).toEqual(new Date(now));
-  expect(renewed.expiresAt.getTime() - now).toBe(activityDurationMs);
+  expect(renewed.expiresAt).toEqual(new Date(now + activityDurationMs));
   expect((await service().start(owner.id, request)).id).toBe(started.id);
 }, 20_000);
+
+test("presença em outra aba mantém a expedição após 12 horas e o retorno antecipado preserva a mesma expedição", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner);
+  const auth = api().get(AuthService);
+  const presence = api().get(PresenceService);
+  const session = await auth.findSession(owner.accessToken);
+  if (!session) throw new Error("Sessão de teste ausente.");
+  const otherTab = await presence.open(session);
+  const thisTab = await presence.open(session);
+  if (!thisTab || !otherTab) throw new Error("Conexão de teste ausente.");
+  const activity = await service().start(owner.id, { characterId, runnerId: expeditionRunner.id, operationKey: randomUUID() });
+  expect(activity.expiresAt).toBeNull();
+  now += 60_000;
+  await presence.close(owner.id, thisTab);
+  for (; now <= epoch + activityDurationMs + 60_000; now += 80_000) {
+    expect(await presence.renew(session, otherTab)).toBe(true);
+  }
+  const online = await service().reconcile(owner.id, activity.id);
+  expect(online).toMatchObject({ processedMs: now - epoch, finishedAt: null, expiresAt: null });
+  expect(online.processedMs).toBeGreaterThan(activityDurationMs);
+  expect((await api().inject({ method: "POST", url: "/auth/logout", headers: owner.headers })).statusCode).toBe(204);
+  expect(await presence.renew(session, otherTab)).toBe(false);
+
+  now += activityDurationMs - 1;
+  const login = await auth.login(owner.credentials);
+  const returned = await auth.findSession(login.accessToken);
+  if (!returned) throw new Error("Sessão de retorno ausente.");
+  expect(await presence.open(returned)).not.toBeNull();
+  expect(await service().reconcile(owner.id, activity.id))
+    .toMatchObject({ id: activity.id, processedMs: now - epoch, finishedAt: null, expiresAt: null });
+}, 20_000);
+
+test.each([{ silent: false, lateBy: 0 }, { silent: true, lateBy: 60_000 }])(
+  "fixa o limite offline com perda silenciosa $silent e retorno $lateBy ms depois do corte",
+  async ({ silent, lateBy }) => {
+    const owner = await newAccount();
+    const characterId = await newCharacter(owner);
+    const presence = api().get(PresenceService);
+    const session = await api().get(AuthService).findSession(owner.accessToken);
+    if (!session) throw new Error("Sessão de teste ausente.");
+    const tab = await presence.open(session);
+    if (!tab) throw new Error("Conexão de teste ausente.");
+    const activity = await service().start(owner.id, { characterId, runnerId: expeditionRunner.id, operationKey: randomUUID() });
+    const initial = await savedCheckpoint(activity.id);
+    now += 30_000;
+    expect(await presence.renew(session, tab)).toBe(true);
+    if (!silent) await presence.close(owner.id, tab);
+    const cutoff = now + (silent ? 90_000 : 0) + activityDurationMs;
+
+    now = cutoff + lateBy;
+    expect(await presence.renew(session, tab)).toBe(false);
+    expect(await presence.open(session)).not.toBeNull();
+    expect((await service().listLatest(owner.id))[0]?.expiresAt).toEqual(new Date(cutoff));
+
+    const [first, second] = await Promise.all([service().reconcile(owner.id, activity.id), service().reconcile(owner.id, activity.id)]);
+    expect(first).toEqual(second);
+    expect(first).toMatchObject({ processedMs: cutoff - epoch, expiresAt: new Date(cutoff), endReason: "offline-limit", finishedAt: new Date(now) });
+    const expected = expeditionRunner.advance({ ...initial, fromMs: 0, toMs: cutoff - epoch, closing: true, reserved: [] });
+    expect((await savedCheckpoint(activity.id)).checkpoint).toEqual(expected.checkpoint);
+    expect(first.result.gold).toBe(expected.gold.toString());
+    expect((await inventoryOf(owner)).gold).toBe(expected.gold.toString());
+    expect((await settlements(activity.id)).rows.filter(({ closing }) => closing)).toHaveLength(1);
+    expect((await service().start(owner.id, { characterId, runnerId: expeditionRunner.id, operationKey: randomUUID() })).id)
+      .not.toBe(activity.id);
+  },
+  15_000,
+);
+
+test("WebSocket autentica o retorno no corte exato após perda silenciosa", async () => {
+  const owner = await newAccount("127.0.0.2");
+  const characterId = await newCharacter(owner);
+  await api().listen(0, "127.0.0.1");
+  const url = new URL("/presence", await api().getUrl());
+  url.protocol = "ws:";
+  async function connect() {
+    const socket = new WebSocket(url);
+    const ready = new Promise<unknown>((resolve, reject) => {
+      socket.addEventListener("open", () => socket.send(owner.accessToken), { once: true });
+      socket.addEventListener("message", ({ data }) => resolve(data), { once: true });
+      socket.addEventListener("close", () => reject(new Error("Conexão fechada antes da confirmação.")), { once: true });
+    });
+    expect(await ready).toBe("ready");
+    return socket;
+  }
+  const first = await connect();
+  try {
+    const activity = await service().start(owner.id, { characterId, runnerId: expeditionRunner.id, operationKey: randomUUID() });
+    const initial = await savedCheckpoint(activity.id);
+
+    // O relógio de teste avança sem confirmação ou fechamento da primeira conexão.
+    now = epoch + 90_000 + activityDurationMs;
+    const returned = await connect();
+    try {
+      const response = await api().inject({ method: "GET", url: `/activities/${activity.id}`, headers: owner.headers });
+      expect(response.statusCode).toBe(200);
+      const ended = activityDto.parse(response.json());
+      expect(ended).toMatchObject({
+        endReason: "offline-limit", expiresAt: new Date(now).toISOString(), processedMs: now - epoch,
+      });
+      const expected = expeditionRunner.advance({ ...initial, fromMs: 0, toMs: now - epoch, closing: true, reserved: [] });
+      expect((await inventoryOf(owner)).gold).toBe(expected.gold.toString());
+      expect(ended.result.gold).toBe(expected.gold.toString());
+    } finally {
+      returned.close();
+    }
+  } finally {
+    first.close();
+  }
+}, 15_000);
 
 test("troca de equipamento encerra o encontro parcial, conserva HP, MP e consumo e permite reinício explícito", async () => {
   const owner = await newAccount();
@@ -242,7 +356,7 @@ test("a projeção devolvida reflete o stopMs gravado quando a regra encerra exa
   const started = await service().start(owner.id, { characterId, runnerId: endingAtCutoffRunner.id, operationKey: randomUUID() });
   now = epoch + activityDurationMs + 1_000;
   const settled = await service().reconcile(owner.id, started.id);
-  const stored = await pool.query("select processed_ms, stop_ms, finished_at from game.activities where id = $1", [started.id]);
+  const stored = await pool.query("select processed_ms::int, stop_ms::int, finished_at from game.activities where id = $1", [started.id]);
   expect(stored.rows).toEqual([{ processed_ms: activityDurationMs, stop_ms: null, finished_at: new Date(now) }]);
   expect(settled).toMatchObject({ processedMs: activityDurationMs, stopMs: null, finishedAt: new Date(now) });
   const [latest] = await service().listLatest(owner.id);
@@ -253,7 +367,7 @@ test("a projeção devolvida reflete o stopMs gravado quando a regra encerra exa
   now += 3_000;
   const stopped = await service().stop(owner.id, early.id);
   expect(stopped).toMatchObject({ processedMs: 3_000, stopMs: 3_000 });
-  expect((await pool.query("select stop_ms from game.activities where id = $1", [early.id])).rows).toEqual([{ stop_ms: 3_000 }]);
+  expect((await pool.query("select stop_ms::int from game.activities where id = $1", [early.id])).rows).toEqual([{ stop_ms: 3_000 }]);
 }, 30_000);
 
 test("o relatório espera a liquidação em andamento e não pula o resultado dela", async () => {

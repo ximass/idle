@@ -3,7 +3,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { activeCharacter } from "../characters/active-character.js";
 import type { DatabaseTransaction } from "../db/database.service.js";
 import {
-  activities, activityDurationMs, activityParticipants, activitySettlements, characterResources, characters, inventoryReservations,
+  activities, activityParticipants, activitySettlements, characterResources, characters, inventoryReservations,
 } from "../db/schema.js";
 import { applyAssetChanges } from "../economy/asset-changes.js";
 import { type ActivityBatchResult, type ActivityStack, simulationFailure } from "./activity-runner.js";
@@ -19,12 +19,13 @@ export function readReservations(tx: DatabaseTransaction, id: string) {
 /**
  * `recordedAt` vem do relógio do serviço e deve ser lido com o lock da conta já adquirido e mantido até
  * o commit: o relatório offline depende disso para não pular liquidações. Devolve `null` quando o estado
- * lido ficou obsoleto; senão, o `stopMs` gravado na atividade.
+ * lido ficou obsoleto; senão, a atividade atualizada.
  */
 export async function settleBatch(
-  tx: DatabaseTransaction, state: ActivityState, toMs: number, batch: ActivityBatchResult, finishedAt: Date | null,
+  tx: DatabaseTransaction, state: ActivityState, toMs: number, batch: ActivityBatchResult,
+  { finishedAt, expiresAt, endReason }: Pick<ActivityRow, "finishedAt" | "expiresAt" | "endReason">,
   recordedAt: Date,
-): Promise<{ stopMs: number | null } | null> {
+): Promise<ActivityRow | null> {
   const [current] = await tx.select({
     revision: activities.revision, processedMs: activities.processedMs, characterId: activityParticipants.characterId,
   }).from(activities).innerJoin(activityParticipants, eq(activities.id, activityParticipants.activityId))
@@ -96,9 +97,11 @@ export async function settleBatch(
     await tx.update(activityParticipants).set({ releasedAt: finishedAt }).where(eq(activityParticipants.activityId, state.id));
   }
   // Um encerramento antes do corte previsto fixa o instante de parada no ponto liquidado.
-  const stopMs = finishedAt !== null && toMs !== (state.stopMs ?? activityDurationMs) ? toMs : state.stopMs;
-  await tx.update(activities).set({
-    processedMs: toMs, stopMs, checkpoint: batch.checkpoint, revision: state.revision + 1, finishedAt,
-  }).where(eq(activities.id, state.id));
-  return { stopMs };
+  const expiryMs = expiresAt === null ? null : expiresAt.getTime() - state.startedAt.getTime();
+  const stopMs = finishedAt !== null && toMs !== (state.stopMs ?? expiryMs) ? toMs : state.stopMs;
+  const [updated] = await tx.update(activities).set({
+    processedMs: toMs, stopMs, checkpoint: batch.checkpoint, revision: state.revision + 1, finishedAt, expiresAt, endReason,
+  }).where(eq(activities.id, state.id)).returning();
+  if (updated === undefined) throw simulationFailure();
+  return updated;
 }

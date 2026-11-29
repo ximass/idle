@@ -1,13 +1,14 @@
 import { randomBytes } from "node:crypto";
-import { equipmentAppearance, type ReplayCombatant } from "@medieval-rpg/contracts";
+import { equipmentAppearance, offlineActivityLimitMs, type ReplayCombatant } from "@medieval-rpg/contracts";
 import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 import { and, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
+import { readPresenceEnd } from "../auth/presence.service.js";
 import { activeCharacter } from "../characters/active-character.js";
 import { allocatedPoints, readCombatProfile } from "../characters/combat-profile.js";
 import type { DatabaseService, DatabaseTransaction } from "../db/database.service.js";
 import {
-  accounts, activities, activityDurationMs, activityParticipants, activitySettlements, characterResources, characters, inventoryReservations,
+  accounts, activities, activityParticipants, activitySettlements, characterResources, characters, economyOperations, inventoryReservations,
 } from "../db/schema.js";
 import { applyAssetChanges } from "../economy/asset-changes.js";
 import { claimEconomyOperation, lockEconomyAccount } from "../economy/economy-operation.js";
@@ -73,6 +74,13 @@ function combatantsWithEquipment(combatants: readonly ReplayCombatant[], charact
     : fighter);
 }
 
+function activityExpiry(row: ActivityRow, presenceEnd: Date | null, now: number): Date | null {
+  if (row.expiresAt !== null) return row.expiresAt;
+  const lastEnd = presenceEnd?.getTime() ?? row.startedAt.getTime();
+  if (lastEnd > now) return null;
+  return new Date(Math.max(row.startedAt.getTime(), lastEnd) + offlineActivityLimitMs);
+}
+
 export class ActivitiesService {
   private readonly now: () => number;
   private readonly runners = new Map<string, ActivityRunner>();
@@ -88,10 +96,10 @@ export class ActivitiesService {
   }
 
   private project(
-    { id, runnerId, startedAt, expiresAt, processedMs, stopMs, finishedAt }: ActivityRow, characterId: string,
+    { id, runnerId, startedAt, expiresAt, processedMs, stopMs, finishedAt, endReason }: ActivityRow, characterId: string,
   ) {
     const locationId = this.runners.get(runnerId)?.locationId ?? null;
-    return { id, characterId, runnerId, locationId, startedAt, expiresAt, processedMs, stopMs, finishedAt };
+    return { id, characterId, runnerId, locationId, startedAt, expiresAt, processedMs, stopMs, finishedAt, endReason };
   }
 
   /** Localidades com executor registrado e seus requisitos públicos. */
@@ -127,7 +135,7 @@ export class ActivitiesService {
     const { locationId, ...rest } = parsed.data;
     const runner = this.locations.get(locationId);
     if (runner === undefined) throw new NotFoundException("Localidade indisponível.");
-    return this.withResult(await this.start(accountId, { ...rest, runnerId: runner.id }));
+    return this.withResult(await this.start(accountId, { ...rest, runnerId: runner.id }, locationId));
   }
 
   async listActive(accountId: string) {
@@ -221,13 +229,22 @@ export class ActivitiesService {
       combatants: combatantsWithEquipment(combatants, latest.characterId, latest.appearance) };
   }
 
-  start(accountId: string, input: z.input<typeof startInput>) {
+  start(accountId: string, input: z.input<typeof startInput>, locationId?: string) {
     const parsed = startInput.safeParse(input);
     if (!parsed.success) throw new BadRequestException("Parâmetros de atividade inválidos.");
-    const { characterId, runnerId, operationKey } = parsed.data;
+    const { characterId, operationKey } = parsed.data;
     const reserved = parsed.data.reserved.toSorted((a, b) => a.itemId.localeCompare(b.itemId, "en"));
     return this.database.db.transaction(async (tx) => {
       await lockEconomyAccount(tx, accountId);
+      let runnerId = parsed.data.runnerId;
+      if (locationId !== undefined) {
+        // Uma repetição HTTP após trocar o executor da localidade deve validar a mesma operação.
+        const [previous] = await tx.select({ runnerId: activities.runnerId }).from(economyOperations)
+          .innerJoin(activities, eq(activities.id, economyOperations.id))
+          .where(and(eq(economyOperations.accountId, accountId), eq(economyOperations.kind, "activity-start"),
+            eq(economyOperations.operationKey, operationKey)));
+        if (previous && this.runners.get(previous.runnerId)?.locationId === locationId) runnerId = previous.runnerId;
+      }
       const operation = await claimEconomyOperation(tx, {
         accountId, kind: "activity-start", operationKey, reason: "activity-start",
         payload: { characterId, runnerId, reserved: reserved.map(({ itemId, quantity }) => [itemId, quantity.toString()]) },
@@ -263,9 +280,10 @@ export class ActivitiesService {
         },
       });
       const startedAt = new Date(this.now());
+      const continuous = runner.continuous ?? false;
       const [row] = await tx.insert(activities).values({
         id: operation.id, accountId, runnerId, ...runner.versions, seed, startedAt,
-        expiresAt: new Date(startedAt.getTime() + activityDurationMs), checkpoint,
+        continuous, expiresAt: continuous ? null : new Date(startedAt.getTime() + offlineActivityLimitMs), checkpoint,
       }).returning();
       if (row === undefined) throw simulationFailure();
       await tx.insert(activityParticipants).values({ activityId: row.id, accountId, characterId, equipmentAppearance });
@@ -288,7 +306,9 @@ export class ActivitiesService {
       if (current === undefined) throw new NotFoundException("Atividade indisponível.");
       const { row } = current;
       const now = this.now();
-      if (row.stopMs !== null || row.finishedAt !== null || now >= row.expiresAt.getTime()) return;
+      if (row.stopMs !== null || row.finishedAt !== null) return;
+      const expiry = activityExpiry(row, row.expiresAt === null ? await readPresenceEnd(tx, accountId) : null, now);
+      if (expiry !== null && now >= expiry.getTime()) return;
       const stopMs = Math.max(row.processedMs, now - row.startedAt.getTime());
       await tx.update(activities).set({ stopMs, revision: row.revision + 1 }).where(eq(activities.id, id));
     });
@@ -307,19 +327,24 @@ export class ActivitiesService {
     return this.database.db.transaction(async (tx) => {
       const [current] = await readActivity(tx, accountId, id);
       if (current === undefined) throw new NotFoundException("Atividade indisponível.");
-      return { ...current.row, characterId: current.characterId, appearance: current.appearance, reserved: await readReservations(tx, id) };
+      const presenceEnd = current.row.expiresAt === null && current.row.finishedAt === null ? await readPresenceEnd(tx, accountId) : null;
+      return { ...current.row, characterId: current.characterId, appearance: current.appearance,
+        reserved: await readReservations(tx, id), presenceEnd };
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
   }
 
   async observe(accountId: string, id: string) {
     let state = await this.readState(accountId, id);
     // Uma retomada longa passa pela reconciliação normal em lotes antes de observar o presente.
-    if (state.finishedAt === null && this.now() - state.startedAt.getTime() - state.processedMs > 120_000) {
+    const now = this.now();
+    const expiry = activityExpiry(state, state.presenceEnd, now);
+    if (state.finishedAt === null && (now - state.startedAt.getTime() - state.processedMs > 120_000
+      || (expiry !== null && now >= expiry.getTime()))) {
       await this.settle(accountId, id);
       state = await this.readState(accountId, id);
     }
-    const elapsed = Math.max(state.processedMs, this.now() - state.startedAt.getTime());
-    if (state.finishedAt !== null || state.stopMs !== null || elapsed >= activityDurationMs) return { phase: "finished" } as const;
+    const elapsed = Math.max(state.processedMs, now - state.startedAt.getTime());
+    if (state.finishedAt !== null || state.stopMs !== null) return { phase: "finished" } as const;
     const runner = this.runners.get(state.runnerId);
     if (!runner?.observe || runner.versions.engineVersion !== state.engineVersion
       || runner.versions.contentVersion !== state.contentVersion || runner.versions.schemaVersion !== state.schemaVersion) {
@@ -340,15 +365,21 @@ export class ActivitiesService {
 
   private async settle(accountId: string, id: string) {
     const horizon = this.now();
-    const attemptLimit = Math.ceil(activityDurationMs / batchDurationMs) + conflictLimit;
-    for (let attempt = 0; attempt < attemptLimit; attempt += 1) {
+    let conflicts = 0;
+    let previousCursor = -1;
+    for (;;) {
       const state = await this.readState(accountId, id);
+      if (state.processedMs > previousCursor) conflicts = 0;
+      previousCursor = state.processedMs;
 
-      const cutoff = state.stopMs ?? activityDurationMs;
-      const target = state.stopMs ?? Math.min(horizon - state.startedAt.getTime(), cutoff);
+      const startedAt = state.startedAt.getTime();
+      const expiry = activityExpiry(state, state.presenceEnd, horizon);
+      const cutoff = state.stopMs ?? (expiry === null ? null : expiry.getTime() - startedAt);
+      const target = state.stopMs ?? Math.min(horizon - startedAt, cutoff ?? Infinity);
       const toMs = Math.min(target, state.processedMs + batchDurationMs);
       const closing = toMs === cutoff;
       if (state.finishedAt !== null || (toMs <= state.processedMs && !closing)) return this.project(state, state.characterId);
+      if (conflicts >= conflictLimit) throw simulationFailure();
 
       const runner = this.runners.get(state.runnerId);
       if (runner === undefined || runner.versions.engineVersion !== state.engineVersion
@@ -363,17 +394,23 @@ export class ActivitiesService {
       // Uma regra do jogo pode encerrar a atividade antes do prazo; o corte passa a ser o instante do encerramento.
       const settledMs = endedAtMs ?? toMs;
       const finishing = closing || endedAtMs !== undefined;
-      const finishedAt = finishing ? new Date(Math.max(this.now(), state.startedAt.getTime() + settledMs)) : null;
+      const expired = closing && state.stopMs === null && settledMs === cutoff;
+      const expiresAt = expired ? expiry : state.expiresAt;
+      const endReason = batch.endReason ?? (state.continuous && expired ? "offline-limit" : finishing && state.stopMs !== null ? "stopped" : null);
       const applied = await this.database.db.transaction(async (tx) => {
         await lockEconomyAccount(tx, accountId);
-        return settleBatch(tx, state, settledMs, batch, finishedAt, new Date(this.now()));
+        if (state.expiresAt === null && state.stopMs === null) {
+          const currentExpiry = activityExpiry(state, await readPresenceEnd(tx, accountId), horizon);
+          const currentCutoff = currentExpiry === null ? Infinity : currentExpiry.getTime() - startedAt;
+          if (closing ? currentCutoff !== toMs : toMs >= currentCutoff) return null;
+        }
+        const recordedAt = new Date(this.now());
+        const finishedAt = finishing ? new Date(Math.max(recordedAt.getTime(), startedAt + settledMs)) : null;
+        return settleBatch(tx, state, settledMs, batch, { finishedAt, expiresAt, endReason }, recordedAt);
       });
-      // A projeção usa o `stopMs` que `settleBatch` gravou, para a resposta não divergir do banco.
-      if (applied !== null && (finishing || toMs === target)) {
-        return this.project({ ...state, processedMs: settledMs, stopMs: applied.stopMs, finishedAt }, state.characterId);
-      }
+      if (applied === null) conflicts += 1;
+      else if (finishing || toMs === target) return this.project(applied, state.characterId);
     }
-    throw simulationFailure();
   }
 
   async mutateCharacter<T>(

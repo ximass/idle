@@ -122,7 +122,7 @@ async function dismiss(): Promise<void> {
       </div>
 
       <section :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="pt-5">
-        <ActivityPanel v-if="tab === 'atividade'" :character="character" />
+        <ActivityPanel v-if="tab === 'atividade'" :key="character.id" :character="character" />
         <AttributesPanel v-else-if="tab === 'atributos'" :character="character" />
         <EquipmentPanel v-else :character="character" />
       </section>

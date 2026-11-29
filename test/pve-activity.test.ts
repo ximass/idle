@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  expeditionActivityRules,
   greenFields,
   verticalSliceActivityRules,
   verticalSliceContent,
@@ -291,5 +292,97 @@ describe("atividade PvE solo", () => {
       { untilMs: 20_000, closing: false, reserved: [] })).toThrow(RangeError);
     expect(() => advancePveActivity({ ...later.checkpoint, character: { ...later.checkpoint.character, classId: "bard" } },
       definition, { untilMs: 20_000, closing: false, reserved: [] })).toThrow(RangeError);
+  });
+});
+
+describe("expedição contínua", () => {
+  test("encerra na primeira morte e permite a recuperação ao iniciar outra expedição", () => {
+    const expedition: PveActivityDefinition = {
+      ...definition, rules: expeditionActivityRules, location: { ...greenFields, encounters: [boarEncounter()] },
+      content: {
+        ...verticalSliceContent,
+        monsters: verticalSliceContent.monsters.map((monster) => monster.id !== "wild-boar" ? monster : {
+          ...monster, secondaryStats: { ...monster.secondaryStats, physicalAttack: 900, maxHp: 100_000 },
+        }),
+      },
+    };
+    const start = startPveActivity({ character: character("cleric"), seed, reserved: [] }, expedition);
+    const { last } = runSegments(start, [twelveHours], 0n, expedition);
+    expect(last).toMatchObject({ endReason: "death", resources: { hp: 0 }, totals: { defeats: 1, victories: 0 } });
+    expect(last.endedAtMs).toBeLessThan(30_000);
+    const segmented = runSegments(start, [1, 5_001, 30_000, twelveHours], 0n, expedition);
+    expect(segmented.last.checkpoint).toEqual(last.checkpoint);
+    expect(segmented.last.endReason).toBe("death");
+
+    const restart = startPveActivity({ character: character("cleric", { resources: last.resources }), seed, reserved: [] }, expedition);
+    const recovering = advancePveActivity(restart, expedition, { untilMs: 500, closing: false, reserved: [] });
+    expect(recovering.checkpoint.phase).toMatchObject({ kind: "recovering", cause: "defeat" });
+  });
+
+  test("continua após empates sem morte", () => {
+    const expedition = { ...definition, rules: { ...expeditionActivityRules, encounterMaxMs: 1 } };
+    const start = startPveActivity({ character: character("warrior"), seed, reserved: [] }, expedition);
+    const result = advancePveActivity(start, expedition, { untilMs: 23_000, closing: false, reserved: [] });
+    expect(result.totals.draws).toBeGreaterThan(3);
+    expect(result.endReason).toBeUndefined();
+    expect(result.endedAtMs).toBeNull();
+  });
+
+  test("mantém o prazo do encontro fora do corte e conclui o empate somente ao avançar além dele", () => {
+    const expedition: PveActivityDefinition = {
+      ...definition,
+      rules: { ...expeditionActivityRules, encounterMaxMs: 6_000, potion: { ...expeditionActivityRules.potion, hpBelowBps: 10_000 } },
+      location: { ...greenFields, encounters: [boarEncounter()] },
+    };
+    const reserved = [{ itemId: potion, quantity: 1n }];
+    const start = startPveActivity({ character: character("warrior"), seed, reserved }, expedition);
+    const cutoff = expedition.rules.searchMs + expedition.rules.encounterMaxMs;
+    const open = advancePveActivity(start, expedition, { untilMs: cutoff, closing: false, reserved });
+    expect(open.checkpoint.phase).toMatchObject({ kind: "fighting", combat: { timeline: { nowMs: 6_000 } } });
+    expect(open).toMatchObject({ totals: { draws: 0, interrupted: 0 }, consumed: [], lastEncounter: null });
+    expect(open.resources.hp).toBeLessThan(maxima("warrior").maxHp);
+
+    const closed = advancePveActivity(start, expedition, { untilMs: cutoff, closing: true, reserved });
+    expect(closed).toMatchObject({
+      totals: { draws: 0, interrupted: 1 }, consumed: [], lastEncounter: null, gold: 0n, experience: 0n,
+    });
+    expect(closed.resources).toEqual(open.resources);
+    const saved: unknown = JSON.parse(JSON.stringify(open.checkpoint));
+    expect(advancePveActivity(saved, expedition, { untilMs: cutoff, closing: true, reserved })).toEqual(closed);
+
+    const continued = advancePveActivity(saved, expedition, { untilMs: cutoff + 1, closing: false, reserved });
+    expect(continued).toMatchObject({
+      totals: { draws: 1, interrupted: 0 },
+      lastEncounter: { outcome: "draw", durationMs: expedition.rules.encounterMaxMs },
+    });
+    expect(continued.consumed).toEqual(reserved);
+    expect(advancePveActivity(start, expedition, { untilMs: cutoff + 1, closing: false, reserved })).toEqual(continued);
+  });
+
+  test("usa a última poção e só encerra quando o próximo gatilho encontrar a reserva vazia", () => {
+    const expedition: PveActivityDefinition = {
+      ...definition, rules: { ...expeditionActivityRules, potion: { ...expeditionActivityRules.potion, hpBelowBps: 10_000 } },
+      location: { ...greenFields, encounters: [boarEncounter()] },
+    };
+    const { maxHp, maxMp } = maxima("warrior");
+    const fighter = character("warrior", { resources: { hp: maxHp - 1, mp: maxMp } });
+    const reserved = [{ itemId: potion, quantity: 1n }];
+    const start = startPveActivity({ character: fighter, seed, reserved }, expedition);
+    const consumed = advancePveActivity(start, expedition, { untilMs: 1, closing: false, reserved });
+    expect(consumed.consumed).toEqual(reserved);
+    expect(consumed.endedAtMs).toBeNull();
+    expect(consumed.checkpoint.requiresReservedPotions).toBe(true);
+
+    const segmented = runSegments(start, [1, 9_000, 180_000], 1n, expedition);
+    const continuous = runSegments(start, [180_000], 1n, expedition);
+    expect(segmented.last.checkpoint).toEqual(continuous.last.checkpoint);
+    expect(segmented.total).toEqual(continuous.total);
+    expect(continuous.last).toMatchObject({ endReason: "supplies", totals: { victories: 1 } });
+    expect(continuous.last.endedAtMs).toBeGreaterThan(1);
+
+    const unreserved = startPveActivity({ character: fighter, seed, reserved: [] }, expedition);
+    const result = advancePveActivity(unreserved, expedition, { untilMs: 1, closing: false, reserved: [] });
+    expect(result.checkpoint.phase.kind).toBe("searching");
+    expect(result.endReason).toBeUndefined();
   });
 });

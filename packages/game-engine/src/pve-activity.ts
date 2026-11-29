@@ -104,6 +104,8 @@ export function validatePveActivityDefinition({ rules, location, combatRules, co
   integer(rules.encounterMaxMs, "rules.encounterMaxMs", 1);
   integer(rules.defeatRecoveryMs, "rules.defeatRecoveryMs", 1);
   integer(rules.maxConsecutiveFailures, "rules.maxConsecutiveFailures", 1);
+  requireValue(rules.termination === undefined || rules.termination === "death-or-supplies",
+    "rules.termination", "regra desconhecida");
   chance(rules.rest.hpBelowBps, "rules.rest.hpBelowBps");
   chance(rules.rest.mpBelowBps, "rules.rest.mpBelowBps");
   integer(rules.rest.regenBpsPerSecond, "rules.rest.regenBpsPerSecond", 1, BPS_SCALE);
@@ -280,6 +282,7 @@ interface ActivityState {
   phase: PveActivityPhase;
   nextEncounterIndex: number;
   consecutiveFailures: number;
+  readonly requiresReservedPotions?: boolean;
   random: RandomState;
 }
 
@@ -297,6 +300,10 @@ function readCheckpoint(checkpoint: unknown, definition: PveActivityDefinition):
     "character.experience", "esperada string decimal canônica");
   const experience = BigInt(character.experience);
   requireValue(experience <= maxStoredQuantity, "character.experience", "fora do limite");
+  const requiresReservedPotions = record.requiresReservedPotions;
+  requireValue(definition.rules.termination === "death-or-supplies"
+    ? typeof requiresReservedPotions === "boolean" : requiresReservedPotions === undefined,
+  "checkpoint.requiresReservedPotions", "política incompatível");
   return {
     seed: readSeed(record.seed),
     processedMs: integer(record.processedMs, "checkpoint.processedMs"),
@@ -305,6 +312,7 @@ function readCheckpoint(checkpoint: unknown, definition: PveActivityDefinition):
     phase: readPhase(record.phase),
     nextEncounterIndex: integer(record.nextEncounterIndex, "checkpoint.nextEncounterIndex"),
     consecutiveFailures: integer(record.consecutiveFailures, "checkpoint.consecutiveFailures"),
+    ...(typeof requiresReservedPotions === "boolean" ? { requiresReservedPotions } : {}),
     random: restoreRandomState(record.random),
   };
 }
@@ -335,6 +343,7 @@ function writeCheckpoint(state: ActivityState, definition: PveActivityDefinition
     phase: state.phase,
     nextEncounterIndex: state.nextEncounterIndex,
     consecutiveFailures: state.consecutiveFailures,
+    ...(state.requiresReservedPotions === undefined ? {} : { requiresReservedPotions: state.requiresReservedPotions }),
     random: state.random,
   };
 }
@@ -348,6 +357,7 @@ class BatchAccumulator {
   readonly equipmentGrants: string[] = [];
   potionsUsed = 0n;
   endedAtMs: number | null = null;
+  endReason: PveActivityBatch["endReason"];
   readonly totals = { victories: 0, defeats: 0, draws: 0, interrupted: 0 };
   lastEncounter: PveEncounterRecord | null = null;
 }
@@ -461,11 +471,19 @@ function prepareNextEncounter(state: ActivityState, definition: PveActivityDefin
     state.phase = { kind: "recovering", cause: "defeat", startedAtMs: atMs, untilMs: atMs + rules.defeatRecoveryMs, from: resources };
     return;
   }
-  if (potions.available > 0n && belowBps(resources.hp, stats.maxHp, rules.potion.hpBelowBps)) {
-    potions.available -= 1n;
-    batch.potionsUsed += 1n;
-    const healed = Math.max(1, Number((BigInt(stats.maxHp) * BigInt(rules.potion.healBps)) / BigInt(BPS_SCALE)));
-    resources = { hp: Math.min(stats.maxHp, resources.hp + healed), mp: resources.mp };
+  if (belowBps(resources.hp, stats.maxHp, rules.potion.hpBelowBps)) {
+    if (potions.available > 0n) {
+      potions.available -= 1n;
+      batch.potionsUsed += 1n;
+      const healed = Math.max(1, Number((BigInt(stats.maxHp) * BigInt(rules.potion.healBps)) / BigInt(BPS_SCALE)));
+      resources = { hp: Math.min(stats.maxHp, resources.hp + healed), mp: resources.mp };
+    } else if (state.requiresReservedPotions) {
+      state.resources = resources;
+      state.phase = { kind: "ended", atMs };
+      batch.endedAtMs = atMs;
+      batch.endReason = "supplies";
+      return;
+    }
   }
   state.resources = resources;
   if (belowBps(resources.hp, stats.maxHp, rules.rest.hpBelowBps) || belowBps(resources.mp, stats.maxMp, rules.rest.mpBelowBps)) {
@@ -478,6 +496,7 @@ function prepareNextEncounter(state: ActivityState, definition: PveActivityDefin
 
 function runUntil(state: ActivityState, definition: PveActivityDefinition, input: PveActivityAdvance, potions: { available: bigint }, batch: BatchAccumulator) {
   const { untilMs } = input;
+  const combatOptions = { deferTimeoutAtCutoff: definition.rules.termination === "death-or-supplies" };
   for (;;) {
     const phase = state.phase;
     if (phase.kind === "ended") return;
@@ -492,7 +511,7 @@ function runUntil(state: ActivityState, definition: PveActivityDefinition, input
       const encounterIndex = state.nextEncounterIndex;
       state.nextEncounterIndex += 1;
       const combatInput = encounterInput(state, definition, encounter.monsterId, encounterIndex);
-      const result = combatResult(advanceCombat(combatInput, definition.combatRules, definition.content, untilMs - phase.untilMs));
+      const result = combatResult(advanceCombat(combatInput, definition.combatRules, definition.content, untilMs - phase.untilMs, combatOptions));
       settleCombat(state, definition, input, potions, batch, { startedAtMs: phase.untilMs, monsterId: encounter.monsterId, encounterIndex }, combatInput, result);
       if (state.phase.kind === "fighting") return;
       continue;
@@ -506,7 +525,7 @@ function runUntil(state: ActivityState, definition: PveActivityDefinition, input
       state.phase = { kind: "searching", untilMs: phase.untilMs + definition.rules.searchMs };
       continue;
     }
-    const result = combatResult(resumeCombat(phase.combat, definition.combatRules, definition.content, untilMs - phase.startedAtMs));
+    const result = combatResult(resumeCombat(phase.combat, definition.combatRules, definition.content, untilMs - phase.startedAtMs, combatOptions));
     settleCombat(state, definition, input, potions, batch, phase, savedEncounterInput(phase.combat), result);
     if (state.phase.kind === "fighting") return;
   }
@@ -533,6 +552,7 @@ function settleCombat(
     return;
   }
   const endedAtMs = fight.startedAtMs + result.durationMs;
+  const expedition = definition.rules.termination === "death-or-supplies";
   batch.lastEncounter = {
     encounterIndex: fight.encounterIndex, monsterId: fight.monsterId, startedAtMs: fight.startedAtMs, durationMs: result.durationMs,
     outcome: encounterOutcome(result.outcome), input: combatInput,
@@ -545,12 +565,18 @@ function settleCombat(
   } else {
     if (result.outcome.kind === "draw") batch.totals.draws += 1;
     else batch.totals.defeats += 1;
-    state.consecutiveFailures += 1;
+    if (!expedition) state.consecutiveFailures += 1;
     if (state.consecutiveFailures >= definition.rules.maxConsecutiveFailures) {
       state.phase = { kind: "ended", atMs: endedAtMs };
       batch.endedAtMs = endedAtMs;
       return;
     }
+  }
+  if (expedition && state.resources.hp === 0) {
+    state.phase = { kind: "ended", atMs: endedAtMs };
+    batch.endedAtMs = endedAtMs;
+    batch.endReason = "death";
+    return;
   }
   prepareNextEncounter(state, definition, endedAtMs, potions, batch);
 }
@@ -584,6 +610,7 @@ export function startPveActivity(
   requireValue(characterState.level >= definition.location.minimumLevel, "character.level", "nível abaixo do mínimo da localidade");
   const stats = characterStats(definition, characterState).secondaryStats;
   const seed = readSeed(input.seed);
+  const potions = reservedPotions(input.reserved, definition.rules.potion.itemId);
   const state: ActivityState = {
     seed,
     processedMs: 0,
@@ -592,9 +619,9 @@ export function startPveActivity(
     phase: { kind: "ready", atMs: 0 },
     nextEncounterIndex: 0,
     consecutiveFailures: 0,
+    ...(definition.rules.termination === "death-or-supplies" ? { requiresReservedPotions: potions > 0n } : {}),
     random: createRandomState(seed, "pve-activity", definition.location.id),
   };
-  reservedPotions(input.reserved, definition.rules.potion.itemId);
   return writeCheckpoint(state, definition);
 }
 
@@ -625,6 +652,7 @@ export function advancePveActivity(
     equipmentGrants: [...batch.equipmentGrants],
     consumed: batch.potionsUsed === 0n ? [] : [{ itemId: definition.rules.potion.itemId, quantity: batch.potionsUsed }],
     endedAtMs: batch.endedAtMs,
+    ...(batch.endReason === undefined ? {} : { endReason: batch.endReason }),
     totals: { ...batch.totals },
     lastEncounter: batch.lastEncounter,
   };

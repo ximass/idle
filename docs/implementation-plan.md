@@ -291,6 +291,7 @@ Referências: seções 2, 9, 10, 11, 14C, 14D, 14E, 14F. Introduzir componentes 
 | M2.06 [x] | Contratos públicos Zod, Vue/Vite/Tailwind/Pinia, início/equipe/inventário | M2.02–05; mobile e desktop; sem import de engine/content privado |
 | M2.07 [x] | Cena Phaser mínima, replay/visualização, relatório offline | M2.05–06; animação não altera resultado; modo simplificado e aba oculta; teste de escala de sprites |
 | M2.08 [x] | Fluxo completo e testes de integração | M2.01–07; login → personagem → atividade → retorno → recompensa → equipar → reiniciar |
+| M2.09 [x] | Expedições solo contínuas e presença por conta | D-288. Limite de 12h por ausência, encerramento por morte ou falta de poções e compatibilidade com o executor anterior |
 
 **Regras críticas:** a atividade é limitada por timestamps de servidor e cursor persistido; processar em lotes fora de transações longas e revalidar revisão e recursos antes do commit. Expiração não equivale a liquidação. Alterações relevantes encerram a atividade após reconciliação. Em trio, toda a atividade compartilhada é afetada. Separar reservas e recursos livres para não depender da ordem de processamento. Não duplicar bônus ou recompensas em retries, acessos simultâneos ou falha após commit.
 
@@ -346,13 +347,15 @@ O executor `pve-solo:green-fields:pve-activity-0.1.0-experimental.1` declara loc
 
 `packages/contracts` reúne os schemas Zod públicos de autenticação, personagens, equipamentos, inventário, atividades, localidades, relatório e replay. A API valida as entradas com esses schemas e a interface valida cada resposta. `contracts.integration.ts` e `vertical-slice-flow.integration.ts` conferem as respostas reais. `GET /inventory` informa `slot`, `classes`, `minimumLevel` e `modifiers` de cada instância, para a interface filtrar e comparar itens sem importar o catálogo.
 
-`apps/web` usa Vue, Vite, Tailwind CSS, Pinia e Vue Router e consome apenas os contratos. As telas são acesso, Início com pendências e resumo do inventário, Equipe, Personagem com as abas Atividade, Atributos e Equipamento e Inventário em grade com comparação de modificadores. A aba Atividade inicia Campos Verdes com reserva de poções, mostra andamento e resultado confirmado, para com confirmação e reinicia. A Equipe mostra o estado de cada atividade (D-215) e oferece a renovação coletiva com resultado individual (D-216). Trocar equipamento ou aplicar pontos avisa que a atividade será encerrada (D-286).
+`apps/web` usa Vue, Vite, Tailwind CSS, Pinia e Vue Router e consome apenas os contratos. O Início mostra o estado das expedições e permite iniciar ou reiniciar por personagem, com escolha de localidade e reserva de poções. O formulário é compartilhado com a aba Atividade, que também mostra o andamento e o resultado confirmado e permite parar com confirmação. Início e Equipe oferecem a renovação coletiva com resultado individual (D-215 e D-216). Inventário tem sua própria tela em grade com comparação de modificadores. Trocar equipamento ou aplicar pontos nas abas do personagem avisa que a atividade será encerrada (D-286).
 
-Abaixo de 48rem a navegação fica na base e os diálogos abrem como bottom sheet. A partir de 48rem a navegação é lateral e os diálogos são modais. A partir de 80rem o painel da equipe fica fixo à direita. A largura mínima de 320 px e o diálogo adaptativo foram definidos pelo usuário em 28/11/2026 e registrados como regra em `AGENTS.md`. `AdaptiveDialog` usa `<dialog>` nativo.
+Abaixo de 48rem a navegação fica na base e os diálogos abrem como bottom sheet. A partir de 48rem a navegação é lateral e o modal de expedição fica centralizado. A partir de 80rem a coluna de 13rem à direita resume nome, classe e nível da equipe. Em larguras menores, o atalho para expandir a equipe aparece no cabeçalho. `AdaptiveDialog` usa `<dialog>` nativo e exibe a equipe expandida num painel à direita a partir de 48rem. A largura mínima é de 320 px.
 
 **Recorte experimental.** Os tokens seguem a paleta de referência da seção 14C.3, com tons auxiliares para contraste AA. Os títulos usam Grenze Gotisch e os textos Alegreya Sans. Molduras com cantos em degraus de pixel e ícones próprios em grade 12×12 são propostas visuais, não assets definitivos. O token da sessão fica no `localStorage`. A interface sincroniza a cada 60 s com a página visível. `apps/web` fixa TypeScript 6.0.3 porque `vue-tsc` depende da API JavaScript ausente no TypeScript 7.
 
 **Verificação em 28/11/2026.** Ver M2.08.
+
+**Verificação da atualização em 29/11/2026.** Passaram 95 testes com API simulada. Foram revisadas as capturas do Início, do painel da equipe, da preparação e do reinício em 320, 390, 768, 1280 e 1440 px. Os testes também cobrem reserva de poções, nova tentativa após falha e foco ao fechar os diálogos. Os dois fluxos com API e PostgreSQL de testes confirmaram o início e o reinício pelo Início em 320 e 1280 px.
 
 ### M2.07 — Replay, cena Phaser e relatório offline
 
@@ -375,6 +378,18 @@ A primeira cena do replay usava resolução lógica de 256×144 e sprites provis
 `vertical-slice-flow.integration.ts` percorre pela API, com relógio controlado, cadastro, login, personagem, início com reserva, retorno após duas horas, relatório, replay, recompensa, equipamento obtido com encerramento da atividade e devolução das poções, e reinício. `e2e-flow/vertical-slice.spec.ts` percorre o mesmo ciclo pela interface em 320 e 1280 px, com a API compilada e PostgreSQL. `apps/api/test/e2e-server.mjs` só existe para esse teste: aplica as migrations, registra uma variante de Campos Verdes com botas garantidas e permite avançar o relógio.
 
 **Verificação em 28/11/2026.** Passaram `pnpm run typecheck`, `pnpm run lint`, o build executado por `pnpm run test`, 207 testes do workspace e os três testes da harness. Em PostgreSQL 18.7 passaram os 18 testes de `test:db`. Os 70 testes de `pnpm --filter @medieval-rpg/web test:e2e` (14 cenários em 320, 390, 768, 1280 e 1440 px) usam a API simulada e verificam fluxos, ausência de rolagem horizontal, geometria dos diálogos, zoom inteiro do canvas, pausa com a aba oculta e o mesmo resultado no modo simplificado. As capturas foram revisadas. Os dois testes de `test:flow` passaram com a API real. O bundle principal não contém o motor, o conteúdo nem o Phaser.
+
+### M2.09 — Expedições solo contínuas
+
+D-288 aplica a novas expedições de Campos Verdes o limite de 12 horas por ausência. `/presence` recebe o token no primeiro frame e usa ping WebSocket a cada 30 s. Cada aba conta enquanto sua conexão estiver confirmada. Fechamento e logout encerram a presença correspondente, e perdas silenciosas expiram após 90 s sem confirmação. Antes de aceitar uma nova conexão, a transação por conta fixa qualquer corte offline já atingido. A sincronização reconcilia automaticamente até o corte e entrega o saldo.
+
+A migração `0005_expedition_presence` guarda a presença em PostgreSQL e amplia os cursores de atividade e liquidação. Expedições anteriores mantêm o executor e o prazo original. O executor `pve-activity-0.1.0-experimental.2` encerra na primeira morte ou ao precisar de uma poção reservada que acabou. A interface apresenta o estado, o motivo do encerramento e a opção de reiniciar manualmente.
+
+**Verificação em 29/11/2026.** Passaram typecheck, lint, build, `db:check`, 215 testes do workspace, 26 testes com PostgreSQL e três testes da harness. Passaram 85 testes do Playwright nas cinco larguras de referência e dois fluxos com API real. Os fluxos confirmaram a renovação de presença com a aba oculta. A integração confirmou mais de 12 horas conectadas, o retorno antes, exatamente no corte e depois dele, a liquidação concorrente e a compatibilidade com o executor anterior. As capturas da atividade e dos diálogos foram revisadas.
+
+**Correções da revisão em 29/11/2026.** A expedição mantém o combate em aberto quando o prazo do encontro coincide com o corte exclusivo. O empate só é registrado ao avançar além desse instante. A parada no mesmo milissegundo gera interrupção com HP e MP preservados, inclusive após uma reconciliação aberta. Se a primeira tentativa do WebSocket falhar antes da confirmação, a tentativa bem-sucedida reconcilia e carrega o resumo depois de qualquer sincronização em curso. Os testes de regressão cobrem o replay no corte, a recuperação após falha inicial e o retorno exatamente no limite offline por WebSocket real com relógio controlado.
+
+Passaram typecheck, lint, build, `db:check`, 215 testes do workspace, 28 testes com PostgreSQL, 90 testes do Playwright nas cinco larguras de referência e dois fluxos com API real. As capturas do resumo e do encerramento foram revisadas.
 
 ## 5. Marco 3 — Alpha fechada
 

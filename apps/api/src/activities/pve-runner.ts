@@ -1,5 +1,5 @@
 import type { LiveActivityScene } from "@medieval-rpg/contracts";
-import { greenFields, verticalSliceActivityRules, verticalSliceContent, verticalSliceRules } from "@medieval-rpg/game-content";
+import { expeditionActivityRules, greenFields, verticalSliceActivityRules, verticalSliceContent, verticalSliceRules } from "@medieval-rpg/game-content";
 import {
   advanceCombat, advancePveActivity, type PveActivityDefinition, simulate, startPveActivity, validatePveActivityDefinition,
 } from "@medieval-rpg/game-engine";
@@ -80,7 +80,9 @@ function observeEncounter(
   }
   const input = readEncounterInput(phase.combat.initialInput);
   const durationMs = toMs - phase.startedAtMs;
-  const result = advanceCombat(input, definition.combatRules, definition.content, durationMs, { trace: true });
+  const result = advanceCombat(input, definition.combatRules, definition.content, durationMs, {
+    trace: true, deferTimeoutAtCutoff: definition.rules.termination === "death-or-supplies",
+  });
   if (result.status !== "in-progress") throw new Error("Encontro divergente.");
   return { phase: "combat", encounter: { encounterIndex: phase.encounterIndex, monsterId: phase.monsterId,
     startedAtMs: phase.startedAtMs, durationMs, combatants: publicCombatants(input), events: (result.trace ?? []).flatMap(publicEvent) } };
@@ -95,6 +97,7 @@ export function createPveRunner(definition: PveActivityDefinition): ActivityRunn
   return {
     id: `pve-solo:${location.id}:${rules.version}`,
     versions: { ...combatRules.versions, schemaVersion: PVE_ACTIVITY_SCHEMA_VERSION },
+    continuous: rules.termination === "death-or-supplies",
     locationId: location.id,
     minimumLevel: location.minimumLevel,
     reservableItems: [rules.potion.itemId],
@@ -117,6 +120,7 @@ export function createPveRunner(definition: PveActivityDefinition): ActivityRunn
         totals: batch.totals,
         lastEncounter: batch.lastEncounter,
         ...(batch.endedAtMs === null ? {} : { endedAtMs: batch.endedAtMs }),
+        ...(batch.endReason === undefined ? {} : { endReason: batch.endReason }),
       };
     },
   };
@@ -124,6 +128,13 @@ export function createPveRunner(definition: PveActivityDefinition): ActivityRunn
 
 export const greenFieldsRunner = createPveRunner({
   rules: verticalSliceActivityRules,
+  location: greenFields,
+  combatRules: verticalSliceRules,
+  content: verticalSliceContent,
+});
+
+export const greenFieldsExpeditionRunner = createPveRunner({
+  rules: expeditionActivityRules,
   location: greenFields,
   combatRules: verticalSliceRules,
   content: verticalSliceContent,

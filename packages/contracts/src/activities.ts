@@ -2,8 +2,8 @@ import { z } from "zod";
 import { classId, equipmentSlot } from "./characters.js";
 import { decimalString } from "./common.js";
 
-/** Duração máxima de uma atividade produtiva, em milissegundos. */
-export const activityDurationMs = 43_200_000;
+/** Tempo elegível durante uma ausência contínua, em milissegundos. */
+export const offlineActivityLimitMs = 43_200_000;
 
 const positiveDecimal = z.string().regex(/^[1-9][0-9]{0,18}$/)
   .refine((value) => BigInt(value) <= 9_223_372_036_854_775_807n);
@@ -43,16 +43,20 @@ export const activityResult = z.object({
   level: z.int().positive().nullable(),
 });
 
+export const activityEndReason = z.enum(["death", "supplies", "offline-limit", "stopped"]);
+export type ActivityEndReason = z.infer<typeof activityEndReason>;
+
 export const activity = z.object({
   id: z.uuidv7(),
   characterId: z.uuidv7(),
   runnerId: z.string(),
   locationId: z.string().nullable(),
   startedAt: z.iso.datetime(),
-  expiresAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime().nullable(),
   processedMs: count,
   stopMs: count.nullable(),
   finishedAt: z.iso.datetime().nullable(),
+  endReason: activityEndReason.nullable().default(null),
   result: activityResult,
 });
 

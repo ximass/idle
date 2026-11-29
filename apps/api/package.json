@@ -13,6 +13,7 @@
     "test:db": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
+    "@fastify/websocket": "11.3.7",
     "@medieval-rpg/contracts": "workspace:*",
     "@medieval-rpg/game-content": "workspace:*",
     "@medieval-rpg/game-engine": "workspace:*",
@@ -29,6 +30,7 @@
   },
   "devDependencies": {
     "@types/pg": "8.23.1",
+    "@types/ws": "8.18.1",
     "drizzle-kit": "0.31.11"
   }
 }

@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, isSheetLayout } from "./helpers";
-import { emptyState, ids, mockApi, populatedState } from "./mock-api";
+import { emptyState, ids, mockApi, populatedState, runningActivity } from "./mock-api";
 
 async function openPrimaryNav(page: Page, name: string): Promise<void> {
   await page.getByRole("navigation", { name: "Principal" }).filter({ visible: true }).getByRole("link", { name }).click();
@@ -31,15 +31,60 @@ test("acesso: entrar e criar conta", async ({ page }) => {
   await capture(page, "03-inicio-vazio");
 });
 
-test("início com equipe e pendências", async ({ page }) => {
-  await mockApi(page, populatedState());
+test("início com expedições e expansão da equipe", async ({ page }) => {
+  const state = populatedState();
+  state.activities = [runningActivity(ids.warrior, 0)];
+  await mockApi(page, state);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Pendências" })).toBeVisible();
-  await expect(page.getByText("Aldric Pedraferro tem 3 pontos livres de atributo.")).toBeVisible();
-  await expect(page.getByText("Lyra pode usar Botas de treino, que está livre no inventário.")).toBeVisible();
+  const expeditions = page.getByRole("region", { name: "Expedições" });
+  await expect(expeditions.getByRole("link", { name: "Ver expedição de Aldric Pedraferro" })).toBeVisible();
+  await expect(expeditions.getByRole("button", { name: "Iniciar atividade de Lyra" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Pendências|Inventário/ })).toHaveCount(0);
   await expect(page.getByRole("banner").getByText("Ouro: 12.480")).toBeVisible();
+  const viewport = page.viewportSize();
+  if (viewport === null) throw new Error("Viewport sem geometria.");
+  const summary = page.getByRole("complementary", { name: "Equipe" });
+  if (viewport.width >= 1280) {
+    await expect(summary.getByText("Guerreiro, nível 4")).toBeVisible();
+    await expect(summary.getByText(/Vida|Mana|pontos livres/)).toHaveCount(0);
+  } else {
+    await expect(summary).toBeHidden();
+  }
   await expectNoHorizontalOverflow(page);
   await capture(page, "04-inicio");
+
+  const expand = page.getByRole("button", { name: "Expandir equipe" });
+  await expand.click();
+  const team = page.getByRole("dialog", { name: "Sua equipe" });
+  await expect(team.getByText("3 pontos livres")).toBeVisible();
+  if (isSheetLayout(page)) {
+    await expectAdaptiveDialog(page, team);
+  } else {
+    const box = await team.boundingBox();
+    if (box === null) throw new Error("Painel sem geometria.");
+    expect(box.width).toBeLessThan(viewport.width);
+    expect(Math.abs(viewport.width - box.x - box.width)).toBeLessThanOrEqual(1);
+    expect(box.y).toBe(0);
+    expect(box.height).toBe(viewport.height);
+    await expectNoHorizontalOverflow(page);
+  }
+  await capture(page, "04-equipe-expandida");
+
+  await page.keyboard.press("Escape");
+  await expect(team).toBeHidden();
+  await expect(expand).toBeFocused();
+  await expand.click();
+  await team.getByRole("button", { name: /Recrutar personagem/ }).click();
+  await expect(team).toBeHidden();
+  const recruit = page.getByRole("dialog", { name: "Recrutar personagem" });
+  await expect(recruit).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(recruit).toBeHidden();
+  await expand.click();
+  await team.getByRole("link", { name: /Aldric Pedraferro/ }).click();
+  await expect(team).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`/equipe/${ids.warrior}$`));
+  await expect(page.getByRole("heading", { name: "Aldric Pedraferro" })).toBeVisible();
 });
 
 test("recrutar personagem", async ({ page }) => {

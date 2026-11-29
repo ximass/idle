@@ -4,7 +4,7 @@
 
 Desenvolver um RPG idle online de fantasia medieval clássica, com progressão automatizada, construção de builds e PvP assíncrono. Priorizar correção, determinismo, segurança econômica e simplicidade arquitetural.
 
-- `docs/medieval-rpg-projeto.md`: fonte de verdade do produto e da arquitetura (baseline v0.19.0, D-001 a D-285).
+- `docs/medieval-rpg-projeto.md`: fonte de verdade do produto e da arquitetura (D-001 a D-288).
 - `docs/implementation-plan.md`: sequência de trabalho, dependências e critérios de aceite; não substitui as decisões do projeto.
 - Antes de implementar, ler as seções pertinentes ao domínio e à tarefa. Não carregar todo o documento quando bastar uma seção.
 - Decisões mais recentes e recortes explícitos do MVP prevalecem sobre propostas antigas; preservar o histórico. Coeficientes, exemplos, schemas candidatos e metas experimentais não são requisitos finais.
@@ -43,7 +43,7 @@ Introduzir cada componente quando sua tarefa e dependências justificarem. Não 
 ## Invariantes do jogo
 
 - Até três personagens ativos por conta, classes distintas; PvE solo ou trio, nunca dupla; PvP trio contra trio, assíncrono, sem normalização de atributos e independente do PvE.
-- Uma atividade produtiva por personagem; eficiência offline igual à online; limite de 12h por atividade e renovação manual (inclusive coletiva). Nenhuma recompensa após o limite ou em duplicidade.
+- Uma atividade produtiva por personagem e eficiência offline igual à online. Expedições solo novas continuam enquanto a conta estiver conectada e têm limite de 12h por ausência (D-288). O reinício após o encerramento é manual, inclusive coletivo. Nenhuma recompensa após o limite ou em duplicidade.
 - Cinco atributos primários, doze secundários (seção 9.10); precisão e multiplicador crítico são regras. Crescimento aprovado de cinco pontos automáticos e dois livres por nível; um ponto de habilidade por nível; rank máximo 5. Sem limite de nível de design.
 - Seis slots de habilidades: três ativas, duas passivas, uma suprema; ações ativas e suprema em ordem de prioridade, uma condição predefinida por habilidade. Catálogo MVP de 60, catálogo de 72 como referência; distribuição e seleção final pendentes.
 - HP/MP persistem entre encontros PvE; recuperação após derrota sem perda de níveis, XP, equipamentos ou ouro. Consumíveis reservados no PvE; nenhum consumível na arena. Ataque básico, recarga e apresentação gráfica são independentes.

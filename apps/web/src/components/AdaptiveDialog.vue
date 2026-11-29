@@ -3,12 +3,12 @@ import { onMounted, ref, useId, watch } from "vue";
 import PixelIcon from "./PixelIcon.vue";
 
 /**
- * Diálogo adaptativo: modal centralizado a partir de 48rem e bottom sheet abaixo disso.
+ * Diálogo adaptativo: bottom sheet abaixo de 48rem, centralizado no desktop por padrão.
  * Usa `<dialog>` nativo com `showModal()`, que já fornece camada superior, foco preso,
  * fundo inerte e fechamento por Esc.
  */
 const open = defineModel<boolean>("open", { required: true });
-const props = defineProps<{ title: string; description?: string }>();
+const props = defineProps<{ title: string; description?: string; desktop?: "side-panel" }>();
 
 const dialog = ref<HTMLDialogElement | null>(null);
 const titleId = useId();
@@ -38,6 +38,7 @@ function onClick(event: MouseEvent): void {
   <dialog
     ref="dialog"
     class="adaptive-dialog"
+    :class="props.desktop"
     :aria-labelledby="titleId"
     :aria-describedby="props.description ? descriptionId : undefined"
     @close="onClose"
@@ -158,6 +159,21 @@ function onClick(event: MouseEvent): void {
   .adaptive-dialog[open] .sheet {
     animation: modal-in 160ms ease-out;
   }
+
+  .side-panel {
+    width: min(25rem, 100vw - 3rem);
+    margin: 0 0 0 auto;
+  }
+
+  .side-panel .sheet {
+    --notch: none;
+    height: 100dvh;
+    max-height: 100dvh;
+  }
+
+  .side-panel[open] .sheet {
+    animation: panel-in 180ms ease-out;
+  }
 }
 
 @keyframes sheet-in {
@@ -170,6 +186,12 @@ function onClick(event: MouseEvent): void {
   from {
     opacity: 0;
     transform: translateY(0.5rem);
+  }
+}
+
+@keyframes panel-in {
+  from {
+    transform: translateX(100%);
   }
 }
 </style>

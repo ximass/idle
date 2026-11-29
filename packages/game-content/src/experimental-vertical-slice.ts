@@ -58,6 +58,12 @@ export const verticalSliceActivityRules = freezeFixture<PveActivityRules>({
   potion: { itemId: "minor-health-potion", hpBelowBps: 5_000, healBps: 4_000 },
 });
 
+export const expeditionActivityRules = freezeFixture<PveActivityRules>({
+  ...verticalSliceActivityRules,
+  version: "pve-activity-0.1.0-experimental.2",
+  termination: "death-or-supplies",
+});
+
 export const greenFields = freezeFixture<LocationDefinition>({
   id: "green-fields",
   mode: "solo",

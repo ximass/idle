@@ -11,7 +11,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      "/api": { target: apiTarget, rewrite: (path) => path.replace(/^\/api/, "") },
+      "/api": { target: apiTarget, ws: true, rewrite: (path) => path.replace(/^\/api/, "") },
     },
   },
   preview: { host: "127.0.0.1", port: 4173, strictPort: true },

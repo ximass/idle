@@ -49,7 +49,7 @@ async function renew(): Promise<void> {
   <AdaptiveDialog
     v-model:open="ui.renewOpen"
     title="Iniciar atividades livres"
-    :description="`Cada personagem sem atividade começa um novo período de até 12 horas em ${locationName(locationId)}, sem reserva de poções.`"
+    :description="`Cada personagem disponível inicia uma expedição em ${locationName(locationId)}, sem reserva de poções. A expedição continua por até 12 horas offline.`"
   >
     <ul v-if="outcomes" class="grid gap-2" aria-live="polite">
       <li v-for="outcome in outcomes" :key="outcome.characterId" class="flex flex-wrap gap-x-2">

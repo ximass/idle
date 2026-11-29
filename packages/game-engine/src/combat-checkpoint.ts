@@ -386,14 +386,16 @@ function restoreCombatant(
 export function restoreCombatCheckpoint(
   state: CombatState,
   checkpoint: Record<string, unknown>,
+  deferTimeoutAtCutoff: boolean,
 ): void {
   const timelineData = readRecord(checkpoint.timeline, "timeline");
   requireSchema(timelineData.schemaVersion, TIMELINE_SCHEMA_VERSION, "timeline.schemaVersion");
   const timeline = restoreTimeline(timelineData, readEvent);
   requireValue(
-    timeline.nowMs < state.cutoffMs && timeline.eventsAtCurrentMs === 0,
+    (timeline.nowMs < state.cutoffMs || (deferTimeoutAtCutoff && timeline.nowMs === state.cutoffMs))
+      && timeline.eventsAtCurrentMs === 0,
     "timeline.nowMs",
-    "esperado corte exclusivo antes do prazo do combate",
+    "corte exclusivo fora do prazo do combate",
   );
   requireValue(
     timeline.pending.every(({ atMs }) => atMs < state.cutoffMs),
