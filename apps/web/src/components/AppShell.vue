@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { characterSlots } from "@medieval-rpg/contracts";
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watchEffect } from "vue";
 import { useRoute } from "vue-router";
 import { describeError } from "../api/client";
 import { connectPresence } from "../api/presence";
-import { classPresentation } from "../content/labels";
+import { classPresentation, isDungeon } from "../content/labels";
 import RecruitDialog from "../dialogs/RecruitDialog.vue";
 import RenewDialog from "../dialogs/RenewDialog.vue";
 import ReportDialog from "../dialogs/ReportDialog.vue";
@@ -30,24 +30,41 @@ const teamOpen = ref(false);
 const failure = ref<string | null>(null);
 
 interface NavItem {
-  readonly name: "home" | "expeditions" | "team" | "inventory";
+  readonly name: "home" | "expeditions" | "arena" | "team" | "inventory";
   readonly label: string;
   readonly icon: IconName;
+  /** Abaixo de 48rem, itens fora da barra inferior ficam no menu Mais. */
+  readonly tab: boolean;
 }
 
 const navItems: readonly NavItem[] = [
-  { name: "home", label: "Início", icon: "keep" },
-  { name: "expeditions", label: "Expedições", icon: "sword" },
-  { name: "team", label: "Equipe", icon: "party" },
-  { name: "inventory", label: "Inventário", icon: "bag" },
+  { name: "home", label: "Início", icon: "keep", tab: true },
+  { name: "expeditions", label: "Expedições", icon: "sword", tab: true },
+  { name: "arena", label: "Arena", icon: "target", tab: false },
+  { name: "team", label: "Equipe", icon: "party", tab: true },
+  { name: "inventory", label: "Inventário", icon: "bag", tab: true },
 ];
+const tabItems = navItems.filter(({ tab }) => tab);
+const moreItems = navItems.filter(({ tab }) => !tab);
 
 const section = computed(() => {
   if (route.name === "character") return "team";
   if (route.name === "expedition" || route.name === "replay") return "expeditions";
+  if (route.name === "arena-replay") return "arena";
   return route.name;
 });
-const title = computed(() => route.meta.title ?? "");
+const moreActive = computed(() => moreItems.some(({ name }) => name === section.value));
+// D-290: o detalhe da atividade em trio é uma dungeon, não uma expedição.
+const title = computed(() => {
+  const { id } = route.params;
+  if (route.name === "expedition" && typeof id === "string" && isDungeon(activities.byCharacter.get(id)?.locationId ?? null)) {
+    return "Dungeon";
+  }
+  return route.meta.title ?? "";
+});
+watchEffect(() => {
+  document.title = title.value ? `${title.value} | RPG Idle Medieval` : "RPG Idle Medieval";
+});
 
 /** Intervalo moderado de polling enquanto a página está visível (REST antes de WebSocket). */
 const syncIntervalMs = 60_000;
@@ -191,7 +208,7 @@ onUnmounted(() => {
 
     <nav aria-label="Principal" class="tabbar">
       <RouterLink
-        v-for="item in navItems"
+        v-for="item in tabItems"
         :key="item.name"
         :to="{ name: item.name }"
         class="tab"
@@ -200,13 +217,26 @@ onUnmounted(() => {
         <PixelIcon :name="item.icon" />
         <span>{{ item.label }}</span>
       </RouterLink>
-      <button type="button" class="tab" :aria-expanded="moreOpen" @click="moreOpen = true">
+      <button type="button" class="tab" :class="{ current: moreActive }" :aria-expanded="moreOpen" @click="moreOpen = true">
         <PixelIcon name="more" />
         <span>Mais</span>
       </button>
     </nav>
 
     <AdaptiveDialog v-model:open="moreOpen" title="Mais">
+      <nav aria-label="Outras seções" class="more-links mb-4 grid gap-1">
+        <RouterLink
+          v-for="item in moreItems"
+          :key="item.name"
+          :to="{ name: item.name }"
+          class="rail-link"
+          :aria-current="section === item.name ? 'page' : undefined"
+          @click="moreOpen = false"
+        >
+          <PixelIcon :name="item.icon" />
+          <span>{{ item.label }}</span>
+        </RouterLink>
+      </nav>
       <p class="text-sm text-ash">Conectado como</p>
       <p class="break-all font-bold">{{ session.account?.email }}</p>
       <template #footer>
@@ -338,12 +368,21 @@ onUnmounted(() => {
   font-weight: 700;
 }
 
-.tab[aria-current="page"] {
+.tab[aria-current="page"],
+.tab.current {
   border-top-color: var(--color-gold);
   color: var(--color-parchment);
 }
 
-.tab[aria-current="page"] svg {
+.tab[aria-current="page"] svg,
+.tab.current svg {
   color: var(--color-gold);
+}
+
+/* O menu Mais só lista seções fora da barra inferior; acima de 48rem elas estão no menu lateral. */
+@media (width >= 48rem) {
+  .more-links {
+    display: none;
+  }
 }
 </style>

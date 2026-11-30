@@ -1,6 +1,7 @@
 import type { ClassId, MonsterId, RankedSkillLoadout, WeaponId } from "./combat-content.js";
 import type { RandomState } from "./random.js";
 import type { CombatPosition, CombatResources, PveSoloInput, PveTrioInput } from "./simulation.js";
+import type { EquipmentRarity } from "./equipment.js";
 import type { Bps, Milliseconds, PrimaryStats, StatModifier } from "./stats.js";
 
 export const PVE_ACTIVITY_SCHEMA_VERSION = 1;
@@ -11,9 +12,23 @@ export interface ExperienceCurve {
   readonly coefficient: number;
 }
 
+/** Pesos em BPS, somando 10.000, na ordem de `equipmentRarities`. */
+export type RarityWeights = readonly [common: Bps, uncommon: Bps, rare: Bps, epic: Bps, legendary: Bps];
+
 export type ActivityDrop =
   | { readonly kind: "stack"; readonly itemId: string; readonly chanceBps: Bps; readonly quantity: number }
-  | { readonly kind: "equipment"; readonly definitionId: string; readonly chanceBps: Bps };
+  | {
+      readonly kind: "equipment";
+      readonly definitionId: string;
+      readonly chanceBps: Bps;
+      /** Sem pesos, o item é Comum e nenhum sorteio adicional ocorre. */
+      readonly rarityWeights?: RarityWeights;
+    };
+
+export interface EquipmentDrop {
+  readonly definitionId: string;
+  readonly rarity: EquipmentRarity;
+}
 
 export interface LocationEncounter {
   readonly monsterId: MonsterId;
@@ -30,6 +45,26 @@ export interface LocationDefinition {
   readonly mode: "solo" | "trio";
   readonly minimumLevel: number;
   readonly encounters: readonly [LocationEncounter, ...LocationEncounter[]];
+}
+
+/** Etapa de dungeon: formação inimiga fixa, sem XP (D-290). */
+export interface DungeonStage {
+  readonly monsterId: MonsterId;
+  /** Inimigos nas posições intermediária e de retaguarda. */
+  readonly allies: readonly [MonsterId, MonsterId];
+  readonly gold: { readonly min: number; readonly max: number };
+  readonly drops: readonly ActivityDrop[];
+  /** Duração máxima do encontro; ausente usa `encounterMaxMs` das regras. */
+  readonly maxDurationMs?: Milliseconds;
+}
+
+/** Dungeon em trio com etapas em ordem fixa e chefe final (D-291). */
+export interface DungeonDefinition {
+  readonly id: string;
+  readonly mode: "dungeon";
+  readonly minimumLevel: number;
+  readonly stages: readonly [DungeonStage, ...DungeonStage[]];
+  readonly boss: DungeonStage;
 }
 
 export interface PveActivityRules {
@@ -120,6 +155,8 @@ export interface PveActivityCheckpoint {
 }
 
 export interface PvePartyCheckpoint extends Omit<PveActivityCheckpoint, "character" | "resources" | "phase" | "requiresReservedPotions"> {
+  /** Somente em dungeons: etapa da run atual, de zero até a do chefe. */
+  readonly stageIndex?: number;
   readonly members: readonly {
     readonly character: PveActivityCheckpoint["character"] & { readonly position: CombatPosition };
     readonly resources: CombatResources;
@@ -150,6 +187,8 @@ export interface PveEncounterRecord<Input = PveSoloInput> {
   readonly startedAtMs: Milliseconds;
   readonly durationMs: Milliseconds;
   readonly outcome: "victory" | "defeat" | "draw";
+  /** Somente em dungeons: etapa da run em que o encontro ocorreu. */
+  readonly stageIndex?: number;
   readonly input: Input;
 }
 
@@ -158,6 +197,8 @@ export interface PvePartyBatch extends Omit<PveActivityBatch, "checkpoint" | "re
   readonly members: readonly { readonly characterId: string; readonly resources: CombatResources; readonly level: number; readonly experience: bigint }[];
   readonly endReason?: "defeat-limit";
   readonly lastEncounter: PveEncounterRecord<PveTrioInput> | null;
+  /** Somente em dungeons: runs concluídas com a vitória sobre o chefe. */
+  readonly clears?: number;
 }
 
 export interface PveActivityBatch {
@@ -168,6 +209,8 @@ export interface PveActivityBatch {
   readonly gold: bigint;
   readonly loot: readonly PveActivityStack[];
   readonly equipmentGrants: readonly string[];
+  /** Mesmos itens e ordem de `equipmentGrants`, com a raridade sorteada. */
+  readonly equipmentDrops: readonly EquipmentDrop[];
   readonly consumed: readonly PveActivityStack[];
   /** Instante em que uma regra encerrou a atividade, se ocorreu no lote. */
   readonly endedAtMs: Milliseconds | null;

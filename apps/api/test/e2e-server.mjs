@@ -2,9 +2,12 @@
  * Servidor de teste para o fluxo E2E da interface. Usa a API compilada com o PostgreSQL de testes e
  * um relógio com deslocamento controlado por `POST /test/clock`. Nunca é carregado por `src/main.ts`.
  */
-import { expeditionActivityRules, greenFields, verticalSliceContent, verticalSliceRules } from "@medieval-rpg/game-content";
 import {
-  createPveRunner, greenFieldsExpeditionRunner, greenFieldsMvpAlphaRunner, greenFieldsMvpCombatRunner, greenFieldsPartyRunner, greenFieldsRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner,
+  expeditionActivityRules, fangDenGear, greenFields, mvpGearContent, mvpGearDungeonActivityRules, mvpGearRules, verticalSliceContent,
+  verticalSliceRules,
+} from "@medieval-rpg/game-content";
+import {
+  createPartyRunner, createPveRunner, greenFieldsExpeditionRunner, greenFieldsGearRunner, greenFieldsMvpAlphaRunner, greenFieldsMvpCombatRunner, greenFieldsPartyRunner, greenFieldsRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner,
 } from "../dist/activities/pve-runner.js";
 import { createApp } from "../dist/app.js";
 import { readApiPort, readDatabaseUrl } from "../dist/config.js";
@@ -32,8 +35,23 @@ const bootsRunner = createPveRunner({
   },
 });
 
+// Dungeon de teste: aceita recrutas de nível 1 com monstros enfraquecidos. Registrada por último, atende `fang-den`.
+const dungeonMonsters = new Set(["den-wolf", "bristleback-boar", "ancient-tusk"]);
+const testDungeonRunner = createPartyRunner({
+  rules: { ...mvpGearDungeonActivityRules, version: "pve-dungeon-0.1.0-test.2" },
+  location: { ...fangDenGear, minimumLevel: 1 },
+  combatRules: mvpGearRules,
+  content: {
+    ...mvpGearContent,
+    monsters: mvpGearContent.monsters.map((monster) => !dungeonMonsters.has(monster.id) ? monster : {
+      ...monster,
+      secondaryStats: { ...monster.secondaryStats, physicalAttack: 1, physicalDefense: 0, maxHp: 40 },
+    }),
+  },
+});
+
 const app = await createApp(databaseUrl, {
-  runners: [greenFieldsRunner, greenFieldsExpeditionRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsMvpCombatRunner, greenFieldsMvpAlphaRunner, greenFieldsPartyRunner, bootsRunner],
+  runners: [greenFieldsRunner, greenFieldsExpeditionRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsMvpCombatRunner, greenFieldsMvpAlphaRunner, greenFieldsPartyRunner, greenFieldsGearRunner, bootsRunner, testDungeonRunner],
   now: () => Date.now() + offsetMs,
 });
 const fastify = app.getHttpAdapter().getInstance();

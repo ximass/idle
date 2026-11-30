@@ -1,5 +1,7 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import { compareDungeonWithSolo, deriveActivitySeed } from "../apps/simulator/src/activity.js";
 import { calibrationScenarioIds } from "../apps/simulator/src/calibration.js";
+import { main } from "../apps/simulator/src/cli.js";
 import { deriveTrialSeed, runExperiment, runTrial } from "../apps/simulator/src/experiment.js";
 import { availableVersions, createScenario, scenarioIds } from "../apps/simulator/src/scenarios.js";
 
@@ -203,5 +205,39 @@ describe("fixtures de calibração", () => {
   test("rejeita uma versão sem habilidades para a calibração", () => {
     expect(() => createScenario("pvp-reference-mirror", { engineVersion: "0.1.0-experimental.3" }))
       .toThrow("exigem a versão com habilidades");
+  });
+});
+
+describe("comparação de atividades", () => {
+  test("compara a dungeon com expedições solo por personagem-hora de forma reproduzível", () => {
+    const options = { baseSeed: "m3-dungeon", level: 6, hours: 1 };
+    const report = compareDungeonWithSolo(options);
+    expect(report.compositions).toHaveLength(20);
+    expect(new Set(report.compositions.map(({ composition }) => composition)).size).toBe(20);
+    expect(report.solo.map(({ classId }) => classId)).toEqual(["warrior", "archer", "mage", "rogue", "cleric", "paladin"]);
+    expect(report.configuration).toMatchObject({
+      kind: "dungeon-vs-solo", seedDerivation: "simulator-activity-seed-v1", level: 6, hours: 1,
+      dungeon: { location: "fang-den", activityVersion: "pve-dungeon-0.1.0-experimental.1" },
+      solo: { location: "green-fields", activityVersion: "pve-activity-0.1.0-experimental.6" },
+    });
+    for (const entry of report.compositions) {
+      expect(entry.goldPerHour).toBeGreaterThan(0);
+      expect(entry.goldRatio).toBeCloseTo(entry.goldPerHour / entry.soloGoldPerHour, 1);
+    }
+    expect(report.summary.clearsPerHour).toBeGreaterThan(0);
+    expect(compareDungeonWithSolo(options)).toEqual(report);
+    expect(deriveActivitySeed("m3-dungeon", "fang-den", "warrior/archer/mage"))
+      .not.toBe(deriveActivitySeed("m3-dungeon", "fang-den", "warrior/archer/rogue"));
+  }, 20_000);
+
+  test("o CLI rejeita atividade desconhecida e prazo acima de 12 horas", () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      expect(main(["--activity", "arena"])).toBe(1);
+      expect(main(["--activity", "dungeon-vs-solo", "--hours", "13"])).toBe(1);
+      expect(stderr.mock.calls.map(([message]) => String(message)).join("")).toMatch(/--activity aceita[\s\S]*--hours aceita até 12/);
+    } finally {
+      stderr.mockRestore();
+    }
   });
 });

@@ -33,24 +33,26 @@ const combatant = {
   resources: z.strictObject({ hp: count, mp: count }), build,
 };
 
+export const versionsInput = z.strictObject({ engineVersion: id, contentVersion: id, schemaVersion: z.int().nonnegative() });
+
 const quantity = z.string().regex(/^(0|[1-9][0-9]*)$/).transform(BigInt);
 
 /**
  * Forma da entrada de PvE gravada na liquidação (JSON puro). A estrutura é validada aqui, na
  * fronteira do banco; o motor revalida o conteúdo (catálogo, limites, versões) ao simular.
  */
-const player = z.strictObject({ ...combatant, kind: z.literal("character"), classId: z.enum(classIds) });
+export const characterSnapshotInput = z.strictObject({ ...combatant, kind: z.literal("character"), classId: z.enum(classIds) });
 const enemy = z.strictObject({ ...combatant, kind: z.literal("monster"), monsterId: id });
 const encounterInput: z.ZodType<PveSoloInput | PveTrioInput, unknown> = z.discriminatedUnion("mode", [
   z.strictObject({
-    mode: z.literal("pve-solo"), players: z.tuple([player]), enemies: z.tuple([enemy], enemy),
-    versions: z.strictObject({ engineVersion: id, contentVersion: id, schemaVersion: z.int().nonnegative() }),
+    mode: z.literal("pve-solo"), players: z.tuple([characterSnapshotInput]), enemies: z.tuple([enemy], enemy),
+    versions: versionsInput,
     seed: id, maxDurationMs: z.int().positive(),
     consumables: z.array(z.strictObject({ itemId: id, quantity })),
   }),
   z.strictObject({
-    mode: z.literal("pve-trio"), players: z.tuple([player, player, player]), enemies: z.tuple([enemy], enemy),
-    versions: z.strictObject({ engineVersion: id, contentVersion: id, schemaVersion: z.int().nonnegative() }),
+    mode: z.literal("pve-trio"), players: z.tuple([characterSnapshotInput, characterSnapshotInput, characterSnapshotInput]), enemies: z.tuple([enemy], enemy),
+    versions: versionsInput,
     seed: id, maxDurationMs: z.int().positive(),
     consumables: z.array(z.strictObject({ itemId: id, quantity })),
   }),

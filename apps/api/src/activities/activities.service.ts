@@ -108,7 +108,7 @@ export class ActivitiesService {
     for (const runner of runtime.runners) {
       if (this.runners.has(runner.id)) throw new Error("Executor de atividade já registrado.");
       this.runners.set(runner.id, runner);
-      if (runner.locationId !== undefined) this.locations.set(runner.locationId, runner);
+      if (runner.locationId !== undefined && !runner.retired) this.locations.set(runner.locationId, runner);
     }
   }
 
@@ -123,6 +123,8 @@ export class ActivitiesService {
   listLocations() {
     return [...this.locations].map(([id, runner]) => ({
       id, mode: runner.mode ?? "solo", minimumLevel: runner.minimumLevel ?? 1, reservableItems: [...(runner.reservableItems ?? [])],
+      ...(runner.dungeonStages === undefined ? {} : { dungeon: { stages: runner.dungeonStages } }),
+      encounters: structuredClone(runner.encounters ?? []),
     }));
   }
 

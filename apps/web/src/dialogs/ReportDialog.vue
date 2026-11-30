@@ -40,7 +40,7 @@ const entries = computed(() => (activities.report?.characters ?? []).map((entry)
       <li v-for="party in activities.report?.parties" :key="party.activityId" class="grid gap-3">
         <div>
           <p class="font-display text-heading text-parchment">{{ locationName(party.locationId) }}</p>
-          <p v-if="party.finished" class="text-sm text-ash">Expedição do trio encerrada</p>
+          <p v-if="party.finished" class="text-sm text-ash">Atividade do trio encerrada</p>
         </div>
         <ActivityResultList :result="party" shared />
       </li>

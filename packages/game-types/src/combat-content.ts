@@ -45,8 +45,13 @@ export interface CharacterDefinition {
   readonly specializations: readonly [SpecializationId, SpecializationId, SpecializationId];
 }
 
+/** Famílias de armas dos personagens; armas naturais de monstros não têm família. */
+export const weaponFamilies = ["sword", "axe", "mace", "dagger", "bow", "staff"] as const;
+export type WeaponFamily = (typeof weaponFamilies)[number];
+
 export interface WeaponProfile {
   readonly id: WeaponId;
+  readonly family?: WeaponFamily;
   readonly basicDamageType: "physical" | "magic";
   readonly baseDamage: number;
   readonly baseAttackIntervalMs: Milliseconds;
@@ -138,6 +143,8 @@ interface SkillBase {
     | { readonly kind: "monster" };
   readonly requiredLevel: number;
   readonly allowedWeaponIds?: readonly WeaponId[];
+  /** Restrição por família; exclusiva com `allowedWeaponIds`. */
+  readonly allowedWeaponFamilies?: readonly WeaponFamily[];
 }
 
 export interface ActionSkillDefinition extends SkillBase {

@@ -1,12 +1,15 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { expeditionActivityRules, greenFields, verticalSliceActivityRules, verticalSliceContent, verticalSliceRules } from "@medieval-rpg/game-content";
-import { activity as activityDto, activityList, characterDetail, encounterReplay, liveActivityScene, offlineReport } from "@medieval-rpg/contracts";
+import {
+  expeditionActivityRules, greenFields, greenFieldsGear, mvpGearActivityRules, mvpGearContent, mvpGearRules, starterWeapons,
+  verticalSliceActivityRules, verticalSliceContent, verticalSliceRules,
+} from "@medieval-rpg/game-content";
+import { activity as activityDto, activityList, characterDetail, encounterReplay, liveActivityScene, locationList, offlineReport } from "@medieval-rpg/contracts";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
 import { ActivitiesService } from "../src/activities/activities.service.js";
 import { InvalidEncounterInputError } from "../src/activities/pve-encounter-input.js";
-import { createPveRunner, greenFieldsExpeditionRunner, greenFieldsPartyRunner, greenFieldsRunner } from "../src/activities/pve-runner.js";
+import { createPveRunner, fangDenGearRunner, fangDenRunner, greenFieldsExpeditionRunner, greenFieldsPartyRunner, greenFieldsRunner } from "../src/activities/pve-runner.js";
 import { createApp } from "../src/app.js";
 import { DatabaseService } from "../src/db/database.service.js";
 import { activityDurationMs } from "../src/db/schema.js";
@@ -40,6 +43,17 @@ const brutalBoar = createPveRunner({
       ...monster, secondaryStats: { ...monster.secondaryStats, physicalAttack: 900, maxHp: 100_000 },
     }),
   },
+});
+
+// Drop Raro garantido em cada vitória, para verificar a raridade da liquidação até o inventário.
+const rareRunner = createPveRunner({
+  rules: { ...mvpGearActivityRules, version: "pve-activity-test-rare.1" },
+  combatRules: mvpGearRules,
+  location: { ...greenFieldsGear, id: "test-rare-fields", encounters: [{
+    ...greenFieldsGear.encounters[0],
+    drops: [{ kind: "equipment", definitionId: "copper-ring", chanceBps: 10_000, rarityWeights: [0, 0, 10_000, 0, 0] }],
+  }] },
+  content: mvpGearContent,
 });
 
 const timeoutRunner = createPveRunner({
@@ -104,6 +118,13 @@ async function inventoryOf(owner: Owner) {
   }).parse(result.json());
 }
 
+const starterIds: ReadonlySet<string> = new Set(Object.values(starterWeapons));
+
+/** Equipamentos obtidos além das armas iniciais concedidas na criação. */
+function obtained<T extends { definitionId: string }>(equipment: readonly T[]): T[] {
+  return equipment.filter(({ definitionId }) => !starterIds.has(definitionId));
+}
+
 async function stored(id: string) {
   const record = await pool.query("select seed, checkpoint, stop_ms::int from game.activities where id = $1", [id]);
   return z.object({ seed: z.string(), checkpoint: z.json(), stop_ms: z.int().nullable() }).parse(record.rows[0]);
@@ -111,7 +132,7 @@ async function stored(id: string) {
 
 beforeAll(async () => {
   await migrateTestDatabase(url);
-  app = await createApp(url, { runners: [greenFieldsRunner, greenFieldsPartyRunner, brutalBoar, timeoutRunner], now: () => now });
+  app = await createApp(url, { runners: [greenFieldsRunner, greenFieldsPartyRunner, fangDenRunner, fangDenGearRunner, brutalBoar, timeoutRunner, rareRunner], now: () => now });
   await app.init();
 }, 10_000);
 
@@ -217,7 +238,7 @@ test("Campos Verdes liquida 12 horas segmentadas como a execução contínua, co
   expect(inventory.stacks).toEqual(expected.loot.map(({ itemId, quantity }) => ({
     itemId, quantity: (itemId === potion ? quantity + 2n + 5n - used : quantity).toString(),
   })));
-  expect(inventory.equipment.map(({ definitionId }) => definitionId)).toEqual(expected.equipmentGrants);
+  expect(obtained(inventory.equipment).map(({ definitionId }) => definitionId)).toEqual(expected.equipmentGrants);
   expect(dropped).toBeGreaterThan(0n);
   const report = await pool.query<{ summary: { totals?: { victories: number } } }>(
     "select summary from game.activity_settlements where activity_id = $1", [started.id]);
@@ -266,8 +287,9 @@ test("botas da versão atual aplicam atributos e encerram a atividade; a versão
   const characterId = await newCharacter(owner);
   await pool.query("update game.characters set level = 2, experience = 50 where id = $1", [characterId]);
   await grant(owner.id, { equipmentGrants: ["training-boots"] });
-  const current = (await inventoryOf(owner)).equipment[0];
-  expect(current).toMatchObject({ definitionId: "training-boots", definitionVersion: "inventory-0.1.0-experimental.2" });
+  const [starter, current] = (await inventoryOf(owner)).equipment;
+  expect(starter).toMatchObject({ definitionId: starterWeapons.warrior, definitionVersion: "inventory-0.1.0-experimental.4" });
+  expect(current).toMatchObject({ definitionId: "training-boots", definitionVersion: "inventory-0.1.0-experimental.4" });
   const historic = idSchema.parse((await pool.query(
     "insert into game.equipment_instances (account_id, definition_id, definition_version) values ($1, 'training-boots', $2) returning id",
     [owner.id, "inventory-0.1.0-experimental.1"],
@@ -291,7 +313,10 @@ test("botas da versão atual aplicam atributos e encerram a atividade; a versão
   const checkpoint = z.object({ character: z.object({ modifiers: z.array(z.unknown()) }) })
     .parse((await stored(restarted.id)).checkpoint);
   expect(checkpoint.character.modifiers).toHaveLength(2);
-  const equipmentAppearance = [{ slot: "feet", definitionId: "training-boots", definitionVersion: current?.definitionVersion }];
+  const starterAppearance = [{ slot: "main-hand", definitionId: starter?.definitionId, definitionVersion: starter?.definitionVersion }];
+  const equipmentAppearance = [
+    ...starterAppearance, { slot: "feet", definitionId: "training-boots", definitionVersion: current?.definitionVersion },
+  ];
   const sceneUrl = `/activities/${restarted.id}/scene`;
   const observe = async () => {
     const response = await api().inject({ method: "GET", url: sceneUrl, headers: owner.headers });
@@ -309,7 +334,7 @@ test("botas da versão atual aplicam atributos e encerram a atividade; a versão
     expect(response.statusCode).toBe(200);
     return encounterReplay.parse(response.json());
   };
-  expect((await replay(started.id)).combatants.find(({ id }) => id === characterId)?.equipmentAppearance).toEqual([]);
+  expect((await replay(started.id)).combatants.find(({ id }) => id === characterId)?.equipmentAppearance).toEqual(starterAppearance);
   expect((await replay(restarted.id)).combatants.find(({ id }) => id === characterId)?.equipmentAppearance).toEqual(equipmentAppearance);
   await pool.query("update game.activity_participants set equipment_appearance = null where activity_id = $1", [restarted.id]);
   expect((await replay(restarted.id)).combatants.find(({ id }) => id === characterId)?.equipmentAppearance).toBeUndefined();
@@ -422,8 +447,37 @@ test("valida a formação e não reserva personagens nem poções quando um inte
   const formation = await trioOf(owner);
   const outsider = await newAccount();
   const other = await newCharacter(outsider);
-  const locationId = "green-fields-trio";
+  const locationId = "fang-den";
   await grant(owner.id, { stacks: [{ itemId: potion, quantity: 3n }] });
+
+  // D-290: Campos Verdes em trio só liquida atividades existentes; a dungeon é a única atividade em trio.
+  const locations = locationList.parse((await api().inject({ method: "GET", url: "/activities/locations", headers: owner.headers })).json());
+  const trio = locations.filter(({ mode }) => mode === "trio");
+  expect(trio.map(({ encounters: _, ...rest }) => rest)).toEqual([
+    { id: "fang-den", mode: "trio", minimumLevel: 6, reservableItems: [potion], dungeon: { stages: 4 } },
+  ]);
+  // O mapa publica as etapas em ordem fixa, sem XP (D-290), e o chefe com os drops garantidos.
+  const stages = trio[0]?.encounters ?? [];
+  expect(stages.map(({ stage, boss, chanceBps, experience }) => ({ stage, boss, chanceBps, experience }))).toEqual([
+    { stage: 1, boss: undefined, chanceBps: 10_000, experience: 0 },
+    { stage: 2, boss: undefined, chanceBps: 10_000, experience: 0 },
+    { stage: 3, boss: undefined, chanceBps: 10_000, experience: 0 },
+    { stage: 4, boss: true, chanceBps: 10_000, experience: 0 },
+  ]);
+  expect(stages[3]).toMatchObject({
+    monsters: [{ id: "ancient-tusk", level: 9 }, { id: "den-wolf", level: 6 }, { id: "den-wolf", level: 6 }],
+    gold: { min: 80, max: 134 },
+  });
+  expect(stages[3]?.drops).toContainEqual({ kind: "stack", itemId: "ancient-tusk-fragment", chanceBps: 10_000, quantity: 2 });
+  expect(stages[3]?.drops).toContainEqual({ kind: "equipment", itemId: "ancient-tusk-helm", chanceBps: 600, quantity: 1 });
+  const field = locations.find(({ id }) => id === "green-fields");
+  expect(field?.encounters.map(({ monsters, chanceBps }) => [monsters.map(({ id }) => id), chanceBps])).toEqual([
+    [["wild-wolf"], 7_000], [["wild-boar"], 3_000],
+  ]);
+  expect((await startTrio(owner, { locationId: "green-fields-trio", formation })).statusCode).toBe(404);
+  await pool.query("update game.characters set level = 5, experience = 1500 where id = $1", [formation.rear]);
+  expect((await startTrio(owner, { locationId, formation })).statusCode).toBe(409);
+  await pool.query("update game.characters set level = 8, experience = 7000 where id = $1", [formation.rear]);
 
   expect((await startTrio(owner, { locationId, formation: { front: formation.front, rear: formation.rear } })).statusCode).toBe(400);
   expect((await startTrio(owner, { locationId, formation: { ...formation, middle: formation.front } })).statusCode).toBe(400);
@@ -439,13 +493,13 @@ test("valida a formação e não reserva personagens nem poções quando um inte
   expect((await inventoryOf(owner)).stacks.find(({ itemId }) => itemId === potion)?.quantity).toBe("3");
 });
 
-test("liquida o trio uma vez, preserva formações no replay e encerra os três ao alterar a build PvE", async () => {
+test("liquida a dungeon uma vez, sem XP, preserva formações no replay e encerra os três ao alterar a build PvE", async () => {
   const owner = await newAccount();
   const formation = await trioOf(owner);
   await grant(owner.id, {
     stacks: [{ itemId: potion, quantity: 3n }], equipmentGrants: ["training-boots", "training-boots", "training-boots"],
   });
-  const boots = (await inventoryOf(owner)).equipment;
+  const boots = obtained((await inventoryOf(owner)).equipment);
   for (const [index, characterId] of Object.values(formation).entries()) {
     const item = boots[index];
     if (item === undefined) throw new Error("Botas de referência ausentes.");
@@ -464,7 +518,7 @@ test("liquida o trio uma vez, preserva formações no replay e encerra os três 
     if (current === undefined) throw new Error("Build de referência ausente.");
     return change(`builds/${mode}`, { ...build, revision: current.revision });
   };
-  const body = { locationId: "green-fields-trio", formation, reserved: [{ itemId: potion, quantity: "3" }] };
+  const body = { locationId: "fang-den", formation, reserved: [{ itemId: potion, quantity: "3" }] };
   const key = randomUUID();
   const [response, repeated] = await Promise.all([startTrio(owner, body, key), startTrio(owner, body, key)]);
   expect([response.statusCode, repeated.statusCode]).toEqual([201, 201]);
@@ -496,9 +550,13 @@ test("liquida o trio uma vez, preserva formações no replay e encerra os três 
   expect(stopped.finishedAt).not.toBeNull();
   expect((await pool.query("select count(*)::int as count from game.activity_participants where activity_id = $1 and released_at is not null",
     [initial.id])).rows).toEqual([{ count: 3 }]);
+  // D-290: a dungeon concede ouro e itens, nunca XP.
+  expect(stopped.result.experience).toBe("0");
+  expect(BigInt(stopped.result.gold)).toBeGreaterThan(0n);
   for (const member of stopped.party ?? []) {
-    const startXp = member.characterId === formation.middle ? 10_200n : 7_000n;
-    expect(BigInt((await characterOf(owner, member.characterId)).experience)).toBe(startXp + BigInt(member.result.experience));
+    expect(member.result.experience).toBe("0");
+    const startXp = member.characterId === formation.middle ? "10200" : "7000";
+    expect((await characterOf(owner, member.characterId)).experience).toBe(startXp);
   }
   expect((await inventoryOf(owner)).gold).toBe(stopped.result.gold);
   expect((await inventoryOf(owner)).stacks.find(({ itemId }) => itemId === potion)?.quantity ?? "0").toBe(
@@ -525,10 +583,10 @@ test("liquida o trio uma vez, preserva formações no replay e encerra os três 
   ]) });
 });
 
-test("trio atinge o limite de 12 horas, libera os três e exige uma nova operação para retornar", async () => {
+test("dungeon atinge o limite de 12 horas, libera os três e exige uma nova operação para retornar", async () => {
   const owner = await newAccount();
   const formation = await trioOf(owner);
-  const body = { locationId: "green-fields-trio", formation };
+  const body = { locationId: "fang-den", formation };
   const key = randomUUID();
   const started = activityDto.parse((await startTrio(owner, body, key)).json());
   now += 43_200_001;
@@ -543,3 +601,19 @@ test("trio atinge o limite de 12 horas, libera os três e exige uma nova operaç
   expect(next).toMatchObject({ processedMs: 0, finishedAt: null });
   expect(next.id).not.toBe(expired.id);
 }, 25_000);
+
+test("a liquidação concede equipamentos com a raridade sorteada pelo executor", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner);
+  await pool.query("update game.characters set level = 6, experience = 1800 where id = $1", [characterId]);
+  // Expedição contínua (D-288): sem prazo fixo, por isso o contrato público em vez do esquema local.
+  const started = activityDto.parse((await startActivity(owner, { characterId, locationId: rareRunner.locationId })).json());
+  now += 600_000;
+  const settled = await api().inject({ method: "GET", url: `/activities/${started.id}`, headers: owner.headers });
+  expect(activityDto.parse(settled.json()).processedMs).toBe(600_000);
+  const rings = obtained((await inventoryOf(owner)).equipment);
+  expect(rings.length).toBeGreaterThan(0);
+  const stored = await pool.query<{ rarity: string }>("select rarity from game.equipment_instances where account_id = $1 and definition_id = 'copper-ring'", [owner.id]);
+  expect(stored.rows.length).toBe(rings.length);
+  expect(stored.rows.every(({ rarity }) => rarity === "rare")).toBe(true);
+});

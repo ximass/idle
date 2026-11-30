@@ -9,7 +9,7 @@ import { useActivitiesStore } from "../stores/activities";
 import { useInventoryStore } from "../stores/inventory";
 import PixelIcon from "./PixelIcon.vue";
 
-const props = defineProps<{ character: Character; restart: boolean }>();
+const props = defineProps<{ character: Character; restart: boolean; initialLocationId?: string | undefined }>();
 const emit = defineEmits<{ started: [] }>();
 const starting = defineModel<boolean>("starting", { default: false });
 const activities = useActivitiesStore();
@@ -52,7 +52,9 @@ async function loadLocations(): Promise<void> {
 onMounted(loadLocations);
 
 watch(options, (list) => {
-  if (locationId.value === null) locationId.value = (list.find(({ eligible }) => eligible) ?? list[0])?.id ?? null;
+  if (locationId.value !== null) return;
+  const preferred = list.find(({ id, eligible }) => id === props.initialLocationId && eligible);
+  locationId.value = (preferred ?? list.find(({ eligible }) => eligible) ?? list[0])?.id ?? null;
 }, { immediate: true });
 
 // Outra localidade aceita outros itens; o estoque também pode diminuir após uma sincronização.

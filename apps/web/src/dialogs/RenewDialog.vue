@@ -28,7 +28,9 @@ const lastParty = computed(() => {
     return current;
   }
 });
-const formation = computed(() => savedFormation(lastParty.value?.party));
+// D-290: só a dungeon aceita novos trios; um trio anterior de Campos Verdes volta à renovação solo.
+const formation = computed(() => activities.locations?.some(({ id, mode }) => id === lastParty.value?.locationId && mode === "trio")
+  ? savedFormation(lastParty.value?.party) : undefined);
 const locationId = computed(() => formation.value
   ? lastParty.value?.locationId ?? null
   : activities.locations?.find(({ mode }) => mode === "solo")?.id ?? null);

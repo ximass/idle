@@ -1,5 +1,5 @@
 mage-rig.png
-size: 96,64
+size: 128,64
 filter: Nearest,Nearest
 pma: false
 body
@@ -10,3 +10,7 @@ near-boot
 bounds: 70,2,11,12
 far-boot
 bounds: 83,2,9,10
+runed-staff
+bounds: 94,2,25,56
+enchanted-grimoire
+bounds: 70,16,11,13

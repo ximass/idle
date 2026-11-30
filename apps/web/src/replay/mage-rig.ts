@@ -25,9 +25,11 @@ export function createMage(scene: Phaser.Scene, x: number, y: number): SpineGame
 }
 
 export function equipMage(mage: SpineGameObject, equipment: EquipmentAppearance = []): void {
-  const staff = equipment.some(({ slot, definitionId }) => slot === "main-hand" && definitionId === "apprentice-staff");
-  const boots = equipment.some(({ slot, definitionId }) => slot === "feet" && definitionId === "training-boots");
-  mage.skeleton.setAttachment("weapon", staff ? "staff" : null);
+  const worn = (slot: string) => equipment.find((item) => item.slot === slot)?.definitionId;
+  const weapon = worn("main-hand");
+  const boots = worn("feet") === "training-boots";
+  mage.skeleton.setAttachment("weapon", weapon === "apprentice-staff" ? "staff" : weapon === "runed-staff" ? "runed-staff" : null);
+  mage.skeleton.setAttachment("off-hand", worn("off-hand") === "enchanted-grimoire" ? "enchanted-grimoire" : null);
   mage.skeleton.setAttachment("far-foot", boots ? "far-boot" : null);
   mage.skeleton.setAttachment("near-foot", boots ? "near-boot" : null);
 }

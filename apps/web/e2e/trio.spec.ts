@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow } from "./helpers";
 import { ids, mockApi, populatedState } from "./mock-api";
 
-test("organiza, encerra e renova os três integrantes na mesma expedição", async ({ page }) => {
+test("organiza, encerra e renova os três integrantes na mesma dungeon", async ({ page }) => {
   const state = populatedState();
   state.trioLocation = true;
   const [warrior] = state.characters;
@@ -12,26 +12,28 @@ test("organiza, encerra e renova os três integrantes na mesma expedição", asy
   state.characters.push({ ...warrior, id: archerId, classId: "archer", slot: 3, name: "Dara do Bosque" });
   await mockApi(page, state);
   await page.goto("/expedicoes");
-  await page.getByRole("button", { name: "Montar trio" }).click();
-  const dialog = page.getByRole("dialog", { name: "Expedição em trio" });
+  await page.getByRole("button", { name: "Entrar na dungeon" }).click();
+  const dialog = page.getByRole("dialog", { name: "Dungeon em trio" });
   await expectAdaptiveDialog(page, dialog);
   await dialog.getByLabel("Linha frontal").selectOption(archerId);
   await expect(dialog.getByLabel("Retaguarda")).toHaveValue(ids.warrior);
+  await expect(dialog).toContainText("Cada run tem 4 etapas e termina no chefe.");
+  await expect(dialog).toContainText("sem experiência");
   await dialog.getByLabel("Reservar Poção de vida menor").fill("2");
   await expectNoHorizontalOverflow(page);
-  await capture(page, "27-montar-trio");
+  await capture(page, "27-entrar-na-dungeon");
   const start = page.waitForRequest((request) => request.url().endsWith("/activities/trio") && request.method() === "POST");
-  await dialog.getByRole("button", { name: "Iniciar trio" }).click();
+  await dialog.getByRole("button", { name: "Entrar na dungeon" }).click();
   const body = startTrioRequest.parse((await start).postDataJSON());
   expect(body).toEqual({
     formation: { front: archerId, middle: ids.mage, rear: ids.warrior },
-    locationId: "green-fields-trio", reserved: [{ itemId: "minor-health-potion", quantity: "2" }],
+    locationId: "fang-den", reserved: [{ itemId: "minor-health-potion", quantity: "2" }],
   });
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("Em expedição", { exact: true })).toHaveCount(3);
+  await expect(page.getByText("Na dungeon", { exact: true })).toHaveCount(3);
 
   state.liveScene = { phase: "combat", encounter: encounterScene.parse({
-    encounterIndex: 0, monsterId: "wild-boar", startedAtMs: 5000, durationMs: 2100, events: [],
+    encounterIndex: 3, monsterId: "ancient-tusk", startedAtMs: 5000, durationMs: 2100, events: [],
     combatants: [
       ...combatPosition.options.map((position) => {
         const character = state.characters.find(({ id }) => id === body.formation[position]);
@@ -41,19 +43,24 @@ test("organiza, encerra e renova os três integrantes na mesma expedição", asy
       }),
       ...combatPosition.options.map((position) => ({
         id: `enemy-${position}`, position, side: "enemy", classId: null,
-        monsterId: position === "front" ? "wild-boar" : "wild-wolf", level: 1, hp: 100, maxHp: 125, mp: 0, maxMp: 0,
+        monsterId: position === "front" ? "ancient-tusk" : "den-wolf", level: 6, hp: 100, maxHp: 130, mp: 0, maxMp: 0,
       })),
     ],
-  }) };
-  await page.getByRole("link", { name: "Ver expedição de Lyra" }).click();
+  }), stage: { index: 3, total: 4 } };
+  await page.getByRole("link", { name: "Ver dungeon de Lyra" }).click();
+  await expect(page.getByRole("heading", { name: "Dungeon", exact: true, level: 1 })).toBeVisible();
+  await expect(page).toHaveTitle("Dungeon | RPG Idle Medieval");
   const formation = page.getByRole("list", { name: "Formação do trio" });
   await expect(formation.getByRole("listitem")).toHaveCount(3);
   await expect(formation.getByRole("listitem").first()).toContainText("Dara do Bosque");
   const field = page.getByRole("figure", { name: "Campo de batalha" });
   await expect(field.locator("[data-render-state]")).toHaveAttribute("data-render-state", "running");
-  await expect(field.getByText("Javali")).toBeVisible();
+  await expect(field.getByText("Presa Ancestral")).toBeVisible();
+  await expect(field.getByText("Chefe · etapa 4 de 4")).toBeVisible();
+  await expect(page.getByText("A dungeon não concede experiência.")).toBeVisible();
+  await expect(page.getByText("Runs concluídas")).toBeVisible();
   await expectNoHorizontalOverflow(page);
-  await capture(page, "28-expedicao-em-trio");
+  await capture(page, "28-dungeon-em-trio");
   await page.getByRole("button", { name: "Parar atividade" }).click();
   const stop = page.getByRole("dialog", { name: "Parar a atividade?" });
   await expect(stop).toHaveAccessibleDescription(/libera os três/);
@@ -61,7 +68,7 @@ test("organiza, encerra e renova os três integrantes na mesma expedição", asy
   await expect(stop).toBeHidden();
 
   await page.getByRole("main").getByRole("link", { name: "Expedições", exact: true }).click();
-  await expect(page.getByText("Expedição interrompida", { exact: true })).toHaveCount(3);
+  await expect(page.getByText("Atividade interrompida", { exact: true })).toHaveCount(3);
   await page.getByRole("button", { name: "Iniciar atividades livres" }).click();
   const renew = page.getByRole("dialog", { name: "Iniciar atividades livres" });
   await expectAdaptiveDialog(page, renew);
@@ -70,6 +77,6 @@ test("organiza, encerra e renova os três integrantes na mesma expedição", asy
   await renew.getByRole("button", { name: "Renovar trio" }).click();
   expect(startTrioRequest.parse((await renewed).postDataJSON())).toEqual({ ...body, reserved: [] });
   await expect(renew).toBeHidden();
-  await expect(page.getByText("Em expedição", { exact: true })).toHaveCount(3);
+  await expect(page.getByText("Na dungeon", { exact: true })).toHaveCount(3);
   expect(new Set(state.activities.filter(({ finishedAt }) => finishedAt === null).map(({ id }) => id)).size).toBe(1);
 });

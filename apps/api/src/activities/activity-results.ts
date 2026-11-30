@@ -18,6 +18,7 @@ export const settlementSummary = z.object({
     victories: z.int().nonnegative(), defeats: z.int().nonnegative(),
     draws: z.int().nonnegative(), interrupted: z.int().nonnegative(),
   }).optional(),
+  clears: z.int().nonnegative().optional(),
   replay: encounterRecord.optional(),
 });
 
@@ -42,6 +43,7 @@ export class ResultAccumulator {
   private readonly returned = new Map<string, bigint>();
   private readonly totals = { victories: 0, defeats: 0, draws: 0, interrupted: 0 };
   private level: number | null = null;
+  private clears: number | null = null;
 
   add(summary: SettlementSummary): void {
     this.experience += summary.experience;
@@ -60,6 +62,7 @@ export class ResultAccumulator {
       this.totals.interrupted += summary.totals.interrupted;
     }
     if (summary.level !== undefined) this.level = Math.max(this.level ?? 0, summary.level);
+    if (summary.clears !== undefined) this.clears = (this.clears ?? 0) + summary.clears;
   }
 
   toJSON() {
@@ -75,6 +78,7 @@ export class ResultAccumulator {
       returned: serialize(this.returned),
       ...this.totals,
       level: this.level,
+      ...(this.clears === null ? {} : { clears: this.clears }),
     };
   }
 }

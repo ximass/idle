@@ -1,11 +1,11 @@
 import type { EquipmentAppearance } from "@medieval-rpg/contracts";
-import { soloReferenceBuilds, soloReferenceContent, soloReferenceRules } from "@medieval-rpg/game-content";
+import { mvpGearContent, soloReferenceContent, soloReferenceRules, starterWeapons } from "@medieval-rpg/game-content";
 import { calculateCharacterStats } from "@medieval-rpg/game-engine";
 import { type ClassId, type PrimaryStats, type StatModifier, primaryStatNames } from "@medieval-rpg/game-types";
 import { eq, inArray } from "drizzle-orm";
 import type { DatabaseTransaction } from "../db/database.service.js";
 import { characterEquipment, equipmentInstances } from "../db/schema.js";
-import { equipmentDefinition } from "../economy/equipment-definition.js";
+import { equipmentDefinition, instanceModifiers } from "../economy/equipment-definition.js";
 
 export interface CombatProfile {
   readonly weaponId: string;
@@ -13,8 +13,12 @@ export interface CombatProfile {
   readonly equipmentAppearance: EquipmentAppearance;
 }
 
-export function initialWeapon(classId: ClassId) {
-  return soloReferenceBuilds[classId].weaponId;
+/** Conteúdo das novas atividades: valida builds e descreve habilidades com as armas atuais do catálogo. */
+export const currentCombatContent = mvpGearContent;
+
+/** Ataque básico com a mão principal vazia; coincide com o perfil da arma inicial da classe. */
+export function initialWeapon(classId: ClassId): string {
+  return starterWeapons[classId];
 }
 
 export function allocatedPoints({ strength, intelligence, vitality, agility, spirit }: PrimaryStats): PrimaryStats {
@@ -37,6 +41,7 @@ function equippedItems(tx: DatabaseTransaction, characterIds: readonly string[])
   return tx.select({
     characterId: characterEquipment.characterId, slot: characterEquipment.slot,
     definitionId: equipmentInstances.definitionId, definitionVersion: equipmentInstances.definitionVersion,
+    rarity: equipmentInstances.rarity,
   }).from(characterEquipment).innerJoin(equipmentInstances, eq(equipmentInstances.id, characterEquipment.equipmentId))
     .where(inArray(characterEquipment.characterId, [...characterIds])).orderBy(characterEquipment.slot);
 }
@@ -54,7 +59,7 @@ export async function readCombatProfiles(
       const definition = equipmentDefinition(item);
       if (definition === undefined) throw new Error("Definição do equipamento indisponível.");
       if (item.slot === "main-hand") weaponId = definition.weaponId;
-      modifiers.push(...(definition.modifiers ?? []));
+      modifiers.push(...(instanceModifiers(item) ?? []));
       const { slot, definitionId, definitionVersion } = item;
       equipmentAppearance.push({ slot, definitionId, definitionVersion });
     }

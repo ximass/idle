@@ -1,0 +1,360 @@
+<script setup lang="ts">
+import { type ClassId, combatPosition, type CombatPosition, type TrioFormation } from "@medieval-rpg/contracts";
+import { computed, onMounted, onUnmounted, ref, useId, watch } from "vue";
+import { positionLabels } from "../activity";
+import { ApiRequestError, describeError } from "../api/client";
+import { trainingOutcomeLabels } from "../arena";
+import ClassSigil from "../components/ClassSigil.vue";
+import PixelIcon from "../components/PixelIcon.vue";
+import { classPresentation, playableClasses } from "../content/labels";
+import { createIntentKeys } from "../equipment";
+import { useArenaStore } from "../stores/arena";
+import { useRosterStore } from "../stores/roster";
+import { useUiStore } from "../stores/ui";
+
+const arena = useArenaStore();
+const roster = useRosterStore();
+const ui = useUiStore();
+const intents = createIntentKeys();
+const formationId = useId();
+const trainingId = useId();
+
+const loadFailure = ref<string | null>(null);
+const formation = ref<TrioFormation>({ front: "", middle: "", rear: "" });
+const saving = ref(false);
+const formationFailure = ref("");
+const formationSaved = ref(false);
+/** Escolhas do jogador ainda não salvas; enquanto falso, a formação acompanha o servidor e a equipe. */
+const touched = ref(false);
+const composition = ref<Record<CombatPosition, ClassId>>({ front: "paladin", middle: "rogue", rear: "archer" });
+const level = ref("1");
+const training = ref(false);
+const trainingFailure = ref("");
+const lastMatchId = ref<string | null>(null);
+const clock = ref(Date.now());
+let ticker: ReturnType<typeof setInterval> | undefined;
+
+const characters = computed(() => (roster.characters ?? []).toSorted((a, b) => a.slot - b.slot));
+const saved = computed(() => arena.overview?.configuration ?? null);
+const savedValid = computed(() => saved.value !== null
+  && Object.values(saved.value.formation).every((id) => characters.value.some((character) => character.id === id)));
+const dirty = computed(() => !savedValid.value
+  || combatPosition.options.some((position) => saved.value?.formation[position] !== formation.value[position]));
+const complete = computed(() => new Set(Object.values(formation.value).filter(Boolean)).size === 3);
+const rules = computed(() => arena.overview?.rules ?? null);
+const levelValue = computed(() => (/^[0-9]{1,3}$/.test(level.value.trim()) ? Number(level.value.trim()) : Number.NaN));
+const levelValid = computed(() => rules.value !== null && Number.isInteger(levelValue.value)
+  && levelValue.value >= rules.value.referenceLevels.min && levelValue.value <= rules.value.referenceLevels.max);
+const cooldownMs = computed(() => Math.max(0, arena.readyAt - clock.value));
+const canTrain = computed(() => savedValid.value && !dirty.value && levelValid.value && cooldownMs.value === 0 && !training.value);
+const lastMatch = computed(() => arena.history?.find(({ id }) => id === lastMatchId.value) ?? null);
+const maxDurationText = computed(() => {
+  const ms = rules.value?.maxDurationMs ?? 0;
+  return ms % 60_000 === 0 ? `${ms / 60_000} min` : `${seconds(ms)} s`;
+});
+
+function seconds(ms: number): string {
+  return (ms / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+}
+
+function characterName(id: string): string {
+  return roster.find(id)?.name ?? "Personagem excluído";
+}
+
+function opponentText({ composition: classes, level: opponentLevel }: { composition: Record<CombatPosition, ClassId>; level: number }) {
+  return `${combatPosition.options.map((position) => classPresentation[classes[position]].name).join(", ")}, nível ${opponentLevel}`;
+}
+
+function resetFormation(): void {
+  if (saved.value !== null && savedValid.value) {
+    formation.value = { ...saved.value.formation };
+  } else {
+    const [front, middle, rear] = characters.value;
+    formation.value = { front: front?.id ?? "", middle: middle?.id ?? "", rear: rear?.id ?? "" };
+  }
+  const members = Object.values(formation.value).map((id) => roster.find(id)?.level ?? 1);
+  level.value = String(Math.max(1, Math.round(members.reduce((sum, value) => sum + value, 0) / members.length)));
+}
+
+async function load(): Promise<void> {
+  loadFailure.value = null;
+  try {
+    await arena.load();
+    if (!touched.value) resetFormation();
+  } catch (error) {
+    loadFailure.value = describeError(error);
+  }
+}
+
+watch([() => roster.characters, () => arena.overview?.configuration], () => {
+  if (!touched.value) resetFormation();
+});
+
+onMounted(() => {
+  void load();
+  ticker = setInterval(() => {
+    clock.value = Date.now();
+  }, 1_000);
+});
+
+onUnmounted(() => clearInterval(ticker));
+
+function swap<T extends string>(target: Record<CombatPosition, T>, position: CombatPosition, value: T): void {
+  const current = target[position];
+  const occupied = combatPosition.options.find((slot) => target[slot] === value);
+  if (occupied !== undefined) target[occupied] = current;
+  target[position] = value;
+}
+
+function changeMember(position: CombatPosition, event: Event): void {
+  if (event.target instanceof HTMLSelectElement) swap(formation.value, position, event.target.value);
+  touched.value = true;
+  formationSaved.value = false;
+}
+
+function changeClass(position: CombatPosition, event: Event): void {
+  const value = event.target instanceof HTMLSelectElement ? event.target.value : "";
+  const classId = playableClasses.find((id) => id === value);
+  if (classId !== undefined) swap(composition.value, position, classId);
+}
+
+async function saveFormation(): Promise<void> {
+  if (!complete.value || saving.value) return;
+  formationFailure.value = "";
+  saving.value = true;
+  try {
+    await arena.configure({ ...formation.value });
+    touched.value = false;
+    formationSaved.value = true;
+  } catch (error) {
+    formationFailure.value = describeError(error);
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function train(): Promise<void> {
+  if (!canTrain.value) return;
+  trainingFailure.value = "";
+  const opponent = { kind: "reference" as const, composition: { ...composition.value }, level: levelValue.value };
+  const intent = JSON.stringify(opponent);
+  training.value = true;
+  try {
+    const match = await arena.train(opponent, intents.get(intent));
+    intents.settle(intent);
+    lastMatchId.value = match.id;
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 429) {
+      trainingFailure.value = "Aguarde o intervalo entre treinos.";
+      await arena.loadOverview().catch(() => undefined);
+    } else {
+      trainingFailure.value = describeError(error);
+    }
+  } finally {
+    clock.value = Date.now();
+    training.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="mx-auto max-w-3xl">
+    <p class="max-w-[60ch] text-ash">
+      Teste seu trio contra adversários de referência. O treino não altera rating, não concede experiência nem
+      recompensas e não interrompe expedições ou dungeons.
+    </p>
+
+    <p v-if="roster.characters === null || (arena.overview === null && !loadFailure)" role="status" class="mt-5 text-ash">
+      Carregando a arena…
+    </p>
+    <div v-else-if="loadFailure" class="mt-5">
+      <p role="alert" class="text-ember">{{ loadFailure }}</p>
+      <button type="button" class="btn btn-secondary pixel-frame mt-3" @click="load">Tentar de novo</button>
+    </div>
+
+    <section v-else-if="characters.length < 3" class="mt-6" aria-labelledby="arena-empty">
+      <h2 id="arena-empty" class="text-heading">A arena pede um trio</h2>
+      <p class="mt-2 text-ash">Recrute três personagens de classes diferentes para formar o trio da arena.</p>
+      <button type="button" class="btn btn-primary pixel-frame mt-4" @click="ui.openRecruit()">Recrutar personagem</button>
+    </section>
+
+    <template v-else>
+      <section class="mt-6" aria-labelledby="arena-formation">
+        <h2 id="arena-formation" class="text-heading">Trio da arena</h2>
+        <p class="mt-1 text-sm text-ash">
+          Formação única da conta. Cada personagem usa a build PvP e o equipamento atual.
+        </p>
+        <p v-if="saved !== null && !savedValid" class="mt-2 text-sm text-ember">
+          Um personagem da formação salva não está mais disponível. Salve uma nova formação.
+        </p>
+        <form :id="formationId" class="mt-3 grid" @submit.prevent="saveFormation">
+          <fieldset :disabled="saving" class="grid min-w-0">
+            <legend class="sr-only">Posições do trio da arena</legend>
+            <div v-for="position in combatPosition.options" :key="position" class="arena-row">
+              <label :for="`${formationId}-${position}`" class="font-bold text-parchment">{{ positionLabels[position] }}</label>
+              <select :id="`${formationId}-${position}`" :value="formation[position]" class="arena-select"
+                @change="changeMember(position, $event)">
+                <option v-for="character in characters" :key="character.id" :value="character.id">
+                  {{ character.name }} ({{ classPresentation[character.classId].name }}, nível {{ character.level }})
+                </option>
+              </select>
+              <RouterLink v-if="formation[position]" class="build-link"
+                :to="{ name: 'character', params: { id: formation[position] }, query: { aba: 'habilidades' } }">
+                Build PvP de {{ characterName(formation[position]) }}
+              </RouterLink>
+            </div>
+          </fieldset>
+        </form>
+        <div class="mt-3 flex flex-wrap items-center gap-3">
+          <button type="submit" :form="formationId" class="btn btn-primary pixel-frame" :disabled="saving || !dirty || !complete">
+            {{ saving ? "Salvando…" : "Salvar formação" }}
+          </button>
+          <p v-if="formationSaved && !dirty" role="status" class="text-sm text-moss">Formação salva.</p>
+        </div>
+        <p v-if="formationFailure" role="alert" class="mt-2 text-ember">{{ formationFailure }}</p>
+      </section>
+
+      <section class="mt-8" aria-labelledby="arena-training">
+        <h2 id="arena-training" class="text-heading">Treinar contra trio de referência</h2>
+        <p class="mt-1 text-sm text-ash">
+          Adversários fixos do jogo, com builds básicas, sem pontos livres nem equipamento. Todos começam com vida e
+          mana cheias, sem consumíveis. A partida empata após {{ maxDurationText }}.
+        </p>
+        <form :id="trainingId" class="mt-3 grid" @submit.prevent="train">
+          <fieldset :disabled="training" class="grid min-w-0">
+            <legend class="sr-only">Trio adversário</legend>
+            <div v-for="position in combatPosition.options" :key="position" class="arena-row">
+              <label :for="`${trainingId}-${position}`" class="font-bold text-parchment">{{ positionLabels[position] }}</label>
+              <select :id="`${trainingId}-${position}`" :value="composition[position]" class="arena-select"
+                @change="changeClass(position, $event)">
+                <option v-for="classId in playableClasses" :key="classId" :value="classId">
+                  {{ classPresentation[classId].name }}
+                </option>
+              </select>
+            </div>
+            <div class="arena-row">
+              <label :for="`${trainingId}-level`" class="font-bold text-parchment">Nível dos adversários</label>
+              <input :id="`${trainingId}-level`" v-model="level" class="arena-select" type="text" inputmode="numeric"
+                maxlength="3" :aria-invalid="!levelValid" :aria-describedby="`${trainingId}-level-hint`">
+              <p :id="`${trainingId}-level-hint`" class="build-link text-ash">
+                De {{ rules?.referenceLevels.min }} a {{ rules?.referenceLevels.max }}.
+              </p>
+            </div>
+          </fieldset>
+        </form>
+        <div class="mt-3 flex flex-wrap items-center gap-3">
+          <button type="submit" :form="trainingId" class="btn btn-primary pixel-frame" :disabled="!canTrain">
+            {{ training ? "Treinando…" : "Treinar" }}
+          </button>
+          <p class="text-sm text-ash" role="status">
+            <template v-if="dirty">Salve a formação antes de treinar.</template>
+            <template v-else-if="!levelValid">Informe um nível válido.</template>
+            <template v-else-if="cooldownMs > 0">Próximo treino em {{ Math.ceil(cooldownMs / 1000) }} s.</template>
+          </p>
+        </div>
+        <p v-if="trainingFailure" role="alert" class="mt-2 text-ember">{{ trainingFailure }}</p>
+
+        <div v-if="lastMatch" class="result pixel-frame mt-4 p-4" aria-live="polite">
+          <p class="text-heading" :class="`outcome-${lastMatch.outcome}`">{{ trainingOutcomeLabels[lastMatch.outcome] }}</p>
+          <p class="mt-1 text-sm text-ash">
+            Contra {{ opponentText(lastMatch.opponent) }}, em {{ seconds(lastMatch.durationMs) }} s.
+          </p>
+          <RouterLink :to="{ name: 'arena-replay', params: { matchId: lastMatch.id } }" class="btn btn-secondary pixel-frame mt-3">
+            Ver combate
+          </RouterLink>
+        </div>
+      </section>
+
+      <section class="mt-8" aria-labelledby="arena-history">
+        <h2 id="arena-history" class="text-heading">Treinos recentes</h2>
+        <p v-if="!arena.history?.length" class="mt-2 text-sm text-ash">Nenhum treino ainda.</p>
+        <template v-else>
+          <p class="mt-1 text-sm text-ash">A arena guarda os {{ rules?.historyLimit }} treinos mais recentes.</p>
+          <ul class="mt-3 divide-y divide-iron border-y border-iron">
+            <li v-for="match in arena.history" :key="match.id" class="history-entry">
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="flex shrink-0 gap-0.5" aria-hidden="true">
+                  <ClassSigil v-for="position in combatPosition.options" :key="position"
+                    :class-id="match.opponent.composition[position]" size="xs" />
+                </span>
+                <div class="min-w-0">
+                  <p class="font-bold" :class="`outcome-${match.outcome}`">{{ trainingOutcomeLabels[match.outcome] }}</p>
+                  <p class="text-sm text-ash wrap-anywhere">
+                    {{ opponentText(match.opponent) }} · {{ seconds(match.durationMs) }} s ·
+                    {{ new Date(match.createdAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) }}
+                  </p>
+                </div>
+              </div>
+              <RouterLink :to="{ name: 'arena-replay', params: { matchId: match.id } }"
+                class="inline-flex min-h-11 shrink-0 items-center gap-1 font-bold text-gold underline underline-offset-4 hover:text-gold-bright">
+                Ver combate
+                <PixelIcon name="back" class="rotate-180" />
+              </RouterLink>
+            </li>
+          </ul>
+        </template>
+      </section>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.arena-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  align-items: center;
+  gap: .25rem .5rem;
+  border-bottom: 1px solid var(--color-iron);
+  padding-block: .375rem;
+}
+
+.arena-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  border: 1px solid var(--color-iron-strong);
+  padding-inline: .5rem;
+  background: var(--color-ink);
+  color: var(--color-bone);
+}
+
+.arena-select[aria-invalid="true"] {
+  border-color: var(--color-blood);
+}
+
+.build-link {
+  grid-column: 2;
+  font-size: .875rem;
+}
+
+a.build-link {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: var(--color-gold);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.history-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem 1rem;
+  padding-block: .5rem;
+}
+
+.outcome-victory {
+  color: var(--color-moss);
+}
+
+.outcome-defeat {
+  color: var(--color-ember);
+}
+
+.outcome-draw {
+  color: var(--color-parchment);
+}
+</style>

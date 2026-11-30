@@ -1,4 +1,4 @@
-import type { ClassId, EquipmentSlot, StatName } from "@medieval-rpg/contracts";
+import type { ClassId, EquipmentRarity, EquipmentSlot, StatName, WeaponFamily } from "@medieval-rpg/contracts";
 import type { IconName } from "../components/icons";
 
 /**
@@ -33,6 +33,15 @@ export const slotPresentation: Readonly<Record<EquipmentSlot, { readonly name: s
   ring: { name: "Anel", icon: "ring" },
 };
 
+/** Nome e classe de cor de cada raridade; a cor nunca aparece sem o nome. */
+export const rarityPresentation: Readonly<Record<EquipmentRarity, { readonly name: string; readonly className: string }>> = {
+  common: { name: "Comum", className: "text-rarity-common" },
+  uncommon: { name: "Incomum", className: "text-rarity-uncommon" },
+  rare: { name: "Raro", className: "text-rarity-rare" },
+  epic: { name: "Épico", className: "text-rarity-epic" },
+  legendary: { name: "Lendário", className: "text-rarity-legendary" },
+};
+
 interface ItemPresentation {
   readonly name: string;
   readonly icon: IconName;
@@ -46,12 +55,54 @@ const items: Readonly<Record<string, ItemPresentation>> = {
   "apprentice-staff": { name: "Cajado de aprendiz", icon: "staff", kind: "equipment" },
   "acolyte-mace": { name: "Maça de acólito", icon: "mace", kind: "equipment" },
   "initiate-mace": { name: "Maça de iniciado", icon: "mace", kind: "equipment" },
+  "iron-axe": { name: "Machado de ferro", icon: "axe", kind: "equipment" },
+  "iron-longsword": { name: "Espada longa de ferro", icon: "sword", kind: "equipment" },
+  "hunter-bow": { name: "Arco de caçador", icon: "bow", kind: "equipment" },
+  "runed-staff": { name: "Cajado rúnico", icon: "staff", kind: "equipment" },
+  "steel-dagger": { name: "Adaga de aço", icon: "dagger", kind: "equipment" },
+  "iron-mace": { name: "Maça de ferro", icon: "mace", kind: "equipment" },
+  "wooden-shield": { name: "Escudo de madeira", icon: "shield", kind: "equipment" },
+  "leather-quiver": { name: "Aljava de couro", icon: "quiver", kind: "equipment" },
+  "enchanted-grimoire": { name: "Livro de encantamentos", icon: "book", kind: "equipment" },
+  "poison-pouch": { name: "Bolsa de venenos", icon: "bag", kind: "equipment" },
+  "iron-cap": { name: "Capelo de ferro", icon: "helmet", kind: "equipment" },
+  "chainmail-hauberk": { name: "Cota de malha", icon: "chest", kind: "equipment" },
+  "chainmail-leggings": { name: "Perneiras de malha", icon: "legs", kind: "equipment" },
+  "iron-greaves": { name: "Grevas de ferro", icon: "boots", kind: "equipment" },
+  "leather-hood": { name: "Capuz de couro", icon: "helmet", kind: "equipment" },
+  "leather-jerkin": { name: "Gibão de couro", icon: "chest", kind: "equipment" },
+  "leather-trousers": { name: "Calças de couro", icon: "legs", kind: "equipment" },
+  "leather-boots": { name: "Botas de couro", icon: "boots", kind: "equipment" },
+  "linen-hood": { name: "Capuz de linho", icon: "helmet", kind: "equipment" },
+  "linen-robe": { name: "Túnica de linho", icon: "chest", kind: "equipment" },
+  "linen-trousers": { name: "Calças de linho", icon: "legs", kind: "equipment" },
+  "linen-sandals": { name: "Sandálias de linho", icon: "boots", kind: "equipment" },
+  "copper-ring": { name: "Anel de cobre", icon: "ring", kind: "equipment" },
+  "silver-ring": { name: "Anel de prata", icon: "ring", kind: "equipment" },
+  "boar-tusk-pendant": { name: "Pingente de presa de javali", icon: "amulet", kind: "equipment" },
   "training-boots": { name: "Botas de treino", icon: "boots", kind: "equipment" },
+  "fang-amulet": { name: "Amuleto de presas", icon: "amulet", kind: "equipment" },
+  "ancient-tusk-helm": { name: "Elmo da Presa Ancestral", icon: "helmet", kind: "equipment" },
+  "ancient-tusk-fragment": { name: "Fragmento de presa ancestral", icon: "tusk", kind: "material" },
   "boar-tusk": { name: "Presa de javali", icon: "tusk", kind: "material" },
   "wolf-pelt": { name: "Pele de lobo", icon: "pelt", kind: "material" },
   "training-material": { name: "Material de treino", icon: "ingot", kind: "material" },
   "minor-health-potion": { name: "Poção de vida menor", icon: "potion", kind: "consumable" },
 };
+
+const weaponFamilyNames: Readonly<Record<WeaponFamily, string>> = {
+  sword: "espadas", axe: "machados", mace: "maças", dagger: "adagas", bow: "arcos", staff: "cajados",
+};
+
+/** Armas aceitas por uma habilidade, em texto: pela família quando houver, senão pelos itens. */
+export function weaponRequirement(skill: {
+  readonly allowedWeaponIds?: readonly string[] | undefined;
+  readonly allowedWeaponFamilies?: readonly WeaponFamily[] | undefined;
+}): string | undefined {
+  const names = skill.allowedWeaponFamilies?.map((family) => weaponFamilyNames[family])
+    ?? skill.allowedWeaponIds?.map((id) => itemPresentation(id).name.toLocaleLowerCase("pt-BR"));
+  return names === undefined || names.length === 0 ? undefined : names.join(" ou ");
+}
 
 /** IDs ainda sem tradução continuam legíveis, sem esconder o item. */
 export function itemPresentation(id: string): ItemPresentation {
@@ -92,10 +143,16 @@ export const primaryStatHints: Readonly<Record<(typeof primaryStatOrder)[number]
   spirit: "Cura, defesa mágica e regeneração de mana",
 };
 
-export const locationPresentation: Readonly<Record<string, { readonly name: string; readonly summary: string }>> = {
+export const locationPresentation: Readonly<Record<string, { readonly name: string; readonly summary: string; readonly dungeon?: true }>> = {
   "green-fields": { name: "Campos Verdes", summary: "Lobos selvagens e javalis, um de cada vez." },
   "green-fields-trio": { name: "Campos Verdes em trio", summary: "Grupos de lobos selvagens e javalis." },
+  "fang-den": { name: "Covil das Presas", summary: "Matilhas e javalis do covil até a Presa Ancestral.", dungeon: true },
 };
+
+/** Dungeons em trio concedem ouro e itens, sem XP (D-290). */
+export function isDungeon(id: string | null): boolean {
+  return id !== null && locationPresentation[id]?.dungeon === true;
+}
 
 export function locationName(id: string | null): string {
   if (id === null) return "Localidade desativada";
@@ -105,4 +162,17 @@ export function locationName(id: string | null): string {
 export const monsterNames: Readonly<Record<string, string>> = {
   "wild-wolf": "Lobo Selvagem",
   "wild-boar": "Javali",
+  "den-wolf": "Lobo do Covil",
+  "bristleback-boar": "Javali Cerdas-de-Ferro",
+  "ancient-tusk": "Presa Ancestral",
+};
+
+/** Três caminhos combináveis por classe (seção 8.2), na ordem das colunas da aba Habilidades (D-220). */
+export const specializationPresentation: Readonly<Record<ClassId, readonly { readonly id: string; readonly name: string }[]>> = {
+  warrior: [{ id: "defense", name: "Defesa" }, { id: "offense", name: "Ofensiva" }, { id: "tactics", name: "Tática" }],
+  archer: [{ id: "marksmanship", name: "Pontaria" }, { id: "speed", name: "Velocidade" }, { id: "traps", name: "Armadilhas" }],
+  mage: [{ id: "fire", name: "Fogo" }, { id: "ice", name: "Gelo" }, { id: "arcane", name: "Arcano" }],
+  rogue: [{ id: "assassination", name: "Assassinato" }, { id: "poisons", name: "Venenos" }, { id: "evasion", name: "Evasão" }],
+  cleric: [{ id: "healing", name: "Cura" }, { id: "holy-damage", name: "Dano sagrado" }, { id: "blessings", name: "Bênçãos" }],
+  paladin: [{ id: "protection", name: "Proteção" }, { id: "justice", name: "Justiça" }, { id: "purification", name: "Purificação" }],
 };

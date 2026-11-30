@@ -1,10 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
 import type { BuildMode, SkillLoadoutRequest } from "@medieval-rpg/contracts";
-import { alphaProgression, mvpAlphaContent, mvpSkillCatalog } from "@medieval-rpg/game-content";
+import { alphaProgression, mvpSkillCatalog } from "@medieval-rpg/game-content";
 import {
   availableSkillPoints,
   rankForSkillTarget,
   rankSkillLoadout,
+  skillAcceptsWeapon,
   validateCombatBuild,
 } from "@medieval-rpg/game-engine";
 import type { RankedSkill } from "@medieval-rpg/game-types";
@@ -26,7 +27,7 @@ import {
   readLearnedSkills,
   readLoadout,
 } from "./character-skill-loadout.js";
-import { readCombatProfile } from "./combat-profile.js";
+import { currentCombatContent, readCombatProfile } from "./combat-profile.js";
 
 const { initialSkillPoints } = alphaProgression;
 
@@ -40,9 +41,14 @@ function skillProgress(character: typeof characters.$inferSelect, learned: reado
   const ranks = new Map(learned.map(({ skillId, rank }) => [skillId, rank]));
   const skills = mvpSkillCatalog.skills.flatMap(({ id, name, kind, owner }) => {
     if (owner.classId !== character.classId) return [];
-    const definition = mvpAlphaContent.skills.find((skill) => skill.id === id);
+    const definition = currentCombatContent.skills.find((skill) => skill.id === id);
     if (definition === undefined) return [];
-    const { requiredLevel, allowedWeaponIds } = definition;
+    const { requiredLevel, allowedWeaponFamilies } = definition;
+    const restricted = definition.allowedWeaponIds !== undefined || allowedWeaponFamilies !== undefined;
+    // IDs resolvidos para a interface verificar a arma atual; as famílias servem à descrição.
+    const allowedWeaponIds = restricted
+      ? currentCombatContent.weapons.filter((weapon) => skillAcceptsWeapon(definition, weapon)).map((weapon) => weapon.id)
+      : undefined;
     return [
       {
         id,
@@ -51,6 +57,7 @@ function skillProgress(character: typeof characters.$inferSelect, learned: reado
         specializationId: owner.specializationId,
         requiredLevel,
         ...(allowedWeaponIds === undefined ? {} : { allowedWeaponIds }),
+        ...(allowedWeaponFamilies === undefined ? {} : { allowedWeaponFamilies: [...allowedWeaponFamilies] }),
         rank: ranks.get(id) ?? 0,
       },
     ];
@@ -90,7 +97,7 @@ export class CharacterSkillsService {
   async learn(accountId: string, id: string, skillId: string, targetRank: number) {
     return this.activities.mutateCharacter(accountId, id, async (tx, requireInactive) => {
       const character = await readCharacter(tx, accountId, id);
-      const skill = mvpAlphaContent.skills.find((entry) => entry.id === skillId);
+      const skill = currentCombatContent.skills.find((entry) => entry.id === skillId);
       if (skill?.owner.kind !== "class" || skill.owner.classId !== character.classId) {
         throw new BadRequestException("Habilidade indisponível para esta classe.");
       }
@@ -154,7 +161,7 @@ export class CharacterSkillsService {
 
       const combatBuild = validateChoice(() => {
         const build = { weaponId, ...rankSkillLoadout(loadout, learned) };
-        validateCombatBuild(build, mvpAlphaContent, character.level, character.classId);
+        validateCombatBuild(build, currentCombatContent, character.level, character.classId);
         return build;
       });
       if (mode === "pve") await requireInactive();

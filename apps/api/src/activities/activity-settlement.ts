@@ -96,6 +96,7 @@ export async function settleBatch(
         ? { members: batch.members.map(({ characterId, experience, level }) => ({ characterId, experience: experience.toString(), level })) }
         : batch.level === undefined ? {} : { level: batch.level }),
       ...(batch.totals === undefined ? {} : { totals: batch.totals }),
+      ...("clears" in batch && batch.clears !== undefined ? { clears: batch.clears } : {}),
       ...(batch.lastEncounter ? { replay: batch.lastEncounter } : {}),
     },
   }).returning({ id: activitySettlements.id });
@@ -103,11 +104,14 @@ export async function settleBatch(
 
   const stacks = new Map(batch.loot.map(({ itemId, quantity }) => [itemId, quantity]));
   for (const { itemId, quantity } of returned) stacks.set(itemId, (stacks.get(itemId) ?? 0n) + quantity);
-  if (batch.gold > 0n || stacks.size > 0 || batch.equipmentGrants.length > 0) {
+  const drops = batch.equipmentDrops ?? batch.equipmentGrants.map((definitionId) => ({ definitionId, rarity: "common" as const }));
+  if (drops.length !== batch.equipmentGrants.length
+    || drops.some(({ definitionId }, index) => definitionId !== batch.equipmentGrants[index])) throw simulationFailure();
+  if (batch.gold > 0n || stacks.size > 0 || drops.length > 0) {
     try {
       await applyAssetChanges(tx, state.accountId, {
         operationKey: settlement.id, reason: "activity-settlement", gold: batch.gold,
-        stacks: Array.from(stacks, ([itemId, quantity]) => ({ itemId, quantity })), equipmentGrants: batch.equipmentGrants,
+        stacks: Array.from(stacks, ([itemId, quantity]) => ({ itemId, quantity })), equipmentGrants: drops,
       });
     } catch (error) {
       if (error instanceof BadRequestException || error instanceof ConflictException) throw simulationFailure();

@@ -1,0 +1,54 @@
+import { expect, test } from "@playwright/test";
+import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow } from "./helpers";
+import { emptyState, ids, mockApi, populatedState, runningActivity } from "./mock-api";
+
+test("tutorial: conta nova começa pelo recrutamento", async ({ page }) => {
+  await mockApi(page, emptyState());
+  await page.goto("/");
+  const guide = page.getByRole("region", { name: "Primeiros passos" });
+  await expect(guide.getByRole("progressbar", { name: "Progresso do guia" })).toHaveAttribute("aria-valuenow", "0");
+  await expect(guide.getByText("0 de 7")).toBeVisible();
+  const current = guide.locator('[aria-current="step"]');
+  await expect(current).toContainText("Recrute seu primeiro personagem");
+  await expect(guide.getByRole("listitem")).toHaveCount(7);
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "50-tutorial-inicio");
+
+  await current.getByRole("button", { name: "Recrutar personagem" }).click();
+  await expectAdaptiveDialog(page, page.getByRole("dialog", { name: "Recrutar personagem" }));
+});
+
+test("tutorial: progresso derivado da conta, próximo passo e ocultação", async ({ page }) => {
+  const state = populatedState();
+  state.activities = [runningActivity(ids.mage, 60_000)];
+  await mockApi(page, state);
+  await page.goto("/");
+  const guide = page.getByRole("region", { name: "Primeiros passos" });
+  await expect(guide.getByText("2 de 7")).toBeVisible();
+  await expect(guide.getByRole("listitem").filter({ hasText: "Envie-o a uma expedição (concluído)" })).toBeVisible();
+  const current = guide.locator('[aria-current="step"]');
+  await expect(current).toContainText("Distribua pontos de atributo");
+  await expect(current).toContainText("Aldric Pedraferro tem pontos livres");
+  const team = page.getByRole("region", { name: "Sua equipe agora" });
+  await expect(team.getByRole("link", { name: /Lyra, Mago nível 3/ })).toContainText("Campos Verdes");
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "51-tutorial-progresso");
+
+  await guide.getByRole("button", { name: "Ocultar guia" }).click();
+  await expect(guide).toBeHidden();
+  await page.reload();
+  await expect(team).toBeVisible();
+  await expect(page.getByRole("region", { name: "Primeiros passos" })).toBeHidden();
+  await capture(page, "52-inicio-sem-guia");
+  await team.getByRole("button", { name: "Mostrar primeiros passos" }).click();
+  await expect(guide).toBeVisible();
+
+  await current.getByRole("link", { name: "Distribuir pontos" }).click();
+  await expect(page).toHaveURL(new RegExp(`/equipe/${ids.warrior}\\?aba=atributos$`));
+  await page.getByRole("button", { name: "Adicionar ponto em Força" }).click();
+  await page.getByRole("button", { name: "Aplicar 1 ponto" }).click();
+  await expect(page.getByRole("button", { name: /Aplicar/ })).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Principal" }).filter({ visible: true }).getByRole("link", { name: "Início" }).click();
+  await expect(guide.getByText("3 de 7")).toBeVisible();
+  await expect(guide.locator('[aria-current="step"]')).toContainText("Aprenda uma habilidade");
+});

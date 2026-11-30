@@ -39,6 +39,7 @@ export {
 } from "./timeline.js";
 export {
   assertCompatibleVersions,
+  skillAcceptsWeapon,
   validateCombatBuild,
   validateCombatantSnapshot,
   validateCombatContent,
@@ -56,3 +57,5 @@ export {
   startPveParty,
   validatePveActivityDefinition,
 } from "./pve-activity.js";
+export { createPvpTrioInput, simulatePvpMatch, validatePvpMatchDefinition } from "./pvp-match.js";
+export { equipmentModifiers, type RarityBonuses, validateRarityBonuses } from "./equipment-rarity.js";

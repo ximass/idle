@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { classId, type EquipmentInstance } from "@medieval-rpg/contracts";
 import { computed } from "vue";
-import { classPresentation, itemPresentation, slotPresentation } from "../content/labels";
+import { classPresentation, itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
 import { formatModifier } from "../format";
 import PixelIcon from "./PixelIcon.vue";
 
 const props = defineProps<{ item: EquipmentInstance }>();
 const presentation = computed(() => itemPresentation(props.item.definitionId));
+const rarity = computed(() => rarityPresentation[props.item.rarity]);
 const classes = computed(() => {
   if (classId.options.every((id) => props.item.classes.includes(id))) return "Todas as classes";
   return props.item.classes.map((id) => classPresentation[id].name).join(", ");
@@ -20,6 +21,7 @@ const classes = computed(() => {
     </span>
     <div class="min-w-0 flex-1">
       <p class="font-bold text-parchment">{{ presentation.name }}</p>
+      <p class="text-sm font-bold" :class="rarity.className">{{ rarity.name }}</p>
       <p class="text-sm text-ash">{{ slotPresentation[props.item.slot].name }}, nível {{ props.item.minimumLevel }}+</p>
       <p class="text-sm text-ash">{{ classes }}</p>
       <ul v-if="props.item.modifiers.length" class="mt-1 text-sm text-moss">

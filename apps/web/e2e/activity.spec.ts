@@ -69,7 +69,7 @@ test("atividade em andamento, resultado e parada confirmada", async ({ page }) =
   await expect(dialog).toBeHidden();
   await expect(feed).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Última atividade" })).toBeVisible();
-  await expect(panel.getByText("Expedição interrompida", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Atividade interrompida", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reiniciar atividade" })).toBeVisible();
 });
 

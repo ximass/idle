@@ -3,7 +3,7 @@ import Phaser from "phaser";
 import effects from "../assets/combat/combat-effects.png";
 import { characterLayers, characterTextures, spriteFrame } from "../content/character-sprite";
 import type { createMage, poseMage } from "./mage-rig";
-import { battlefieldTextures } from "./sprites";
+import { battlefieldTextures, monsterTextureAliases } from "./sprites";
 import { type BattleTimeline, frameAt, type ReplaySpeed } from "./timeline";
 
 const width = 512;
@@ -70,7 +70,8 @@ class BattleScene extends Phaser.Scene {
 
   private textureFor(fighter: ReplayCombatant): string {
     if (fighter.classId === null) {
-      return fighter.monsterId && this.textures.exists(fighter.monsterId) ? fighter.monsterId : "warrior";
+      const texture = fighter.monsterId ? monsterTextureAliases[fighter.monsterId] ?? fighter.monsterId : null;
+      return texture && this.textures.exists(texture) ? texture : "warrior";
     }
 
     const layers = characterLayers(fighter.classId, fighter.equipmentAppearance);

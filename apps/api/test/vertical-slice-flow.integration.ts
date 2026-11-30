@@ -69,7 +69,8 @@ test("login, personagem, atividade, retorno, recompensa, equipar e reiniciar", a
     method: "POST", url: "/characters", headers, payload: { name: "Fluxo", classId: "warrior", slot: 1 },
   }, 201);
   const locations = await call(locationList, { method: "GET", url: "/activities/locations", headers });
-  expect(locations).toContainEqual({ id: "green-fields", mode: "solo", minimumLevel: 1, reservableItems: ["minor-health-potion"] });
+  expect(locations.map(({ encounters: _, ...rest }) => rest))
+    .toContainEqual({ id: "green-fields", mode: "solo", minimumLevel: 1, reservableItems: ["minor-health-potion"] });
 
   const { rows: [operation] } = await pool.query("select uuidv7() as id");
   await api().get(DatabaseService).db.transaction((tx) => applyAssetChanges(tx, accountId, {

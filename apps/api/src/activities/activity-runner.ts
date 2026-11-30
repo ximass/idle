@@ -1,5 +1,5 @@
-import type { LiveActivityScene, ReplayCast, ReplayCombatant, ReplayEvent } from "@medieval-rpg/contracts";
-import type { PveActivityCharacter, PveParty, VersionRef } from "@medieval-rpg/game-types";
+import type { LiveActivityScene, LocationEncounter, ReplayCast, ReplayCombatant, ReplayEvent } from "@medieval-rpg/contracts";
+import { equipmentRarities, type PveActivityCharacter, type PveParty, type VersionRef } from "@medieval-rpg/game-types";
 import { ServiceUnavailableException } from "@nestjs/common";
 import { z } from "zod";
 
@@ -19,6 +19,7 @@ export const encounterRecord = z.strictObject({
   startedAtMs: z.int().nonnegative(),
   durationMs: z.int().nonnegative(),
   outcome: z.enum(["victory", "defeat", "draw"]),
+  stageIndex: z.int().nonnegative().optional(),
   input: json,
 });
 
@@ -33,6 +34,8 @@ const batchBase = z.strictObject({
   gold: quantity,
   loot: stacks,
   equipmentGrants: z.array(z.string().min(1)),
+  /** Itens de `equipmentGrants` com a raridade; executores sem raridade podem omitir (todos Comuns). */
+  equipmentDrops: z.array(z.strictObject({ definitionId: z.string().min(1), rarity: z.enum(equipmentRarities) })).optional(),
   consumed: stacks,
   /** Instante em que uma regra do jogo encerrou a atividade dentro do lote. */
   endedAtMs: z.int().nonnegative().optional(),
@@ -48,6 +51,8 @@ const soloBatch = batchBase.extend({ resources, experience: quantity, level: lev
 const partyBatch = batchBase.extend({
   members: z.array(z.strictObject({ characterId: z.uuidv7(), resources, experience: quantity, level })).length(3),
   endReason: z.literal("defeat-limit").optional(),
+  /** Runs de dungeon concluídas no lote. */
+  clears: z.int().nonnegative().optional(),
 });
 const batchResult = z.union([soloBatch, partyBatch]);
 
@@ -57,7 +62,9 @@ export type ActivityBatchResult = z.infer<typeof batchResult>;
  * O que o executor devolve: estado do motor e entrada de encontro ainda não validados. `advanceRunner`
  * exige JSON puro antes de persistir (`json`), então o tipo de saída é mais largo que o do schema.
  */
-type ReadonlyArrays<T> = { [Key in keyof T]: T[Key] extends (infer Entry)[] ? readonly Entry[] : T[Key] };
+type ReadonlyArrays<T> = {
+  [Key in keyof T]: NonNullable<T[Key]> extends (infer Entry)[] ? readonly Entry[] | Extract<T[Key], undefined> : T[Key];
+};
 type BatchOutput<T extends z.input<typeof batchResult>> = ReadonlyArrays<Omit<T, "checkpoint" | "lastEncounter">> & {
   readonly checkpoint: unknown;
   readonly lastEncounter?: (Omit<z.input<typeof encounterRecord>, "input"> & { readonly input: unknown }) | null;
@@ -82,8 +89,14 @@ interface ActivityRunnerBase<Output extends ActivityBatchOutput> {
   /** Localidade jogável atendida; o último executor registrado para ela inicia novas atividades. */
   readonly locationId?: string;
   readonly minimumLevel?: number;
+  /** Etapas da run, com o chefe, quando a localidade é uma dungeon. */
+  readonly dungeonStages?: number;
+  /** Executor mantido para liquidar e reproduzir atividades existentes, sem novos inícios (D-290). */
+  readonly retired?: true;
   /** Itens aceitos em reserva; ausente aceita qualquer pilha. */
   readonly reservableItems?: readonly string[];
+  /** Encontros, ouro e chances de drop publicados no mapa (D-222, seção 13.5). */
+  readonly encounters?: readonly LocationEncounter[];
   advance(input: {
     checkpoint: unknown;
     seed: string;

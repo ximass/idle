@@ -3,7 +3,7 @@ import { type CharacterBuild, type CharacterSkillProgress, type SkillLoadoutRequ
 import { computed, ref, useId, watch } from "vue";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import PixelIcon from "../components/PixelIcon.vue";
-import { itemPresentation } from "../content/labels";
+import { weaponRequirement } from "../content/labels";
 import { skillPresentation } from "../content/skills";
 
 type Skill = CharacterSkillProgress["skills"][number];
@@ -127,7 +127,7 @@ function save(): void {
                 <span :id="`${formId}-description-${skill.id}`">
                   <span class="block text-sm text-ash">{{ skillPresentation[skill.id]?.description }}</span>
                   <span v-if="!compatible(skill)" class="block text-sm text-ember">
-                    Requer {{ skill.allowedWeaponIds?.map((id) => itemPresentation(id).name.toLocaleLowerCase("pt-BR")).join(" ou ") }}.
+                    Requer {{ weaponRequirement(skill) }}.
                   </span>
                 </span>
               </span>

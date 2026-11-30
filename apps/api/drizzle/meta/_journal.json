@@ -64,6 +64,27 @@
       "when": 1796051591784,
       "tag": "0008_trio_activities",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796058439840,
+      "tag": "0009_arena_training",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796065282867,
+      "tag": "0010_starter_weapons",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796067570375,
+      "tag": "0011_equipment_rarity",
+      "breakpoints": true
     }
   ]
 }

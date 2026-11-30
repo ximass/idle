@@ -6,6 +6,13 @@ import {
   type CombatOutcome,
   type CombatPosition,
   type CombatResources,
+  type DungeonDefinition,
+  type DungeonStage,
+  type ActivityDrop,
+  type EquipmentDrop,
+  type EquipmentRarity,
+  equipmentRarities,
+  type RarityWeights,
   type ExperienceCurve,
   type GameRules,
   type LocationDefinition,
@@ -46,10 +53,11 @@ const enemyId = "encounter-enemy";
 const positions = ["front", "middle", "rear"] as const;
 type EncounterInput = PveSoloInput | PveTrioInput;
 type Phase = PveActivityPhase | Extract<PvePartyCheckpoint["phase"], { kind: "party-recovering" }>;
+type ActivityLocation = LocationDefinition | DungeonDefinition;
 
 export interface PveActivityDefinition {
   readonly rules: PveActivityRules;
-  readonly location: LocationDefinition;
+  readonly location: ActivityLocation;
   readonly combatRules: GameRules;
   readonly content: CombatContent;
 }
@@ -107,6 +115,52 @@ function identifier(value: unknown, field: string): string {
   return value;
 }
 
+function isParty(location: ActivityLocation): boolean {
+  return location.mode !== "solo";
+}
+
+/** Etapas da run em ordem, com o chefe por último. */
+function dungeonStages(location: DungeonDefinition): readonly DungeonStage[] {
+  return [...location.stages, location.boss];
+}
+
+function validateRewards(
+  rewards: { readonly gold: { readonly min: number; readonly max: number }; readonly drops: readonly ActivityDrop[] }, field: string,
+) {
+  integer(rewards.gold.min, `${field}.gold.min`);
+  integer(rewards.gold.max, `${field}.gold.max`, rewards.gold.min, rewards.gold.min + 2 ** 32 - 1);
+  for (const [dropIndex, drop] of rewards.drops.entries()) {
+    const dropField = `${field}.drops[${dropIndex}]`;
+    chance(drop.chanceBps, `${dropField}.chanceBps`);
+    if (drop.kind === "stack") {
+      identifier(drop.itemId, `${dropField}.itemId`);
+      integer(drop.quantity, `${dropField}.quantity`, 1);
+    } else {
+      requireValue(drop.kind === "equipment", `${dropField}.kind`, "drop desconhecido");
+      identifier(drop.definitionId, `${dropField}.definitionId`);
+      if (drop.rarityWeights !== undefined) {
+        requireValue(drop.rarityWeights.length === equipmentRarities.length, `${dropField}.rarityWeights`, "uma chance por raridade");
+        for (const [index, weight] of drop.rarityWeights.entries()) chance(weight, `${dropField}.rarityWeights[${index}]`);
+        requireValue(drop.rarityWeights.reduce((sum, weight) => sum + weight, 0) === BPS_SCALE, `${dropField}.rarityWeights`, "soma diferente de 10.000");
+      }
+    }
+  }
+}
+
+function validateDungeon(location: DungeonDefinition, content: CombatContent) {
+  requireValue(Array.isArray(location.stages) && location.stages.length > 0, "location.stages", "lista vazia");
+  requireValue(typeof location.boss === "object" && location.boss !== null, "location.boss", "chefe ausente");
+  const known = (id: unknown) => content.monsters.some((monster) => monster.id === id);
+  for (const [index, stage] of dungeonStages(location).entries()) {
+    const field = index < location.stages.length ? `location.stages[${index}]` : "location.boss";
+    requireValue(known(stage.monsterId), `${field}.monsterId`, "monstro ausente");
+    requireValue(Array.isArray(stage.allies) && stage.allies.length === 2 && stage.allies.every(known),
+      `${field}.allies`, "formação inimiga inválida");
+    if (stage.maxDurationMs !== undefined) integer(stage.maxDurationMs, `${field}.maxDurationMs`, 1);
+    validateRewards(stage, field);
+  }
+}
+
 export function validatePveActivityDefinition({ rules, location, combatRules, content }: PveActivityDefinition): void {
   identifier(rules.version, "rules.version");
   validateCurve(rules.experienceCurve);
@@ -114,7 +168,7 @@ export function validatePveActivityDefinition({ rules, location, combatRules, co
   integer(rules.encounterMaxMs, "rules.encounterMaxMs", 1);
   integer(rules.defeatRecoveryMs, "rules.defeatRecoveryMs", 1);
   integer(rules.maxConsecutiveFailures, "rules.maxConsecutiveFailures", 1);
-  requireValue(location.mode === "trio" ? rules.termination === "party-consecutive-failures"
+  requireValue(isParty(location) ? rules.termination === "party-consecutive-failures"
     : rules.termination === undefined || rules.termination === "death-or-supplies",
     "rules.termination", "regra desconhecida");
   requireValue(rules.characterSkills === undefined || rules.characterSkills === true,
@@ -127,10 +181,14 @@ export function validatePveActivityDefinition({ rules, location, combatRules, co
   integer(rules.potion.healBps, "rules.potion.healBps", 1, BPS_SCALE);
 
   identifier(location.id, "location.id");
-  requireValue(location.mode === "solo" || location.mode === "trio", "location.mode", "modo indisponível");
+  requireValue(location.mode === "solo" || location.mode === "trio" || location.mode === "dungeon", "location.mode", "modo indisponível");
   integer(location.minimumLevel, "location.minimumLevel", 1);
-  requireValue(Array.isArray(location.encounters) && location.encounters.length > 0, "location.encounters", "lista vazia");
   requireValue(content.contentVersion === combatRules.versions.contentVersion, "content.contentVersion", "versão incompatível");
+  if (location.mode === "dungeon") {
+    validateDungeon(location, content);
+    return;
+  }
+  requireValue(Array.isArray(location.encounters) && location.encounters.length > 0, "location.encounters", "lista vazia");
   let totalWeight = 0;
   for (const [index, encounter] of location.encounters.entries()) {
     const field = `location.encounters[${index}]`;
@@ -141,19 +199,7 @@ export function validatePveActivityDefinition({ rules, location, combatRules, co
       : encounter.allies === undefined, `${field}.allies`, "formação inimiga inválida");
     totalWeight = integer(totalWeight + integer(encounter.weight, `${field}.weight`, 1), "location.totalWeight", 1, 2 ** 32);
     integer(encounter.experience, `${field}.experience`);
-    integer(encounter.gold.min, `${field}.gold.min`);
-    integer(encounter.gold.max, `${field}.gold.max`, encounter.gold.min, encounter.gold.min + 2 ** 32 - 1);
-    for (const [dropIndex, drop] of encounter.drops.entries()) {
-      const dropField = `${field}.drops[${dropIndex}]`;
-      chance(drop.chanceBps, `${dropField}.chanceBps`);
-      if (drop.kind === "stack") {
-        identifier(drop.itemId, `${dropField}.itemId`);
-        integer(drop.quantity, `${dropField}.quantity`, 1);
-      } else {
-        requireValue(drop.kind === "equipment", `${dropField}.kind`, "drop desconhecido");
-        identifier(drop.definitionId, `${dropField}.definitionId`);
-      }
-    }
+    validateRewards(encounter, field);
   }
   requireValue(
     new Set(location.encounters.map(({ monsterId }) => monsterId)).size === location.encounters.length,
@@ -276,7 +322,7 @@ function identifierText(value: unknown, field: string): string {
   return value;
 }
 
-function readPhase(value: unknown, mode: LocationDefinition["mode"], members: readonly MemberState[]): Phase {
+function readPhase(value: unknown, party: boolean, members: readonly MemberState[]): Phase {
   const record = plainObject(value, "phase");
   switch (record.kind) {
     case "ready":
@@ -284,7 +330,7 @@ function readPhase(value: unknown, mode: LocationDefinition["mode"], members: re
     case "searching":
       return { kind: "searching", untilMs: integer(record.untilMs, "phase.untilMs") };
     case "recovering": {
-      requireValue(mode === "solo" && (record.cause === "rest" || record.cause === "defeat"), "phase.cause", "causa desconhecida");
+      requireValue(!party && (record.cause === "rest" || record.cause === "defeat"), "phase.cause", "causa desconhecida");
       const startedAtMs = integer(record.startedAtMs, "phase.startedAtMs");
       return {
         kind: "recovering",
@@ -295,7 +341,7 @@ function readPhase(value: unknown, mode: LocationDefinition["mode"], members: re
       };
     }
     case "party-recovering": {
-      requireValue(mode === "trio" && Array.isArray(record.recoveries) && record.recoveries.length > 0,
+      requireValue(party && Array.isArray(record.recoveries) && record.recoveries.length > 0,
         "phase.recoveries", "recuperação incompatível");
       const recoveries = record.recoveries.map((value: unknown) => {
         const recovery = plainObject(value, "phase.recovery");
@@ -369,6 +415,8 @@ interface ActivityState {
   phase: Phase;
   nextEncounterIndex: number;
   consecutiveFailures: number;
+  /** Etapa atual da run; presente somente em dungeons. */
+  stageIndex?: number;
   readonly requiresReservedPotions?: boolean;
   random: RandomState;
 }
@@ -383,7 +431,8 @@ function readCheckpoint(checkpoint: unknown, definition: PveActivityDefinition):
   }
   requireValue(record.locationId === definition.location.id, "checkpoint.locationId", "localidade incompatível");
   let members: ActivityState["members"];
-  if (definition.location.mode === "trio") {
+  const { location } = definition;
+  if (isParty(location)) {
     requireValue(Array.isArray(record.members) && record.members.length === 3, "checkpoint.members", "trio obrigatório");
     members = orderParty(record.members.map((member: unknown) => readMember(member, definition)));
   } else {
@@ -393,13 +442,16 @@ function readCheckpoint(checkpoint: unknown, definition: PveActivityDefinition):
   requireValue(definition.rules.termination === "death-or-supplies"
     ? typeof requiresReservedPotions === "boolean" : requiresReservedPotions === undefined,
   "checkpoint.requiresReservedPotions", "política incompatível");
+  if (location.mode !== "dungeon") requireValue(record.stageIndex === undefined, "checkpoint.stageIndex", "etapa fora de dungeon");
   return {
     seed: readSeed(record.seed),
     processedMs: integer(record.processedMs, "checkpoint.processedMs"),
     members,
-    phase: readPhase(record.phase, definition.location.mode, members),
+    phase: readPhase(record.phase, isParty(location), members),
     nextEncounterIndex: integer(record.nextEncounterIndex, "checkpoint.nextEncounterIndex"),
     consecutiveFailures: integer(record.consecutiveFailures, "checkpoint.consecutiveFailures"),
+    ...(location.mode === "dungeon"
+      ? { stageIndex: integer(record.stageIndex, "checkpoint.stageIndex", 0, location.stages.length) } : {}),
     ...(typeof requiresReservedPotions === "boolean" ? { requiresReservedPotions } : {}),
     random: restoreRandomState(record.random),
   };
@@ -456,6 +508,7 @@ function writePartyCheckpoint(state: ActivityState, definition: PveActivityDefin
       character: { ...writeCharacter(character), position }, resources: { ...resources },
     })),
     phase: state.phase,
+    ...(state.stageIndex === undefined ? {} : { stageIndex: state.stageIndex }),
   };
 }
 
@@ -465,11 +518,12 @@ class BatchAccumulator {
   experience = 0n;
   gold = 0n;
   readonly loot = new Map<string, bigint>();
-  readonly equipmentGrants: string[] = [];
+  readonly equipmentDrops: EquipmentDrop[] = [];
   potionsUsed = 0n;
   endedAtMs: number | null = null;
   endReason: PveActivityBatch["endReason"] | PvePartyBatch["endReason"];
   readonly totals = { victories: 0, defeats: 0, draws: 0, interrupted: 0 };
+  clears = 0;
   lastEncounter: PveEncounterRecord<EncounterInput> | null = null;
 }
 
@@ -520,11 +574,23 @@ function enemySnapshot(definition: PveActivityDefinition, monsterId: string, pos
   };
 }
 
-function encounterInput(state: ActivityState, definition: PveActivityDefinition, encounter: LocationEncounter, index: number): EncounterInput {
+interface EncounterSpec {
+  readonly monsterId: string;
+  readonly allies?: readonly [string, string];
+  readonly maxDurationMs?: number;
+}
+
+function currentStage(state: ActivityState, location: DungeonDefinition): DungeonStage {
+  const stage = dungeonStages(location)[state.stageIndex ?? -1];
+  requireValue(stage !== undefined, "checkpoint.stageIndex", "etapa ausente");
+  return stage;
+}
+
+function encounterInput(state: ActivityState, definition: PveActivityDefinition, encounter: EncounterSpec, index: number): EncounterInput {
   const base = {
     versions: definition.combatRules.versions,
     seed: `${state.seed}:${index}`,
-    maxDurationMs: definition.rules.encounterMaxMs,
+    maxDurationMs: encounter.maxDurationMs ?? definition.rules.encounterMaxMs,
     consumables: [],
   };
   const [front, middle, rear] = state.members;
@@ -545,7 +611,7 @@ function encounterOutcome(outcome: CombatOutcome): PveEncounterRecord["outcome"]
 }
 
 /** Recupera a entrada inicial de um combate em andamento a partir do checkpoint de combate já gravado. */
-function savedEncounterInput(combat: unknown, mode: LocationDefinition["mode"]): EncounterInput {
+function savedEncounterInput(combat: unknown, mode: ActivityLocation["mode"]): EncounterInput {
   const input = decodeCheckpointInput(readCheckpointInput(readCombatCheckpoint(combat).initialInput));
   requireValue(input.mode === (mode === "solo" ? "pve-solo" : "pve-trio"), "phase.combat", "modo de combate incompatível");
   return input;
@@ -560,6 +626,29 @@ function characterResources(characterId: string, combatants: readonly (CombatRes
   const entry = combatants.find(({ combatantId }) => combatantId === characterId);
   requireValue(entry !== undefined, "combat", "personagem ausente do combate");
   return { hp: entry.hp, mp: entry.mp };
+}
+
+/** Sorteia a raridade somente quando o drop define pesos, preservando a sequência das versões sem raridade. */
+function drawRarity(state: ActivityState, weights: RarityWeights | undefined): EquipmentRarity {
+  if (weights === undefined) return "common";
+  let roll = draw(state, BPS_SCALE);
+  for (const [index, weight] of weights.entries()) {
+    if (roll < weight) return equipmentRarities[index] ?? "common";
+    roll -= weight;
+  }
+  return "common";
+}
+
+function grantRewards(state: ActivityState, rewards: Pick<DungeonStage, "gold" | "drops">, batch: BatchAccumulator) {
+  batch.gold += BigInt(rewards.gold.min + draw(state, rewards.gold.max - rewards.gold.min + 1));
+  for (const drop of rewards.drops) {
+    if (draw(state, BPS_SCALE) >= drop.chanceBps) continue;
+    if (drop.kind === "stack") {
+      batch.loot.set(drop.itemId, (batch.loot.get(drop.itemId) ?? 0n) + BigInt(drop.quantity));
+    } else {
+      batch.equipmentDrops.push({ definitionId: drop.definitionId, rarity: drawRarity(state, drop.rarityWeights) });
+    }
+  }
 }
 
 function grantVictory(state: ActivityState, encounter: LocationEncounter, definition: PveActivityDefinition, batch: BatchAccumulator) {
@@ -577,15 +666,7 @@ function grantVictory(state: ActivityState, encounter: LocationEncounter, defini
       member.resources = reconcileCombatResources(member.resources, characterStats(definition, character).secondaryStats);
     }
   }
-  batch.gold += BigInt(encounter.gold.min + draw(state, encounter.gold.max - encounter.gold.min + 1));
-  for (const drop of encounter.drops) {
-    if (draw(state, BPS_SCALE) >= drop.chanceBps) continue;
-    if (drop.kind === "stack") {
-      batch.loot.set(drop.itemId, (batch.loot.get(drop.itemId) ?? 0n) + BigInt(drop.quantity));
-    } else {
-      batch.equipmentGrants.push(drop.definitionId);
-    }
-  }
+  grantRewards(state, encounter, batch);
 }
 
 function applyPotion(resources: CombatResources, stats: SecondaryStats, rules: PveActivityRules, potions: { available: bigint }, batch: BatchAccumulator) {
@@ -621,7 +702,7 @@ function prepareParty(state: ActivityState, definition: PveActivityDefinition, a
 }
 
 function prepareNextEncounter(state: ActivityState, definition: PveActivityDefinition, atMs: number, potions: { available: bigint }, batch: BatchAccumulator) {
-  if (definition.location.mode === "trio") {
+  if (isParty(definition.location)) {
     prepareParty(state, definition, atMs, potions, batch);
     return;
   }
@@ -667,7 +748,8 @@ function runUntil(state: ActivityState, definition: PveActivityDefinition, input
     }
     if (phase.kind === "searching") {
       if (phase.untilMs >= untilMs) return;
-      const encounter = pickEncounter(state, definition.location);
+      const { location } = definition;
+      const encounter = location.mode === "dungeon" ? currentStage(state, location) : pickEncounter(state, location);
       const encounterIndex = state.nextEncounterIndex;
       state.nextEncounterIndex += 1;
       const combatInput = encounterInput(state, definition, encounter, encounterIndex);
@@ -727,24 +809,30 @@ function settleCombat(
   const expedition = definition.rules.termination === "death-or-supplies";
   batch.lastEncounter = {
     encounterIndex: fight.encounterIndex, monsterId: fight.monsterId, startedAtMs: fight.startedAtMs, durationMs: result.durationMs,
-    outcome: encounterOutcome(result.outcome), input: combatInput,
+    outcome: encounterOutcome(result.outcome), ...(state.stageIndex === undefined ? {} : { stageIndex: state.stageIndex }),
+    input: combatInput,
   };
   for (const member of state.members) member.resources = characterResources(member.character.id, result.finalResources);
-  const encounter = definition.location.encounters.find(({ monsterId }) => monsterId === fight.monsterId);
+  const { location } = definition;
+  if (location.mode === "dungeon") {
+    settleDungeonStage(state, location, definition, potions, batch, fight, result.outcome, endedAtMs);
+    return;
+  }
+  const encounter = location.encounters.find(({ monsterId }) => monsterId === fight.monsterId);
   requireValue(encounter !== undefined, "phase.monsterId", "encontro ausente na localidade");
   if (result.outcome.kind === "victory" && result.outcome.winner === "players") {
     grantVictory(state, encounter, definition, batch);
   } else {
     if (result.outcome.kind === "draw") batch.totals.draws += 1;
     else batch.totals.defeats += 1;
-    if (definition.location.mode === "trio") {
+    if (location.mode === "trio") {
       const wiped = state.members.every(({ resources }) => resources.hp === 0);
       state.consecutiveFailures = wiped ? state.consecutiveFailures + 1 : 0;
     } else if (!expedition) state.consecutiveFailures += 1;
     if (state.consecutiveFailures >= definition.rules.maxConsecutiveFailures) {
       state.phase = { kind: "ended", atMs: endedAtMs };
       batch.endedAtMs = endedAtMs;
-      if (definition.location.mode === "trio") batch.endReason = "defeat-limit";
+      if (location.mode === "trio") batch.endReason = "defeat-limit";
       return;
     }
   }
@@ -753,6 +841,42 @@ function settleCombat(
     batch.endedAtMs = endedAtMs;
     batch.endReason = "death";
     return;
+  }
+  prepareNextEncounter(state, definition, endedAtMs, potions, batch);
+}
+
+/**
+ * D-291: a vitória concede ouro e drops da etapa, sem XP (D-290), e avança a run. Qualquer outro desfecho
+ * falha a run, que recomeça na primeira etapa. Só a conclusão da run zera as falhas consecutivas.
+ */
+function settleDungeonStage(
+  state: ActivityState, location: DungeonDefinition, definition: PveActivityDefinition, potions: { available: bigint },
+  batch: BatchAccumulator, fight: { monsterId: string }, outcome: CombatOutcome, endedAtMs: number,
+) {
+  const stage = currentStage(state, location);
+  requireValue(stage.monsterId === fight.monsterId, "phase.monsterId", "etapa incompatível");
+  if (outcome.kind === "victory" && outcome.winner === "players") {
+    batch.totals.victories += 1;
+    grantRewards(state, stage, batch);
+    const next = (state.stageIndex ?? 0) + 1;
+    if (next > location.stages.length) {
+      state.stageIndex = 0;
+      state.consecutiveFailures = 0;
+      batch.clears += 1;
+    } else {
+      state.stageIndex = next;
+    }
+  } else {
+    if (outcome.kind === "draw") batch.totals.draws += 1;
+    else batch.totals.defeats += 1;
+    state.stageIndex = 0;
+    state.consecutiveFailures += 1;
+    if (state.consecutiveFailures >= definition.rules.maxConsecutiveFailures) {
+      state.phase = { kind: "ended", atMs: endedAtMs };
+      batch.endedAtMs = endedAtMs;
+      batch.endReason = "defeat-limit";
+      return;
+    }
   }
   prepareNextEncounter(state, definition, endedAtMs, potions, batch);
 }
@@ -800,6 +924,7 @@ function initialState(
     phase: { kind: "ready", atMs: 0 },
     nextEncounterIndex: 0,
     consecutiveFailures: 0,
+    ...(definition.location.mode === "dungeon" ? { stageIndex: 0 } : {}),
     ...(definition.rules.termination === "death-or-supplies" ? { requiresReservedPotions: potions > 0n } : {}),
     random: createRandomState(seed, "pve-activity", definition.location.id),
   };
@@ -819,7 +944,7 @@ export function startPveParty(
   definition: PveActivityDefinition,
 ): PvePartyCheckpoint {
   validatePveActivityDefinition(definition);
-  requireValue(definition.location.mode === "trio", "location.mode", "modo incompatível");
+  requireValue(isParty(definition.location), "location.mode", "modo incompatível");
   const members = orderParty(input.party.map((character: PvePartyCharacter) => createMember(character, character.position, definition)));
   return writePartyCheckpoint(initialState(members, input, definition), definition);
 }
@@ -839,7 +964,8 @@ function advanceActivity(checkpoint: unknown, definition: PveActivityDefinition,
   return { state, batch, rewards: {
     gold: batch.gold,
     loot: Array.from(batch.loot, ([itemId, quantity]) => ({ itemId, quantity })).toSorted((a, b) => (a.itemId < b.itemId ? -1 : 1)),
-    equipmentGrants: [...batch.equipmentGrants],
+    equipmentGrants: batch.equipmentDrops.map(({ definitionId }) => definitionId),
+    equipmentDrops: batch.equipmentDrops.map((drop) => ({ ...drop })),
     consumed: batch.potionsUsed === 0n ? [] : [{ itemId: definition.rules.potion.itemId, quantity: batch.potionsUsed }],
     endedAtMs: batch.endedAtMs,
     totals: { ...batch.totals },
@@ -862,7 +988,7 @@ export function advancePveActivity(checkpoint: unknown, definition: PveActivityD
 }
 
 export function advancePveParty(checkpoint: unknown, definition: PveActivityDefinition, input: PveActivityAdvance): PvePartyBatch {
-  requireValue(definition.location.mode === "trio", "location.mode", "modo incompatível");
+  requireValue(isParty(definition.location), "location.mode", "modo incompatível");
   const { state, batch, rewards } = advanceActivity(checkpoint, definition, input);
   const { endReason, lastEncounter } = batch;
   requireValue((endReason === undefined || endReason === "defeat-limit") && lastEncounter?.input.mode !== "pve-solo",
@@ -874,5 +1000,6 @@ export function advancePveParty(checkpoint: unknown, definition: PveActivityDefi
     })),
     ...(endReason === undefined ? {} : { endReason }),
     lastEncounter: lastEncounter === null ? null : { ...lastEncounter, input: lastEncounter.input },
+    ...(definition.location.mode === "dungeon" ? { clears: batch.clears } : {}),
   };
 }

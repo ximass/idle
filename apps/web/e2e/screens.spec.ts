@@ -27,7 +27,7 @@ test("acesso: entrar e criar conta", async ({ page }) => {
   await page.getByRole("button", { name: "Criar conta" }).last().click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
-  await expect(page.getByRole("main")).toHaveText("");
+  await expect(page.getByRole("heading", { name: "Primeiros passos" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, "03-inicio-vazio");
   await openPrimaryNav(page, "Expedições");
@@ -176,7 +176,7 @@ test("inventário e comparação de item", async ({ page }) => {
   await expectNoHorizontalOverflow(page);
   await capture(page, "09-inventario");
 
-  await page.getByRole("button", { name: /Botas de treino\s*Pés, livre/ }).click();
+  await page.getByRole("button", { name: /Botas de treino\s*Comum\s*\+20 Vida máxima, \+4 Defesa física\s*Pés, livre/ }).click();
   const dialog = page.getByRole("dialog", { name: "Botas de treino" });
   await expectAdaptiveDialog(page, dialog);
   await expect(dialog.getByText("Aldric Pedraferro")).toBeVisible();
@@ -194,7 +194,7 @@ test("equipamento fora do catálogo aparece como indisponível sem afetar o rest
   state.inventory = {
     ...state.inventory,
     unavailableEquipment: [{
-      id: "019ac9f0-0000-7000-8000-000000000031", definitionId: "removed-sword", definitionVersion: "inventory-9.9.9", equipped: null,
+      id: "019ac9f0-0000-7000-8000-000000000031", definitionId: "removed-sword", definitionVersion: "inventory-9.9.9", rarity: "common", equipped: null,
     }],
   };
   await mockApi(page, state);
@@ -245,7 +245,7 @@ test("navegação principal", async ({ page }) => {
   const nav = page.getByRole("navigation", { name: "Principal" });
   const expeditionNav = nav.getByRole("link", { name: "Expedições" });
   const main = page.getByRole("main");
-  await expect(main).toHaveText("");
+  await expect(main.getByRole("heading", { name: "Sua equipe agora" })).toBeVisible();
   await openPrimaryNav(page, "Expedições");
   await expect(page).toHaveURL(/\/expedicoes$/);
   await expect(expeditionNav).toHaveAttribute("aria-current", "page");

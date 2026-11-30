@@ -1,8 +1,8 @@
 # Plano incremental de implementação — RPG Idle Medieval
 
 > Versão do plano: 1.0.0 · 28/11/2026
-> Baseline: `medieval-rpg-projeto.md` v0.23.0 (D-001 a D-289)
-> Estado de implementação: M1.01 a M1.10, M2.01 a M2.09 e M3.01 a M3.03 concluídas.
+> Baseline: `medieval-rpg-projeto.md` v0.26.0 (D-001 a D-293)
+> Estado de implementação: M1.01 a M1.10, M2.01 a M2.09, M3.01 a M3.05 e M3.07 concluídas. A M3.06 aguarda validação com usuários.
 
 ## 1. Objetivo e modo de uso
 
@@ -402,10 +402,11 @@ Passaram typecheck, lint, build, `db:check`, 215 testes do workspace, 28 testes 
 | M3.01 [x] | Aprovar a seleção e a distribuição das 60 habilidades do MVP (D-289) | Seis classes, três caminhos cada; nenhuma alteração estrutural sem decisão registrada |
 | M3.02 [x] | Habilidades completas de referência e especializações; pontos, respec, condições, builds PvE/PvP | Limites de pontos/ranks, requisitos e slots testados; sinergias reais |
 | M3.03 [x] | Atividades em trio, renovação coletiva, posições e regras de derrota | Um ou três participantes, nunca dupla; alterações de build encerrando atividade relevante |
-| M3.04 [ ] | Dungeon Normal e chefes; acesso, sequência de encontros, loot | Trio obrigatório; recompensas e recuperação consistentes em reinícios |
-| M3.05 [ ] | Arena de treinamento e snapshots PvP | Trio/trio sem normalização/consumíveis; HP/MP iniciais completos; treino não gera Elo, XP ou recompensas |
+| M3.04 [x] | Dungeon Normal e chefes; acesso, sequência de encontros, loot (D-290, D-291) | Trio obrigatório; sem XP; recompensas e recuperação consistentes em reinícios; trio fora da dungeon sem novos inícios |
+| M3.05 [x] | Arena de treinamento e snapshots PvP | Trio/trio sem normalização/consumíveis; HP/MP iniciais completos; treino não gera Elo, XP ou recompensas |
 | M3.06 [ ] | Interfaces de estratégia, equipamento, mapa e tutorial inicial | Fluxos principais validados com usuários em desktop/mobile |
-| M3.07 [ ] | Simulações com seis classes e alpha convidada | Solo viável; matriz de 20 composições e relatório de builds/matchups; problemas críticos triados |
+| M3.07 [x] | Simulações com seis classes | Solo viável; matriz de 20 composições e relatório de builds/matchups; problemas críticos triados |
+| M3.08 [x] | Patamar inicial de equipamentos, arma inicial, mãos secundárias, famílias de armas e raridade (D-294 a D-299) | Seis armas iniciais concedidas e equipadas na criação e no backfill; 28 itens novos com loot versionado; habilidades por família; raridade sorteada por fonte na instância; atividades e treinos anteriores reproduzíveis |
 
 **Porta M3.** Validar qualitativamente diversão, progressão e variedade estratégica. D-289 aprova a seleção inicial e a distribuição de quatro ativas, três passivas e três supremas por classe.
 
@@ -572,6 +573,214 @@ A tela de Expedições permite definir posições, reservar poções, acompanhar
 
 **Verificação em 30/11/2026.** Passaram typecheck, lint, build, `db:check`, 274 testes do workspace, 40 com PostgreSQL, três da harness, 120 testes Playwright com API simulada e seis fluxos com API real em 320 e 1280 px. As capturas de formação, combate e renovação foram revisadas em 320, 390, 768, 1280 e 1440 px. `test/pve-party.test.ts` cobre posições, um trio sem Guerreiro, Clérigo ou Paladino, recuperação, empates, eliminação e equivalência entre lotes. `apps/api/test/pve-activity.integration.ts` cobre elegibilidade, reserva, idempotência, corte, liberação coletiva e mudanças de build por modo. A calibração com jogadores segue na M3.07.
 
+**D-290 em 30/11/2026.** Expedições passam a ser sempre individuais e o trio atua somente na dungeon, sem XP. Campos Verdes em trio deixa de aceitar novos inícios na M3.04. O executor `pve-activity-0.1.0-experimental.7` continua registrado para liquidar e reproduzir atividades existentes. O motor de trio, a formação, a reserva compartilhada e a liquidação coletiva da M3.03 servem de base para a dungeon.
+
+### M3.04 — Dungeon Normal
+
+O Covil das Presas (`fang-den`) é a dungeon Normal da Alpha. Exige três personagens livres da conta, de classes distintas, cada um a partir do nível 6, sem item de acesso. O executor `pve-trio:fang-den:pve-dungeon-0.1.0-experimental.1` usa o conteúdo `0.1.0-experimental.10` com o motor `0.1.0-experimental.6`. O prazo fixo de 12 horas começa no início e a renovação é manual, como no trio da M3.03.
+
+Cada run tem três etapas e o chefe, sempre em trio contra trio:
+
+| Etapa | Formação inimiga (frente, meio, retaguarda) | Ouro | Drops |
+| --- | --- | --- | --- |
+| 1 | Lobo do Covil ×3 (nível 6) | 16–27 | 5 peles 80%, poção 25% |
+| 2 | Javali Cerdas-de-Ferro (elite, nível 7), Lobo do Covil ×2 | 21–37 | 4 presas 80%, 2 peles 80%, poção 25% |
+| 3 | Javali Cerdas-de-Ferro ×2, Lobo do Covil | 27–43 | 5 presas 80%, 3 peles 60%, poção 30% |
+| Chefe | Presa Ancestral (nível 9), Lobo do Covil ×2; limite de 120 s | 80–134 | 2 fragmentos e 3 presas garantidos, poção 50%, Amuleto de presas 10%, Elmo da Presa Ancestral 6% |
+
+O Javali Cerdas-de-Ferro usa um sangramento periódico. A Presa Ancestral alterna uma investida que atordoa a retaguarda e um golpe em área. As três são habilidades de monstro. O catálogo `inventory-0.1.0-experimental.3` acrescenta o fragmento e os dois equipamentos. As concessões novas usam essa versão, e as anteriores continuam válidas.
+
+`advancePveParty` aceita o modo `dungeon`. O checkpoint guarda `stageIndex`, e o encontro registrado informa a etapa. As etapas não consomem o PRNG para escolher o encontro. Cada vitória sorteia ouro e drops da etapa, sem XP (D-290). A vitória sobre o chefe conclui a run, soma `clears`, volta à primeira etapa e zera as falhas consecutivas. Uma eliminação total ou um empate falha a run e volta à primeira etapa. As vitórias em etapas não zeram a contagem: três runs fracassadas seguidas encerram a atividade com `defeat-limit`. Entre etapas e entre runs, valem a reserva compartilhada de poções, o descanso por limiar e os 120 s do nocauteado, como na M3.03.
+
+**Hipóteses experimentais.** O empate com sobreviventes falha a run e conta como falha para evitar um impasse indefinido contra o chefe. A ausência de chave, o nível mínimo, as formações, os atributos dos monstros, o limite de 120 s do chefe e as recompensas são parâmetros da Alpha. A arte dos novos monstros reaproveita as bases de lobo e javali até a M4.06.
+
+**D-290 na interface e na API.** `GET /activities/locations` publica apenas a dungeon como localidade em trio, com `dungeon.stages`. Campos Verdes em trio responde 404 a novos inícios e o executor anterior continua liquidando e reproduzindo. A tela de Expedições oferece "Entrar na dungeon" e "Repetir dungeon". O detalhe, intitulado Dungeon, mostra a etapa atual, o chefe e as runs concluídas no lugar da XP. A renovação coletiva só repete o trio quando a localidade anterior ainda aceita inícios. Caso contrário, renova os três em expedições solo.
+
+**Calibração (D-292).** O comando abaixo compara a dungeon com expedições solo de Campos Verdes (`pve-activity-0.1.0-experimental.6`) dos mesmos personagens, no mesmo nível, por personagem-hora. Cada amostra cobre as 20 composições sem repetir classe e as seis classes no solo. Os personagens usam `soloReferenceBuilds` em rank 1, sem pontos livres, equipamento ou poções. As sementes seguem `simulator-activity-seed-v1` por localidade e composição ou classe. Itens contam as unidades de pilhas mais os equipamentos. Na expedição solo, o personagem sobe de nível durante as 12 horas; na dungeon, não.
+
+```sh
+pnpm --silent --filter @medieval-rpg/simulator start --activity dungeon-vs-solo --level 8 --hours 12 --seed m3-dungeon
+```
+
+| Nível | Semente | Ouro | Itens | Equipamentos | Runs por hora | Encerradas antes do prazo |
+| --- | --- | --- | --- | --- | --- | --- |
+| 6 | `m3-dungeon` | 1,62× | 1,64× | 1,55× | 10,9 | 2 de 20 |
+| 8 | `m3-dungeon` | 2,00× | 1,98× | 1,92× | 14,4 | 0 |
+| 10 | `m3-dungeon` | 2,28× | 2,26× | 2,23× | 17,4 | 0 |
+| 6 | `m3-dungeon-validacao` | 1,61× | 1,61× | 3,30× | 10,8 | 3 de 20 |
+| 8 | `m3-dungeon-validacao` | 1,99× | 1,95× | 4,05× | 14,4 | 0 |
+| 10 | `m3-dungeon-validacao` | 2,27× | 2,23× | 4,62× | 17,4 | 0 |
+
+A meta de 2× foi ajustada no nível 8, no meio da faixa de 6 a 10. A média dos três níveis fica em 1,97× para ouro e 1,96× para itens. O retorno da dungeon cresce com o nível porque os monstros têm nível fixo e as runs ficam mais rápidas. A razão de equipamentos varia entre sementes porque as botas solo caem com 0,5% de chance. Entre composições, a razão de ouro no nível 8 vai de 1,25× (Ladino, Clérigo e Paladino) a 3,02× (Guerreiro, Ladino e Clérigo). As falhas se concentram em composições com Clérigo e Paladino, e no nível 6 Mago, Clérigo e Paladino encerrou antes do prazo. Na amostra de diagnóstico de 2 horas, todas as falhas ocorreram no chefe. Cada comparação de 12 horas leva de 8 a 11 s em Node.js 26. A dispersão entre composições e o efeito de pontos livres, ranks e equipamento seguem na M3.07 e na economia da M4.07.
+
+**Verificação em 30/11/2026.** Passaram typecheck, lint, build, `db:check`, 282 testes do workspace, 40 com PostgreSQL em três execuções seguidas (uma execução anterior falhou uma vez no teste de migrations concorrentes e não reproduziu), duas da harness (o teste do Codex CLI foi ignorado por ausência da ferramenta), 120 testes Playwright com API simulada e seis fluxos com API real em 320 e 1280 px. As capturas da entrada e do combate na dungeon foram revisadas em 320, 390, 768, 1280 e 1440 px. `test/simulator.test.ts` cobre a comparação reproduzível e as validações do CLI. `test/pve-dungeon.test.ts` cobre ordem fixa das etapas, repetição da run, ausência de XP, fragmento por conclusão, limite do chefe, equivalência entre lotes, falha por eliminação e por empate, limite de falhas e validação. `apps/api/test/pve-activity.integration.ts` cobre lista de localidades, 404 para o trio de Campos Verdes, nível mínimo, reserva, idempotência, ausência de XP na liquidação, corte, liberação e prazo. O fluxo com API real usa uma variante de teste de nível mínimo 1 em `apps/api/test/e2e-server.mjs`.
+
+### M3.05 — Arena de treinamento
+
+**D-293 em 30/11/2026.** A arena de treinamento oferece somente trios de referência do conteúdo; não haverá treinamento contra outras contas, que só se enfrentam na arena ranqueada da M4.04. A conta guarda os 20 treinos mais recentes e espera 10 s entre dois treinos. A tela Arena cobre formação, escolha do adversário, resultado, histórico e replay.
+
+A conta salva uma formação única de arena (`arena_configurations`, migração `0009_arena_training`) com três personagens próprios e ativos, um por posição. A formação usa revisão otimista. As habilidades vêm da build PvP de cada personagem e o equipamento é o atualmente equipado. Não há equipamento virtual por configuração.
+
+`createPvpTrioInput` monta os dois trios a partir do nível, dos pontos alocados, dos modificadores de equipamento e da build ranqueada. Os snapshots começam com HP e MP máximos e não aceitam consumíveis nem normalização. A entrada é ordenada por posição e validada antes de simular. `simulatePvpMatch` exige o prazo das regras. As regras `pvp-training-0.1.0-experimental.1` usam o conteúdo `0.1.0-experimental.10` com o motor `0.1.0-experimental.6` e prazo de 180 s. O empate no prazo é aprovado; a eliminação mútua também empata, como no motor da M1.06.
+
+O adversário de referência escolhe três classes distintas, uma por posição, e um nível de 1 a 100. Cada membro usa `soloReferenceBuilds` em rank 1, sem pontos livres nem equipamento, como na calibração da M3.04. O limite de 100 é técnico e não é limite de design.
+
+O servidor captura o trio sob o lock da conta, simula fora da transação e grava a partida numa segunda transação, sob o lock da formação. Nessa transação, revalida a chave idempotente e o intervalo. `arena_training_matches` guarda a entrada imutável com a semente, as versões, o adversário, a aparência do equipamento, o desfecho e a duração. A mesma chave devolve a mesma partida e outra intenção com a mesma chave responde `409`. A falha técnica responde `503` e não grava partida. O replay é reproduzido no servidor e confere desfecho e duração. A resposta não inclui semente, condições ou prioridades. O treino não altera atividades, recursos, XP, ouro, itens ou rating, e personagens em expedição ou dungeon podem treinar.
+
+**Hipóteses experimentais.** Prazo de 180 s, intervalo de 10 s e retenção de 20 partidas (parâmetros de D-293), faixa de nível e builds dos adversários de referência. A interface calcula a espera a partir de `trainingAvailableInMs`, para não depender do relógio do navegador. Abaixo de 768 px, a Arena fica no menu Mais, porque a barra inferior comporta quatro seções e Mais em 320 px.
+
+**Verificação em 30/11/2026.** Passaram typecheck, lint, build, `db:check`, 292 testes do workspace, 44 com PostgreSQL (três execuções seguidas do arquivo da arena), 135 testes Playwright com API simulada e oito fluxos com API real em 320 e 1280 px. As capturas de formação, treino, replay e estado sem trio foram revisadas em 320, 390, 768, 1280 e 1440 px. `test/pvp-match.test.ts` cobre recursos iniciais, equipamento, ordem por posição, diferença de nível sem normalização, validações, imutabilidade, determinismo, trace, espelhamento de lados, empate no prazo e as 20 composições de referência nos níveis 1 e 30. `apps/api/test/arena.integration.ts` cobre propriedade, revisão e concorrência da formação, snapshots com build PvP e equipamento, ausência de efeitos sobre PvE e economia, privacidade do replay, idempotência, intervalo sob concorrência, retenção e personagem excluído. Numa execução completa da suíte, `replay do último combate` falhou por tempo em duas larguras e passou na seguinte. A falha também ocorre com o `ReplayView` anterior: em 4x, o replay de teste termina antes do clique em "Ir ao resultado". A replicação das 20 composições em PvP fica na M3.07.
+
+### M3.06 — Interfaces de estratégia, equipamento, mapa e tutorial
+
+**Estado em 30/11/2026.** Interfaces implementadas e verificadas com testes automatizados e revisão de capturas. O critério de aceite exige validação com usuários em desktop e mobile, ainda não realizada; a tarefa continua aberta até essa rodada.
+
+- **Mapa (D-222).** A tela Expedições abre com um mapa em pixel art (SVG gerado em `apps/web/src/content/world-map.ts`) e um marcador por localidade, com os personagens em atividade sobre cada uma. O marcador abre um diálogo adaptativo com grupo, nível mínimo, recompensas, duração, envio de personagem (passo seguinte reutiliza `ActivityStartForm`) ou formação do trio, encontros e chances de drop. `GET /activities/locations` passa a publicar `encounters`, derivados da definição versionada do executor (`describeEncounters` em `apps/api/src/activities/pve-runner.ts`): monstros e níveis, XP, faixa de ouro e drops por vitória. Nas expedições, `chanceBps` é a parcela truncada do peso do encontro; na dungeon, as etapas vêm em ordem fixa, com `stage`, `boss` e XP zero (D-290). Drops de 100% aparecem como garantidos (seção 13.5).
+- **Estratégia (D-220, D-221).** A aba Habilidades agrupa o catálogo nos três caminhos da classe, em três colunas quando o painel tem ao menos 42rem e empilhado abaixo disso. Cada habilidade mostra tipo, nível exigido, rank em texto e em marcadores e em quais configurações está equipada. A configuração de combate mostra a ordem de ações com condições, os contadores 3/1 de ativas e suprema e os dois espaços de passivas.
+- **Equipamento (D-218).** Inventário em grade e comparação já existiam; os blocos de equipamento passam a listar os modificadores.
+- **Tutorial inicial.** A tela Início traz o guia Primeiros passos (recrutar, expedição, atributos, habilidade, trio, dungeon, arena) e o estado da equipe. Cada passo é concluído pelo estado confirmado da conta, sem regra nova nem recompensa (`apps/web/src/tutorial.ts`). O navegador guarda só os passos já concluídos e a preferência de ocultar o guia; sem armazenamento, o progresso é recalculado.
+
+**Hipóteses experimentais.** Geografia, posições e terreno do mapa são ilustrativos e sem significado mecânico. A ordem e os textos dos passos do tutorial, o truncamento da parcela dos encontros e o limite de 42rem para as colunas são escolhas de interface a validar com usuários. Raridades não existem no catálogo e não foram exibidas.
+
+**Verificação em 30/11/2026.** Passaram typecheck, lint, build, `db:check`, 296 testes do workspace (incluindo `apps/web/src/tutorial.test.ts`), 155 testes Playwright com API simulada nas cinco larguras (`e2e/world.spec.ts`, `e2e/home.spec.ts` e `e2e/skills.spec.ts` novos ou ampliados) e oito fluxos com API real em 320 e 1280 px. As capturas do mapa, dos diálogos de localidade e dungeon, do tutorial, das habilidades e do inventário foram revisadas em 320, 390, 768 e 1280 px. Com PostgreSQL, 43 de 44 testes passaram; `apps/api/test/pve-activity.integration.ts` e `vertical-slice-flow.integration.ts` cobrem a nova projeção das localidades. O teste da arena `treino usa snapshots reais…` falha só na suíte completa, porque compara `game.character_resources` de todas as contas enquanto outros arquivos rodam em paralelo; isolado, o arquivo passa.
+
+### M3.07 — Simulações com seis classes
+
+**Ferramentas em 30/11/2026.** O simulador ganhou dois relatórios e perfis de build para as atividades. Todos usam o Game Engine com os mesmos executores da API e a derivação `simulator-activity-seed-v1`.
+
+```sh
+pnpm --silent --filter @medieval-rpg/simulator start --activity solo-career --hours 24 --session-minutes 60 --profile planned --variant 1 --seed m3.07-solo --runs 0
+pnpm --silent --filter @medieval-rpg/simulator start --activity solo-career --hours 1 --profile planned --variant 1 --seed m3.07-encounters --runs 200
+pnpm --silent --filter @medieval-rpg/simulator start --activity pvp-matrix --level 10 --runs 50 --profile planned --variant 1 --seed m3.07-pvp
+pnpm --silent --filter @medieval-rpg/simulator start --activity dungeon-vs-solo --level 8 --profile planned --variant 1 --seed m3-dungeon
+```
+
+- **Perfis** (`apps/simulator/src/builds.ts`). `reference` repete a M3.04 e o adversário da arena: três ativas de rank 1, sem pontos livres nem equipamento. `planned` gasta os pontos do nível. Aprende primeiro as ativas incondicionais, depois as condicionais, as duas passivas da variante e a suprema a partir do nível 7. Os pontos restantes sobem as ativas em rodízio. Os pontos livres seguem a proporção do crescimento da classe. `equipped` acrescenta as botas, o amuleto e o elmo permitidos no nível. As variantes 1 a 3 são as builds `pve-mvp-build-<classe>-<n>` da M3.02, com a suprema na primeira prioridade.
+- **`solo-career`** simula cada classe desde o nível 1 em expedições consecutivas de Campos Verdes (`pve-activity-0.1.0-experimental.6`). Cada sessão recomeça com XP, HP e MP da anterior e com a build do nível atual. Uma morte encerra a sessão e a seguinte começa no mesmo instante, com a recuperação do motor. Com `--runs` acima de zero, o relatório amostra encontros isolados com recursos cheios nos níveis 1, 4, 7 e 10.
+- **`pvp-matrix`** executa os 20 × 20 pares ordenados de trios sem classe repetida com as regras `pvp-training-0.1.0-experimental.1`. Cada composição joga como atacante e como defensora contra todas, incluindo o espelho, com semente própria por par e partida. As classes ocupam frente, meio e retaguarda na ordem do catálogo. O relatório traz vitórias, empates por prazo e por eliminação mútua, pontuação esperada, duração, parcela de controle e métricas por classe.
+- **`dungeon-vs-solo`** aceita `--profile` e `--variant`. Sem esses parâmetros, reproduz a tabela da M3.04 (2,00×, 1,98×, 1,92× e 14,4 runs por hora no nível 8).
+
+**Progressão solo.** Foram 48 trajetórias de 24 horas, com sessões de 60 minutos e as sementes `m3.07-solo` e `m3.07-solo-validacao`. Cobriram as três variantes de `planned` e a variante 1 de `equipped`. As duas sementes chegaram aos mesmos níveis finais. Houve quatro mortes, uma em cada trajetória: Arqueiro (variante 2), Clérigo (variante 3), Clérigo (variante 1, validação) e Guerreiro (variante 3, validação). A tabela mostra o desvio de XP por hora em relação à média das classes, na semente principal.
+
+| Classe | Nível final (v1 / v2 / v3 / equipado) | Horas até o nível 10 (v1) | XP/h v1 | XP/h v2 | XP/h v3 | XP/h equipado |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Guerreiro | 14 / 12 / 13 / 15 | 8 | +7,5% | **−23,2%** | −3,1% | +7,6% |
+| Arqueiro | 14 / 13 / 13 / 14 | 8 | −1,4% | −10,6% | +3,9% | −5,0% |
+| Mago | 15 / 14 / 14 / 15 | 7 | +19,0% | +13,8% | **+30,1%** | +14,9% |
+| Ladino | 14 / 13 / 13 / 14 | 8 | −0,8% | −16,0% | −4,0% | −4,2% |
+| Clérigo | 14 / 14 / 12 / 15 | 10 | +1,2% | +19,7% | −18,5% | +12,2% |
+| Paladino | 13 / 14 / 13 / 13 | 11 | **−25,5%** | +16,2% | −8,4% | **−25,5%** |
+
+Nos encontros isolados (200 por monstro, variante 1), todas as classes venceram de 97% a 100% no nível 1. A mediana ficou entre 7,1 e 12,0 s, e o Clérigo perdeu em média 71% do HP contra o Javali. A partir do nível 7, Arqueiro e Ladino derrotam o Lobo com mediana de 1,2 a 1,6 s. No nível 10, todas as medianas ficam entre 1,2 e 7,9 s, porque os monstros de Campos Verdes têm nível fixo.
+
+**Efeito da suprema no solo.** Nível 8, 12 horas, semente `m3-dungeon`, variante 1, ouro por hora em Campos Verdes:
+
+| Classe | Referência | Planejada | Sem suprema | Suprema por último |
+| --- | ---: | ---: | ---: | ---: |
+| Guerreiro | 422 | 397 | 436 | 425 |
+| Arqueiro | 545 | 391 | 586 | 583 |
+| Mago | 616 | 477 | 821 | 821 |
+| Ladino | 531 | 389 | 575 | 481 |
+| Clérigo | 289 | 411 | 349 | 407 |
+| Paladino | 394 | 289 | 557 | 458 |
+
+**Matriz PvP.** Cada configuração teve 50 partidas por par ordenado, ou 20.000 partidas, sem falha técnica nem empate por prazo. A pontuação esperada vale 1 por vitória e 0,5 por empate. A média do lado atacante ficou entre 0,494 e 0,504 em todas as configurações.
+
+| Configuração | p50 / p95 (s) | Empates | Controle | Pontuação mín.–máx. | Acima de 65% | Arqueiro, Mago e Ladino |
+| --- | --- | ---: | ---: | --- | ---: | ---: |
+| Referência, nível 10 | 11,9 / 23,7 | 1,7% | 1,2% | 0,10–0,88 | 5 | 0,83 |
+| Referência, nível 30 | 7,7 / 18,3 | 1,8% | 1,2% | 0,08–0,91 | 5 | 0,76 |
+| Planejada v1, nível 10 | 7,9 / 21,7 | 1,7% | 1,0% | 0,12–0,84 | 4 | 0,82 |
+| Planejada v1, nível 10, validação | 7,9 / 21,7 | 1,9% | 1,0% | 0,12–0,86 | 4 | 0,81 |
+| Planejada v2, nível 10 | 6,8 / 11,9 | 2,8% | 4,5% | 0,12–0,88 | 5 | 0,53 |
+| Planejada v3, nível 10 | 8,6 / 17,8 | 1,1% | 0,9% | 0,07–0,96 | 5 | 0,44 |
+| Planejada v1, nível 30 | 5,0 / 13,8 | 2,5% | 0,8% | 0,11–0,78 | 7 | 0,69 |
+| Equipada v1, nível 10 | 12,3 / 29,0 | 1,2% | 1,2% | 0,08–0,82 | 5 | 0,78 |
+
+A semente principal foi `m3.07-pvp` e a de validação, `m3.07-pvp-validacao`. A última coluna é a única composição sem Guerreiro, Clérigo ou Paladino. A pontuação média das composições que incluem cada classe foi:
+
+| Configuração | Guerreiro | Arqueiro | Mago | Ladino | Clérigo | Paladino |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Referência, nível 10 | 0,58 | 0,64 | 0,53 | 0,49 | 0,33 | 0,42 |
+| Planejada v1, nível 10 | 0,47 | 0,62 | 0,61 | 0,47 | 0,47 | 0,36 |
+| Planejada v2, nível 10 | 0,37 | 0,46 | 0,44 | 0,63 | 0,62 | 0,49 |
+| Planejada v3, nível 10 | 0,67 | 0,61 | 0,38 | 0,45 | 0,38 | 0,50 |
+| Planejada v1, nível 30 | 0,58 | 0,58 | 0,57 | 0,48 | 0,43 | 0,36 |
+
+As composições dominantes mudam com a variante. Na v1, Arqueiro, Mago e Clérigo chegou a 0,84. Na v2, Ladino, Clérigo e Paladino chegou a 0,88. Na v3, Guerreiro, Arqueiro e Paladino chegou a 0,96. Na referência e na v1, nos níveis 10 e 30, ao menos duas das três piores composições reúnem Clérigo e Paladino, com pontuação de 0,08 a 0,26. Nas respostas a cura e barreiras (v1, nível 10), o Clérigo curou 16,9 HP/s e o Paladino absorveu 3,1 de dano por segundo. Os demais absorveram até 2,0. O controle ocupou no máximo 4,9% do tempo dos combatentes. As métricas do motor não separam esquivas de erros e, por isso, a evasão não foi medida isoladamente.
+
+**Dungeon com builds.** Nível 8, 12 horas, semente `m3-dungeon`:
+
+| Perfil | Ouro | Itens | Runs por hora | Ouro por composição | Composições com run fracassada |
+| --- | ---: | ---: | ---: | --- | ---: |
+| Referência | 2,00× | 1,98× | 14,4 | 1,24×–2,98× | 4 |
+| Planejada v1 | 3,49× | 3,46× | 21,4 | 2,34×–4,19× | 0 |
+| Equipada v1 | 3,57× | 3,53× | 22,7 | 3,04×–4,05× | 0 |
+
+**Triagem.** Nenhuma falha técnica ocorreu em 160.000 partidas PvP, 48 trajetórias solo e 60 atividades de dungeon. Os problemas abaixo são de balanceamento. As correções alteram coeficientes e conteúdo e dependem de decisão antes de uma nova versão.
+
+| # | Severidade e destino | Problema | Evidência | Encaminhamento proposto |
+| --- | --- | --- | --- | --- |
+| 1 | Alta; bloqueia a M4.04 | Partidas PvP muito curtas | p50 de 5,0 a 12,3 s e p95 de até 29 s, ante a referência de 30 a 90 s. O nível 30 encurta as partidas. | Decidir a durabilidade no PvP, por exemplo com um multiplicador de HP ou mitigação própria da arena. Recalibrar com esta matriz antes da arena ranqueada. |
+| 2 | Alta; bloqueia a M4.04 e a M4.05 | Composições dominantes | De 4 a 7 composições acima de 65% em todas as configurações; pontuação de 0,07 a 0,96. A variante de build troca quem domina. | Calibrar supremas e passivas por classe contra a matriz. Repetir v1 a v3 e a referência com duas sementes. |
+| 3 | Alta; calibração da Alpha | A suprema na primeira prioridade piora o solo | No nível 8, a build com suprema rende de 32% a 48% menos ouro por hora que a mesma build sem ela para Arqueiro, Mago, Ladino e Paladino, e de 23% a 28% menos que a referência. O Clérigo ganha com Milagre Divino condicional. | Decidir entre reduzir o custo percentual de mana das supremas e orientar a ordem ou a condição na interface. Também cabe mudar a build planejada. |
+| 4 | Média; M4.07 | Dispersão solo acima de 20% | Paladino −25,5% (v1 e equipada), Guerreiro −23,2% (v2), Mago +30,1% (v3). Clérigo de −18,5% a −19,8% (v3). | Ajustar dano e sustentação por classe junto à economia, mantendo a viabilidade solo. |
+| 5 | Média; M4.07 | A razão de D-292 depende das builds | 2,00× com referência; 3,49× com a planejada e 3,57× com a equipada, no nível 8. | Recalibrar a meta com builds representativas antes da simulação econômica. |
+| 6 | Baixa; M4.06 | Encontros comuns curtos com níveis altos | Medianas de 1,2 a 1,6 s para Arqueiro e Ladino a partir do nível 7, ante a referência de 5 a 20 s. | Resolver com as regiões e monstros de nível maior da M4.06. |
+
+Os demais indicadores ficaram dentro das referências do plano. O controle médio ficou abaixo de 25%. Os empates ficaram entre 1,1% e 2,8%, todos por eliminação mútua, abaixo de 5%. Os lados ficaram simétricos, e as seis classes chegaram ao nível 12 ou mais em 24 horas de expedições solo.
+
+**Hipóteses experimentais.** A ordem de aprendizado, a distribuição proporcional dos pontos livres e a formação na ordem do catálogo são hipóteses da simulação. Também são hipóteses a suprema na primeira prioridade, as sessões de 60 minutos com reinício imediato e o equipamento completo. Não são recomendações de build nem regras do jogo. O nível de PvP de referência (10 e 30) não representa a população de jogadores.
+
+**Verificação em 30/11/2026.** Passaram typecheck, lint, build e 305 testes do workspace. `test/six-classes.test.ts` cobre pontos e ranks monotônicos nos níveis 1 a 40 e a distribuição dos pontos livres. Cobre também o equipamento por nível, a equivalência entre a referência e o adversário da arena e a progressão solo reproduzível. Inclui ainda encontros isolados, a conservação da pontuação na matriz 20 × 20, a comparação da dungeon com perfis e as validações do CLI. Em Node.js 26, cada matriz de 20.000 partidas levou de 40 a 54 s. Cada conjunto de seis trajetórias de 24 horas levou de 27 a 35 s.
+
+### M3.08 — Patamar inicial de equipamentos e arma inicial
+
+D-294 concede a cada personagem novo a arma inicial da classe como instância real do inventário, já equipada na mão principal: Espada de treino, Arco de treino, Cajado de aprendiz, Adaga de treino, Maça de acólito e Maça de iniciado. A criação adquire o lock econômico da conta e registra a operação `assets`/`starter-weapon`, com o ID do personagem como chave, a concessão e o equipamento. A migração `0010_starter_weapons` aplica a mesma operação, com a mesma impressão digital, aos personagens ativos sem arma. Ela não altera as revisões das builds, porque o perfil de combate não muda. Sem arma equipada, o ataque básico continua usando o perfil da arma inicial.
+
+O catálogo `inventory-0.1.0-experimental.4` (`gearInventoryContent`, agora `currentInventoryContent`) mantém as definições anteriores e acrescenta 25 itens de raridade Comum. São eles:
+
+- as três armas iniciais que faltavam;
+- seis armas de patamar 2 no nível 6: Machado de ferro, Espada longa de ferro (Guerreiro e Paladino), Arco de caçador, Cajado rúnico, Adaga de aço e Maça de ferro (Clérigo e Paladino);
+- o Escudo de madeira (Guerreiro e Paladino, nível 6);
+- armaduras pesada, leve e de tecido para cabeça, peito, pernas e pés, nos níveis 2 a 4;
+- Anel de cobre, Pingente de presa de javali e Anel de prata, universais.
+
+Com isso, cada classe tem pelo menos duas armas e peças para todos os slots, exceto a mão secundária, até o nível 6. O comportamento de duas mãos segue indefinido, por isso o escudo é restrito a classes de armas de uma mão.
+
+`mvp-gear.ts` define o conteúdo `0.1.0-experimental.11`, com os perfis das armas novas. Habilidades restritas a uma arma inicial aceitam a arma da mesma família: arco, adaga e cajado. As novas regras são `pve-activity-0.1.0-experimental.8` em Campos Verdes, `pve-dungeon-0.1.0-experimental.2` no Covil das Presas e `pvp-training-0.1.0-experimental.2` na arena. Campos Verdes passa a dropar armaduras de patamar 1, anel e colar. O Covil acrescenta armaduras na terceira etapa e armas de patamar 2, escudo e anel no chefe. O executor anterior do Covil fica aposentado e só liquida e reproduz runs existentes. A arena reproduz treinos antigos pela versão gravada. Os exports anteriores usados pela M3.07 (`mvpDungeon*`, `fangDen`, `greenFields`, `mvpAlpha*`, `mvpArenaTraining`, `dungeonInventoryContent`) não mudaram.
+
+**Hipóteses experimentais.** Atributos, níveis mínimos, perfis das armas e chances de drop são experimentais. Na medição de referência (builds de referência, 30 expedições de 12 h no nível 4 e 10 dungeons de 12 h no nível 8), o resultado foi de 0,99 equipamento por personagem-hora na expedição e 1,80 na dungeon. Calibrar o valor e a proporção junto à M4.07 e à revisão de D-292. A compatibilidade de habilidades por família de arma, a raridade nas instâncias e a arte própria das armas novas continuam pendentes. As armas de patamar 2 reutilizam o desenho da família no sprite.
+
+**Verificação em 30/11/2026.** Passaram typecheck, lint (biome), build e 313 testes do workspace, inclusive `test/gear-content.test.ts`. Esse teste cobre a validação do conteúdo, das localidades e da arena, as armas iniciais e a preservação dos catálogos e das versões anteriores. Cobre também a cobertura de slots por classe, as famílias de armas, as armas de patamar 2 em expedição e dungeon e os rótulos da interface. Os 46 testes com PostgreSQL passaram duas vezes seguidas. Eles incluem a concessão nas seis classes, a devolução ao excluir o personagem e a migração aplicada a um personagem sem arma, com a impressão digital da criação. Passaram 155 testes do Playwright com a API simulada. Com a API real, os oito fluxos passaram, mas o fluxo `vertical-slice` em 1280 px só passou isolado. Na execução conjunta, ele esbarra no limite de tentativas de login ("Muitas tentativas seguidas").
+
+#### Pendências resolvidas em 30/11/2026
+
+Após a primeira entrega, D-295 a D-297 fecharam as pendências registradas acima. A regra de duas mãos, a restrição das habilidades por família e a raridade da instância deixaram de estar em aberto.
+
+- **Mãos secundárias (D-295).** Entram a Aljava de couro (Arqueiro) e o Livro de encantamentos (Mago e Clérigo), ambos no nível 6 e com 3% de chance no chefe do Covil, como o escudo. O catálogo `inventory-0.1.0-experimental.4` passa a ter 27 itens novos. O Ladino segue sem mão secundária.
+- **Famílias (D-296).** `WeaponProfile.family` e `SkillDefinition.allowedWeaponFamilies` entram em `game-types`. A validação recusa a restrição por ID e por família ao mesmo tempo, listas vazias e famílias sem arma no catálogo. `skillAcceptsWeapon` decide a compatibilidade. O conteúdo `0.1.0-experimental.11` troca a restrição por ID pela família da arma inicial. Essa versão ainda não tinha sido publicada nem commitada, por isso foi alterada no lugar. Os conteúdos anteriores continuam com `allowedWeaponIds` e o mesmo resultado, sem nova versão do motor. A API valida builds e descreve habilidades com `currentCombatContent` (`mvpGearContent`), e não mais com `mvpAlphaContent`. Antes disso, um Arqueiro com Arco de caçador não conseguiria salvar a build. `GET /characters/:id/skills` publica `allowedWeaponFamilies` e os IDs resolvidos. A interface descreve o requisito pela família ("Usa cajados").
+- **Raridade (D-297).** A migração `0011_equipment_rarity` cria `equipment_rarity` e a coluna `rarity` (padrão `common`) em `equipment_instances`. As concessões gravam Comum explicitamente. O inventário publica a raridade. O cartão e o diálogo do item mostram o nome da raridade com a cor da seção 14C, em tokens `--color-rarity-*`.
+- **Arte.** Machado de ferro, Espada longa de ferro, Cajado rúnico, Maça de ferro, Escudo de madeira e Livro de encantamentos ganharam sprites derivados da arte existente. `characterLayers` desenha a mão secundária à frente do corpo, na mão traseira dos três corpos.
+
+**Pendências.** A aljava, o arco e a adaga só aparecem quando houver corpos de Arqueiro e Ladino. O rig Spine do Mago no replay continua mostrando o cajado de aprendiz para o Cajado rúnico e não desenha o livro. Ficam também em aberto a mão secundária do Ladino, o sorteio de raridade por fonte e os intervalos de modificadores por raridade.
+
+**Verificação em 30/11/2026.** Passaram typecheck, lint (biome), build e 315 testes do workspace. Os 47 testes com PostgreSQL passaram três vezes seguidas, e `db:check` passou. Também passaram 155 testes do Playwright com a API simulada e os oito fluxos com a API real. A integração cobre um Arqueiro de nível 6 com Arco de caçador e aljava que aprende Disparo Preciso e salva a build PvE. O teste de arena aceitava só `[200, 409]` na corrida entre dois `configure`. Ele passou a aceitar também `[200, 200]`, que ocorre quando o pedido idempotente chega primeiro. As capturas do inventário e do diálogo de item foram revisadas em 320 e 1280 px.
+
+#### Segunda rodada de pendências, 30/11/2026
+
+D-298 e D-299 fecharam a mão secundária do Ladino e a raridade experimental.
+
+- **Bolsa de venenos (D-298).** Mão secundária do Ladino no nível 6, só com chance de crítico e evasão, com 3% de chance no chefe do Covil. O catálogo `inventory-0.1.0-experimental.4` passa a ter 28 itens novos.
+- **Sorteio de raridade (D-299).** `ActivityDrop` aceita `rarityWeights`, com cinco pesos em BPS que somam 10.000, e o motor só sorteia quando eles existem. Por isso, os executores anteriores mantêm a mesma sequência do PRNG. O batch ganha `equipmentDrops`, na mesma ordem de `equipmentGrants`, que continua servindo ao simulador e aos relatórios. A liquidação confere a correspondência e concede cada instância com a raridade sorteada. `applyAssetChanges` aceita um ID (Comum) ou `{ definitionId, rarity }`. Concessões Comuns mantêm a forma anterior da impressão digital, então as liquidações refeitas por executores antigos não entram em conflito.
+- **Atributos por raridade.** `equipmentModifiers` aplica `rarityBonusBps` do catálogo (+15% por nível) aos modificadores da definição, truncando em direção a zero. O perfil de combate e o inventário usam os valores da instância. As armas de patamar 2 ganharam atributos base, para que a raridade também tenha efeito nelas.
+- **Versões.** Os pesos e os atributos das armas entraram no lugar em `0.1.0-experimental.11`, `pve-activity-0.1.0-experimental.8`, `pve-dungeon-0.1.0-experimental.2` e `inventory-0.1.0-experimental.4`. Essas versões ainda não foram publicadas nem commitadas.
+- **Arte.** Paladino, Arqueiro e Ladino ganharam corpos derivados do Guerreiro e deixaram de usar o corpo do Guerreiro como substituto. Arcos, adagas, Maça de iniciado, aljava (nas costas) e bolsa de venenos (na mão traseira) também ganharam sprites. O rig Spine do Mago, carregado só em avaliação, ganhou o Cajado rúnico e o slot `off-hand` com o livro.
+
+**Pendências.** Modificadores aleatórios por instância, itens Lendários, sorteio no crafting e intervalos por raridade seguem para a Marco 4 (M4.01, M4.06 e M4.07). Lá também devem ser calibrados os pesos e o bônus junto com a economia. A taxa de equipamentos por personagem-hora medida na primeira rodada não mudou de expectativa, mas não foi remedida após o sorteio adicional.
+
+**Verificação em 30/11/2026.** Passaram typecheck, lint (biome), build e 318 testes do workspace, entre eles `test/gear-content.test.ts` (sorteio determinístico, pesos inválidos, escala por raridade) e `test/mage-rig-assets.test.ts`. Os 49 testes com PostgreSQL passaram duas vezes seguidas, e `db:check` passou. A integração cobre uma concessão Rara com atributos ampliados no inventário e no personagem, a impressão digital legada das Comuns e a liquidação de uma atividade com drop Raro garantido. Também passaram 155 testes do Playwright com a API simulada e os oito fluxos com a API real. A captura do replay da arena mostra os corpos novos dos adversários de referência.
+
 ## 6. Marco 4 — Beta fechada
 
 | ID / estado | Entrega | Critério de aceite |
@@ -641,4 +850,4 @@ Formato sugerido de registro: `ID | estado | evidência (comandos/arquivos) | pe
 
 Não implementar monetização, loja, assinaturas, passe, pagamentos, temporadas e reset sazonal, guildas, torneios, chat, amigos, mensagens, eventos mundiais, conjuntos de equipamentos, gemas, encantamentos, dificuldades superiores de dungeon, ordens de compra, comércio direto ou apps nativos. Funcionalidades desejáveis (bestiário, auto-reciclagem, fragmentos, rankings secundários, conquistas gerais) somente após o essencial e com revisão de prioridade. Não criar infraestrutura antecipada para a visão futura.
 
-**Próxima tarefa do plano** — M3.04. Implementar a dungeon Normal, acesso, sequência de encontros, chefes e loot.
+**Próxima tarefa do plano** — M3.06. Implementar as interfaces de estratégia, equipamento, mapa e tutorial inicial.

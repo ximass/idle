@@ -6,7 +6,8 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { ActivitiesService } from "../activities/activities.service.js";
 import { DatabaseService, type DatabaseTransaction } from "../db/database.service.js";
 import { characterBuilds, characterResources, characters } from "../db/schema.js";
-import { releaseCharacterEquipment } from "../economy/equipment.service.js";
+import { lockEconomyAccount } from "../economy/economy-operation.js";
+import { grantStarterWeapon, releaseCharacterEquipment } from "../economy/equipment.service.js";
 import { activeCharacter } from "./active-character.js";
 import { projectBuild, readLearnedSkills } from "./character-skill-loadout.js";
 import { type CombatProfile, allocatedPoints, calculateAllocatedStats, initialWeapon, readCombatProfile, readCombatProfiles, totalAllocated } from "./combat-profile.js";
@@ -59,9 +60,12 @@ export class CharactersService {
   async create(accountId: string, input: NewCharacter) {
     const weaponId = initialWeapon(input.classId);
     return this.database.db.transaction(async (tx) => {
+      // A arma inicial é um bem da conta: segue a ordem de locks das mutações econômicas.
+      await lockEconomyAccount(tx, accountId);
       const [character] = await tx.insert(characters).values({ ...input, accountId })
         .onConflictDoNothing().returning();
       if (character === undefined) throw new ConflictException("Slot ou classe já ocupado.");
+      await grantStarterWeapon(tx, accountId, character.id, character.classId);
 
       const builds = await tx.insert(characterBuilds).values([
         { characterId: character.id, mode: "pve" },

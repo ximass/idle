@@ -14,7 +14,7 @@ test("habilidades: catálogo, aprendizado e prioridade da configuração", async
     availablePoints: 1,
     skills: [
       { id: "fireball", name: "Bola de Fogo", kind: "active", specializationId: "fire", requiredLevel: 1, rank: 0,
-        allowedWeaponIds: ["apprentice-staff"] },
+        allowedWeaponIds: ["apprentice-staff", "runed-staff"], allowedWeaponFamilies: ["staff"] },
       { id: "arcane-barrier", name: "Barreira Arcana", kind: "active", specializationId: "arcane", requiredLevel: 1, rank: 1 },
       { id: "combustion", name: "Combustão", kind: "passive", specializationId: "fire", requiredLevel: 1, rank: 1 },
       { id: "arcane-flow", name: "Fluxo Arcano", kind: "passive", specializationId: "arcane", requiredLevel: 1, rank: 1 },
@@ -62,6 +62,7 @@ test("habilidades: catálogo, aprendizado e prioridade da configuração", async
   await expect(page).toHaveURL(/\?aba=habilidades$/);
   const panel = page.getByRole("tabpanel");
   const fireball = panel.getByRole("listitem").filter({ has: page.getByText("Bola de Fogo", { exact: true }) });
+  await expect(fireball.getByText("Usa cajados")).toBeVisible();
   await expect(fireball.getByText(/causa dano mágico e queima o alvo/)).toBeVisible();
   await expect(fireball.locator("svg path")).toHaveAttribute("d", /^M/);
   await expect(panel.getByText("1 ponto de habilidade", { exact: true })).toBeVisible();
@@ -96,8 +97,15 @@ test("habilidades: catálogo, aprendizado e prioridade da configuração", async
   await expect(priority.getByRole("listitem").first()).toContainText("Bola de Fogo");
   await expect(priority.getByText("Vida própria abaixo de 42,5%")).toBeVisible();
   await expect(priority.getByText("Meteoro", { exact: true })).toBeVisible();
-  await expect(panel.getByText(/Passivas Combustão, Fluxo Arcano/)).toBeVisible();
+  const passives = panel.getByRole("list", { name: "Passivas equipadas" });
+  await expect(passives.getByRole("listitem")).toHaveText(["Combustão", "Fluxo Arcano"]);
+  const fire = panel.getByRole("region", { name: "Fogo" });
+  await expect(fire.getByText("3 de 3 aprendidas")).toBeVisible();
+  await expect(fire.getByRole("listitem").filter({ has: page.getByText("Bola de Fogo", { exact: true }) })
+    .getByText("PvE", { exact: true })).toBeVisible();
+  await capture(page, "06-configuracao-salva");
   await panel.getByRole("button", { name: "PvP", exact: true }).click();
-  await expect(panel.getByText("Nenhuma habilidade equipada no PvP.")).toBeVisible();
+  await expect(panel.getByText("Nenhuma ação equipada no PvP.")).toBeVisible();
+  await expect(panel.getByRole("list", { name: "Passivas equipadas" }).getByText("Espaço livre")).toHaveCount(2);
   await expectNoHorizontalOverflow(page);
 });

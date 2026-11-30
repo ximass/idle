@@ -122,7 +122,7 @@ function summarizeTeam(totals: TeamTotals, sample: number, totalDurationMs: bigi
   };
 }
 
-function summarizeDurations(samples: number[], totalMs: bigint) {
+export function summarizeDurations(samples: number[], totalMs: bigint) {
   samples.sort((first, second) => first - second);
   const percentile = (p: number) => samples[Math.ceil(samples.length * p) - 1] ?? null;
   return {
@@ -134,7 +134,7 @@ function summarizeDurations(samples: number[], totalMs: bigint) {
   };
 }
 
-function summarizeScore(wins: number, draws: number, sample: number) {
+export function summarizeScore(wins: number, draws: number, sample: number) {
   const score = sample === 0 ? null : (wins + 0.5 * draws) / sample;
   const radius = Math.sqrt(Math.log(2 / (1 - confidence)) / (2 * sample));
   return {

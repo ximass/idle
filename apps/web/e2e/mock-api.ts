@@ -2,7 +2,8 @@ import {
   type Account, account, type Activity, activity as activitySchema, type ActivityResult, attributeAllocationRequest,
   type Character, characterDetail, characterList, createCharacterRequest, type EncounterReplay, encounterReplay,
   type EquipmentInstance, equipRequest, type Inventory, inventory as inventorySchema, locationList, offlineReport,
-  combatPosition, type LiveActivityScene, type OfflineReport, session, startActivityRequest, startTrioRequest,
+  combatPosition, type LiveActivityScene, type LocationEncounter, type OfflineReport, session, startActivityRequest, startTrioRequest,
+  arenaConfigurationRequest, type ArenaOverview, startTrainingRequest, type TrainingMatch, trainingMatch, trainingReplay,
 } from "@medieval-rpg/contracts";
 import type { Page, Route, WebSocketRoute } from "@playwright/test";
 
@@ -57,14 +58,20 @@ export const ids = {
 
 function weapon(id: string, definitionId: string, classId: Character["classId"], wearer: string | null): EquipmentInstance {
   return {
-    id, definitionId, definitionVersion: "inventory-0.1.0-experimental.2", slot: "main-hand", classes: [classId],
+    id, definitionId, definitionVersion: "inventory-0.1.0-experimental.2", rarity: "common", slot: "main-hand", classes: [classId],
     minimumLevel: 1, modifiers: [], equipped: wearer === null ? null : { characterId: wearer, slot: "main-hand" },
   };
 }
 
+// Arma concedida e equipada pela API na criação do personagem.
+const starterWeapons: Readonly<Record<Character["classId"], string>> = {
+  warrior: "training-sword", archer: "training-bow", mage: "apprentice-staff",
+  rogue: "training-dagger", cleric: "acolyte-mace", paladin: "initiate-mace",
+};
+
 function boots(id: string, wearer: string | null): EquipmentInstance {
   return {
-    id, definitionId: "training-boots", definitionVersion: "inventory-0.1.0-experimental.2", slot: "feet",
+    id, definitionId: "training-boots", definitionVersion: "inventory-0.1.0-experimental.2", rarity: "common", slot: "feet",
     classes: ["warrior", "archer", "mage", "rogue", "cleric", "paladin"], minimumLevel: 2,
     modifiers: [{ kind: "flat", stat: "maxHp", amount: 20 }, { kind: "flat", stat: "physicalDefense", amount: 4 }],
     equipped: wearer === null ? null : { characterId: wearer, slot: "feet" },
@@ -85,6 +92,91 @@ export interface MockState {
   /** Itens aceitos como reserva na localidade de teste. */
   reservableItems?: string[];
   trioLocation?: boolean;
+  dungeonMinimumLevel?: number;
+  arena?: { configuration: ArenaOverview["configuration"]; history: TrainingMatch[]; readyAt: number };
+}
+
+const potionDrop = (chanceBps: number) => ({ kind: "stack", itemId: "minor-health-potion", chanceBps, quantity: 1 }) as const;
+
+/** Espelha os encontros publicados pela API para Campos Verdes. */
+export const greenFieldsEncounters: LocationEncounter[] = [
+  {
+    chanceBps: 7_000, monsters: [{ id: "wild-wolf", level: 1 }], experience: 10, gold: { min: 1, max: 3 },
+    drops: [{ kind: "stack", itemId: "wolf-pelt", chanceBps: 2_500, quantity: 1 }, potionDrop(300)],
+  },
+  {
+    chanceBps: 3_000, monsters: [{ id: "wild-boar", level: 3 }], experience: 16, gold: { min: 2, max: 5 },
+    drops: [
+      { kind: "stack", itemId: "boar-tusk", chanceBps: 2_000, quantity: 1 }, potionDrop(600),
+      { kind: "equipment", itemId: "training-boots", chanceBps: 50, quantity: 1 },
+    ],
+  },
+];
+
+const denWolf = { id: "den-wolf", level: 6 };
+const boar = { id: "bristleback-boar", level: 7 };
+
+/** Etapas do Covil das Presas em ordem fixa, sem XP (D-290). */
+export const fangDenStages: LocationEncounter[] = [
+  {
+    stage: 1, chanceBps: 10_000, monsters: [denWolf, denWolf, denWolf], experience: 0, gold: { min: 16, max: 27 },
+    drops: [{ kind: "stack", itemId: "wolf-pelt", chanceBps: 8_000, quantity: 5 }, potionDrop(2_500)],
+  },
+  {
+    stage: 2, chanceBps: 10_000, monsters: [boar, denWolf, denWolf], experience: 0, gold: { min: 21, max: 37 },
+    drops: [
+      { kind: "stack", itemId: "boar-tusk", chanceBps: 8_000, quantity: 4 },
+      { kind: "stack", itemId: "wolf-pelt", chanceBps: 8_000, quantity: 2 }, potionDrop(2_500),
+    ],
+  },
+  {
+    stage: 3, chanceBps: 10_000, monsters: [boar, boar, denWolf], experience: 0, gold: { min: 27, max: 43 },
+    drops: [
+      { kind: "stack", itemId: "boar-tusk", chanceBps: 8_000, quantity: 5 },
+      { kind: "stack", itemId: "wolf-pelt", chanceBps: 6_000, quantity: 3 }, potionDrop(3_000),
+    ],
+  },
+  {
+    stage: 4, boss: true, chanceBps: 10_000, monsters: [{ id: "ancient-tusk", level: 9 }, denWolf, denWolf], experience: 0,
+    gold: { min: 80, max: 134 },
+    drops: [
+      { kind: "stack", itemId: "ancient-tusk-fragment", chanceBps: 10_000, quantity: 2 },
+      { kind: "stack", itemId: "boar-tusk", chanceBps: 10_000, quantity: 3 }, potionDrop(5_000),
+      { kind: "equipment", itemId: "fang-amulet", chanceBps: 1_000, quantity: 1 },
+      { kind: "equipment", itemId: "ancient-tusk-helm", chanceBps: 600, quantity: 1 },
+    ],
+  },
+];
+
+export const arenaRules: ArenaOverview["rules"] = {
+  version: "pvp-training-0.1.0-experimental.1", maxDurationMs: 180_000, trainingIntervalMs: 10_000, historyLimit: 20,
+  referenceLevels: { min: 1, max: 100 },
+};
+
+/** Treino curto e fictício: o trio do jogador derruba a frente adversária e vence. */
+export function sampleTrainingReplay(match: TrainingMatch, characters: readonly Character[]) {
+  const players = combatPosition.options.map((position) => {
+    const character = characters.find(({ id }) => id === match.formation[position]);
+    if (character === undefined) throw new Error("Integrante ausente.");
+    const { id, classId, level, attributes: { secondaryStats: { maxHp, maxMp } } } = character;
+    return { id, classId, level, position, side: "player", monsterId: null, hp: maxHp, mp: maxMp, maxHp, maxMp };
+  });
+  const enemies = combatPosition.options.map((position) => ({
+    id: `reference-${position}`, position, side: "enemy", classId: match.opponent.composition[position], monsterId: null,
+    level: match.opponent.level, hp: 150, mp: 60, maxHp: 150, maxMp: 60,
+  }));
+  const events: object[] = [];
+  let at = 700;
+  for (const enemy of enemies) {
+    for (const [index, player] of players.entries()) {
+      events.push({ kind: "attack", atMs: at, sourceId: player.id, targetId: enemy.id, hit: true, critical: index === 0, blocked: false, damage: 50 });
+      at += 300;
+      if (index === 1) events.push({ kind: "attack", atMs: at, sourceId: enemy.id, targetId: players[0]?.id, hit: true, critical: false, blocked: false, damage: 12 });
+    }
+    events.push({ kind: "knockout", atMs: at, combatantId: enemy.id });
+    at += 400;
+  }
+  return trainingReplay.parse({ ...match, durationMs: at - 400, combatants: [...players, ...enemies], events });
 }
 
 export const emptyResult: ActivityResult = {
@@ -234,8 +326,15 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
 
     if (method === "GET" && path === "/activities/locations") {
       return json(route, 200, locationList.parse([
-        { id: "green-fields", mode: "solo", minimumLevel: 1, reservableItems: state.reservableItems ?? ["minor-health-potion"] },
-        ...(state.trioLocation ? [{ id: "green-fields-trio", mode: "trio", minimumLevel: 1, reservableItems: ["minor-health-potion"] }] : []),
+        {
+          id: "green-fields", mode: "solo", minimumLevel: 1, reservableItems: state.reservableItems ?? ["minor-health-potion"],
+          encounters: greenFieldsEncounters,
+        },
+        ...(state.trioLocation
+          ? [{
+            id: "fang-den", mode: "trio", minimumLevel: state.dungeonMinimumLevel ?? 1, reservableItems: ["minor-health-potion"],
+            dungeon: { stages: 4 }, encounters: fangDenStages,
+          }] : []),
       ]));
     }
     if (method === "GET" && path === "/activities/report") {
@@ -270,12 +369,12 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
     if (method === "POST" && path === "/activities/trio" && state.trioLocation) {
       const body = startTrioRequest.parse(request.postDataJSON());
       const party = combatPosition.options.map((position) => ({
-        characterId: body.formation[position], position, result: emptyResult,
+        characterId: body.formation[position], position, result: { ...emptyResult, clears: 0 },
       }));
       const started = activitySchema.parse({
         ...runningActivity(body.formation.front, 0),
         id: `019ad101-0000-7000-8000-${String(state.activities.length).padStart(12, "0")}`,
-        runnerId: "pve-trio:green-fields-trio:pve-activity-0.1.0-experimental.7",
+        runnerId: "pve-trio:fang-den:pve-dungeon-0.1.0-experimental.1",
         locationId: body.locationId, expiresAt: new Date(Date.now() + 12 * hourMs).toISOString(), party,
       });
       state.activities.push(...party.map(({ characterId, result }) => ({ ...started, characterId, result })));
@@ -303,6 +402,42 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
     }
     if (method === "GET" && path === "/inventory") return json(route, 200, state.inventory);
 
+    state.arena ??= { configuration: null, history: [], readyAt: 0 };
+    const { arena } = state;
+    if (method === "GET" && path === "/arena") {
+      return json(route, 200, {
+        configuration: arena.configuration, rules: arenaRules, trainingAvailableInMs: Math.max(0, arena.readyAt - Date.now()),
+      });
+    }
+    if (method === "PUT" && path === "/arena/configuration") {
+      const body = arenaConfigurationRequest.parse(request.postDataJSON());
+      if (body.revision !== (arena.configuration?.revision ?? 0)) return json(route, 409, { statusCode: 409, message: "A formação da arena foi atualizada." });
+      arena.configuration = { formation: body.formation, revision: body.revision + 1 };
+      return json(route, 200, arena.configuration);
+    }
+    if (method === "GET" && path === "/arena/training") return json(route, 200, arena.history);
+    if (method === "POST" && path === "/arena/training") {
+      if (request.headers()["idempotency-key"] === undefined) return json(route, 400, { statusCode: 400, message: "Dados inválidos." });
+      if (arena.configuration === null) return json(route, 409, { statusCode: 409, message: "Defina a formação da arena antes de treinar." });
+      if (arena.readyAt > Date.now()) return json(route, 429, { statusCode: 429, message: "Aguarde alguns segundos antes do próximo treino." });
+      const { opponent } = startTrainingRequest.parse(request.postDataJSON());
+      const createdAt = new Date().toISOString();
+      const draft = trainingMatch.parse({
+        id: `019ad200-0000-7000-8000-${String(arena.history.length).padStart(12, "0")}`, createdAt, rulesVersion: arenaRules.version,
+        opponent, formation: arena.configuration.formation, outcome: "victory", durationMs: 0,
+      });
+      const match = { ...draft, durationMs: sampleTrainingReplay(draft, state.characters).durationMs };
+      arena.history = [match, ...arena.history];
+      arena.readyAt = Date.now() + arenaRules.trainingIntervalMs;
+      return json(route, 201, match);
+    }
+    const trainingPath = path.match(/^\/arena\/training\/([^/]+)\/replay$/);
+    if (method === "GET" && trainingPath) {
+      const match = arena.history.find(({ id }) => id === trainingPath[1]);
+      if (match === undefined) return json(route, 404, { statusCode: 404, message: "Treino indisponível." });
+      return json(route, 200, sampleTrainingReplay(match, state.characters));
+    }
+
     if (method === "POST" && path === "/characters") {
       const body = createCharacterRequest.parse(request.postDataJSON());
       const created = makeCharacter({
@@ -311,6 +446,8 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
         availablePoints: 0, stats: { strength: 8, intelligence: 8, vitality: 8, agility: 8, spirit: 8 }, secondary: {},
       });
       state.characters = [...state.characters, created].sort((a, b) => a.slot - b.slot);
+      const starter = weapon(created.id.replace(/01(\d\d)$/, "02$1"), starterWeapons[body.classId], body.classId, created.id);
+      state.inventory = { ...state.inventory, equipment: [...state.inventory.equipment, { ...starter, definitionVersion: "inventory-0.1.0-experimental.4" }] };
       return json(route, 201, characterDetail.parse({ ...created, builds: [] }));
     }
 

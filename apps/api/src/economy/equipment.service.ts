@@ -1,4 +1,5 @@
-import type { EquipmentSlot } from "@medieval-rpg/game-types";
+import { currentInventoryContent, starterWeapons } from "@medieval-rpg/game-content";
+import type { ClassId, EquipmentSlot } from "@medieval-rpg/game-types";
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, eq, sql } from "drizzle-orm";
 import { ActivitiesService } from "../activities/activities.service.js";
@@ -25,6 +26,29 @@ export async function releaseCharacterEquipment(tx: DatabaseTransaction, account
     accountId, kind: "character-delete", operationKey: characterId, reason: "character-delete", payload: { characterId },
   });
   await tx.insert(inventoryMovements).values(released.map((item) => placementMovement(operation.id, "unequip", item)));
+}
+
+/**
+ * Concede a arma inicial da classe e a equipa na mão principal. O chamador mantém o lock econômico
+ * da conta e acabou de inserir o personagem; a chave da operação é o ID do personagem.
+ */
+export async function grantStarterWeapon(tx: DatabaseTransaction, accountId: string, characterId: string, classId: ClassId) {
+  const definitionId = starterWeapons[classId];
+  const operation = await claimEconomyOperation(tx, {
+    accountId, kind: "assets", operationKey: characterId, reason: "starter-weapon", payload: { characterId, definitionId },
+  });
+  if (operation.repeated) throw new Error("Arma inicial já concedida a um personagem novo.");
+  const definitionVersion = currentInventoryContent.version;
+  const [instance] = await tx.insert(equipmentInstances).values({ accountId, definitionId, definitionVersion, rarity: "common" })
+    .returning({ id: equipmentInstances.id });
+  if (instance === undefined) throw new Error("Falha ao conceder a arma inicial.");
+  const assignment = { accountId, characterId, slot: "main-hand" as const, equipmentId: instance.id };
+  await tx.insert(characterEquipment).values(assignment);
+  await tx.insert(inventoryMovements).values([
+    { operationId: operation.id, kind: "grant", equipmentId: instance.id },
+    placementMovement(operation.id, "equip", assignment),
+  ]);
+  return { slot: assignment.slot, definitionId, definitionVersion };
 }
 
 @Injectable()

@@ -1,0 +1,46 @@
+import { randomUUID } from "node:crypto";
+import { expect, test } from "@playwright/test";
+
+test("salva o trio da arena, treina e reproduz o combate usando a API real", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Criar conta" }).click();
+  await page.getByLabel("E-mail").fill(`arena-${randomUUID()}@example.test`);
+  await page.getByLabel("Senha", { exact: true }).fill("uma frase longa para testar a arena");
+  await page.getByRole("button", { name: "Criar conta" }).last().click();
+  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+
+  for (const [className, name] of [["Guerreiro", "Bruna Escudo"], ["Mago", "Ari da Torre"], ["Clérigo", "Frei Tomé"]] as const) {
+    await page.goto("/equipe");
+    await page.getByRole("button", { name: /Recrutar personagem/ }).first().click();
+    const recruit = page.getByRole("dialog", { name: "Recrutar personagem" });
+    await recruit.getByLabel("Nome").fill(name);
+    await recruit.getByText(className, { exact: true }).click();
+    await recruit.getByRole("button", { name: "Recrutar", exact: true }).click();
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+  }
+
+  await page.goto("/arena");
+  const formation = page.getByRole("group", { name: "Posições do trio da arena" });
+  await formation.getByLabel("Linha frontal").selectOption({ label: "Bruna Escudo (Guerreiro, nível 1)" });
+  await page.getByRole("button", { name: "Salvar formação" }).click();
+  await expect(page.getByText("Formação salva.")).toBeVisible();
+
+  await page.getByRole("group", { name: "Trio adversário" }).getByLabel("Nível dos adversários").fill("1");
+  await page.getByRole("button", { name: "Treinar", exact: true }).click();
+  const result = page.locator(".result");
+  await expect(result.getByText(/Vitória|Derrota|Empate/)).toBeVisible();
+  await expect(page.getByText(/Próximo treino em \d+ s\./)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Treinos recentes" }).getByRole("listitem")).toHaveCount(1);
+
+  await result.getByRole("link", { name: "Ver combate" }).click();
+  await expect(page.getByRole("heading", { name: "Treino contra trio de referência" })).toBeVisible();
+  await page.getByLabel("Modo simplificado").check();
+  const fighters = page.getByRole("region", { name: /Vitória|Derrota|Empate/ }).getByRole("list");
+  await expect(fighters.getByRole("listitem")).toHaveCount(6);
+  await expect(fighters.getByRole("listitem").first()).toContainText("Bruna Escudo");
+  await expect(fighters.getByRole("listitem").last()).toContainText("de referência");
+
+  // O treino não muda nível, experiência nem ouro.
+  await page.goto("/equipe");
+  await expect(page.getByText("Guerreiro, nível 1").first()).toBeVisible();
+});

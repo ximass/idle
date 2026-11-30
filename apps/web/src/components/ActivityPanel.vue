@@ -3,7 +3,7 @@ import type { Character } from "@medieval-rpg/contracts";
 import { computed, nextTick, ref } from "vue";
 import { activityEndLabels, positionLabels, savedFormation } from "../activity";
 import { describeError } from "../api/client";
-import { locationName } from "../content/labels";
+import { isDungeon, locationName } from "../content/labels";
 import TrioExpeditionDialog from "../dialogs/TrioExpeditionDialog.vue";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
@@ -19,6 +19,8 @@ const roster = useRosterStore();
 const current = computed(() => activities.byCharacter.get(props.character.id) ?? null);
 const party = computed(() => current.value?.party);
 const previous = computed(() => savedFormation(party.value));
+const dungeon = computed(() => isDungeon(current.value?.locationId ?? null));
+const activeLabel = computed(() => dungeon.value ? "Na dungeon" : "Em expedição");
 const trioOpen = ref(false);
 const trioAvailable = computed(() => roster.characters?.length === 3 && roster.characters.every(({ id }) => !activities.isActive(id)));
 
@@ -70,7 +72,7 @@ function clock(iso: string): string {
     <section v-if="!starting && current && current.finishedAt === null" ref="battlefield" aria-labelledby="activity-current">
       <div class="flex flex-wrap items-baseline justify-between gap-x-4">
         <h3 id="activity-current" class="text-heading">{{ locationName(current.locationId) }}</h3>
-        <p class="text-ash">{{ current.stopMs === null ? "Em expedição" : "Encerrando expedição" }}</p>
+        <p class="text-ash">{{ current.stopMs === null ? activeLabel : "Encerrando atividade" }}</p>
       </div>
       <ul v-if="party" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Formação do trio">
         <li v-for="{ characterId, position } in party" :key="characterId" class="wrap-anywhere">
@@ -88,8 +90,9 @@ function clock(iso: string): string {
       <p v-if="failure" role="alert" class="mt-3 text-ember">{{ failure }}</p>
       <h4 class="mt-5 font-bold text-ash">{{ party ? "Resultado do trio" : "Resultado confirmado até agora" }}</h4>
       <div class="mt-2">
-        <p v-if="party" class="mb-2 text-sm text-ash">Ouro e itens são compartilhados. A experiência exibida é de {{ character.name }}.</p>
-        <ActivityResultList :result="current.result" />
+        <p v-if="dungeon" class="mb-2 text-sm text-ash">Ouro e itens vão para a conta. A dungeon não concede experiência.</p>
+        <p v-else-if="party" class="mb-2 text-sm text-ash">Ouro e itens são compartilhados. A experiência exibida é de {{ character.name }}.</p>
+        <ActivityResultList :result="current.result" :dungeon="dungeon" />
       </div>
 
       <div class="mt-5 flex flex-wrap gap-3">
@@ -105,7 +108,7 @@ function clock(iso: string): string {
         <button type="button" class="btn btn-danger pixel-frame" @click="stopOpen = true">Parar atividade</button>
       </div>
       <p class="mt-3 text-sm text-ash">
-        {{ party ? "Uma mudança de build PvE em qualquer integrante encerra a expedição do trio." : "Trocar equipamento ou aplicar pontos também encerra a atividade." }}
+        {{ party ? "Uma mudança de build PvE em qualquer integrante encerra a atividade do trio." : "Trocar equipamento ou aplicar pontos também encerra a atividade." }}
       </p>
     </section>
 
@@ -115,7 +118,7 @@ function clock(iso: string): string {
         <p class="mt-1 text-ash">{{ locationName(current.locationId) }}, encerrada em {{ clock(new Date(Date.parse(current.startedAt) + current.processedMs).toISOString()) }}.</p>
         <p v-if="current.endReason" class="mt-1 font-bold text-bone">{{ activityEndLabels[current.endReason] }}</p>
         <div class="mt-3">
-          <ActivityResultList :result="current.result" />
+          <ActivityResultList :result="current.result" :dungeon="dungeon" />
         </div>
         <RouterLink
           :to="{ name: 'replay', params: { id: props.character.id, activityId: current.id } }"
@@ -126,7 +129,7 @@ function clock(iso: string): string {
       </section>
 
       <button v-if="party && trioAvailable" class="btn btn-secondary pixel-frame justify-self-start" type="button"
-        aria-haspopup="dialog" @click="trioOpen = true">Reiniciar trio</button>
+        aria-haspopup="dialog" @click="trioOpen = true">{{ dungeon ? "Repetir dungeon" : "Entrar na dungeon" }}</button>
 
       <section aria-labelledby="activity-start">
         <h3 id="activity-start" class="text-heading">{{ party ? "Expedição solo" : current?.finishedAt ? "Reiniciar atividade" : "Iniciar atividade" }}</h3>

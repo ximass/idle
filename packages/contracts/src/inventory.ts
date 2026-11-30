@@ -1,4 +1,4 @@
-import { primaryStatNames, secondaryStatNames } from "@medieval-rpg/game-types";
+import { equipmentRarities, primaryStatNames, secondaryStatNames } from "@medieval-rpg/game-types";
 import { z } from "zod";
 import { classId, equipmentSlot } from "./characters.js";
 import { decimalString } from "./common.js";
@@ -11,10 +11,13 @@ export const statModifier = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("relative"), stat: statName, bonusBps: z.int() }),
 ]);
 
+export const equipmentRarity = z.enum(equipmentRarities);
+
 export const equipmentInstance = z.object({
   id: z.uuidv7(),
   definitionId: z.string(),
   definitionVersion: z.string(),
+  rarity: equipmentRarity,
   slot: equipmentSlot,
   classes: z.array(classId),
   minimumLevel: z.int().positive(),
@@ -30,6 +33,7 @@ export const unavailableEquipment = z.object({
   id: z.uuidv7(),
   definitionId: z.string(),
   definitionVersion: z.string(),
+  rarity: equipmentRarity,
   equipped: z.object({ characterId: z.uuidv7(), slot: equipmentSlot }).nullable(),
 });
 
@@ -43,6 +47,7 @@ export const inventory = z.object({
 });
 
 export type StatName = z.infer<typeof statName>;
+export type EquipmentRarity = z.infer<typeof equipmentRarity>;
 export type StatModifier = z.infer<typeof statModifier>;
 export type EquipmentInstance = z.infer<typeof equipmentInstance>;
 export type UnavailableEquipment = z.infer<typeof unavailableEquipment>;

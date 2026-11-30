@@ -97,7 +97,7 @@ async function start(): Promise<void> {
 <template>
   <AdaptiveDialog
     v-model:open="open"
-    title="Expedição em trio"
+    title="Dungeon em trio"
     description="Escolha quem ocupa cada posição. Ataques comuns miram primeiro a linha frontal."
   >
     <p v-if="available.length < 3" class="text-ash">Você precisa de três personagens livres para iniciar.</p>
@@ -114,16 +114,18 @@ async function start(): Promise<void> {
         </label>
       </fieldset>
       <label v-if="locations.length > 1" class="grid min-w-0 gap-1">
-        <span class="font-bold">Localidade</span>
+        <span class="font-bold">Dungeon</span>
         <select v-model="locationId" class="formation-select" :disabled="pending">
           <option v-for="option in locations" :key="option.id" :value="option.id">{{ locationName(option.id) }}</option>
         </select>
       </label>
       <p v-if="location" class="text-sm text-ash">
-        {{ locationName(location.id) }}, nível {{ location.minimumLevel }}+. A expedição dura até 12 horas e termina após três derrotas consecutivas do trio.
+        {{ locationName(location.id) }}, nível {{ location.minimumLevel }}+ para cada integrante.
+        <template v-if="location.dungeon">Cada run tem {{ location.dungeon.stages }} etapas e termina no chefe.</template>
+        Concede ouro e itens, sem experiência. Dura até 12 horas e termina após três runs fracassadas seguidas.
       </p>
       <p v-else-if="!failure" class="text-sm text-ash" role="status">
-        {{ activities.locations === null ? "Carregando localidade…" : "Nenhuma localidade em trio disponível." }}
+        {{ activities.locations === null ? "Carregando dungeon…" : "Nenhuma dungeon disponível." }}
       </p>
       <label v-for="{ itemId, name, stock } in supplies" :key="itemId" class="formation-row">
         <span>
@@ -141,7 +143,7 @@ async function start(): Promise<void> {
     <template #footer>
       <button type="button" class="btn btn-secondary pixel-frame" :disabled="pending" @click="open = false">Cancelar</button>
       <button type="submit" :form="formId" class="btn btn-primary pixel-frame" :disabled="pending || !eligible">
-        {{ pending ? "Iniciando…" : "Iniciar trio" }}
+        {{ pending ? "Iniciando…" : "Entrar na dungeon" }}
       </button>
     </template>
   </AdaptiveDialog>

@@ -1,4 +1,4 @@
-import { type ClassId, type CombatPosition, equipmentSlots, type SkillLoadout } from "@medieval-rpg/game-types";
+import { type ClassId, type CombatPosition, equipmentRarities, equipmentSlots, type SkillLoadout } from "@medieval-rpg/game-types";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -124,11 +124,15 @@ export const inventoryStacks = gameSchema.table("inventory_stacks", {
   check("inventory_stacks_quantity_nonnegative", sql`${table.quantity} >= 0`),
 ]);
 
+export const equipmentRarity = gameSchema.enum("equipment_rarity", equipmentRarities);
+
 export const equipmentInstances = gameSchema.table("equipment_instances", {
   id: uuid().primaryKey().default(sql`uuidv7()`),
   accountId: uuid("account_id").notNull().references(() => accounts.id),
   definitionId: text("definition_id").notNull(),
   definitionVersion: text("definition_version").notNull(),
+  // Sem regra de sorteio aprovada, toda concessão atual é Comum.
+  rarity: equipmentRarity().notNull().default("common"),
 }, (table) => [
   unique("equipment_instances_account_id_uq").on(table.accountId, table.id),
 ]);
@@ -287,4 +291,48 @@ export const activitySettlements = gameSchema.table("activity_settlements", {
   unique("activity_settlements_period_start_uq").on(table.activityId, table.fromMs),
   check("activity_settlements_interval", sql`${table.fromMs} between 0 and ${table.toMs}
     and ${table.toMs} <= 9007199254740991 and (${table.closing} or ${table.fromMs} < ${table.toMs})`),
+]);
+
+/** Formação única de arena da conta (D-134 a D-156); as builds PvP ficam em `character_builds`. */
+export const arenaConfigurations = gameSchema.table("arena_configurations", {
+  accountId: uuid("account_id").primaryKey().references(() => accounts.id),
+  frontCharacterId: uuid("front_character_id").notNull(),
+  middleCharacterId: uuid("middle_character_id").notNull(),
+  rearCharacterId: uuid("rear_character_id").notNull(),
+  revision: integer().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 }).notNull(),
+}, (table) => [
+  ...(["front", "middle", "rear"] as const).map((position) => foreignKey({
+    name: `arena_configurations_${position}_owner_fk`,
+    columns: [table.accountId, table[`${position}CharacterId`]], foreignColumns: [characters.accountId, characters.id],
+  })),
+  check("arena_configurations_distinct", sql`${table.frontCharacterId} <> ${table.middleCharacterId}
+    and ${table.frontCharacterId} <> ${table.rearCharacterId} and ${table.middleCharacterId} <> ${table.rearCharacterId}`),
+  check("arena_configurations_revision_positive", sql`${table.revision} > 0`),
+]);
+
+export const arenaMatchOutcome = gameSchema.enum("arena_match_outcome", ["victory", "defeat", "draw"]);
+
+/**
+ * Partida de treinamento: snapshots imutáveis dos dois trios na entrada gravada (com a semente),
+ * desfecho e duração. Não gera Elo, XP nem recompensas. Retenção limitada por conta.
+ */
+export const arenaTrainingMatches = gameSchema.table("arena_training_matches", {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  accountId: uuid("account_id").notNull().references(() => accounts.id),
+  operationKey: uuid("operation_key").notNull(),
+  rulesVersion: text("rules_version").notNull(),
+  engineVersion: text("engine_version").notNull(),
+  contentVersion: text("content_version").notNull(),
+  schemaVersion: integer("schema_version").notNull(),
+  opponent: jsonb().notNull(),
+  input: jsonb().notNull(),
+  equipmentAppearance: jsonb("equipment_appearance").notNull(),
+  outcome: arenaMatchOutcome().notNull(),
+  durationMs: integer("duration_ms").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull(),
+}, (table) => [
+  unique("arena_training_matches_account_key_uq").on(table.accountId, table.operationKey),
+  index("arena_training_matches_account_created_idx").on(table.accountId, table.createdAt),
+  check("arena_training_matches_duration", sql`${table.durationMs} >= 0`),
 ]);

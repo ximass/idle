@@ -15,6 +15,8 @@ import {
   secondaryStatNames,
   type SkillDefinition,
   type VersionRef,
+  weaponFamilies,
+  type WeaponProfile,
 } from "@medieval-rpg/game-types";
 import {
   validateAttributeFormulas,
@@ -193,6 +195,15 @@ function validateSkill(
   }
 
   integer(skill.requiredLevel, `${field}.requiredLevel`, 1);
+  if (skill.allowedWeaponFamilies !== undefined) {
+    requireValue(skill.allowedWeaponIds === undefined, field, "restrição por arma e por família ao mesmo tempo");
+    requireValue(skill.allowedWeaponFamilies.length > 0, field, "lista de famílias vazia");
+    uniqueIds(skill.allowedWeaponFamilies, `${field}.allowedWeaponFamilies`);
+    for (const family of skill.allowedWeaponFamilies) {
+      requireValue(weaponFamilies.includes(family), field, "família de arma desconhecida");
+      requireValue(content.weapons.some((weapon) => weapon.family === family), field, "família sem arma no catálogo");
+    }
+  }
   if (skill.allowedWeaponIds !== undefined) {
     requireValue(skill.allowedWeaponIds.length > 0, field, "lista de armas vazia");
     uniqueIds(skill.allowedWeaponIds, `${field}.allowedWeaponIds`);
@@ -289,17 +300,24 @@ function validateSkill(
   }
 }
 
+/** A arma atende à restrição da habilidade, por ID ou por família; sem restrição, qualquer arma serve. */
+export function skillAcceptsWeapon(
+  skill: Pick<SkillDefinition, "allowedWeaponIds" | "allowedWeaponFamilies">,
+  weapon: WeaponProfile,
+): boolean {
+  if (skill.allowedWeaponIds !== undefined && !skill.allowedWeaponIds.includes(weapon.id)) return false;
+  if (skill.allowedWeaponFamilies === undefined) return true;
+  return weapon.family !== undefined && skill.allowedWeaponFamilies.includes(weapon.family);
+}
+
 export function validateCombatBuild(
   build: CombatBuild,
   content: CombatContent,
   level: number,
   classId?: ClassId,
 ): void {
-  requireValue(
-    content.weapons.some(({ id }) => id === build.weaponId),
-    "build.weaponId",
-    "arma desconhecida",
-  );
+  const weapon = content.weapons.find(({ id }) => id === build.weaponId);
+  requireValue(weapon !== undefined, "build.weaponId", "arma desconhecida");
   requireValue(Array.isArray(build.actions), "build.actions", "esperada lista de ações");
   requireValue(Array.isArray(build.passives), "build.passives", "esperada lista de passivas");
   requireValue(build.actions.length <= 4, "build.actions", "mais de quatro ações");
@@ -319,11 +337,7 @@ export function validateCombatBuild(
       "habilidade incompatível com o combatente",
     );
     requireValue(level >= skill.requiredLevel, field, "nível insuficiente");
-    requireValue(
-      skill.allowedWeaponIds?.includes(build.weaponId) ?? true,
-      field,
-      "arma incompatível",
-    );
+    requireValue(weapon !== undefined && skillAcceptsWeapon(skill, weapon), field, "arma incompatível");
     integer(equipped.rank, `${field}.rank`, 1, MAX_SKILL_RANK);
     return skill;
   }
@@ -405,6 +419,9 @@ export function validateCombatContent(content: CombatContent, rules: GameRules):
       field,
       "tipo de dano básico inválido",
     );
+    if (weapon.family !== undefined) {
+      requireValue(weaponFamilies.includes(weapon.family), `${field}.family`, "família de arma desconhecida");
+    }
     integer(weapon.baseDamage, `${field}.baseDamage`);
     integer(weapon.baseAttackIntervalMs, `${field}.baseAttackIntervalMs`, 1);
   }

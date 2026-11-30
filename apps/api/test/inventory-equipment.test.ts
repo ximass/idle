@@ -6,21 +6,22 @@ const accountId = "019ad000-0000-7000-8000-000000000001";
 const bootsId = "019ad000-0000-7000-8000-000000000002";
 const staleId = "019ad000-0000-7000-8000-000000000003";
 const orphanId = "019ad000-0000-7000-8000-000000000004";
-const known = { id: bootsId, definitionId: "training-boots", definitionVersion: "inventory-0.1.0-experimental.2", equipped: null };
+const known = { id: bootsId, definitionId: "training-boots", definitionVersion: "inventory-0.1.0-experimental.2", rarity: "common" as const, equipped: null };
 
 test("instância conhecida recebe requisitos e modificadores da definição versionada", () => {
   const { equipment, unavailableEquipment: unavailable } = describeEquipment([known]);
   expect(unavailable).toEqual([]);
   expect(equipment).toHaveLength(1);
-  expect(equipmentInstance.parse(equipment[0])).toMatchObject({ slot: "feet", minimumLevel: 2 });
+  expect(equipmentInstance.parse(equipment[0])).toMatchObject({ slot: "feet", minimumLevel: 2, rarity: "common" });
 });
 
 test("versão ou definição desconhecida degrada só o item afetado", () => {
   const staleVersion = {
-    id: staleId, definitionId: "training-boots", definitionVersion: "inventory-9.9.9",
+    id: staleId, definitionId: "training-boots", definitionVersion: "inventory-9.9.9", rarity: "rare" as const,
     equipped: { characterId: accountId, slot: "feet" as const },
   };
-  const unknownDefinition = { id: orphanId, definitionId: "removed-sword", definitionVersion: "inventory-0.1.0-experimental.2", equipped: null };
+  const unknownDefinition = { id: orphanId, definitionId: "removed-sword", definitionVersion: "inventory-0.1.0-experimental.2",
+    rarity: "common" as const, equipped: null };
   const result = describeEquipment([staleVersion, known, unknownDefinition]);
 
   expect(result.equipment.map(({ id }) => id)).toEqual([bootsId]);

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import PixelIcon from "../components/PixelIcon.vue";
-import { itemPresentation, slotPresentation } from "../content/labels";
+import { itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
 import ItemDialog, { type InventoryEntry } from "../dialogs/ItemDialog.vue";
-import { formatDecimal } from "../format";
+import { formatDecimal, formatModifier } from "../format";
 import { useInventoryStore } from "../stores/inventory";
 import { useRosterStore } from "../stores/roster";
 
@@ -41,13 +41,14 @@ function ownerName(characterId: string): string {
 function describe(entry: InventoryEntry) {
   if (entry.kind === "stack") {
     const presentation = itemPresentation(entry.stack.itemId);
-    return { ...presentation, detail: `${formatDecimal(entry.stack.quantity)} unidades`, equipped: false };
+    return { ...presentation, detail: `${formatDecimal(entry.stack.quantity)} unidades`, equipped: false, modifiers: "", rarity: null };
   }
   if (entry.kind === "unavailable") {
     const holder = entry.item.equipped;
     return {
       name: "Item indisponível", icon: "ingot" as const,
       detail: holder === null ? "Fora do catálogo atual" : `Com ${ownerName(holder.characterId)}`, equipped: holder !== null,
+      modifiers: "", rarity: null,
     };
   }
   const presentation = itemPresentation(entry.item.definitionId);
@@ -56,6 +57,8 @@ function describe(entry: InventoryEntry) {
     ...presentation,
     detail: owner === null ? `${slotPresentation[entry.item.slot].name}, livre` : `Com ${ownerName(owner.characterId)}`,
     equipped: owner !== null,
+    modifiers: entry.item.modifiers.map(formatModifier).join(", "),
+    rarity: rarityPresentation[entry.item.rarity],
   };
 }
 
@@ -94,6 +97,10 @@ function openEntry(entry: InventoryEntry): void {
               <PixelIcon :name="describe(entry).icon" :size="36" />
             </span>
             <span class="font-bold leading-tight text-parchment">{{ describe(entry).name }}</span>
+            <span v-if="describe(entry).rarity" class="text-sm font-bold leading-tight" :class="describe(entry).rarity?.className">
+              {{ describe(entry).rarity?.name }}
+            </span>
+            <span v-if="describe(entry).modifiers" class="text-sm leading-tight text-moss">{{ describe(entry).modifiers }}</span>
             <span class="mt-auto text-sm text-ash">{{ describe(entry).detail }}</span>
           </button>
         </li>

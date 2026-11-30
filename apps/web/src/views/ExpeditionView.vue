@@ -26,7 +26,7 @@ const character = computed(() => roster.find(props.id));
     </div>
     <template v-else>
       <CharacterOverview :character="character" :compact="activities.isActive(character.id)" />
-      <p v-if="!activities.loaded" role="status" class="mt-4 text-ash">Carregando a expedição…</p>
+      <p v-if="!activities.loaded" role="status" class="mt-4 text-ash">Carregando a atividade…</p>
       <div v-else class="mt-5">
         <ActivityPanel :key="character.id" :character="character" />
       </div>

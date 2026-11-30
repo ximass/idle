@@ -156,7 +156,8 @@ function buildSoloReferenceScenario(
   };
 }
 
-function mvpBuildLoadout(classId: ClassId, variant: number) {
+/** Build `pve-mvp-build-<classe>-<variante + 1>`: suprema, três ativas de referência e duas passivas. */
+export function mvpBuildLoadout(classId: ClassId, variant: number) {
   const entries = mvpSkillCatalog.skills.filter(({ owner }) => owner.classId === classId);
   const ultimate = entries.filter(({ kind }) => kind === "ultimate")[variant];
   if (ultimate === undefined) throw new RangeError("Suprema ausente na build de referência.");

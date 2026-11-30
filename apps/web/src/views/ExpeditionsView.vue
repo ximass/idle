@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
+import type { Character } from "@medieval-rpg/contracts";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { activityEndLabels, savedFormation } from "../activity";
-import fieldLandscape from "../assets/combat/green-fields.png";
+import { describeError } from "../api/client";
 import ActivityStartForm from "../components/ActivityStartForm.vue";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import ClassSigil from "../components/ClassSigil.vue";
 import PixelIcon from "../components/PixelIcon.vue";
-import { locationName } from "../content/labels";
+import WorldMap from "../components/WorldMap.vue";
+import { isDungeon, locationName } from "../content/labels";
+import LocationDialog from "../dialogs/LocationDialog.vue";
 import TrioExpeditionDialog from "../dialogs/TrioExpeditionDialog.vue";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
@@ -31,17 +34,56 @@ const lastParty = computed(() => {
   return candidate && expeditions.value.every(({ activity }) => activity?.id === candidate.id) ? candidate : undefined;
 });
 const previous = computed(() => savedFormation(lastParty.value?.party));
+const repeatDungeon = computed(() => previous.value !== undefined && isDungeon(lastParty.value?.locationId ?? null));
 
 function openStart(id: string): void {
   selectedId.value = id;
   startOpen.value = true;
 }
 
-async function onStarted(): Promise<void> {
-  const id = selectedId.value;
-  startOpen.value = false;
+async function focusExpedition(id: string | null): Promise<void> {
   await nextTick();
   document.getElementById(`expedition-${id}`)?.focus();
+}
+
+async function onStarted(): Promise<void> {
+  startOpen.value = false;
+  await focusExpedition(selectedId.value);
+}
+
+// Mapa (D-222): localidades, encontros e chances de drop vêm da API.
+const locationFailure = ref<string | null>(null);
+const placeOpen = ref(false);
+const placeId = ref<string | null>(null);
+const present = computed(() => {
+  const byLocation = new Map<string, Character[]>();
+  for (const { character, activity, active } of expeditions.value) {
+    if (!active || !activity?.locationId) continue;
+    byLocation.set(activity.locationId, [...byLocation.get(activity.locationId) ?? [], character]);
+  }
+  return byLocation;
+});
+
+async function loadLocations(): Promise<void> {
+  locationFailure.value = null;
+  try {
+    await activities.loadLocations();
+  } catch (error) {
+    locationFailure.value = describeError(error);
+  }
+}
+
+onMounted(loadLocations);
+
+function openPlace(id: string): void {
+  placeId.value = id;
+  placeOpen.value = true;
+}
+
+async function enterDungeon(): Promise<void> {
+  placeOpen.value = false;
+  await nextTick();
+  trioOpen.value = true;
 }
 </script>
 
@@ -59,10 +101,21 @@ async function onStarted(): Promise<void> {
     </section>
 
     <section v-else aria-labelledby="expeditions-title">
-      <header class="expedition-banner">
-        <img :src="fieldLandscape" width="512" height="288" alt="" class="pixelated">
-        <h2 id="expeditions-title">Expedições</h2>
-      </header>
+      <WorldMap
+        :locations="activities.locations ?? []"
+        :present="present"
+        heading-id="expeditions-title"
+        @select="openPlace"
+      >
+        <header class="map-heading">
+          <h2 id="expeditions-title">Expedições</h2>
+          <p>Escolha uma localidade no mapa.</p>
+        </header>
+      </WorldMap>
+      <div v-if="locationFailure" class="mt-3 flex flex-wrap items-center gap-3">
+        <p role="alert" class="text-ember">{{ locationFailure }}</p>
+        <button type="button" class="btn btn-secondary pixel-frame" @click="loadLocations">Tentar de novo</button>
+      </div>
 
       <p v-if="!activities.loaded" role="status" class="mt-4 text-ash">Carregando atividades…</p>
 
@@ -71,10 +124,10 @@ async function onStarted(): Promise<void> {
           <button type="button" class="btn btn-secondary pixel-frame"
             :disabled="idleCount < 3" aria-haspopup="dialog" @click="trioOpen = true">
             <PixelIcon name="party" />
-            {{ previous ? "Reiniciar trio" : "Montar trio" }}
+            {{ repeatDungeon ? "Repetir dungeon" : "Entrar na dungeon" }}
           </button>
           <span v-if="idleCount < 3 && !expeditions.some(({ activity, active }) => activity?.party && active)"
-            class="text-sm text-ash">O trio precisa de três personagens livres.</span>
+            class="text-sm text-ash">A dungeon precisa de três personagens livres.</span>
         </div>
         <ul class="divide-y divide-iron border-b border-iron">
           <li v-for="{ character, activity, active } in expeditions" :key="character.id" class="expedition-entry">
@@ -83,7 +136,7 @@ async function onStarted(): Promise<void> {
               <h3 class="text-heading wrap-anywhere">{{ character.name }}</h3>
               <p class="status text-sm" :class="active ? 'text-moss' : 'text-ash'">
                 <template v-if="active && activity">
-                  <span>{{ activity.stopMs === null ? "Em expedição" : "Encerrando expedição" }}</span>
+                  <span>{{ activity.stopMs !== null ? "Encerrando atividade" : isDungeon(activity.locationId) ? "Na dungeon" : "Em expedição" }}</span>
                   <span class="text-ash">{{ locationName(activity.locationId) }}</span>
                 </template>
                 <template v-else-if="activity">
@@ -109,9 +162,9 @@ async function onStarted(): Promise<void> {
                 :to="{ name: 'expedition', params: { id: character.id } }"
                 class="expedition-action"
                 :class="active ? 'btn btn-secondary pixel-frame' : 'inline-flex min-h-11 items-center justify-center font-bold text-gold underline underline-offset-4 hover:text-gold-bright'"
-                :aria-label="`Ver expedição de ${character.name}`"
+                :aria-label="`Ver ${isDungeon(activity.locationId) ? 'dungeon' : 'expedição'} de ${character.name}`"
               >
-                Ver expedição
+                {{ isDungeon(activity.locationId) ? "Ver dungeon" : "Ver expedição" }}
               </RouterLink>
             </div>
           </li>
@@ -144,45 +197,29 @@ async function onStarted(): Promise<void> {
       />
     </AdaptiveDialog>
     <TrioExpeditionDialog v-model:open="trioOpen" :previous="previous" />
+    <LocationDialog v-model:open="placeOpen" :location-id="placeId" @enter-dungeon="enterDungeon" @started="focusExpedition" />
   </div>
 </template>
 
 <style scoped>
-.expedition-banner {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  min-height: clamp(8.5rem, 20vw, 16rem);
-  align-items: end;
-  overflow: hidden;
-  padding: clamp(0.9rem, 3vw, 1.75rem);
-  border-bottom: 2px solid var(--color-gold);
-  background: var(--color-crypt);
-}
-
-.expedition-banner img,
-.expedition-banner::after {
+.map-heading {
   position: absolute;
-  inset: 0;
-  z-index: -1;
-  width: 100%;
-  height: 100%;
+  inset: 0 0 auto;
+  padding: clamp(0.75rem, 2.5vw, 1.5rem);
+  pointer-events: none;
 }
 
-.expedition-banner img {
-  object-fit: cover;
-  object-position: 50% 45%;
-}
-
-.expedition-banner::after {
-  content: "";
-  background: linear-gradient(0deg, rgb(15 20 15 / 0.93), rgb(15 20 15 / 0.27) 59%, transparent 86%);
-}
-
-.expedition-banner h2 {
+.map-heading h2 {
   color: var(--color-bone);
-  font-size: clamp(2.25rem, 5vw, 3.75rem);
+  font-size: clamp(2rem, 5vw, 3.5rem);
   line-height: 1;
+}
+
+.map-heading p {
+  margin-top: 0.25rem;
+  color: var(--color-ash);
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 
 .expedition-entry {

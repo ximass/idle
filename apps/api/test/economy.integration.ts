@@ -1,4 +1,6 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { currentInventoryContent, starterWeapons } from "@medieval-rpg/game-content";
 import { Pool } from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { z } from "zod";
@@ -15,6 +17,7 @@ const inventory = z.object({
   stacks: z.array(z.object({ itemId: z.string(), quantity: z.string() })),
   equipment: z.array(identity.extend({
     definitionId: z.string(), definitionVersion: z.string(),
+    rarity: z.string(),
     equipped: z.object({ characterId: z.uuidv7(), slot: z.string() }).nullable(),
   })),
 });
@@ -53,8 +56,9 @@ async function readInventory({ headers }: Account) {
   return inventory.parse(result.json());
 }
 
+/** Primeira instância livre da definição; as armas iniciais já chegam equipadas. */
 function equipmentId(stock: Inventory, definitionId: string) {
-  const item = stock.equipment.find((equipment) => equipment.definitionId === definitionId);
+  const item = stock.equipment.find((equipment) => equipment.definitionId === definitionId && equipment.equipped === null);
   return identity.parse(item).id;
 }
 
@@ -192,7 +196,7 @@ test("valida compatibilidade e propriedade ao equipar e devolve o item ao exclui
   expect((await equip(owner, foreignWarrior, "main-hand", sword)).statusCode).toBe(404);
   expect(await readInventory(owner)).toEqual(stock);
   await expect(pool.query(`insert into game.character_equipment (account_id, character_id, slot, equipment_id)
-    values ($1, $2, 'main-hand', $3)`, [other.id, foreignWarrior, sword]))
+    values ($1, $2, 'off-hand', $3)`, [other.id, foreignWarrior, sword]))
     .rejects.toMatchObject({ code: "23503", constraint: "character_equipment_instance_owner_fk" });
 
   await pool.query("update game.characters set level = 2 where id in ($1, $2)", [warrior, mage]);
@@ -245,3 +249,125 @@ test("valida compatibilidade e propriedade ao equipar e devolve o item ao exclui
     where o.kind = 'character-delete' and m.character_id = $1 and m.slot = 'feet'`, [loser])).rows)
     .toEqual([{ kind: "unequip", equipment_id: race[1]?.statusCode === 204 ? boots : spareBoots }]);
 }, 15_000);
+
+test("a criação concede e equipa a arma inicial de cada classe, e a exclusão a devolve ao inventário", async () => {
+  const accounts = [await createAccount(), await createAccount()];
+  const classes = Object.keys(starterWeapons) as (keyof typeof starterWeapons)[];
+  for (const [index, classId] of classes.entries()) {
+    const account = accounts[Math.floor(index / 3)];
+    if (account === undefined) throw new Error("Conta de teste ausente.");
+    const characterId = await createCharacter(account, classId, (index % 3) + 1);
+    const stock = await readInventory(account);
+    const weapon = stock.equipment.find(({ equipped }) => equipped?.characterId === characterId);
+    expect(weapon).toMatchObject({
+      definitionId: starterWeapons[classId], definitionVersion: currentInventoryContent.version, rarity: "common",
+      equipped: { characterId, slot: "main-hand" },
+    });
+    const character = await api().inject({ method: "GET", url: `/characters/${characterId}`, headers: account.headers });
+    expect(character.json()).toMatchObject({ builds: [{ mode: "pve", revision: 0, weaponId: starterWeapons[classId] }, { mode: "pvp" }] });
+    const movements = await pool.query(`select o.kind as operation, o.reason, m.kind, m.character_id, m.slot
+      from game.inventory_movements m join game.economy_operations o on o.id = m.operation_id
+      where o.account_id = $1 and o.operation_key = $2 order by m.kind`, [account.id, characterId]);
+    expect(movements.rows).toEqual([
+      { operation: "assets", reason: "starter-weapon", kind: "grant", character_id: null, slot: null },
+      { operation: "assets", reason: "starter-weapon", kind: "equip", character_id: characterId, slot: "main-hand" },
+    ]);
+  }
+  const [owner] = accounts;
+  if (owner === undefined) throw new Error("Conta de teste ausente.");
+  expect((await readInventory(owner)).equipment).toHaveLength(3);
+  const [first] = (await readInventory(owner)).equipment;
+  const deleted = await api().inject({ method: "DELETE", url: `/characters/${first?.equipped?.characterId}`, headers: owner.headers });
+  expect(deleted.statusCode).toBe(204);
+  expect((await readInventory(owner)).equipment.find(({ id }) => id === first?.id)).toMatchObject({ equipped: null });
+});
+
+test("a migração equipa a arma inicial em personagens ativos sem arma, com a mesma operação da criação", async () => {
+  const owner = await createAccount();
+  const archer = await createCharacter(owner, "archer", 1);
+  const paladin = await createCharacter(owner, "paladin", 2);
+  await pool.query("delete from game.character_equipment where character_id = any($1)", [[archer, paladin]]);
+  await pool.query("delete from game.inventory_movements where character_id = any($1) or equipment_id in (select id from game.equipment_instances where account_id = $2)", [[archer, paladin], owner.id]);
+  await pool.query("delete from game.economy_operations where account_id = $1", [owner.id]);
+  await pool.query("delete from game.equipment_instances where account_id = $1", [owner.id]);
+  await pool.query("update game.characters set deleted_at = now() where id = $1", [paladin]);
+
+  const migration = await readFile(new URL("../drizzle/0010_starter_weapons.sql", import.meta.url), "utf8");
+  const client = await pool.connect();
+  try {
+    for (const statement of migration.split("--> statement-breakpoint")) await client.query(statement);
+  } finally {
+    client.release();
+  }
+
+  // O personagem excluído não recebe a arma.
+  expect((await readInventory(owner)).equipment).toEqual([expect.objectContaining({
+    definitionId: starterWeapons.archer, definitionVersion: currentInventoryContent.version,
+    equipped: { characterId: archer, slot: "main-hand" },
+  })]);
+  const operation = await pool.query("select kind, reason, fingerprint from game.economy_operations where account_id = $1 and operation_key = $2",
+    [owner.id, archer]);
+  const payload = { characterId: archer, definitionId: starterWeapons.archer };
+  const fingerprint = createHash("sha256").update(JSON.stringify({ reason: "starter-weapon", payload })).digest("hex");
+  expect(operation.rows).toEqual([{ kind: "assets", reason: "starter-weapon", fingerprint }]);
+});
+
+test("arma nova da família mantém as habilidades restritas por família e a build é salva", async () => {
+  const owner = await createAccount();
+  const archer = await createCharacter(owner, "archer", 1);
+  await pool.query("update game.characters set level = 6 where id = $1", [archer]);
+  await changeAssets(owner, { operationKey: await operationKey(), reason: "test-reward", equipmentGrants: ["hunter-bow", "leather-quiver"] });
+  const stock = await readInventory(owner);
+  expect(stock.equipment.filter(({ definitionId }) => definitionId !== starterWeapons.archer).map(({ rarity }) => rarity))
+    .toEqual(["common", "common"]);
+  expect((await equip(owner, archer, "main-hand", equipmentId(stock, "hunter-bow"))).statusCode).toBe(204);
+  expect((await equip(owner, archer, "off-hand", equipmentId(stock, "leather-quiver"))).statusCode).toBe(204);
+
+  const url = `/characters/${archer}`;
+  const progress = await api().inject({ method: "GET", url: `${url}/skills`, headers: owner.headers });
+  expect(progress.statusCode).toBe(200);
+  const preciseShot = z.object({ skills: z.array(z.object({ id: z.string() }).passthrough()) }).parse(progress.json())
+    .skills.find(({ id }) => id === "precise-shot");
+  expect(preciseShot).toMatchObject({ allowedWeaponFamilies: ["bow"], allowedWeaponIds: ["training-bow", "hunter-bow"] });
+
+  expect((await api().inject({ method: "PUT", url: `${url}/skills/precise-shot`, headers: owner.headers, payload: { rank: 1 } })).statusCode)
+    .toBe(200);
+  const detail = z.object({ builds: z.array(z.object({ mode: z.string(), revision: z.int(), weaponId: z.string() })) })
+    .parse((await api().inject({ method: "GET", url, headers: owner.headers })).json());
+  const pve = detail.builds.find(({ mode }) => mode === "pve");
+  expect(pve?.weaponId).toBe("hunter-bow");
+  const saved = await api().inject({ method: "PUT", url: `${url}/builds/pve`, headers: owner.headers, payload: {
+    revision: pve?.revision, actions: [{ skillId: "precise-shot", condition: { kind: "always" } }], passives: [],
+  } });
+  expect(saved.statusCode).toBe(200);
+});
+
+test("concessões gravam a raridade, ampliam os atributos da instância e mantêm a impressão digital das Comuns", async () => {
+  const owner = await createAccount();
+  const warrior = await createCharacter(owner, "warrior", 1);
+  await pool.query("update game.characters set level = 6 where id = $1", [warrior]);
+  const commonKey = await operationKey();
+  await changeAssets(owner, { operationKey: commonKey, reason: "test-reward", equipmentGrants: ["iron-axe"] });
+  await changeAssets(owner, { operationKey: await operationKey(), reason: "test-reward", equipmentGrants: [{ definitionId: "iron-axe", rarity: "rare" }] });
+
+  const legacy = { reason: "test-reward", payload: { gold: "0", stacks: [], equipmentGrants: ["iron-axe"] } };
+  const operation = await pool.query("select fingerprint from game.economy_operations where account_id = $1 and operation_key = $2", [owner.id, commonKey]);
+  expect(operation.rows).toEqual([{ fingerprint: createHash("sha256").update(JSON.stringify(legacy)).digest("hex") }]);
+
+  const axes = (await readInventory(owner)).equipment.filter(({ definitionId }) => definitionId === "iron-axe");
+  const byRarity = new Map(axes.map((item) => [item.rarity, item]));
+  expect([...byRarity.keys()].toSorted()).toEqual(["common", "rare"]);
+  const response = await api().inject({ method: "GET", url: "/inventory", headers: owner.headers });
+  const modifiers = new Map(z.object({ equipment: z.array(z.object({ rarity: z.string(), definitionId: z.string(), modifiers: z.array(z.unknown()) })) })
+    .parse(response.json()).equipment.filter(({ definitionId }) => definitionId === "iron-axe").map((item) => [item.rarity, item.modifiers]));
+  expect(modifiers.get("common")).toEqual([{ kind: "flat", stat: "physicalAttack", amount: 3 }, { kind: "flat", stat: "criticalChanceBps", amount: 100 }]);
+  expect(modifiers.get("rare")).toEqual([{ kind: "flat", stat: "physicalAttack", amount: 3 }, { kind: "flat", stat: "criticalChanceBps", amount: 130 }]);
+
+  const stats = async () => z.object({ attributes: z.object({ secondaryStats: z.object({ criticalChanceBps: z.int() }) }) })
+    .parse((await api().inject({ method: "GET", url: `/characters/${warrior}`, headers: owner.headers })).json()).attributes.secondaryStats.criticalChanceBps;
+  const base = await stats();
+  expect((await equip(owner, warrior, "main-hand", byRarity.get("common")?.id ?? null)).statusCode).toBe(204);
+  expect(await stats()).toBe(base + 100);
+  expect((await equip(owner, warrior, "main-hand", byRarity.get("rare")?.id ?? null)).statusCode).toBe(204);
+  expect(await stats()).toBe(base + 130);
+});

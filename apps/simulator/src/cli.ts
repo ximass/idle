@@ -1,15 +1,24 @@
 import type { VersionRef } from "@medieval-rpg/game-types";
 import { performance } from "node:perf_hooks";
 import { parseArgs } from "node:util";
+import { compareDungeonWithSolo } from "./activity.js";
+import { type BuildOptions, buildProfiles, buildVariants } from "./builds.js";
 import { calibrationScenarioIds } from "./calibration.js";
 import { formatCsv } from "./csv.js";
 import { runExperiment } from "./experiment.js";
+import { compareSoloCareers, simulatePvpMatrix } from "./six-classes.js";
 import {
   availableVersions, createScenario, mvpBuildScenarioIds, mvpBuildVersions, mvpStarterScenarioIds,
   mvpStarterVersions, mvpTrioScenario, scenarioIds, soloReferenceScenarioIds,
 } from "./scenarios.js";
 
 const defaults = { scenario: "pve-solo", seed: "m1-simulator", runs: "1", format: "json" };
+const activities = ["dungeon-vs-solo", "solo-career", "pvp-matrix"] as const;
+const activityDefaults = {
+  "dungeon-vs-solo": { level: "6", hours: "12", runs: "1" },
+  "solo-career": { level: "1", hours: "12", runs: "100" },
+  "pvp-matrix": { level: "10", hours: "12", runs: "20" },
+} as const;
 
 function describeVersion({ engineVersion, contentVersion, schemaVersion }: VersionRef): string {
   return `  motor ${engineVersion} · conteúdo ${contentVersion} · schema ${schemaVersion}`;
@@ -28,6 +37,17 @@ function usage(): string {
     "  --schema-version <n>       Versão do schema de combate",
     "  --trace                    Incluir eventos detalhados",
     "  --benchmark                Medir tempo real, throughput e pico de RSS",
+    "  --activity <id>            Relatórios de atividades com as seis classes:",
+    "                               dungeon-vs-solo  dungeon Normal contra expedições solo por personagem-hora",
+    "                               solo-career      progressão solo desde o nível 1 e encontros isolados",
+    "                               pvp-matrix       20 × 20 pares ordenados de trios na arena de treinamento",
+    "  --level <n>                Nível dos personagens (padrão 6 na dungeon e 10 na matriz PvP)",
+    "  --hours <n>                Horas por atividade; na progressão solo, horas totais (padrão 12)",
+    "  --session-minutes <n>      Duração de cada expedição na progressão solo (padrão 60)",
+    `  --profile <perfil>         ${buildProfiles.join(", ")} (padrão reference)`,
+    "  --variant <1|2|3>          Suprema e par de passivas dos perfis planejados (padrão 1)",
+    "                             Nas atividades, --runs vale por par ordenado (padrão 20) ou por",
+    "                             monstro e nível nos encontros isolados (padrão 100; 0 omite)",
     "  -h, --help                 Mostrar esta ajuda",
     "",
     "Combinações dos cenários principais, em ordem de preferência automática",
@@ -64,13 +84,19 @@ export function main(args = process.argv.slice(2)): number {
       options: {
         scenario: { type: "string", default: defaults.scenario },
         seed: { type: "string", default: defaults.seed },
-        runs: { type: "string", default: defaults.runs },
+        runs: { type: "string" },
         format: { type: "string", default: defaults.format },
         "engine-version": { type: "string" },
         "content-version": { type: "string" },
         "schema-version": { type: "string" },
         trace: { type: "boolean", default: false },
         benchmark: { type: "boolean", default: false },
+        activity: { type: "string" },
+        level: { type: "string" },
+        hours: { type: "string" },
+        "session-minutes": { type: "string", default: "60" },
+        profile: { type: "string", default: "reference" },
+        variant: { type: "string", default: "1" },
         help: { type: "boolean", short: "h" },
       },
     });
@@ -81,7 +107,35 @@ export function main(args = process.argv.slice(2)): number {
     if (values.format !== "json" && values.format !== "csv") {
       throw new RangeError("--format aceita json ou csv");
     }
-    const runs = positiveInteger(values.runs, "--runs");
+    if (values.activity !== undefined) {
+      const activity = activities.find((id) => id === values.activity);
+      if (activity === undefined) throw new RangeError(`--activity aceita ${activities.join(", ")}`);
+      const fallback = activityDefaults[activity];
+      const level = positiveInteger(values.level ?? fallback.level, "--level");
+      const hours = positiveInteger(values.hours ?? fallback.hours, "--hours");
+      const build = buildOptions(values.profile, values.variant);
+      if (activity === "dungeon-vs-solo") {
+        if (hours > 12) throw new RangeError("--hours aceita até 12");
+        const report = compareDungeonWithSolo({ baseSeed: values.seed, level, hours, build });
+        process.stdout.write(values.format === "csv" ? formatRowsCsv(report.compositions) : serializeReport(report, "json"));
+        return 0;
+      }
+      if (activity === "solo-career") {
+        if (hours > 168) throw new RangeError("--hours aceita até 168 na progressão solo");
+        const sessionMinutes = positiveInteger(values["session-minutes"], "--session-minutes");
+        if (sessionMinutes > 720) throw new RangeError("--session-minutes aceita até 720");
+        const encounterRuns = values.runs === "0" ? 0 : positiveInteger(values.runs ?? fallback.runs, "--runs");
+        const report = compareSoloCareers({ baseSeed: values.seed, hours, sessionMinutes, encounterRuns, ...build });
+        process.stdout.write(values.format === "csv" ? formatRowsCsv(report.careers) : serializeReport(report, "json"));
+        return 0;
+      }
+      if (level > 100) throw new RangeError("--level aceita até 100 na matriz PvP");
+      const runs = positiveInteger(values.runs ?? fallback.runs, "--runs");
+      const report = simulatePvpMatrix({ baseSeed: values.seed, level, runs, ...build });
+      process.stdout.write(values.format === "csv" ? formatRowsCsv(report.compositions) : serializeReport(report, "json"));
+      return 0;
+    }
+    const runs = positiveInteger(values.runs ?? defaults.runs, "--runs");
     const engineVersion = values["engine-version"];
     const contentVersion = values["content-version"];
     const schemaVersion = values["schema-version"];
@@ -117,6 +171,22 @@ export function main(args = process.argv.slice(2)): number {
     process.stderr.write(`Erro no simulador: ${message}\n`);
     return 1;
   }
+}
+
+function buildOptions(profile: string, variant: string): BuildOptions {
+  const selectedProfile = buildProfiles.find((id) => id === profile);
+  if (selectedProfile === undefined) throw new RangeError(`--profile aceita ${buildProfiles.join(", ")}`);
+  const selectedVariant = buildVariants.find((id) => String(id) === variant);
+  if (selectedVariant === undefined) throw new RangeError("--variant aceita 1, 2 ou 3");
+  return { profile: selectedProfile, variant: selectedVariant };
+}
+
+/** Uma linha por composição ou personagem; a configuração e os resumos ficam no JSON. */
+function formatRowsCsv(rows: readonly object[]): string {
+  return rows.map((row, index) => {
+    const csv = formatCsv(row).split("\r\n");
+    return index === 0 ? `${csv[0]}\r\n${csv[1]}\r\n` : `${csv[1]}\r\n`;
+  }).join("");
 }
 
 function serializeReport(report: object, format: "json" | "csv"): string {

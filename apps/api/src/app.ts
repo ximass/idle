@@ -4,6 +4,7 @@ import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { connectActivities } from "./activities/activities.module.js";
+import { connectArena } from "./arena/arena.module.js";
 import type { ActivityRuntime } from "./activities/activities.service.js";
 import { AuthModule, connectPresence } from "./auth/auth.module.js";
 import { AuthService } from "./auth/auth.service.js";
@@ -24,7 +25,7 @@ export async function createApp(databaseUrl: string, runtime: ActivityRuntime = 
   const app = await NestFactory.create<NestFastifyApplication>(
     {
       module: AppModule,
-      imports: [connectDatabase(databaseUrl), connectPresence(runtime.now ?? Date.now), connectActivities(runtime)],
+      imports: [connectDatabase(databaseUrl), connectPresence(runtime.now ?? Date.now), connectActivities(runtime), connectArena(runtime.now ?? Date.now)],
     },
     adapter,
     { abortOnError: false },

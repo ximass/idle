@@ -1,4 +1,4 @@
-import { BPS_SCALE, classIds, equipmentSlots, MAX_SKILL_RANK } from "@medieval-rpg/game-types";
+import { BPS_SCALE, classIds, equipmentSlots, MAX_SKILL_RANK, weaponFamilies } from "@medieval-rpg/game-types";
 import { z } from "zod";
 import { decimalString, entityId } from "./common.js";
 
@@ -8,6 +8,7 @@ export const characterSlots = Object.freeze([1, 2, 3] as const);
 
 export const classId = z.enum(classIds);
 export const equipmentSlot = z.enum(equipmentSlots);
+export const weaponFamily = z.enum(weaponFamilies);
 
 export const characterName = z.string().trim().min(1).max(32)
   .refine((value) => value.isWellFormed() && !/[\p{Cc}]/u.test(value));
@@ -79,6 +80,7 @@ export const characterSkillProgress = z.object({
     specializationId: z.string(),
     requiredLevel: z.int().positive(),
     allowedWeaponIds: z.array(z.string()).optional(),
+    allowedWeaponFamilies: z.array(weaponFamily).optional(),
     rank: z.int().min(0).max(MAX_SKILL_RANK),
   })),
 });
@@ -117,6 +119,7 @@ export const pointResetQuote = pointResetRequest.extend({
 
 export type ClassId = z.infer<typeof classId>;
 export type EquipmentSlot = z.infer<typeof equipmentSlot>;
+export type WeaponFamily = z.infer<typeof weaponFamily>;
 export type CreateCharacterRequest = z.input<typeof createCharacterRequest>;
 export type AttributeAllocationRequest = z.infer<typeof attributeAllocationRequest>;
 export type PrimaryStats = z.infer<typeof primaryStats>;

@@ -54,6 +54,14 @@ export const router = createRouter({
           props: true,
           meta: { title: "Último combate" },
         },
+        { path: "arena", name: "arena", component: () => import("./views/ArenaView.vue"), meta: { title: "Arena" } },
+        {
+          path: "arena/treinos/:matchId",
+          name: "arena-replay",
+          component: () => import("./views/ArenaReplayView.vue"),
+          props: true,
+          meta: { title: "Treino" },
+        },
         {
           path: "inventario",
           name: "inventory",

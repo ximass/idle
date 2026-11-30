@@ -88,7 +88,7 @@ async function inventoryOf(owner: Awaited<ReturnType<typeof newAccount>>) {
   const result = await api().inject({ method: "GET", url: "/inventory", headers: owner.headers });
   expect(result.statusCode).toBe(200);
   return z.object({ gold: z.string(), stacks: z.array(z.object({ itemId: z.string(), quantity: z.string() })),
-    equipment: z.array(idSchema) }).parse(result.json());
+    equipment: z.array(idSchema.extend({ equipped: z.unknown() })) }).parse(result.json());
 }
 
 beforeAll(async () => {
@@ -140,7 +140,8 @@ test("liquida 12 horas uma vez sob concorrência e reproduz a execução contín
   const expectedStock = (expected.loot[0]?.quantity ?? 0n) + reserved[0].quantity - (expected.consumed[0]?.quantity ?? 0n);
   expect(await inventoryOf(owner)).toMatchObject({ gold: expected.gold.toString(),
     stacks: [{ itemId: fixtureItem, quantity: expectedStock.toString() }] });
-  expect((await inventoryOf(owner)).equipment).toHaveLength(expected.equipmentGrants.length);
+  // Além do loot, a conta guarda a arma inicial concedida na criação do personagem.
+  expect((await inventoryOf(owner)).equipment).toHaveLength(expected.equipmentGrants.length + 1);
   expect(await service().reconcile(owner.id, started.id)).toEqual(outcomes[0]);
   expect((await settlements(started.id)).rows).toEqual(periods);
 
@@ -266,7 +267,7 @@ test("troca de equipamento encerra o encontro parcial, conserva HP, MP e consumo
   const characterId = await newCharacter(owner);
   const reserved = [{ itemId: fixtureItem, quantity: 3n }];
   await changeAssets(owner.id, { stacks: reserved, equipmentGrants: ["apprentice-staff"] });
-  const equipmentId = idSchema.parse((await inventoryOf(owner)).equipment[0]).id;
+  const equipmentId = idSchema.parse((await inventoryOf(owner)).equipment.find(({ equipped }) => equipped === null)).id;
   const request = { characterId, runnerId: fixtureRunner.id, operationKey: randomUUID(), reserved };
   const started = await service().start(owner.id, request);
   const baseline = await savedCheckpoint(started.id);

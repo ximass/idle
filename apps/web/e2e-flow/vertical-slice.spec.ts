@@ -94,7 +94,7 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await expect(page.getByRole("heading", { name: /^(Vitória|Derrota|Empate no tempo limite)$/ })).toBeVisible();
 
   await page.goto("/inventario");
-  await page.getByRole("button", { name: /Botas de treino\s*Pés, livre/ }).first().click();
+  await page.getByRole("button", { name: /Botas de treino.*Pés, livre/ }).first().click();
   const item = page.getByRole("dialog", { name: "Botas de treino" });
   await expect(item.getByText("Em atividade; equipar encerra a atividade.")).toBeVisible();
   await item.getByRole("button", { name: "Equipar" }).click();

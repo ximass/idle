@@ -65,6 +65,12 @@ onUnmounted(() => {
 });
 
 const encounter = computed(() => scene.value?.phase === "combat" ? scene.value.encounter : null);
+const stageLabel = computed(() => {
+  const current = scene.value;
+  const stage = current && current.phase !== "finished" ? current.stage : undefined;
+  if (stage === undefined) return null;
+  return stage.index + 1 === stage.total ? `Chefe · etapa ${stage.total} de ${stage.total}` : `Etapa ${stage.index + 1} de ${stage.total}`;
+});
 const stance = computed(() => {
   const phase = scene.value?.phase;
   return !phase || phase === "finished" ? "waiting" : phase;
@@ -117,7 +123,7 @@ function fighterName(fighter: ReplayCombatant): string {
   <figure class="battle mt-3" aria-label="Campo de batalha" :data-phase="stance">
     <div class="battle-heading">
       <div class="min-w-0">
-        <p class="text-sm text-ash">{{ encounter ? `Encontro ${encounter.encounterIndex + 1}` : party ? "Trio" : character.name }}</p>
+        <p class="text-sm text-ash">{{ stageLabel ?? (encounter ? `Encontro ${encounter.encounterIndex + 1}` : party ? "Trio" : character.name) }}</p>
         <h4 class="font-display text-heading leading-tight text-parchment">{{ title }}</h4>
       </div>
       <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ash">

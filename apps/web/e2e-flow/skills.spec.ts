@@ -63,7 +63,7 @@ test("recruta as três classes novas e usa as habilidades com a API real", async
   await expect(reset.getByText("25 de ouro", { exact: true })).toBeVisible();
   await reset.getByRole("button", { name: "Redefinir habilidades", exact: true }).click();
   await expect(reset).toBeHidden();
-  await expect(panel.getByText("Nenhuma habilidade equipada no PvE.")).toBeVisible();
+  await expect(panel.getByText("Nenhuma ação equipada no PvE.")).toBeVisible();
   await expect(panel.getByRole("button", { name: "Aprender Disparo Preciso" })).toBeEnabled();
   await expeditions.click();
   await page.getByRole("link", { name: "Ver expedição de Dara do Bosque" }).click();

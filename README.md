@@ -113,6 +113,18 @@ A localidade do Vertical Slice é `green-fields`, a partir do nível 1. A expedi
 
 Para validar as 12 horas, o corte de encontros e a retomada após falha, rode `pnpm --filter @medieval-rpg/api test:db` com PostgreSQL conforme a configuração acima.
 
+### Arena de treinamento
+
+| Método e rota | Entrada | Resultado |
+| --- | --- | --- |
+| `GET /arena` | Bearer | `200` com a formação da conta ou `null`, as regras públicas e `trainingAvailableInMs` |
+| `PUT /arena/configuration` | Bearer, `formation` (`front`, `middle`, `rear`) e `revision` conhecida, zero sem formação | `200` com a formação salva; `409` com revisão desatualizada |
+| `POST /arena/training` | Bearer, `Idempotency-Key` e `opponent` (`kind: "reference"`, `composition`, `level`) | `201` com a partida; `409` sem formação válida; `429` antes do intervalo |
+| `GET /arena/training` | Bearer | `200` com os treinos mais recentes da conta |
+| `GET /arena/training/:id/replay` | Bearer | `200` com combatentes e eventos públicos reproduzidos no servidor |
+
+A formação é única por conta e usa a build PvP e o equipamento atuais de cada personagem. O servidor captura os snapshots, simula fora da transação e grava a entrada imutável com a semente e as versões. Os dois trios começam com HP e MP máximos, sem consumíveis. O treino não altera atividades, recursos, XP, ouro, itens ou rating. O adversário é um trio de referência do conteúdo. A M3.05 do plano registra o prazo, o intervalo e a retenção experimentais.
+
 ## Interface web
 
 `apps/web` usa Vue, Vite, Tailwind CSS e Pinia. A interface consome somente `@medieval-rpg/contracts`, que reúne os schemas Zod das requisições e respostas públicas, e valida cada resposta antes de exibi-la. O Vite encaminha `/api` para a API em `http://127.0.0.1:3000`. Use `WEB_API_TARGET` para outro endereço. Em produção, o proxy reverso deve encaminhar o upgrade WebSocket de `/api/presence` para `/presence` na API.
@@ -121,7 +133,7 @@ O token da sessão fica no `localStorage` do navegador e é descartado no logout
 
 Ao abrir a página ou restabelecer a conexão de presença, a interface reconcilia as atividades e mostra o resumo desde a última visualização neste navegador. Enquanto a página está visível, ela sincroniza a cada 60 s. Cada aba autenticada mantém o WebSocket de presença mesmo minimizada. No detalhe da expedição, o campo de batalha acompanha o personagem desde a busca até o combate e a recuperação. A cena e o replay histórico carregam o Phaser sob demanda. O replay oferece velocidades 1x, 2x e 4x e salto ao resultado. Ambas as telas oferecem modo simplificado e suspendem a renderização com a aba oculta.
 
-Em Expedições é possível iniciar ou reiniciar atividades com escolha de localidade e reserva de poções, além de abrir o detalhe de expedições em andamento ou encerradas. A ficha em Equipe abre em Atributos e oferece as abas Equipamento e Habilidades. O conteúdo do Início fica para uma etapa futura. A partir de 1280 px, a coluna direita resume a equipe e oferece o botão Expandir equipe. Em telas menores, o botão fica no cabeçalho.
+Em Expedições é possível iniciar ou reiniciar atividades com escolha de localidade e reserva de poções, além de abrir o detalhe de expedições em andamento ou encerradas. A Arena salva o trio da conta, treina contra trios de referência e abre o replay de cada treino. Abaixo de 768 px, a Arena fica no menu Mais. A ficha em Equipe abre em Atributos e oferece as abas Equipamento e Habilidades. O conteúdo do Início fica para uma etapa futura. A partir de 1280 px, a coluna direita resume a equipe e oferece o botão Expandir equipe. Em telas menores, o botão fica no cabeçalho.
 
 Abaixo de 768 px a navegação fica na base e os diálogos abrem como bottom sheet. A partir de 768 px a navegação passa para a lateral, a equipe expandida abre à direita e a preparação da expedição abre num modal centralizado. A largura mínima suportada é 320 px.
 
@@ -159,6 +171,19 @@ Use o mesmo cenário, semente base, número de execuções e conjunto de versõe
 ```sh
 pnpm --silent --filter @medieval-rpg/simulator start --scenario pvp-trio --seed reproducao-m1 --runs 1000 > relatorio.json
 pnpm --silent --filter @medieval-rpg/simulator start --scenario pvp-trio --seed reproducao-m1 --runs 1000 --format csv > relatorio.csv
+```
+
+Para comparar a dungeon Normal com expedições solo por personagem-hora (D-292), use `--activity dungeon-vs-solo`. O relatório cobre as 20 composições e as seis classes. `--level` define o nível dos personagens e `--hours` as horas simuladas, até 12. A derivação `simulator-activity-seed-v1` usa a semente base, a localidade e a composição ou a classe.
+
+```sh
+pnpm --silent --filter @medieval-rpg/simulator start --activity dungeon-vs-solo --level 8 --hours 12 --seed m3-dungeon > dungeon.json
+```
+
+A M3.07 acrescenta `--activity solo-career` e `--activity pvp-matrix`. O primeiro simula a progressão solo das seis classes desde o nível 1, em sessões de `--session-minutes` e até `--hours` horas no total. Com `--runs` acima de zero, também amostra encontros isolados. O segundo executa os 20 × 20 pares ordenados de trios da arena de treinamento, com `--runs` partidas por par. `--profile reference|planned|equipped` e `--variant 1|2|3` escolhem as builds nas três atividades. O padrão `reference` mantém a calibração da M3.04. Com `--format csv`, sai uma linha por composição ou personagem. Os resultados e a triagem estão na M3.07 do plano.
+
+```sh
+pnpm --silent --filter @medieval-rpg/simulator start --activity solo-career --hours 24 --profile planned --variant 1 --seed m3.07-solo --runs 0 > solo.json
+pnpm --silent --filter @medieval-rpg/simulator start --activity pvp-matrix --level 10 --runs 50 --profile planned --variant 1 --seed m3.07-pvp > pvp.json
 ```
 
 A derivação `simulator-combat-seed-v1` usa `createRandomState(sementeBase, "simulator-combat-seed-v1", cenário, String(índice))`. O índice começa em zero. A semente de combate concatena as quatro palavras do estado em hexadecimal minúsculo, com oito dígitos por palavra. O resultado depende apenas da semente base, do cenário e do índice, mesmo se as execuções mudarem de ordem.

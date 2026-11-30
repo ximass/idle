@@ -24,6 +24,13 @@
   --color-lapis: #6f9bd8;
   --color-moss: #6dba7d;
 
+  /* Raridades (seção 14C): sempre acompanhadas do nome, nunca só a cor. */
+  --color-rarity-common: #9ca3af;
+  --color-rarity-uncommon: #59a86a;
+  --color-rarity-rare: #548ad4;
+  --color-rarity-epic: #a16bd5;
+  --color-rarity-legendary: #d6a74e;
+
   --font-display: "Grenze Gotisch Variable", "Grenze Gotisch", Georgia, serif;
   --font-sans: "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
 

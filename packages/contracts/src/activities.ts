@@ -1,3 +1,4 @@
+import { BPS_SCALE } from "@medieval-rpg/game-types";
 import { z } from "zod";
 import { classId, equipmentSlot } from "./characters.js";
 import { decimalString } from "./common.js";
@@ -19,18 +20,45 @@ export const startActivityRequest = z.strictObject({
 export const combatPosition = z.enum(["front", "middle", "rear"]);
 export type CombatPosition = z.infer<typeof combatPosition>;
 
-const trioFormation = z.strictObject({ front: z.uuidv7(), middle: z.uuidv7(), rear: z.uuidv7() })
+export const trioFormation = z.strictObject({ front: z.uuidv7(), middle: z.uuidv7(), rear: z.uuidv7() })
   .refine((formation) => new Set(Object.values(formation).map((id) => id.toLowerCase())).size === 3,
     "Selecione três personagens diferentes.");
 
 export const startTrioRequest = startActivityRequest.omit({ characterId: true }).extend({ formation: trioFormation });
 export type TrioFormation = z.infer<typeof trioFormation>;
 
+const chanceBps = z.int().min(0).max(BPS_SCALE);
+
+/** Sorteio independente a cada vitória no encontro ou etapa (seção 13.5). */
+export const locationDrop = z.object({
+  kind: z.enum(["stack", "equipment"]),
+  itemId: z.string(),
+  chanceBps,
+  quantity: z.int().positive(),
+});
+
+/**
+ * Encontro público de uma localidade. Nas expedições, `chanceBps` é a parcela de encontros sorteados com esse
+ * inimigo (truncada). Nas dungeons, as etapas seguem a ordem fixa (`stage`) e o chefe encerra a run.
+ */
+export const locationEncounter = z.object({
+  stage: z.int().positive().optional(),
+  boss: z.literal(true).optional(),
+  chanceBps,
+  monsters: z.array(z.object({ id: z.string(), level: z.int().positive() })).min(1).max(3),
+  experience: z.int().nonnegative(),
+  gold: z.object({ min: z.int().nonnegative(), max: z.int().nonnegative() }),
+  drops: z.array(locationDrop),
+});
+
 export const location = z.object({
   id: z.string(),
   mode: z.enum(["solo", "trio"]),
   minimumLevel: z.int().positive(),
   reservableItems: z.array(z.string()),
+  /** Presente nas dungeons em trio (D-290): etapas da run, com o chefe. */
+  dungeon: z.object({ stages: z.int().positive() }).optional(),
+  encounters: z.array(locationEncounter),
 });
 
 export const locationList = z.array(location);
@@ -49,6 +77,8 @@ export const activityResult = z.object({
   defeats: count,
   draws: count,
   interrupted: count,
+  /** Runs de dungeon concluídas; ausente fora de dungeons. */
+  clears: count.optional(),
   /** Maior nível alcançado no período; `null` quando nenhum lote informou nível. */
   level: z.int().positive().nullable(),
 });
@@ -125,7 +155,7 @@ export const replayEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("knockout"), atMs: count, combatantId: z.string() }),
 ]);
 
-const replayCast = z.object({
+export const replayCast = z.object({
   atMs: count,
   sourceId: z.string(),
   targetId: z.string(),
@@ -150,9 +180,15 @@ export const encounterReplay = encounterScene.extend({
 });
 
 /** Janela visual confirmada até o relógio do servidor, sem entrada privada nem eventos futuros. */
+/** Etapa da run de dungeon: a do combate ou a próxima a enfrentar. Base zero; o chefe é a última. */
+const dungeonStage = z.object({ index: count, total: z.int().positive() });
+
 export const liveActivityScene = z.discriminatedUnion("phase", [
-  z.object({ phase: z.literal("combat"), encounter: encounterScene }),
-  z.object({ phase: z.enum(["searching", "recovering"]), remainingMs: count, equipmentAppearance: equipmentAppearance.optional() }),
+  z.object({ phase: z.literal("combat"), encounter: encounterScene, stage: dungeonStage.optional() }),
+  z.object({
+    phase: z.enum(["searching", "recovering"]), remainingMs: count, equipmentAppearance: equipmentAppearance.optional(),
+    stage: dungeonStage.optional(),
+  }),
   z.object({ phase: z.literal("finished") }),
 ]);
 
@@ -160,6 +196,7 @@ export type LiveActivityScene = z.infer<typeof liveActivityScene>;
 export type EncounterScene = z.infer<typeof encounterScene>;
 export type StartActivityRequest = z.input<typeof startActivityRequest>;
 export type Location = z.infer<typeof location>;
+export type LocationEncounter = z.infer<typeof locationEncounter>;
 export type ActivityResult = z.infer<typeof activityResult>;
 export type Activity = z.infer<typeof activity>;
 export type OfflineReport = z.infer<typeof offlineReport>;

@@ -1,0 +1,2 @@
+CREATE TYPE "game"."equipment_rarity" AS ENUM('common', 'uncommon', 'rare', 'epic', 'legendary');--> statement-breakpoint
+ALTER TABLE "game"."equipment_instances" ADD COLUMN "rarity" "game"."equipment_rarity" DEFAULT 'common' NOT NULL;

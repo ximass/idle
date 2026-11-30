@@ -1,6 +1,6 @@
 # RPG Idle Medieval — Documento vivo do projeto
 
-> Versão 0.23.0 · 29/11/2026 · Seleção das 60 habilidades do MVP
+> Versão 0.29.0 · 30/11/2026 · Bolsa de venenos e raridade experimental
 >
 > Este documento centraliza as decisões do projeto. Deve ser atualizado ao longo das discussões, preservando a distinção entre decisões consolidadas, diretrizes propostas e questões em aberto.
 
@@ -17,7 +17,7 @@
 | Identidade principal | Competitividade e builds |
 | Jogabilidade | Idle puro |
 | Personagens | Até três aventureiros por conta, com classes fixas e progressão individual |
-| Formações PvE | Solo ou trio, sem duplas |
+| Formações PvE | Expedições solo e dungeons em trio, sem duplas; XP de combate somente nas expedições (D-290) |
 | Inventário e economia | Compartilhados pelos personagens da conta |
 | Competitividade | PvE e PvP assíncrono |
 | Classes iniciais | Guerreiro, Arqueiro, Mago, Ladino, Clérigo e Paladino |
@@ -28,7 +28,7 @@
 | Equipamentos | Oito slots por personagem; cinco raridades; aprimoramento probabilístico até +10; livre comercialização mesmo após equipar |
 | Profissões | Oito profissões disponíveis por personagem, níveis sem limite, XP individual e receitas compartilhadas pela conta |
 | Economia e crafting | Ouro; mercado a preço fixo; crafting idle com sucesso garantido, raridade por receita e modificadores aleatórios |
-| Mundo e PvE | Regiões interconectadas desbloqueadas por nível; localidades solo/trio, dungeons exclusivamente trio, monstros de níveis fixos (seção 13) |
+| Mundo e PvE | Regiões interconectadas desbloqueadas por nível; expedições solo, dungeons exclusivamente trio e sem XP, monstros de níveis fixos (seção 13, D-290) |
 | Sistema competitivo | Arena ranqueada e treinamento; poder real, Elo, 12 tentativas acumuláveis (uma a cada 2 horas), ranking contínuo no MVP; temporadas de 30 dias e reset parcial em fase posterior (seções 14 e 14D) |
 | Atributos e fórmulas | Crescimento automático por classe aprovado; recursos e poder básicos lineares, defesa/velocidade/evasão com retornos decrescentes; 12 atributos secundários aprovados, coeficientes pendentes (seção 9.10) |
 | Habilidades | 60 no MVP, 10 por classe (D-289), com três caminhos combináveis e maximização integral permitida. A seção 8.6 preserva o catálogo de referência de 72 habilidades. |
@@ -260,9 +260,9 @@ A stack aprovada permanece inalterada. O motor de jogo deverá considerar múlti
 | --- | --- | --- |
 | Personagens ativos simultaneamente | Até 3 | A capacidade de atividade da conta é limitada a três aventureiros. |
 | Limite de personagens na conta | Apenas 3 | Não há reservas ou elenco adicional no design atual. |
-| Formações PvE | Solo ou trio | Não há formação de dupla; atividades individuais podem ocorrer em paralelo. |
+| Formações PvE | Solo ou trio | Não há formação de dupla; atividades individuais podem ocorrer em paralelo. Desde D-290, expedições são sempre solo e o trio atua em dungeons. |
 | Inventário e economia | Compartilhados pela conta | Recursos e moedas pertencem à conta, não a carteiras independentes por personagem. |
-| Progressão | Individual | Experiência, nível e evolução são próprios de cada aventureiro. |
+| Progressão | Individual | Experiência, nível e evolução são próprios de cada aventureiro. A XP de combate vem somente das expedições solo (D-290). |
 | Repetição de classes | Proibida na equipe | Um trio não pode conter dois personagens da mesma classe. |
 | Desbloqueio dos personagens | Todos imediatamente | Os três slots estão disponíveis desde o início, sem desbloqueio por progresso. |
 | Atividades idle | Combate, coleta e outras atividades | A progressão não se restringe ao combate; catálogo e recompensas específicas ainda pendentes. |
@@ -273,7 +273,7 @@ A disponibilidade imediata dos slots não significa que o jogador seja obrigado 
 ### 7.2. Distribuição dos personagens
 
 - **Solo:** cada personagem pode realizar uma atividade independente, inclusive em mapas diferentes. Estar no mesmo mapa não implica automaticamente combate coletivo; propõe-se agrupamento explícito.
-- **Trio:** três personagens de classes distintas atuam conjuntamente no mesmo mapa ou desafio, explorando as complementaridades de suas builds.
+- **Trio:** três personagens de classes distintas atuam conjuntamente no mesmo mapa ou desafio, explorando as complementaridades de suas builds. Desde D-290, o trio atua somente em dungeons, focadas em ouro e itens, sem XP.
 - **Dupla:** não permitida. Não existe a configuração de dois personagens em um grupo e um terceiro em outra atividade.
 
 Uma regra operacional recomendada é permitir apenas uma atividade produtiva simultânea por personagem. O trio ocuparia os três slots produtivos; se um personagem estivesse indisponível, não haveria conversão automática para dupla. A resolução de atividades interrompidas, derrota, recuperação e transição solo/trio permanece em aberto. A arena constitui uma modalidade paralela, não uma atividade produtiva adicional.
@@ -281,6 +281,8 @@ Uma regra operacional recomendada é permitir apenas uma atividade produtiva sim
 ### 7.3. Core gameplay loop — direção consolidada
 
 **Loop primário (PvE):** distribuir os aventureiros em solo ou trio → selecionar mapa e atividade idle → executar automaticamente, inclusive offline → receber recompensas e experiência → melhorar as builds individuais com recursos compartilhados → desbloquear ou enfrentar desafios mais avançados → repetir.
+
+**Atualização 0.24.0 (D-290):** os personagens evoluem individualmente nas expedições solo, única fonte de XP de combate. A dungeon reúne o trio para obter ouro e itens, sem XP. A escolha passa a ser entre progressão individual e recompensas materiais do trio.
 
 **Loop secundário (PvP):** preparar composição e builds → participar de combates assíncronos independentes do PvE → analisar resultados → aprimorar a estratégia e os equipamentos → competir novamente. As regras gerais de classificação, recompensas e participação estão consolidadas na seção 14;  PvP não deve ser um pré-requisito presumido para evolução PvE.
 
@@ -304,6 +306,8 @@ Avaliação qualitativa: **8,5/10**. O modelo reduz a complexidade de gerenciame
 ### 7.5. Direção proposta para balanceamento solo/trio
 
 Solo deveria oferecer autonomia, diversificação de materiais e boa eficiência de progressão individual; trio deveria oferecer acesso a desafios mais difíceis, sinergias e recompensas diferenciadas. Não se deve assumir que todo trio ganha mais XP ou loot por personagem, nem impor multiplicadores arbitrários antes de testar a economia. Três personagens separados gastam três personagens-hora por hora de relógio, assim como um trio completo. Comparar retorno por esse denominador, considerando tempo de combate, chance de derrota, consumíveis e valor dos itens, é uma forma proposta de avaliar o custo de oportunidade. Não existem valores numéricos de balanceamento aprovados nesta etapa; as seis classes foram posteriormente definidas na seção 8.
+
+**Atualização 0.24.0:** D-290 separa os papéis. Expedições solo concedem XP, ouro e itens; dungeons em trio concedem apenas ouro e itens. Comparar o retorno material por personagem-hora e o custo de XP não obtida durante a dungeon.
 
 ### 7.6. Implicações técnicas
 
@@ -714,7 +718,7 @@ Efeitos terão dados estruturados de duração, intensidade, periodicidade, orig
 ### 10.4. Encontros, derrota e consumíveis
 
 - No PvE, HP e MP permanecem entre encontros; habilidades, consumíveis e descanso permitem recuperação automática. Não restaurar integralmente os recursos após cada encontro por padrão.
-- Após derrota, não perder diretamente níveis, XP, equipamentos ou moedas. A nova expedição solo encerra na primeira morte e pode recuperar o personagem ao começar outra (D-288). As opções para outros modos incluem recuperar e tentar novamente ou encerrar após um número configurado de derrotas consecutivas.
+- Após derrota, não perder diretamente níveis, XP, equipamentos ou moedas. A nova expedição solo encerra na primeira morte e pode recuperar o personagem ao começar outra (D-288). As opções para outros modos incluem recuperar e tentar novamente ou encerrar após um número configurado de derrotas consecutivas. A derrota na dungeon segue D-291.
 - Em trio, personagens incapacitados permanecem fora do encontro até seu encerramento, salvo eventual habilidade de ressurreição; os sobreviventes podem continuar. Ressurreição e recuperação após vitória ainda dependem de detalhamento.
 - Consumíveis PvE são automáticos, sujeitos a gatilhos, estoque e recargas. Poções, alimentos e elixires são categorias propostas. Evitar duplicação ou consumo concorrente indevido no inventário compartilhado.
 - Arena usa estado de combate independente, com HP/MP iniciais completos e sem consumo de recursos ou interrupção do PvE; consumíveis proibidos inicialmente. Utilizar snapshots de builds como recomendação técnica. Empate ao atingir tempo máximo, ausência de normalização, matchmaking e recompensas consolidados na seção 14; duração exata e demais parâmetros permanecem pendentes.
@@ -793,7 +797,27 @@ O limite de oito slots por personagem permite até 24 slots ocupados por conta, 
 | Clérigo | Cajados, maças e grimórios | Tecido |
 | Paladino | Espadas, maças e escudos | Pesada |
 
-Diferenciar famílias de armas por dano, velocidade e outras propriedades coerentes com o motor de combate. A compatibilidade de cada arma, armadura e habilidade, as exigências de nível e o comportamento das duas mãos ainda precisam ser definidos.
+Diferenciar famílias de armas por dano, velocidade e outras propriedades coerentes com o motor de combate. A compatibilidade de cada arma, armadura e habilidade e as exigências de nível ainda precisam ser definidas. D-295 elimina as armas de duas mãos e D-296 define a compatibilidade com habilidades por família.
+
+**D-294.** Cada personagem começa com a arma inicial da sua classe como instância real do inventário compartilhado, equipada na mão principal no momento da criação. Personagens existentes sem arma recebem a mesma concessão. A arma segue as regras gerais de equipamento: pode ser desequipada, transferida a outro personagem elegível ou comercializada quando houver mercado. Sem arma equipada, o ataque básico usa o perfil da arma inicial da classe. Os itens e os atributos do patamar inicial são experimentais.
+
+**D-295.** Não há armas de duas mãos. Toda arma ocupa só a mão principal, e cada família tem a sua mão secundária: escudo para espadas, machados e maças do Guerreiro e do Paladino, aljava para o arco e livro de encantamentos para o cajado, também usado pelo Clérigo. D-298 define a mão secundária do Ladino.
+
+**D-296.** As restrições de arma das habilidades usam famílias de armas (espada, machado, maça, adaga, arco e cajado), não armas específicas. Uma arma nova da família atende às habilidades existentes sem editar o catálogo de habilidades.
+
+**D-297.** A raridade pertence à instância do equipamento, não à definição do catálogo. D-299 define o sorteio experimental por fonte; concessões sem sorteio, como a arma inicial, são Comuns. A interface identifica a raridade pelo nome, além da cor.
+
+**D-298.** A mão secundária do Ladino é a bolsa de venenos, um item só de atributos, sem ataque adicional. Completa D-295.
+
+**D-299.** A raridade é sorteada no servidor no momento do drop, com pesos por fonte. Ela amplia os atributos base da instância em 15% por nível acima de Comum. Parâmetros experimentais iniciais:
+
+| Fonte | Comum | Incomum | Raro | Épico | Lendário |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Expedição | 85% | 13% | 2% | 0% | 0% |
+| Etapas da dungeon | 75% | 20% | 5% | 0% | 0% |
+| Chefe da dungeon | 60% | 28% | 10% | 2% | 0% |
+
+Os modificadores aleatórios por instância continuam pendentes, assim como os itens Lendários, o sorteio no crafting e os intervalos por raridade.
 
 ### 11.3. Raridades, atributos e progressão horizontal
 
@@ -968,7 +992,7 @@ Recomendar ledger econômico append-only, idempotência, locks ou controle de co
 | Desbloqueio de regiões | Somente nível mínimo; sem exigência de derrotar chefes ou cumprir missões para desbloquear regiões. |
 | Desbloqueios | Compartilhados pela conta, com requisitos individuais de atividade. |
 | Localidades de coleta | Requisitos profissionais independentes do combate. |
-| Mapas de combate | Localidades específicas para solo e trio; sem duplas. |
+| Mapas de combate | Localidades específicas para solo e trio; sem duplas. Desde D-290, expedições são solo e o trio atua em dungeons. |
 | Categorias de monstros | Comum, Elite e Chefe; sem categoria de minichefe. |
 | Famílias de monstros | Sim. |
 | Resistências e vulnerabilidades | Sim, evitando imunidades absolutas. |
@@ -992,7 +1016,7 @@ Recomendar ledger econômico append-only, idempotência, locks ou controle de co
 - Hierarquia conceitual: mundo → regiões → localidades → encontros/atividades. A conexão geográfica serve à navegação e identidade do mundo, não impõe tempo ou custo de viagem. Movimentação permanece exclusivamente visual, conforme seção 10.
 - O desbloqueio regional é compartilhado pela conta e depende somente de nível mínimo, sem portões obrigatórios por chefe, missão ou dungeon. Cada atividade verifica os requisitos individuais dos participantes. Em coleta, os requisitos são profissionais e independentes do combate.
 - Questão em aberto: como um personagem exclusivamente profissional poderá desbloquear uma região ainda fechada na conta? Recomenda-se avaliar uma rota de desbloqueio por nível profissional pertinente, além do nível de combate, sem introduzir dependência de combate na coleta. A elegibilidade de cada localidade permanece independente. Não há regra aprovada sobre qual personagem ou nível dispara o desbloqueio, nem sobre perda do acesso após exclusão de personagem.
-- Localidades são específicas para solo ou trio. Dungeons sempre exigem os três personagens da própria conta; não foi aprovado agrupamento entre contas nem restrição de todos os chefes a trios.
+- Localidades são específicas para solo ou trio. Desde D-290, as localidades de expedição são individuais e o trio atua somente em dungeons. Dungeons sempre exigem os três personagens da própria conta; não foi aprovado agrupamento entre contas nem restrição de todos os chefes a trios.
 - Biomas e conteúdo ilustrativo, não catálogo definitivo: campos, florestas, pântanos, desertos, montanhas geladas e áreas vulcânicas. Nomes, mapas, quantidade de regiões, níveis, conexões e recursos são pendentes. A direção artística continua inspirada em Warspear Online, com identidade própria.
 
 ### 13.3. Monstros, encontros e farming
@@ -1009,6 +1033,9 @@ Recomendar ledger econômico append-only, idempotência, locks ou controle de co
 - Normal, Heroica e Lendária são as dificuldades aprovadas. Recomenda-se definições fixas por dificuldade (atributos, composição de encontros, habilidades existentes e loot), sem escalonamento pelo nível do jogador nem fases exclusivas de chefe. A ordem de desbloqueio permanece pendente; somente Normal no MVP (14D).
 - Dungeons e chefes são repetíveis livremente, com itens de acesso em conteúdos especiais. A repetição respeita o limite de 12 horas por atividade e disponibilidade de recursos. Definir consumo de chaves, tratamento de derrotas, recompensas parciais, expiração com dungeon em andamento e reinício; não há regra final sobre esses detalhes.
 - Dungeons devem oferecer uma razão estratégica para concentrar os três personagens em uma atividade, sem tornar o solo irrelevante. Comparar XP, ouro, loot e recursos por hora-personagem. Fragmentos para conteúdos selecionados continuam aprovados conforme D-086.
+- **D-290.** Expedições são sempre individuais e são a única fonte de XP de combate. Dungeons são sempre em trio, focadas em ouro e itens, e não concedem XP. Atividades em trio fora de dungeons deixam de aceitar novos inícios; atividades existentes preservam executor, prazo e regras até a liquidação. XP de profissões segue a seção 12.
+- **D-291.** A dungeon Normal repete runs completas durante a atividade, até o prazo ou o limite de derrotas. Cada run percorre as etapas em ordem fixa e termina no chefe. Cada vitória de etapa concede ouro e drops da etapa; a tabela própria do chefe só é sorteada ao derrotá-lo. Uma run interrompida mantém as recompensas já obtidas. Entre etapas e entre runs valem as regras de recuperação do trio: poção reservada, descanso por limiar e recuperação do integrante nocauteado. A eliminação de todo o trio falha a run, e a próxima recomeça na primeira etapa. Três falhas consecutivas encerram a atividade. Parâmetros numéricos, etapas e monstros são experimentais.
+- **D-292.** Meta de calibração da dungeon: em média, o dobro de ouro e o dobro de itens obtidos por personagem-hora em relação a expedições solo dos mesmos personagens no mesmo nível. A comparação é feita pelo simulador com as mesmas versões e sementes registradas. Um personagem recriado só entra na dungeon ao atingir o nível mínimo pelas expedições solo.
 
 ### 13.5. Coleta, missões e bestiário
 
@@ -1041,7 +1068,7 @@ Avaliação qualitativa: 9/10 para adequação ao projeto, sem simulações ou v
 
 - Catálogo, geografia, número de regiões, níveis mínimos, requisito de desbloqueio profissional e permanência do desbloqueio após exclusão/recriação.
 - Catálogo de monstros, famílias, habilidades, resistências, pesos de encontros, intervalos de respawn e probabilidades de loot por atividade.
-- Critérios e recompensas de cada dificuldade, quantidade de etapas, entrada, chaves, derrota, recompensas parciais e limite de sessão durante uma dungeon.
+- Critérios e recompensas de cada dificuldade, quantidade de etapas, entrada, chaves, derrota, recompensas parciais e limite de sessão durante uma dungeon. D-290 e D-291 definem XP, ciclo, recompensas parciais, recuperação e derrota da dungeon Normal; chaves e dificuldades superiores seguem em aberto.
 - Regras do bestiário, missões, conquistas, expansão do mundo e conteúdo do MVP.
 - Parâmetros competitivos e prevenção de abusos; regras gerais da arena, matchmaking, rankings, temporadas e recompensas consolidadas na seção 14.
 
@@ -1072,12 +1099,14 @@ Avaliação qualitativa: 9/10 para adequação ao projeto, sem simulações ou v
 | Reset sazonal do rating | Parcial; somente rating, sem reset de progressão dos personagens ou patrimônio. |
 | Recompensas competitivas | Cosméticos, títulos e reconhecimento; sem recompensa de poder prevista na arena. |
 | Rankings adicionais | Nível, poder de combate e profissões. |
-| Arena de treinamento | Escolha livre de adversários, sem recompensas; não altera rating nem consome tentativas ranqueadas. |
+| Arena de treinamento | Escolha livre de adversários, sem recompensas; não altera rating nem consome tentativas ranqueadas. Os adversários são trios de referência do conteúdo, sem treinamento contra outras contas (D-293). |
 | Informações públicas dos adversários | Equipamentos, atributos e habilidades públicos; estratégias (condições e prioridades) privadas. |
 | Batalhas que atingem o tempo máximo | Empate. |
 | Experiência obtida no PvP | Nenhuma. |
 | Guildas | Implementar futuramente. |
 | Torneios | Implementar futuramente. |
+
+**D-293.** A arena de treinamento oferece somente trios de referência do conteúdo. O jogador escolhe livremente a composição, as posições e o nível do trio adversário. Não há treinamento contra outras contas; elas só se enfrentam na arena ranqueada. O treino usa a formação única da conta, com HP e MP iniciais completos e sem consumíveis, e não concede XP, loot ou ouro, não altera rating nem consome tentativas. O prazo de 180 s, o intervalo de 10 s entre treinos e a retenção dos 20 treinos mais recentes por conta são parâmetros experimentais.
 
 Estas 23 decisões (D-134 a D-156) complementam a arena assíncrona trio contra trio, independente das atividades produtivas, com o mesmo motor de combate do PvE, HP/MP iniciais completos e consumíveis proibidos inicialmente. A configuração única substitui a proposta de configurações ofensiva e defensiva independentes. Guildas e torneios estão adiados; não são requisitos iniciais. Os parâmetros de balanceamento e exemplos numéricos a seguir não são decisões adicionais.
 
@@ -1086,7 +1115,7 @@ Estas 23 decisões (D-134 a D-156) complementam a arena assíncrona trio contra 
 - A conta possui uma configuração de PvP que representa seus três personagens reais, incluindo posicionamento lógico, habilidades equipadas, condições e prioridades. A mesma configuração serve ao iniciar desafios e ao receber desafios enquanto offline. Não há equipamentos virtuais duplicados por configuração. PvE permanece independente.
 - O desafiante entra em matchmaking automático e o servidor seleciona uma defesa elegível. O adversário não precisa estar conectado. O resultado oficial é calculado pelo motor autoritativo; a reprodução pelo Phaser não interfere no resultado.
 - Recomendação técnica: capturar snapshots imutáveis de ambos no início de cada partida, com equipamentos efetivamente possuídos e equipados, atributos, habilidades, estratégia, versão de regras e semente do servidor. Não reutilizar snapshots antigos como defesa ativa depois de vender itens ou excluir personagens. Validar propriedade, requisitos e composição antes de iniciar o confronto; mudanças posteriores não alteram partidas já iniciadas.
-- Não permitir cancelamento gratuito após revelar o adversário é uma proposta de integridade; definir regras de desconexão, falha técnica e reembolso de tentativa. A escolha livre é reservada ao treinamento, sem XP, loot, rating ou prêmio e com limites técnicos de frequência recomendados.
+- Não permitir cancelamento gratuito após revelar o adversário é uma proposta de integridade; definir regras de desconexão, falha técnica e reembolso de tentativa. A escolha livre é reservada ao treinamento, entre trios de referência (D-293), sem XP, loot, rating ou prêmio e com limites técnicos de frequência recomendados.
 - A condição de vitória é derrotar todo o trio rival; empate por tempo máximo é aprovado. Empate por derrota simultânea, a duração exata e a ordem de eventos no limite de tempo permanecem detalhamento proposto/pendente.
 
 ### 14.3. Poder real, matchmaking e Elo
@@ -1481,7 +1510,7 @@ Os campos abaixo são conceituais; tipos, índices, FKs, enums, precisão, polí
 
 ### 14E.4. Atividades, checkpoints e reservas
 
-Tipos: solo_combat, party_combat, gathering, crafting e dungeon. Solo/coleta/crafting têm um participante; party_combat e dungeon têm três. Não há entidade permanente de equipe PvE no MVP. Um personagem não pode ocupar mais de uma atividade produtiva. A arena permanece independente. O prazo de 12h não é renovado por consultas ou reconciliações passivas.
+Tipos: solo_combat, party_combat, gathering, crafting e dungeon. Desde D-290, party_combat não aceita novos inícios; o trio atua em dungeons. Solo/coleta/crafting têm um participante; party_combat e dungeon têm três. Não há entidade permanente de equipe PvE no MVP. Um personagem não pode ocupar mais de uma atividade produtiva. A arena permanece independente. O prazo de 12h não é renovado por consultas ou reconciliações passivas.
 
 Fluxo proposto: (1) ler checkpoint, cursor, revisão, versões e reservas; (2) determinar limite elegível pelo mínimo entre horário autoritativo, expiração e interrupção; (3) simular lote limitado fora da transação de escrita; (4) bloquear registros relevantes e conferir revisões de todas as dependências mutáveis; (5) aplicar XP, ouro, loot e consumos e gravar settlement; (6) atualizar checkpoint e cursor; (7) commit único. Resultado obsoleto é descartado e recalculado; uma falha não gera recompensas parciais. O estado do gerador aleatório, relógio virtual, encontro, recursos, efeitos e recargas deve permitir retomar no mesmo instante. Exigir equivalência entre simulação em lote único e segmentada para os mesmos inputs e horizonte. Evitar logs completos de farming e processamentos sem progresso.
 
@@ -1974,6 +2003,16 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-287 | 28/11/2026 | Parâmetros experimentais do Vertical Slice: Campos Verdes (Lobo 70%, Javali 30%), busca de 5 s, encontro de até 60 s, descanso abaixo de 70% de HP ou 30% de MP, poção entre encontros abaixo de 50% de HP, recuperação de 120 s após derrota, encerramento após três falhas consecutivas, curva 50·L² e recompensas por monstro. | Consolidada (experimental) |
 | D-288 | 29/11/2026 | Expedição solo nova continua enquanto a conta está conectada e por até 12 horas após perda da última conexão. A primeira morte ou falta de poção reservada quando necessária também encerra a expedição. Reinício manual após encerramento. | Consolidada |
 | D-289 | 29/11/2026 | Seleção das 60 habilidades do MVP na seção 14D.2. Cada classe tem quatro ativas, três passivas e três supremas em três caminhos combináveis. Preservar as 72 candidatas como referência. | Consolidada |
+| D-290 | 30/11/2026 | Expedições sempre individuais e única fonte de XP de combate. Dungeons sempre em trio, focadas em ouro e itens, sem XP. Trio fora de dungeons sem novos inícios. | Consolidada |
+| D-291 | 30/11/2026 | Dungeon Normal: runs repetidas na atividade, etapas em ordem fixa com chefe final, ouro e drops por etapa, tabela do chefe ao derrotá-lo, recuperação do trio entre etapas, eliminação total reinicia na primeira etapa e três falhas consecutivas encerram. | Consolidada |
+| D-292 | 30/11/2026 | Dungeon calibrada para render em média o dobro de ouro e de itens por personagem-hora das expedições solo no mesmo nível. Personagem recriado alcança o nível mínimo pelas expedições solo. | Consolidada |
+| D-293 | 30/11/2026 | Arena de treinamento somente contra trios de referência do conteúdo, com composição, posições e nível livres; sem treinamento contra outras contas. Prazo de 180 s, intervalo de 10 s e retenção de 20 treinos experimentais. | Consolidada |
+| D-294 | 30/11/2026 | Arma inicial da classe concedida como instância real e equipada na mão principal na criação; backfill para personagens existentes; mão vazia mantém o ataque básico da arma inicial. | Consolidada |
+| D-295 | 30/11/2026 | Sem armas de duas mãos; mão secundária por família: escudo (Guerreiro e Paladino), aljava (arco), livro de encantamentos (cajado e Clérigo). Mão secundária do Ladino em aberto. | Consolidada |
+| D-296 | 30/11/2026 | Restrições de arma das habilidades por família de arma, não por arma específica. | Consolidada |
+| D-297 | 30/11/2026 | Raridade pertence à instância do equipamento; concessões atuais são Comuns até haver regra de sorteio. | Consolidada |
+| D-298 | 30/11/2026 | Mão secundária do Ladino: bolsa de venenos, só de atributos. | Consolidada |
+| D-299 | 30/11/2026 | Raridade sorteada no drop com pesos por fonte e +15% nos atributos base por nível de raridade; parâmetros experimentais. | Consolidada |
 
 ## 18. Histórico de versões
 
@@ -2007,6 +2046,12 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | 0.21.0 | 28/11/2026 | D-287 registra os parâmetros experimentais da primeira localidade, da recuperação entre encontros, dos consumíveis, da curva de XP e das recompensas do Vertical Slice. |
 | 0.22.0 | 29/11/2026 | D-288 estabelece presença por conta, limite por ausência e condições de encerramento para novas expedições solo. |
 | 0.23.0 | 29/11/2026 | D-289 aprova a distribuição e a seleção das 60 habilidades do MVP após a M3.01. |
+| 0.24.0 | 30/11/2026 | D-290 restringe a XP de combate às expedições solo e dedica o trio às dungeons. D-291 define ciclo, recompensas, recuperação e derrota da dungeon Normal. |
+| 0.25.0 | 30/11/2026 | D-292 define a meta de retorno da dungeon em relação às expedições solo. |
+| 0.26.0 | 30/11/2026 | D-293 restringe a arena de treinamento a trios de referência, sem treinamento contra outras contas. |
+| 0.27.0 | 30/11/2026 | D-294 concede e equipa a arma inicial da classe a cada personagem. |
+| 0.28.0 | 30/11/2026 | D-295 elimina armas de duas mãos e define mãos secundárias por família. D-296 restringe habilidades por família de arma. D-297 associa a raridade à instância. |
+| 0.29.0 | 30/11/2026 | D-298 define a bolsa de venenos do Ladino. D-299 aprova o sorteio experimental de raridade por fonte e o bônus de 15% por nível. |
 
 ## 19. Manutenção deste documento
 
