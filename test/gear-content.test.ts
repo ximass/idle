@@ -1,7 +1,10 @@
 import { expect, test } from "vitest";
 import {
+  fangDenGearRunner, fangDenNormalRunner, fangDenRecoveryRunner, fangDenRunResetRunner, greenFieldsGearRunner, greenFieldsSoloRunner,
+} from "../apps/api/src/activities/pve-runner.js";
+import {
   currentInventoryContent, dungeonInventoryContent, experimentalInventoryCatalogs, fangDen, fangDenGear, greenFields,
-  greenFieldsGear, mvpDungeonContent, mvpGearActivityRules, mvpGearArenaTraining, mvpGearContent, mvpGearDungeonActivityRules,
+  greenFieldsGear, mvpDungeonContent, mvpDungeonRunResetRules, mvpGearActivityRules, mvpGearArenaTraining, mvpGearContent, mvpGearDungeonActivityRules,
   mvpGearRules, soloReferenceBuilds, starterWeapons,
 } from "../packages/game-content/src/index.js";
 import {
@@ -35,6 +38,171 @@ function character(classId: ClassId, level: number, weaponId: string): PveActivi
     skillLoadout: { actions: actions.map((action) => ({ ...action, rank: 1 })), passives: [] },
   };
 }
+
+test("expedição e dungeon avançam após a busca reduzida e preservam os executores anteriores", () => {
+  const seed = "pve-pacing";
+  const reserved = [] as const;
+  const hero = character("warrior", 30, "iron-axe");
+  const party = [
+    { ...hero, position: "front" },
+    { ...character("archer", 30, "hunter-bow"), position: "middle" },
+    { ...character("rogue", 30, "steel-dagger"), position: "rear" },
+  ] as const;
+  const start = { seed, reserved };
+  const cases = [
+    { runner: greenFieldsSoloRunner, checkpoint: greenFieldsSoloRunner.start({ ...start, character: hero }),
+      legacy: greenFieldsGearRunner, legacyCheckpoint: greenFieldsGearRunner.start({ ...start, character: hero }), searchMs: 4_000 },
+    { runner: fangDenRunResetRunner, checkpoint: fangDenRunResetRunner.start({ ...start, party }),
+      legacy: fangDenGearRunner, legacyCheckpoint: fangDenGearRunner.start({ ...start, party }), searchMs: 1_000 },
+  ];
+  for (const { runner, checkpoint, legacy, legacyCheckpoint, searchMs } of cases) {
+    const { observe } = runner;
+    const observeLegacy = legacy.observe;
+    if (observe === undefined || observeLegacy === undefined) throw new Error("Executor sem projeção da cena.");
+    expect(runner.id).not.toBe(legacy.id);
+    expect(observeLegacy(legacyCheckpoint, searchMs + 1, reserved)).toMatchObject({
+      phase: "searching", remainingMs: 4_999 - searchMs,
+    });
+    expect(observe(checkpoint, searchMs, reserved)).toMatchObject({ phase: "searching", remainingMs: 0 });
+    expect(observe(checkpoint, searchMs + 1, reserved)).toMatchObject({
+      phase: "combat", encounter: { encounterIndex: 0, startedAtMs: searchMs },
+    });
+
+    let end: number | undefined;
+    for (let at = searchMs + 200; at <= 30_000; at += 200) {
+      const scene = observe(checkpoint, at, reserved);
+      if (scene.phase !== "combat" || !scene.encounter.completed) continue;
+      expect(scene.encounter.encounterIndex).toBe(0);
+      end = scene.encounter.startedAtMs + scene.encounter.durationMs;
+      break;
+    }
+    if (end === undefined) throw new Error("O primeiro encontro não terminou.");
+    expect(observe(checkpoint, end + 799, reserved)).toMatchObject({
+      phase: "combat", encounter: { encounterIndex: 0, completed: true },
+    });
+    expect(observe(checkpoint, end + 800, reserved)).toMatchObject({
+      phase: "searching", remainingMs: searchMs - 800,
+    });
+    expect(observe(checkpoint, end + searchMs + 1, reserved)).toMatchObject({
+      phase: "combat", encounter: { encounterIndex: 1, startedAtMs: end + searchMs },
+      ...(runner.mode === "trio" ? { stage: { index: 1, total: 4 } } : {}),
+    });
+  }
+});
+
+const dungeonParty = [
+  { ...character("warrior", 6, soloReferenceBuilds.warrior.weaponId), position: "front" },
+  { ...character("mage", 6, soloReferenceBuilds.mage.weaponId), position: "middle" },
+  { ...character("cleric", 6, soloReferenceBuilds.cleric.weaponId), position: "rear" },
+] as const;
+
+test("a segunda onda mantém HP e MP do trio e só aplica a poção reservada", () => {
+  const runner = fangDenRunResetRunner;
+  const seed = "fang-den-rest";
+  const reserved = [] as const;
+  const input = { seed, reserved, party: dungeonParty };
+  const checkpoint = runner.start(input);
+  const legacy = fangDenNormalRunner.start(input);
+  const { observe } = runner;
+  const observeLegacy = fangDenNormalRunner.observe;
+  if (observe === undefined || observeLegacy === undefined) throw new Error("Dungeon sem projeção da cena.");
+
+  const batchOptions = { seed, reserved, closing: false };
+  const first = runner.advance({ ...batchOptions, checkpoint, fromMs: 0, toMs: 9_000 });
+  const encounter = first.lastEncounter;
+  expect(encounter).toMatchObject({ encounterIndex: 0, outcome: "victory", stageIndex: 0 });
+  if (!encounter) throw new Error("Primeiro encontro ausente.");
+  const endedAt = encounter.startedAtMs + encounter.durationMs;
+  const observedAt = endedAt + 800;
+  const oldRest = observeLegacy(legacy, observedAt, reserved);
+  expect(oldRest).toMatchObject({ phase: "recovering", remainingMs: 29_873, stage: { index: 1 } });
+  expect(observe(checkpoint, observedAt, reserved)).toMatchObject({ phase: "searching", remainingMs: 200, stage: { index: 1, total: 4 } });
+
+  const nextStartedAt = endedAt + 1_000;
+  const toMs = nextStartedAt + 1;
+  const resumed = runner.advance({ ...batchOptions, checkpoint: first.checkpoint, fromMs: 9_000, toMs });
+  const whole = runner.advance({ ...batchOptions, checkpoint, fromMs: 0, toMs });
+  expect(resumed.checkpoint).toEqual(whole.checkpoint);
+  expect(first.gold + resumed.gold).toBe(whole.gold);
+  const next = observe(checkpoint, toMs, reserved);
+  expect(next).toMatchObject({
+    phase: "combat", encounter: { encounterIndex: 1, startedAtMs: nextStartedAt }, stage: { index: 1 },
+  });
+  expect(observeLegacy(legacy, toMs, reserved).phase).toBe("recovering");
+  if (next.phase !== "combat") throw new Error("Segunda onda ausente.");
+  const players = next.encounter.combatants.filter(({ side }) => side === "player");
+  expect(players.map(({ id, hp, mp }) => ({ characterId: id, resources: { hp, mp } })))
+    .toEqual(first.members.map(({ characterId, resources }) => ({ characterId, resources })));
+
+  const supply = [{ itemId: "minor-health-potion", quantity: 1n }];
+  const supplied = runner.start({ ...input, reserved: supply });
+  const provisioned = runner.advance({ ...batchOptions, checkpoint: supplied, fromMs: 0, toMs, reserved: supply });
+  expect(provisioned.consumed).toEqual(supply);
+  expect(provisioned.members.map(({ resources }) => resources)).toEqual(
+    players.map(({ hp, maxHp, mp }) => ({ hp: hp * 2 < maxHp ? hp + Math.floor(maxHp * 0.4) : hp, mp })),
+  );
+});
+
+test("um nocaute na vitória atravessa a próxima onda e a recuperação começa se a run falhar", () => {
+  const seed = "fang-den-rest";
+  const reserved = [] as const;
+  const checkpoint = fangDenRecoveryRunner.start({ seed, reserved, party: dungeonParty });
+  const options = { checkpoint, seed, reserved, closing: false, fromMs: 0 };
+  const second = fangDenRecoveryRunner.advance({ ...options, toMs: 24_000 });
+  expect(second.lastEncounter).toMatchObject({ stageIndex: 1, outcome: "victory" });
+  expect(second.members[0]?.resources.hp).toBe(0);
+
+  const { observe } = fangDenRecoveryRunner;
+  if (observe === undefined || !second.lastEncounter) throw new Error("Segunda onda ausente.");
+  const { startedAtMs, durationMs } = second.lastEncounter;
+  const third = observe(checkpoint, startedAtMs + durationMs + 1_001, reserved);
+  expect(third).toMatchObject({ phase: "combat", stage: { index: 2 }, encounter: { combatants: expect.arrayContaining([
+    expect.objectContaining({ id: dungeonParty[0].id, side: "player", hp: 0 }),
+  ]) } });
+  const defeat = fangDenRecoveryRunner.advance({ ...options, toMs: 39_000 });
+  expect(defeat.lastEncounter).toMatchObject({ stageIndex: 2, outcome: "defeat" });
+  expect(defeat.checkpoint).toMatchObject({ stageIndex: 0, phase: { kind: "party-recovering" } });
+});
+
+test.each(["victory", "defeat"] as const)("o fim da run (%s) restaura todo o trio imediatamente", (outcome) => {
+  const seed = "fang-den-rest";
+  const reserved = [] as const;
+  const party = outcome === "defeat" ? dungeonParty : [
+    { ...character("warrior", 30, soloReferenceBuilds.warrior.weaponId), position: "front" },
+    { ...character("mage", 30, soloReferenceBuilds.mage.weaponId), position: "middle" },
+    { ...character("cleric", 30, soloReferenceBuilds.cleric.weaponId), position: "rear" },
+  ] as const;
+  const definition = { ...dungeon, rules: mvpDungeonRunResetRules };
+  const start = startPveParty({ party, seed, reserved }, definition);
+  const full = start.members.map(({ resources }) => resources);
+  let checkpoint = start;
+  let finishedRuns = 0;
+  for (let untilMs = 1_000; untilMs <= 180_000; untilMs += 1_000) {
+    const batch = advancePveParty(checkpoint, definition, { untilMs, closing: false, reserved });
+    checkpoint = batch.checkpoint;
+    const { lastEncounter } = batch;
+    if (lastEncounter === null || checkpoint.stageIndex !== 0) continue;
+    expect(lastEncounter.outcome).toBe(outcome);
+    expect(batch.members.map(({ resources }) => resources)).toEqual(full);
+    expect(checkpoint.members.map(({ resources }) => resources)).toEqual(full);
+    expect(batch.consumed).toEqual([]);
+    finishedRuns += 1;
+    if (batch.endedAtMs !== null) {
+      expect(batch.endReason).toBe("defeat-limit");
+      expect(checkpoint.phase.kind).toBe("ended");
+      break;
+    }
+    expect(checkpoint.phase.kind).toBe("searching");
+    if (outcome === "victory") {
+      expect(batch.clears).toBe(1);
+      const previous = fangDenRecoveryRunner.start({ party, seed, reserved });
+      const legacy = fangDenRecoveryRunner.advance({ checkpoint: previous, seed, reserved, closing: false, fromMs: 0, toMs: untilMs });
+      expect(legacy.members.map(({ resources }) => resources)).not.toEqual(full);
+      break;
+    }
+  }
+  expect(finishedRuns).toBe(outcome === "victory" ? 1 : 3);
+});
 
 test("o conteúdo do patamar inicial valida as armas, as localidades e a arena", () => {
   expect(() => validateCombatContent(mvpGearContent, mvpGearRules)).not.toThrow();

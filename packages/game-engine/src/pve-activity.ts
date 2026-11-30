@@ -173,6 +173,12 @@ export function validatePveActivityDefinition({ rules, location, combatRules, co
     "rules.termination", "regra desconhecida");
   requireValue(rules.characterSkills === undefined || rules.characterSkills === true,
     "rules.characterSkills", "regra desconhecida");
+  requireValue(rules.carryDungeonResourcesAfterVictory === undefined
+    || (location.mode === "dungeon" && rules.carryDungeonResourcesAfterVictory === true),
+    "rules.carryDungeonResourcesAfterVictory", "regra exclusiva de dungeon");
+  requireValue(rules.restoreDungeonResourcesAfterRun === undefined
+    || (location.mode === "dungeon" && rules.restoreDungeonResourcesAfterRun === true),
+    "rules.restoreDungeonResourcesAfterRun", "regra exclusiva de dungeon");
   chance(rules.rest.hpBelowBps, "rules.rest.hpBelowBps");
   chance(rules.rest.mpBelowBps, "rules.rest.mpBelowBps");
   integer(rules.rest.regenBpsPerSecond, "rules.rest.regenBpsPerSecond", 1, BPS_SCALE);
@@ -680,7 +686,7 @@ function restRequired(resources: CombatResources, stats: SecondaryStats, rules: 
   return belowBps(resources.hp, stats.maxHp, rules.rest.hpBelowBps) || belowBps(resources.mp, stats.maxMp, rules.rest.mpBelowBps);
 }
 
-function prepareParty(state: ActivityState, definition: PveActivityDefinition, atMs: number, potions: { available: bigint }, batch: BatchAccumulator) {
+function prepareParty(state: ActivityState, definition: PveActivityDefinition, atMs: number, potions: { available: bigint }, batch: BatchAccumulator, allowRecovery = true) {
   const { rules } = definition;
   const recoveries: PvePartyRecovery[] = [];
   for (const member of state.members) {
@@ -690,6 +696,7 @@ function prepareParty(state: ActivityState, definition: PveActivityDefinition, a
       resources = applyPotion(resources, stats, rules, potions, batch);
     }
     member.resources = resources;
+    if (!allowRecovery) continue;
     const duration = resources.hp === 0 ? rules.defeatRecoveryMs : restRequired(resources, stats, rules)
       ? restDurationMs(resources, stats, rules.rest.regenBpsPerSecond) : 0;
     if (duration > 0) recoveries.push({
@@ -855,7 +862,8 @@ function settleDungeonStage(
 ) {
   const stage = currentStage(state, location);
   requireValue(stage.monsterId === fight.monsterId, "phase.monsterId", "etapa incompatível");
-  if (outcome.kind === "victory" && outcome.winner === "players") {
+  const won = outcome.kind === "victory" && outcome.winner === "players";
+  if (won) {
     batch.totals.victories += 1;
     grantRewards(state, stage, batch);
     const next = (state.stageIndex ?? 0) + 1;
@@ -871,14 +879,19 @@ function settleDungeonStage(
     else batch.totals.defeats += 1;
     state.stageIndex = 0;
     state.consecutiveFailures += 1;
-    if (state.consecutiveFailures >= definition.rules.maxConsecutiveFailures) {
-      state.phase = { kind: "ended", atMs: endedAtMs };
-      batch.endedAtMs = endedAtMs;
-      batch.endReason = "defeat-limit";
-      return;
+  }
+  if (state.stageIndex === 0 && definition.rules.restoreDungeonResourcesAfterRun) {
+    for (const member of state.members) {
+      member.resources = fullResources(characterStats(definition, member.character).secondaryStats);
     }
   }
-  prepareNextEncounter(state, definition, endedAtMs, potions, batch);
+  if (!won && state.consecutiveFailures >= definition.rules.maxConsecutiveFailures) {
+    state.phase = { kind: "ended", atMs: endedAtMs };
+    batch.endedAtMs = endedAtMs;
+    batch.endReason = "defeat-limit";
+    return;
+  }
+  prepareParty(state, definition, endedAtMs, potions, batch, !(won && definition.rules.carryDungeonResourcesAfterVictory));
 }
 
 function reservedPotions(reserved: readonly PveActivityStack[], itemId: string): bigint {

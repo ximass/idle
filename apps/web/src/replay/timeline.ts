@@ -1,6 +1,24 @@
 import type { EncounterScene, ReplayEvent } from "@medieval-rpg/contracts";
 
-export type BattleTimeline = Pick<EncounterScene, "combatants" | "durationMs" | "events" | "casts">;
+export type BattleTimeline = Pick<EncounterScene, "combatants" | "durationMs" | "events" | "casts" | "completed">;
+
+export const entranceMs = 680;
+export const aftermathMs = 1_150;
+export const liveEntranceMs = 240;
+export const liveAftermathMs = 320;
+export const liveBufferMs = 400;
+
+export function startingTime(timeline: BattleTimeline, live: boolean): number {
+  if (!live) return -entranceMs;
+  if ((timeline.completed && timeline.durationMs > liveBufferMs) || timeline.durationMs > 2_800) {
+    return timeline.durationMs - liveBufferMs;
+  }
+  return -liveEntranceMs;
+}
+
+export function skillName(cast: Pick<NonNullable<BattleTimeline["casts"]>[number], "name" | "skillId">): string {
+  return cast.name ?? cast.skillId.replaceAll("-", " ").replace(/^./, (letter) => letter.toUpperCase());
+}
 
 export interface CombatantFrame {
   readonly hp: number;

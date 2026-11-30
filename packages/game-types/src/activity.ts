@@ -77,6 +77,10 @@ export interface PveActivityRules {
   readonly termination?: "death-or-supplies" | "party-consecutive-failures";
   /** Habilita o snapshot de habilidades do personagem nas expedições desta versão. */
   readonly characterSkills?: true;
+  /** Dungeon: após vitória, só poções reservadas podem alterar os recursos antes do próximo encontro. */
+  readonly carryDungeonResourcesAfterVictory?: true;
+  /** Restaura HP e MP do trio ao concluir ou falhar uma run. */
+  readonly restoreDungeonResourcesAfterRun?: true;
   readonly rest: {
     readonly hpBelowBps: Bps;
     readonly mpBelowBps: Bps;

@@ -4,6 +4,8 @@ import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow } from "./hel
 import { ids, mockApi, populatedState } from "./mock-api";
 
 test("organiza, encerra e renova os três integrantes na mesma dungeon", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
   const state = populatedState();
   state.trioLocation = true;
   const [warrior] = state.characters;
@@ -32,8 +34,23 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Na dungeon", { exact: true })).toHaveCount(3);
 
-  state.liveScene = { phase: "combat", encounter: encounterScene.parse({
-    encounterIndex: 3, monsterId: "ancient-tusk", startedAtMs: 5000, durationMs: 2100, events: [],
+  const boss = encounterScene.parse({
+    encounterIndex: 3, monsterId: "ancient-tusk", startedAtMs: 5000, durationMs: 1600,
+    casts: [
+      { atMs: 160, sourceId: ids.mage, targetId: ids.mage, skillId: "arcane-barrier", name: "Barreira Arcana", stage: "complete" },
+      { atMs: 520, sourceId: archerId, targetId: "enemy-front", skillId: "precise-shot", name: "Disparo Preciso", stage: "complete" },
+      { atMs: 920, sourceId: ids.warrior, targetId: "enemy-front", skillId: "brutal-strike", name: "Golpe Brutal", stage: "complete" },
+    ],
+    events: [
+      { kind: "attack", atMs: 360, sourceId: "enemy-front", targetId: archerId,
+        hit: true, critical: false, blocked: true, damage: 0 },
+      { kind: "attack", atMs: 520, sourceId: archerId, targetId: "enemy-front", skillId: "precise-shot",
+        hit: true, critical: false, blocked: false, damage: 22 },
+      { kind: "attack", atMs: 920, sourceId: ids.warrior, targetId: "enemy-front", skillId: "brutal-strike",
+        hit: true, critical: true, blocked: false, damage: 36 },
+      { kind: "attack", atMs: 1120, sourceId: "enemy-front", targetId: archerId,
+        hit: true, critical: false, blocked: false, damage: 20 },
+    ],
     combatants: [
       ...combatPosition.options.map((position) => {
         const character = state.characters.find(({ id }) => id === body.formation[position]);
@@ -46,7 +63,8 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
         monsterId: position === "front" ? "ancient-tusk" : "den-wolf", level: 6, hp: 100, maxHp: 130, mp: 0, maxMp: 0,
       })),
     ],
-  }), stage: { index: 3, total: 4 } };
+  });
+  state.liveScene = { phase: "combat", encounter: boss, stage: { index: 3, total: 4 } };
   await page.getByRole("link", { name: "Ver dungeon de Lyra" }).click();
   await expect(page.getByRole("heading", { name: "Dungeon", exact: true, level: 1 })).toBeVisible();
   await expect(page).toHaveTitle("Dungeon | RPG Idle Medieval");
@@ -60,7 +78,23 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   await expect(page.getByText("A dungeon não concede experiência.")).toBeVisible();
   await expect(page.getByText("Runs concluídas")).toBeVisible();
   await expectNoHorizontalOverflow(page);
+  const skills = field.getByRole("list", { name: "Habilidades recentes" });
+  await expect(skills).toContainText("Barreira Arcana");
+  await expect(skills).toContainText("Disparo Preciso");
+  await expect(skills).toContainText("Golpe Brutal");
+  await expect(field.getByText("42 / 130 PV")).toBeVisible();
   await capture(page, "28-dungeon-em-trio");
+  state.liveScene = { phase: "combat", encounter: { ...boss, completed: true, events: [
+    ...boss.events, { kind: "knockout", atMs: 1600, combatantId: "enemy-front" },
+  ] }, stage: { index: 3, total: 4 } };
+  await expect(field.getByText("0 / 130 PV", { exact: true })).toBeVisible();
+  state.liveScene = { phase: "combat", encounter: {
+    ...boss, encounterIndex: 4, monsterId: "den-wolf", startedAtMs: 7600, durationMs: 100, events: [], casts: [],
+    combatants: boss.combatants.map((fighter) => fighter.monsterId === "ancient-tusk" ? { ...fighter, monsterId: "den-wolf" } : fighter),
+  }, stage: { index: 0, total: 4 } };
+  await expect(field.getByText("Etapa 1 de 4")).toBeVisible({ timeout: 1500 });
+  await expect(field.getByText("Presa Ancestral")).toHaveCount(0);
+  expect(errors).toEqual([]);
   await page.getByRole("button", { name: "Parar atividade" }).click();
   const stop = page.getByRole("dialog", { name: "Parar a atividade?" });
   await expect(stop).toHaveAccessibleDescription(/libera os três/);

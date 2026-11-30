@@ -35,6 +35,10 @@ export { arenaReferenceLevels, arenaReferenceMember, mvpArenaTraining, mvpArenaT
 export {
   fangDenGear,
   greenFieldsGear,
+  mvpDungeonPacingRules,
+  mvpDungeonRecoveryRules,
+  mvpDungeonRunResetRules,
+  mvpExpeditionPacingRules,
   mvpGearActivityRules,
   mvpGearArenaTraining,
   mvpGearArenaTrainingRules,

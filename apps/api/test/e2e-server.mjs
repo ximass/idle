@@ -3,11 +3,11 @@
  * um relógio com deslocamento controlado por `POST /test/clock`. Nunca é carregado por `src/main.ts`.
  */
 import {
-  expeditionActivityRules, fangDenGear, greenFields, mvpGearContent, mvpGearDungeonActivityRules, mvpGearRules, verticalSliceContent,
+  expeditionActivityRules, fangDenGear, greenFields, mvpDungeonRunResetRules, mvpGearContent, mvpGearRules, verticalSliceContent,
   verticalSliceRules,
 } from "@medieval-rpg/game-content";
 import {
-  createPartyRunner, createPveRunner, greenFieldsExpeditionRunner, greenFieldsGearRunner, greenFieldsMvpAlphaRunner, greenFieldsMvpCombatRunner, greenFieldsPartyRunner, greenFieldsRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner,
+  createPartyRunner, createPveRunner, greenFieldsExpeditionRunner, greenFieldsGearRunner, greenFieldsMvpAlphaRunner, greenFieldsMvpCombatRunner, greenFieldsPartyRunner, greenFieldsRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsSoloRunner,
 } from "../dist/activities/pve-runner.js";
 import { createApp } from "../dist/app.js";
 import { readApiPort, readDatabaseUrl } from "../dist/config.js";
@@ -38,7 +38,7 @@ const bootsRunner = createPveRunner({
 // Dungeon de teste: aceita recrutas de nível 1 com monstros enfraquecidos. Registrada por último, atende `fang-den`.
 const dungeonMonsters = new Set(["den-wolf", "bristleback-boar", "ancient-tusk"]);
 const testDungeonRunner = createPartyRunner({
-  rules: { ...mvpGearDungeonActivityRules, version: "pve-dungeon-0.1.0-test.2" },
+  rules: { ...mvpDungeonRunResetRules, version: "pve-dungeon-0.1.0-test.5" },
   location: { ...fangDenGear, minimumLevel: 1 },
   combatRules: mvpGearRules,
   content: {
@@ -51,7 +51,7 @@ const testDungeonRunner = createPartyRunner({
 });
 
 const app = await createApp(databaseUrl, {
-  runners: [greenFieldsRunner, greenFieldsExpeditionRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsMvpCombatRunner, greenFieldsMvpAlphaRunner, greenFieldsPartyRunner, greenFieldsGearRunner, bootsRunner, testDungeonRunner],
+  runners: [greenFieldsRunner, greenFieldsExpeditionRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsMvpCombatRunner, greenFieldsMvpAlphaRunner, greenFieldsPartyRunner, greenFieldsGearRunner, greenFieldsSoloRunner, bootsRunner, testDungeonRunner],
   now: () => Date.now() + offsetMs,
 });
 const fastify = app.getHttpAdapter().getInstance();

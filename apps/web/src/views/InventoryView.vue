@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { equipmentRarity, type EquipmentRarity } from "@medieval-rpg/contracts";
 import { computed, ref } from "vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import { itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
@@ -18,6 +19,9 @@ const filters = [
 ] as const;
 type FilterId = (typeof filters)[number]["id"];
 const filter = ref<FilterId>("all");
+const rarityFilter = ref<EquipmentRarity | "all">("all");
+const sortOrder = ref<"recent" | "rarity">("recent");
+const rarities = equipmentRarity.options;
 
 const entries = computed<InventoryEntry[]>(() => {
   const stock = inventory.inventory;
@@ -32,7 +36,23 @@ function category(entry: InventoryEntry): FilterId {
   return entry.kind === "equipment" || entry.kind === "unavailable" ? "equipment" : itemPresentation(entry.stack.itemId).kind;
 }
 
-const visible = computed(() => entries.value.filter((entry) => filter.value === "all" || category(entry) === filter.value));
+const visible = computed(() => {
+  const order = sortOrder.value;
+  return entries.value.filter((entry) => {
+    const matchesCategory = filter.value === "all" || category(entry) === filter.value;
+    const matchesRarity = rarityFilter.value === "all"
+      || (entry.kind !== "stack" && entry.item.rarity === rarityFilter.value);
+    return matchesCategory && matchesRarity;
+  }).sort((a, b) => {
+    // Pilhas não registram obtenções individuais. Preserve sua ordem depois dos equipamentos.
+    if (a.kind === "stack") return b.kind === "stack" ? 0 : 1;
+    if (b.kind === "stack") return -1;
+    const rarityDifference = rarities.indexOf(b.item.rarity) - rarities.indexOf(a.item.rarity);
+    if (order === "rarity" && rarityDifference !== 0) return rarityDifference;
+    // O UUID v7 é atribuído pelo servidor ao conceder o equipamento.
+    return b.item.id.localeCompare(a.item.id);
+  });
+});
 
 function ownerName(characterId: string): string {
   return roster.find(characterId)?.name ?? "outro personagem";
@@ -48,7 +68,7 @@ function describe(entry: InventoryEntry) {
     return {
       name: "Item indisponível", icon: "ingot" as const,
       detail: holder === null ? "Fora do catálogo atual" : `Com ${ownerName(holder.characterId)}`, equipped: holder !== null,
-      modifiers: "", rarity: null,
+      modifiers: "", rarity: rarityPresentation[entry.item.rarity],
     };
   }
   const presentation = itemPresentation(entry.item.definitionId);
@@ -85,12 +105,32 @@ function openEntry(entry: InventoryEntry): void {
         </label>
       </div>
 
+      <div class="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+        <label class="flex max-w-full flex-col gap-1">
+          <span class="text-sm leading-tight text-ash">Raridade</span>
+          <select v-model="rarityFilter" class="inventory-select">
+            <option value="all">Todas as raridades</option>
+            <option v-for="rarity in rarities" :key="rarity" :value="rarity">
+              {{ rarityPresentation[rarity].name }}
+            </option>
+          </select>
+        </label>
+        <label class="flex max-w-full flex-col gap-1">
+          <span class="text-sm leading-tight text-ash">Ordenar equipamentos</span>
+          <select v-model="sortOrder" class="inventory-select">
+            <option value="recent">Mais recentes</option>
+            <option value="rarity">Maior raridade</option>
+          </select>
+        </label>
+      </div>
+
       <ul v-if="visible.length" class="grid mt-5 grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2.5">
         <li v-for="entry in visible" :key="entry.key">
           <button
             type="button"
             class="tile pixel-frame flex h-full w-full flex-col items-start gap-2 p-3 text-left"
-            :class="{ equipped: describe(entry).equipped }"
+            :class="{ equipped: describe(entry).equipped, 'has-rarity': entry.kind !== 'stack' }"
+            :style="entry.kind === 'stack' ? undefined : { '--tile-rarity': `var(--color-rarity-${entry.item.rarity})` }"
             @click="openEntry(entry)"
           >
             <span class="grid size-14 place-items-center bg-ink text-parchment" aria-hidden="true">
@@ -109,7 +149,7 @@ function openEntry(entry: InventoryEntry): void {
         <h2 class="text-heading">Inventário vazio</h2>
         <p class="mt-2 text-ash">Ouro, materiais e equipamentos chegam com as recompensas das atividades da equipe.</p>
       </div>
-      <p v-else class="mt-6 text-ash">Nenhum item nesta categoria.</p>
+      <p v-else class="mt-6 text-ash">Nenhum item corresponde aos filtros selecionados.</p>
     </template>
 
     <ItemDialog v-model:open="dialogOpen" :entry="selected" />
@@ -117,6 +157,20 @@ function openEntry(entry: InventoryEntry): void {
 </template>
 
 <style scoped>
+.inventory-select {
+  max-width: 100%;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--color-iron-strong);
+  background: var(--color-slate);
+  color: var(--color-parchment);
+}
+
+.inventory-select:focus-visible {
+  outline: 2px solid var(--color-gold-bright);
+  outline-offset: 2px;
+}
+
 .chip {
   display: inline-flex;
   min-height: 2.5rem;
@@ -144,15 +198,31 @@ function openEntry(entry: InventoryEntry): void {
 }
 
 .tile {
-  --frame-fill: var(--color-slate);
+  --tile-base: var(--color-slate);
+  --frame-fill: var(--tile-base);
   min-height: 9.5rem;
 }
 
 .tile.equipped {
-  --frame-fill: var(--color-crypt);
+  --tile-base: var(--color-crypt);
 }
 
 .tile:hover {
   --frame-line: var(--color-gold);
+}
+
+.tile.has-rarity {
+  --frame-line: var(--tile-rarity);
+  --frame-fill: color-mix(in srgb, var(--tile-rarity) 12%, var(--tile-base));
+  --frame-width: 2px;
+}
+
+.tile.has-rarity:hover {
+  --frame-fill: color-mix(in srgb, var(--tile-rarity) 20%, var(--tile-base));
+}
+
+.tile:focus-visible {
+  --frame-line: var(--color-gold-bright);
+  --frame-width: 3px;
 }
 </style>

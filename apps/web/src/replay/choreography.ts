@@ -1,0 +1,78 @@
+import type { ReplayCombatant } from "@medieval-rpg/contracts";
+import { entranceMs } from "./timeline";
+
+export type Point = { x: number; y: number };
+export type Stance = "combat" | "searching" | "recovering" | "waiting";
+
+export interface Formation extends Point {
+  readonly direction: 1 | -1;
+  readonly lane: number;
+  readonly ranged: boolean;
+}
+
+export function formationFor(fighter: ReplayCombatant, sideIndex: number): Formation {
+  const direction = fighter.side === "player" ? 1 : -1;
+  const ranged = fighter.classId === "mage" || fighter.classId === "archer";
+  const lane = fighter.position === undefined ? sideIndex : fighter.position === "front" ? 0 : fighter.position === "middle" ? 1 : 2;
+  const distance = fighter.position === undefined ? (ranged ? 74 : 38) : 31 + lane * 49;
+  return { x: 256 - direction * distance, y: 178 + (lane === 1 ? 29 : lane === 2 ? -27 : 0), direction, lane, ranged };
+}
+
+export interface ActorMotion extends Point {
+  facing: number;
+  angle: number;
+  stride: number;
+}
+
+const blend = (from: number, to: number, progress: number) => from + (to - from) * progress;
+const ease = (progress: number) => {
+  const t = Math.max(0, Math.min(1, progress));
+  return t * t * (3 - 2 * t);
+};
+
+export function motionAt(home: Formation, stance: Stance, atMs: number, ambientMs: number, entry?: Point, approachMs = entranceMs): ActorMotion {
+  const { x, y, direction, lane } = home;
+  const phase = ambientMs / 510 + lane * 1.8 + direction * 0.6;
+  const stride = Math.sin(ambientMs / 66 + lane * 1.9);
+  if (stance !== "combat") {
+    const walking = stance === "searching";
+    const trail = ambientMs / 1_180;
+    const targetX = x + 34 + (walking ? Math.sin(trail) * 56 : 0);
+    const targetY = y + (walking ? Math.cos(trail) * 12 : 0);
+    const blendIn = ease(ambientMs / 490);
+    return {
+      x: blend(entry?.x ?? targetX, targetX, blendIn),
+      y: blend(entry?.y ?? targetY, targetY, blendIn),
+      facing: walking && Math.cos(trail) < 0 ? -1 : 1,
+      angle: walking ? stride * 5 : 0,
+      stride: walking ? stride : 0,
+    };
+  }
+  const arrival = ease(1 + atMs / approachMs);
+  return {
+    x: blend(entry?.x ?? Math.min(474, Math.max(38, x - direction * 92)), x + Math.cos(phase) * 11, arrival),
+    y: blend(entry?.y ?? y + direction * (16 + lane * 3), y + Math.sin(phase) * 11, arrival),
+    facing: direction,
+    angle: (1 - arrival) * 6 * direction + stride * 3,
+    stride,
+  };
+}
+
+export const attackLeadMs = 420;
+export const attackRecoveryMs = 440;
+
+export function attackMotion(source: ActorMotion, target: Point, age: number, ranged: boolean): ActorMotion {
+  const facing = target.x >= source.x ? 1 : -1;
+  const windup = ease((age + attackLeadMs) / 150);
+  const drawBack = 28 * windup * (1 - windup);
+  const contact = age < 0 ? ease((age + 300) / 300) : 1 - ease(age / attackRecoveryMs);
+  const distance = Math.abs(target.x - source.x);
+  const advance = ranged ? 7 : Math.min(91, Math.max(0, distance - 25));
+  return {
+    x: source.x + facing * (advance * contact - drawBack),
+    y: ranged ? source.y : blend(source.y, target.y + 4, contact) - Math.sin(contact * Math.PI) * 5,
+    facing,
+    angle: source.angle + facing * (contact * (ranged ? -9 : 16) - drawBack),
+    stride: source.stride,
+  };
+}

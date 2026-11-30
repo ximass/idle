@@ -1,5 +1,5 @@
 import type { EquipmentAppearance } from "@medieval-rpg/contracts";
-import { type SpineGameObject, SpinePlugin } from "@esotericsoftware/spine-phaser-v4";
+import { SpineGameObject, SpinePlugin } from "@esotericsoftware/spine-phaser-v4";
 import type Phaser from "phaser";
 import atlas from "../assets/combat/mage-rig.atlas?raw";
 import rig from "../assets/combat/mage-rig.json";
@@ -18,7 +18,9 @@ export function createMage(scene: Phaser.Scene, x: number, y: number): SpineGame
     scene.cache.json.add(rigKey, rig);
     scene.cache.text.add(rigKey, atlas);
   }
-  const mage = scene.add.spine(x, y, rigKey, rigKey);
+  // O factory do Phaser é global e pode ser removido quando outra cena termina.
+  const mage = new SpineGameObject(scene, scene.spine, { x, y, dataKey: rigKey, atlasKey: rigKey });
+  scene.add.existing(mage);
   // O relógio do replay também controla a pose ao pausar, mudar a velocidade e saltar no tempo.
   mage.animationState.timeScale = 0;
   return mage;

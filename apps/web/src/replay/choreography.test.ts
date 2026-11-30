@@ -1,0 +1,52 @@
+import type { ReplayCombatant } from "@medieval-rpg/contracts";
+import { expect, test } from "vitest";
+import { attackLeadMs, attackMotion, attackRecoveryMs, formationFor, motionAt } from "./choreography";
+import { type BattleTimeline, entranceMs, liveBufferMs, liveEntranceMs, startingTime } from "./timeline";
+
+const fighter: ReplayCombatant = {
+  id: "front", side: "player", position: "front", classId: "paladin", monsterId: null,
+  level: 10, hp: 100, maxHp: 100, mp: 30, maxMp: 30,
+};
+
+test("os dois lados avançam antes do primeiro impacto, e as posições do trio formam pistas distintas", () => {
+  const player = formationFor(fighter, 0);
+  const enemy = formationFor({ ...fighter, side: "enemy" }, 0);
+  const opening = (home: typeof player) => motionAt(home, "combat", -entranceMs, 0);
+  const arrived = (home: typeof player) => motionAt(home, "combat", 0, entranceMs);
+  expect(arrived(player).x - opening(player).x).toBeGreaterThan(65);
+  expect(opening(enemy).x - arrived(enemy).x).toBeGreaterThan(65);
+  expect(formationFor({ ...fighter, position: "rear" }, 2).y).toBeLessThan(player.y);
+  expect(formationFor({ ...fighter, position: "middle" }, 1).y).toBeGreaterThan(player.y);
+});
+
+test("o golpe aproxima o atacante do alvo e sua recuperação é contínua", () => {
+  const source = motionAt(formationFor(fighter, 0), "combat", 0, 100);
+  const target = { x: 292, y: 189 };
+  expect(attackMotion(source, target, -attackLeadMs, false)).toEqual(source);
+  const contact = attackMotion(source, target, 0, false);
+  expect(target.x - contact.x).toBe(25);
+  expect(attackMotion(source, target, 1, false).x).toBeCloseTo(contact.x, 2);
+  expect(attackMotion(source, target, attackRecoveryMs, false)).toEqual(source);
+  expect(attackMotion(source, target, 0, true).x - source.x).toBe(7);
+});
+
+test("o ritmo visual continua entre ataques e preserva o início de encontros curtos", () => {
+  const home = formationFor(fighter, 0);
+  const resting = motionAt(home, "combat", 1700, 0);
+  const pacing = motionAt(home, "combat", 1700, 500);
+  expect(Math.abs(resting.x - pacing.x) + Math.abs(resting.y - pacing.y)).toBeGreaterThan(8);
+  expect(startingTime({ combatants: [fighter], durationMs: 0, events: [] }, true)).toBe(-liveEntranceMs);
+  expect(motionAt(home, "combat", -entranceMs, 0, pacing)).toMatchObject({ x: pacing.x, y: pacing.y });
+  expect(motionAt(home, "searching", 0, 0, pacing)).toMatchObject({ x: pacing.x, y: pacing.y });
+});
+
+test("a entrada ao vivo é mais curta e um encontro já concluído exibe o desfecho sem repetir o combate", () => {
+  const home = formationFor(fighter, 0);
+  const entry = { x: 80, y: 140 };
+  expect(motionAt(home, "combat", -liveEntranceMs, 0, entry, liveEntranceMs)).toMatchObject(entry);
+  expect(motionAt(home, "combat", 0, 0, entry, liveEntranceMs)).toEqual(motionAt(home, "combat", 0, 0));
+  const completed: BattleTimeline = { combatants: [fighter], durationMs: 2_000, events: [], completed: true };
+  expect(startingTime(completed, true)).toBe(completed.durationMs - liveBufferMs);
+  expect(startingTime({ ...completed, durationMs: 200 }, true)).toBe(-liveEntranceMs);
+  expect(startingTime(completed, false)).toBe(-entranceMs);
+});

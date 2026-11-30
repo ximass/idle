@@ -160,6 +160,7 @@ export const replayCast = z.object({
   sourceId: z.string(),
   targetId: z.string(),
   skillId: z.string().min(1),
+  name: z.string().min(1).optional(),
   stage: z.enum(["start", "complete", "fizzle", "interrupted"]),
 });
 
@@ -172,6 +173,7 @@ export const encounterScene = z.object({
   combatants: z.array(replayCombatant),
   events: z.array(replayEvent),
   casts: z.array(replayCast).optional(),
+  completed: z.literal(true).optional(),
 });
 
 export const encounterReplay = encounterScene.extend({

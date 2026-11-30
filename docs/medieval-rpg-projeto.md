@@ -1,6 +1,6 @@
 # RPG Idle Medieval — Documento vivo do projeto
 
-> Versão 0.29.0 · 30/11/2026 · Bolsa de venenos e raridade experimental
+> Versão 0.31.0 · 30/11/2026 · Restauração de recursos ao fim da run
 >
 > Este documento centraliza as decisões do projeto. Deve ser atualizado ao longo das discussões, preservando a distinção entre decisões consolidadas, diretrizes propostas e questões em aberto.
 
@@ -1036,6 +1036,8 @@ Recomendar ledger econômico append-only, idempotência, locks ou controle de co
 - **D-290.** Expedições são sempre individuais e são a única fonte de XP de combate. Dungeons são sempre em trio, focadas em ouro e itens, e não concedem XP. Atividades em trio fora de dungeons deixam de aceitar novos inícios; atividades existentes preservam executor, prazo e regras até a liquidação. XP de profissões segue a seção 12.
 - **D-291.** A dungeon Normal repete runs completas durante a atividade, até o prazo ou o limite de derrotas. Cada run percorre as etapas em ordem fixa e termina no chefe. Cada vitória de etapa concede ouro e drops da etapa; a tabela própria do chefe só é sorteada ao derrotá-lo. Uma run interrompida mantém as recompensas já obtidas. Entre etapas e entre runs valem as regras de recuperação do trio: poção reservada, descanso por limiar e recuperação do integrante nocauteado. A eliminação de todo o trio falha a run, e a próxima recomeça na primeira etapa. Três falhas consecutivas encerram a atividade. Parâmetros numéricos, etapas e monstros são experimentais.
 - **D-292.** Meta de calibração da dungeon: em média, o dobro de ouro e o dobro de itens obtidos por personagem-hora em relação a expedições solo dos mesmos personagens no mesmo nível. A comparação é feita pelo simulador com as mesmas versões e sementes registradas. Um personagem recriado só entra na dungeon ao atingir o nível mínimo pelas expedições solo.
+- **D-300.** Depois de vencer uma onda da dungeon Normal, o trio avança com o HP e o MP do fim do combate. Poções reservadas podem recuperar HP de integrantes vivos conforme o limiar de uso. Quem terminou nocauteado segue com HP zero. A regra vale também após vencer o chefe, ao passar à primeira onda da próxima run. A recuperação prevista em D-291 é aplicada ao entrar na dungeon e após uma run fracassada. Atividades iniciadas em versões anteriores seguem suas regras versionadas.
+- **D-301.** Ao derrotar o chefe ou fracassar uma run da dungeon, o trio recupera imediatamente 100% do HP e do MP, inclusive integrantes nocauteados e na falha que encerra a atividade. Entre ondas da mesma run vale D-300. A restauração é exclusiva de dungeons. Atividades já iniciadas seguem a versão de origem.
 
 ### 13.5. Coleta, missões e bestiário
 
@@ -2013,6 +2015,8 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-297 | 30/11/2026 | Raridade pertence à instância do equipamento; concessões atuais são Comuns até haver regra de sorteio. | Consolidada |
 | D-298 | 30/11/2026 | Mão secundária do Ladino: bolsa de venenos, só de atributos. | Consolidada |
 | D-299 | 30/11/2026 | Raridade sorteada no drop com pesos por fonte e +15% nos atributos base por nível de raridade; parâmetros experimentais. | Consolidada |
+| D-300 | 30/11/2026 | Vitória na dungeon Normal leva o HP e o MP para a onda seguinte. Poções reservadas recuperam HP conforme o limiar de uso. Recuperação automática ao entrar e depois de perder a run. | Consolidada |
+| D-301 | 30/11/2026 | Dungeon restaura imediatamente o HP e o MP de todo o trio ao concluir ou fracassar uma run. | Consolidada |
 
 ## 18. Histórico de versões
 
@@ -2052,6 +2056,8 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | 0.27.0 | 30/11/2026 | D-294 concede e equipa a arma inicial da classe a cada personagem. |
 | 0.28.0 | 30/11/2026 | D-295 elimina armas de duas mãos e define mãos secundárias por família. D-296 restringe habilidades por família de arma. D-297 associa a raridade à instância. |
 | 0.29.0 | 30/11/2026 | D-298 define a bolsa de venenos do Ladino. D-299 aprova o sorteio experimental de raridade por fonte e o bônus de 15% por nível. |
+| 0.30.0 | 30/11/2026 | D-300 elimina o descanso automático após vitórias na dungeon Normal e mantém os recursos do fim do combate entre ondas. |
+| 0.31.0 | 30/11/2026 | D-301 restaura HP e MP do trio ao concluir ou fracassar uma run de dungeon. |
 
 ## 19. Manutenção deste documento
 

@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
 import { ActivitiesService } from "../src/activities/activities.service.js";
 import { InvalidEncounterInputError } from "../src/activities/pve-encounter-input.js";
-import { createPveRunner, fangDenGearRunner, fangDenRunner, greenFieldsExpeditionRunner, greenFieldsPartyRunner, greenFieldsRunner } from "../src/activities/pve-runner.js";
+import { createPveRunner, fangDenGearRunner, fangDenNormalRunner, fangDenRecoveryRunner, fangDenRunResetRunner, fangDenRunner, greenFieldsExpeditionRunner, greenFieldsPartyRunner, greenFieldsRunner } from "../src/activities/pve-runner.js";
 import { createApp } from "../src/app.js";
 import { DatabaseService } from "../src/db/database.service.js";
 import { activityDurationMs } from "../src/db/schema.js";
@@ -132,7 +132,13 @@ async function stored(id: string) {
 
 beforeAll(async () => {
   await migrateTestDatabase(url);
-  app = await createApp(url, { runners: [greenFieldsRunner, greenFieldsPartyRunner, fangDenRunner, fangDenGearRunner, brutalBoar, timeoutRunner, rareRunner], now: () => now });
+  app = await createApp(url, {
+    runners: [
+      greenFieldsRunner, greenFieldsPartyRunner, fangDenRunner, fangDenGearRunner, fangDenNormalRunner, fangDenRecoveryRunner, fangDenRunResetRunner,
+      brutalBoar, timeoutRunner, rareRunner,
+    ],
+    now: () => now,
+  });
   await app.init();
 }, 10_000);
 
@@ -524,6 +530,7 @@ test("liquida a dungeon uma vez, sem XP, preserva formações no replay e encerr
   expect([response.statusCode, repeated.statusCode]).toEqual([201, 201]);
   const initial = activityDto.parse(response.json());
   expect(activityDto.parse(repeated.json()).id).toBe(initial.id);
+  expect(initial.runnerId).toBe(fangDenRunResetRunner.id);
   expect(initial.party?.map(({ characterId, position }) => [position, characterId])).toEqual(Object.entries(formation));
   expect(initial.expiresAt).toBe(new Date(epoch + 43_200_000).toISOString());
   expect((await startTrio(owner, { ...body, formation: { ...formation, front: formation.rear, rear: formation.front } }, key)).statusCode).toBe(409);
@@ -583,12 +590,14 @@ test("liquida a dungeon uma vez, sem XP, preserva formações no replay e encerr
   ]) });
 });
 
-test("dungeon atinge o limite de 12 horas, libera os três e exige uma nova operação para retornar", async () => {
+test("dungeon anterior atinge o limite de 12 horas e libera os três para iniciar pela versão atual", async () => {
   const owner = await newAccount();
   const formation = await trioOf(owner);
   const body = { locationId: "fang-den", formation };
   const key = randomUUID();
-  const started = activityDto.parse((await startTrio(owner, body, key)).json());
+  const previous = new ActivitiesService(api().get(DatabaseService), { runners: [fangDenNormalRunner], now: () => now });
+  const started = await previous.startTrioAtLocation(owner.id, { ...body, operationKey: key });
+  expect(started.runnerId).toBe(fangDenNormalRunner.id);
   now += 43_200_001;
   const result = await api().inject({ method: "GET", url: `/activities/${started.id}`, headers: owner.headers });
   const expired = activityDto.parse(result.json());
@@ -598,7 +607,7 @@ test("dungeon atinge o limite de 12 horas, libera os três e exige uma nova oper
   const repeated = activityDto.parse((await startTrio(owner, body, key)).json());
   expect(repeated).toEqual(expired);
   const next = activityDto.parse((await startTrio(owner, body)).json());
-  expect(next).toMatchObject({ processedMs: 0, finishedAt: null });
+  expect(next).toMatchObject({ processedMs: 0, finishedAt: null, runnerId: fangDenRunResetRunner.id });
   expect(next.id).not.toBe(expired.id);
 }, 25_000);
 

@@ -50,9 +50,14 @@ test("atividade em andamento, resultado e parada confirmada", async ({ page }) =
   state.liveScene = { phase: "combat", encounter: { ...replay, durationMs: 2200, events: replay.events.filter(e => e.atMs < 2200) } };
   await expect(feed.getByRole("heading", { name: "Lobo Selvagem" })).toBeVisible();
   await expect(feed.locator("[data-render-state]")).toHaveAttribute("data-render-state", "running");
-  await expect(feed.getByText("49 / 60 PV")).toBeVisible();
+  await expect(feed.getByText("38 / 60 PV")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, "21-atividade-andamento");
+  state.liveScene = { phase: "combat", encounter: { ...replay, completed: true, durationMs: 2400, events: [
+    ...replay.events.filter(e => e.atMs < 2200),
+    { kind: "knockout", atMs: 2400, combatantId: "enemy" },
+  ] } };
+  await expect(feed.getByText("0 / 60 PV", { exact: true })).toBeVisible();
   state.liveScene = { phase: "recovering", remainingMs: 400 };
   await expect(feed.getByRole("heading", { name: "Recuperando forças" })).toBeVisible();
   await expect(feed.locator("canvas")).toBeVisible();
@@ -275,7 +280,7 @@ test("replay do Mago distingue preparação, impacto e dano confirmado", async (
   const current = runningActivity(ids.mage, 3 * hourMs, sampleResult);
   state.activities = [current];
   const example = sampleReplay(current.id, ids.mage);
-  const fireball = { sourceId: ids.mage, targetId: "enemy", skillId: "fireball" };
+  const fireball = { sourceId: ids.mage, targetId: "enemy", skillId: "fireball", name: "Bola de Fogo" };
   state.replay = {
     ...example,
     durationMs: 1_780,
@@ -303,7 +308,8 @@ test("replay do Mago distingue preparação, impacto e dano confirmado", async (
   await expect(stage).toHaveAttribute("data-render-state", "running");
   const before = await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
   await page.getByRole("button", { name: "Reproduzir" }).click();
-  await page.waitForTimeout(550);
+  const skills = stage.getByRole("list", { name: "Habilidades recentes" });
+  await expect(skills).toContainText("Bola de Fogo · Preparando");
   await page.getByRole("button", { name: "Pausar" }).click();
   const preparing = await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
   expect(preparing).not.toBe(before);
@@ -311,6 +317,7 @@ test("replay do Mago distingue preparação, impacto e dano confirmado", async (
   await expectNoHorizontalOverflow(page);
   await page.getByRole("button", { name: "Ir ao resultado" }).click();
   await expect(page.getByText("Lobo Selvagem: 0 / 60 de vida")).toBeVisible();
+  await expect(skills).toContainText("Bola de Fogo");
   await expect.poll(() => canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL())).not.toBe(preparing);
   await capture(page, "28-mago-impacto");
   await page.getByLabel("Modo simplificado").check();

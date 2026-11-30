@@ -184,7 +184,16 @@ test("inventário e comparação de item", async ({ page }) => {
 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  const rarity = page.getByRole("combobox", { name: "Raridade" });
+  await rarity.selectOption("common");
+  await expect(page.getByRole("button", { name: /Botas de treino.*Pés, livre/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Presa de javali/ })).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "09-inventario-raridade");
+
   await page.getByText("Consumíveis").click();
+  await expect(page.getByText("Nenhum item corresponde aos filtros selecionados.")).toBeVisible();
+  await rarity.selectOption("all");
   await expect(page.getByRole("button", { name: /Poção de vida menor/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Presa de javali/ })).toHaveCount(0);
 });
@@ -194,14 +203,29 @@ test("equipamento fora do catálogo aparece como indisponível sem afetar o rest
   state.inventory = {
     ...state.inventory,
     unavailableEquipment: [{
-      id: "019ac9f0-0000-7000-8000-000000000031", definitionId: "removed-sword", definitionVersion: "inventory-9.9.9", rarity: "common", equipped: null,
+      id: "019ac9ef-0000-7000-8000-000000000031", definitionId: "removed-sword", definitionVersion: "inventory-9.9.9", rarity: "rare", equipped: null,
     }],
   };
   await mockApi(page, state);
   await page.goto("/inventario");
   await expect(page.getByRole("button", { name: /Presa de javali/ })).toBeVisible();
+  await page.getByText("Equipamentos", { exact: true }).click();
+  const rareItem = page.getByRole("button", { name: /Item indisponível\s*Raro/ });
+  const equipmentCards = page.getByRole("list").filter({ has: rareItem }).getByRole("button");
+  const order = page.getByRole("combobox", { name: "Ordenar equipamentos" });
+  await expect(order).toHaveValue("recent");
+  await expect(equipmentCards.last()).toHaveAccessibleName(/Item indisponível/);
+  await order.selectOption("rarity");
+  await expect(equipmentCards.first()).toHaveAccessibleName(/Item indisponível/);
+  await order.selectOption("recent");
+  await expect(equipmentCards.last()).toHaveAccessibleName(/Item indisponível/);
+
+  await page.getByRole("combobox", { name: "Raridade" }).selectOption("rare");
+  await expect(page.getByRole("button", { name: /Botas de treino/ })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
-  await page.getByRole("button", { name: /Item indisponível/ }).click();
+  await expect(rareItem).toHaveCSS("background-color", "rgb(84, 138, 212)");
+  await capture(page, "09-inventario-raro");
+  await rareItem.click();
   const dialog = page.getByRole("dialog", { name: "Item indisponível" });
   await expectAdaptiveDialog(page, dialog);
   await expect(dialog.getByText(/não consta no catálogo/)).toBeVisible();

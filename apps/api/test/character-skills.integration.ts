@@ -213,7 +213,7 @@ test("valida slots e revisão e aplica só a build PvE ao checkpoint da expediç
   expect(replay.statusCode).toBe(200);
   const { casts, events } = encounterReplay.parse(replay.json());
   expect(casts).toContainEqual(expect.objectContaining({ stage: "start", skillId: "fireball" }));
-  expect(casts).toContainEqual(expect.objectContaining({ stage: "complete", skillId: "fireball" }));
+  expect(casts).toContainEqual(expect.objectContaining({ stage: "complete", skillId: "fireball", name: "Bola de Fogo" }));
   expect(events).toContainEqual(expect.objectContaining({ kind: "attack", skillId: "fireball" }));
 
   const updated = characterDetail.parse(

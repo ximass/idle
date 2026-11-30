@@ -2,9 +2,9 @@ import type { LiveActivityScene, LocationEncounter, ReplayCast, ReplayEvent } fr
 import {
   expeditionActivityRules, fangDen, fangDenGear, greenFields, greenFieldsGear, greenFieldsParty, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaPartyRules, mvpAlphaRules,
   mvpCombatActivityRules, mvpCombatContent, mvpCombatRules,
-  mvpDungeonActivityRules, mvpDungeonContent, mvpDungeonRules,
-  mvpExpeditionActivityRules, mvpExpeditionContent, mvpExpeditionRules,
-  mvpGearActivityRules, mvpGearContent, mvpGearDungeonActivityRules, mvpGearRules,
+  mvpDungeonActivityRules, mvpDungeonContent, mvpDungeonPacingRules, mvpDungeonRecoveryRules, mvpDungeonRules, mvpDungeonRunResetRules,
+  mvpExpeditionActivityRules, mvpExpeditionContent, mvpExpeditionPacingRules, mvpExpeditionRules,
+  mvpGearActivityRules, mvpGearContent, mvpGearDungeonActivityRules, mvpGearRules, mvpSkillCatalog,
   soloReferenceActivityRules, soloReferenceContent, soloReferenceRules,
   verticalSliceActivityRules, verticalSliceContent, verticalSliceRules,
 } from "@medieval-rpg/game-content";
@@ -19,6 +19,8 @@ import type { ActivityRunner, ActivityStack, EncounterRecord, PartyActivityRunne
 import { readEncounterInput } from "./pve-encounter-input.js";
 
 type EncounterInput = PveSoloInput | PveTrioInput;
+const skillNames = new Map<string, string>(mvpSkillCatalog.skills.map(({ id, name }) => [id, name]));
+const completedEncounterWindowMs = 800;
 
 export function publicTrace(trace: readonly CombatTraceEvent[] = []) {
   const events: ReplayEvent[] = [];
@@ -34,9 +36,13 @@ export function publicTrace(trace: readonly CombatTraceEvent[] = []) {
         });
         break;
       case "skill":
-        if (event.stage !== "trigger") casts.push({
-          atMs: event.atMs, sourceId: event.actorId, targetId: event.targetId, skillId: event.skillId, stage: event.stage,
-        });
+        if (event.stage !== "trigger") {
+          const name = skillNames.get(event.skillId);
+          casts.push({
+            atMs: event.atMs, sourceId: event.actorId, targetId: event.targetId, skillId: event.skillId, stage: event.stage,
+            ...(name === undefined ? {} : { name }),
+          });
+        }
         break;
       case "heal":
         events.push({ kind: "heal", atMs: event.atMs, sourceId: event.sourceId, targetId: event.targetId, amount: event.effectiveHealing });
@@ -94,16 +100,16 @@ function observeEncounter(
   const advance = location.mode === "solo" ? advancePveActivity : advancePveParty;
   const batch = toMs > processedMs ? advance(checkpoint, definition, { untilMs: toMs, closing: false, reserved }) : null;
   const { phase, stageIndex } = sceneCheckpoint.parse(batch?.checkpoint ?? checkpoint);
-  if (phase.kind === "ended") return { phase: "finished" };
   const stage = (index: number | undefined) =>
     location.mode !== "dungeon" || index === undefined ? {} : { stage: { index, total: location.stages.length + 1 } };
   // Deixa o golpe final visível por uma atualização antes de passar à busca ou ao descanso.
   const last = batch?.lastEncounter;
-  if (last && toMs - (last.startedAtMs + last.durationMs) < 1_600 && phase.kind !== "fighting") {
+  if (last && toMs - (last.startedAtMs + last.durationMs) < completedEncounterWindowMs && phase.kind !== "fighting") {
     const { input, encounterIndex, monsterId, startedAtMs, durationMs } = last;
-    return { phase: "combat", encounter: { encounterIndex, monsterId, startedAtMs, durationMs,
+    return { phase: "combat", encounter: { encounterIndex, monsterId, startedAtMs, durationMs, completed: true,
       ...replayEncounter(definition, input, last) }, ...stage(last.stageIndex) };
   }
+  if (phase.kind === "ended") return { phase: "finished" };
   if (phase.kind !== "fighting") {
     if (phase.kind === "ready") return { phase: "searching", remainingMs: 0, ...stage(stageIndex) };
     return { phase: phase.kind === "party-recovering" ? "recovering" : phase.kind, remainingMs: Math.max(0, phase.untilMs - toMs),
@@ -210,7 +216,7 @@ export const greenFieldsPartyRunner: PartyActivityRunner = {
   retired: true,
 };
 
-/** M3.04: liquida e reproduz runs existentes; novos inícios usam `fangDenGearRunner`. */
+/** M3.04: liquida e reproduz runs da primeira versão do Covil das Presas. */
 export const fangDenRunner: PartyActivityRunner = {
   ...createPartyRunner({
     rules: mvpDungeonActivityRules, location: fangDen, combatRules: mvpDungeonRules, content: mvpDungeonContent,
@@ -271,4 +277,20 @@ export const greenFieldsGearRunner = createPveRunner({
   location: greenFieldsGear,
   combatRules: mvpGearRules,
   content: mvpGearContent,
+});
+
+export const greenFieldsSoloRunner = createPveRunner({
+  rules: mvpExpeditionPacingRules, location: greenFieldsGear, combatRules: mvpGearRules, content: mvpGearContent,
+});
+
+export const fangDenNormalRunner = createPartyRunner({
+  rules: mvpDungeonPacingRules, location: fangDenGear, combatRules: mvpGearRules, content: mvpGearContent,
+});
+
+export const fangDenRecoveryRunner = createPartyRunner({
+  rules: mvpDungeonRecoveryRules, location: fangDenGear, combatRules: mvpGearRules, content: mvpGearContent,
+});
+
+export const fangDenRunResetRunner = createPartyRunner({
+  rules: mvpDungeonRunResetRules, location: fangDenGear, combatRules: mvpGearRules, content: mvpGearContent,
 });

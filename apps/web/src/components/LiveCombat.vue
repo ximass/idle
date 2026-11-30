@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { type Activity, type Character, type LiveActivityScene, liveActivityScene, type ReplayCombatant } from "@medieval-rpg/contracts";
-import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { describeError, request } from "../api/client";
 import { useSimplifiedCombat } from "../composables/simplifiedCombat";
 import { classPresentation, monsterNames } from "../content/labels";
@@ -23,20 +23,40 @@ const playbackMs = ref(0);
 let timer: ReturnType<typeof setTimeout> | undefined;
 let controller: AbortController | null = null;
 const fresh = ref(false);
+let queuedScene: LiveActivityScene | null = null;
+let presentedEncounter: number | undefined;
+
+function present(next: LiveActivityScene): void {
+  const current = scene.value;
+  if (!simplified.value && current?.phase === "combat" && current.encounter.completed
+    && current.encounter.encounterIndex !== presentedEncounter
+    && (next.phase !== "combat" || next.encounter.encounterIndex !== current.encounter.encounterIndex)) {
+    queuedScene = next;
+    return;
+  }
+  if (next.phase !== "combat" || current?.phase !== "combat" || next.encounter.encounterIndex !== current.encounter.encounterIndex) {
+    playbackMs.value = 0;
+  }
+  queuedScene = null;
+  scene.value = next;
+  if (next.phase === "finished") emit("finished");
+}
+
+function afterEncounter(): void {
+  presentedEncounter = encounter.value?.encounterIndex;
+  if (queuedScene) present(queuedScene);
+}
 
 async function refresh(signal: AbortSignal): Promise<void> {
-  let delay = 1400;
+  let delay = 500;
   try {
     const next = await request(`/activities/${props.activityId}/scene`, liveActivityScene, { token: session.token, signal });
     if (signal.aborted) return;
     fresh.value = true;
     error.value = "";
-    scene.value = next;
-    if (next.phase === "finished") {
-      emit("finished");
-      return;
-    }
-    if (next.phase !== "combat") delay = Math.max(350, Math.min(5000, next.remainingMs + 30));
+    present(next);
+    if (next.phase === "finished") return;
+    if (next.phase !== "combat") delay = Math.max(150, Math.min(1200, next.remainingMs + 25));
   } catch (cause) {
     if (signal.aborted) return;
     error.value = describeError(cause);
@@ -65,6 +85,9 @@ onUnmounted(() => {
 });
 
 const encounter = computed(() => scene.value?.phase === "combat" ? scene.value.encounter : null);
+watch(simplified, (enabled) => {
+  if (enabled && queuedScene) present(queuedScene);
+});
 const stageLabel = computed(() => {
   const current = scene.value;
   const stage = current && current.phase !== "finished" ? current.stage : undefined;
@@ -132,7 +155,8 @@ function fighterName(fighter: ReplayCombatant): string {
       </label>
     </div>
     <ReplayStage v-if="!simplified" :replay="timeline" :speed="1" :playing="fresh && !error && stance !== 'waiting'"
-      :scene-key="encounter ? String(encounter.encounterIndex) : stance" :stance="stance" @progress="playbackMs = $event" />
+      :scene-key="encounter ? String(encounter.encounterIndex) : stance" :stance="stance"
+      @progress="playbackMs = $event" @end="afterEncounter" />
     <figcaption v-if="encounter" class="battle-stats">
       <span v-for="fighter in encounter.combatants" :key="fighter.id">
         {{ fighterName(fighter) }}
