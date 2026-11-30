@@ -92,6 +92,8 @@ function validateDirectEffect(effect: DirectEffect, field: string): void {
       "tipo de dano desconhecido",
     );
     integer(effect.flatDamage, `${field}.flatDamage`);
+    if (effect.bypassEvasionBps !== undefined) chance(effect.bypassEvasionBps, `${field}.bypassEvasionBps`);
+    if (effect.defensePenetrationBps !== undefined) chance(effect.defensePenetrationBps, `${field}.defensePenetrationBps`);
   }
 }
 
@@ -131,6 +133,7 @@ function validateEffect(effect: EffectDefinition, field: string): void {
       break;
     case "periodic":
       integer(effect.tickEveryMs, `${field}.tickEveryMs`, 1);
+      if (effect.maxStacks !== undefined) integer(effect.maxStacks, `${field}.maxStacks`, 1, 8);
       validateDirectEffect(effect.effect, field);
       break;
     default:
@@ -225,7 +228,7 @@ function validateSkill(
     "tipo de habilidade inválido",
   );
   requireValue(
-    ["self", "enemy", "lowest-hp-ally", "afflicted-ally", "casting-enemy"].includes(skill.target),
+    ["self", "enemy", "rear-enemy", "all-enemies", "lowest-hp-ally", "afflicted-ally", "casting-enemy"].includes(skill.target),
     field,
     "alvo desconhecido",
   );
@@ -251,7 +254,7 @@ function validateSkill(
   }
 }
 
-function validateBuild(
+export function validateCombatBuild(
   build: CombatBuild,
   content: CombatContent,
   level: number,
@@ -381,7 +384,7 @@ export function validateCombatContent(content: CombatContent, rules: GameRules):
     integer(monster.level, `${field}.level`, 1);
     validatePrimaryStats(monster.primaryStats, `${field}.primaryStats`);
     validateSecondaryStats(monster.secondaryStats, `${field}.secondaryStats`);
-    validateBuild(monster.build, content, monster.level);
+    validateCombatBuild(monster.build, content, monster.level);
   }
 }
 
@@ -409,7 +412,7 @@ export function validateCombatantSnapshot(
       "classe desconhecida",
     );
     integer(snapshot.secondaryStats.maxMp, "snapshot.secondaryStats.maxMp", 1);
-    validateBuild(snapshot.build, content, snapshot.level, snapshot.classId);
+    validateCombatBuild(snapshot.build, content, snapshot.level, snapshot.classId);
   } else {
     requireValue(snapshot.kind === "monster", "snapshot.kind", "combatente desconhecido");
     const monster = content.monsters.find(({ id }) => id === snapshot.monsterId);
@@ -419,6 +422,6 @@ export function validateCombatantSnapshot(
       "snapshot.level",
       "nível incompatível com o monstro",
     );
-    validateBuild(snapshot.build, content, snapshot.level);
+    validateCombatBuild(snapshot.build, content, snapshot.level);
   }
 }

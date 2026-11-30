@@ -204,6 +204,19 @@ function interruptCast(
   });
 }
 
+function periodicStackIndex(
+  { source, target, skillId, index }: EffectActors & { readonly skillId: SkillId; readonly index: number },
+  maxStacks: number,
+): number {
+  let earliest: StatusInstance | undefined;
+  for (let slot = 0; slot < maxStacks; slot += 1) {
+    const current = target.statuses.get(combatStatusKey(source.id, skillId, index, slot));
+    if (current === undefined) return slot;
+    if (earliest === undefined || current.expiresAtMs < earliest.expiresAtMs) earliest = current;
+  }
+  return earliest?.stackIndex ?? 0;
+}
+
 function applyStatus(
   state: CombatState,
   intent: EffectActors & { readonly skillId: SkillId; readonly index: number },
@@ -229,7 +242,9 @@ function applyStatus(
     return false;
   }
 
-  const key = combatStatusKey(source.id, skillId, index);
+  const stackIndex = effect.kind === "periodic" && effect.maxStacks !== undefined
+    ? periodicStackIndex(intent, effect.maxStacks) : 0;
+  const key = combatStatusKey(source.id, skillId, index, stackIndex);
   const previous = target.statuses.get(key);
   if (previous !== undefined) removeStatus(state, target, previous, "replaced");
   const status: StatusInstance = {
@@ -237,6 +252,7 @@ function applyStatus(
     sourceId: source.id,
     skillId,
     effectIndex: index,
+    stackIndex,
     effect,
     expiresAtMs: now + Math.min(durationMs, state.cutoffMs - now),
     expiresSequence: scheduleCombatEvent(state, durationMs, {

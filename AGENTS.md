@@ -4,7 +4,7 @@
 
 Desenvolver um RPG idle online de fantasia medieval clássica, com progressão automatizada, construção de builds e PvP assíncrono. Priorizar correção, determinismo, segurança econômica e simplicidade arquitetural.
 
-- `docs/medieval-rpg-projeto.md`: fonte de verdade do produto e da arquitetura (D-001 a D-288).
+- `docs/medieval-rpg-projeto.md`: fonte de verdade do produto e da arquitetura (D-001 a D-289).
 - `docs/implementation-plan.md`: sequência de trabalho, dependências e critérios de aceite; não substitui as decisões do projeto.
 - Antes de implementar, ler as seções pertinentes ao domínio e à tarefa. Não carregar todo o documento quando bastar uma seção.
 - Decisões mais recentes e recortes explícitos do MVP prevalecem sobre propostas antigas; preservar o histórico. Coeficientes, exemplos, schemas candidatos e metas experimentais não são requisitos finais.
@@ -12,7 +12,7 @@ Desenvolver um RPG idle online de fantasia medieval clássica, com progressão a
 
 ## Fase atual
 
-Marco 2 — Vertical Slice. Introduzir API, persistência e interface na ordem do plano para entregar o primeiro ciclo jogável. Guerreiro, Mago e Clérigo foram as classes de referência do Marco 1. O MVP público mantém seis classes.
+Marco 3 — Alpha fechada. Ampliar o Vertical Slice com habilidades, builds, atividades em trio, dungeon Normal e arena de treinamento na ordem do plano. Guerreiro, Mago e Clérigo foram as classes de referência do Marco 1. O MVP público mantém seis classes.
 
 Introduzir cada componente quando sua tarefa e dependências justificarem. Não criar módulos vazios para funcionalidades futuras.
 
@@ -45,7 +45,7 @@ Introduzir cada componente quando sua tarefa e dependências justificarem. Não 
 - Até três personagens ativos por conta, classes distintas; PvE solo ou trio, nunca dupla; PvP trio contra trio, assíncrono, sem normalização de atributos e independente do PvE.
 - Uma atividade produtiva por personagem e eficiência offline igual à online. Expedições solo novas continuam enquanto a conta estiver conectada e têm limite de 12h por ausência (D-288). O reinício após o encerramento é manual, inclusive coletivo. Nenhuma recompensa após o limite ou em duplicidade.
 - Cinco atributos primários, doze secundários (seção 9.10); precisão e multiplicador crítico são regras. Crescimento aprovado de cinco pontos automáticos e dois livres por nível; um ponto de habilidade por nível; rank máximo 5. Sem limite de nível de design.
-- Seis slots de habilidades: três ativas, duas passivas, uma suprema; ações ativas e suprema em ordem de prioridade, uma condição predefinida por habilidade. Catálogo MVP de 60, catálogo de 72 como referência; distribuição e seleção final pendentes.
+- Seis slots de habilidades: três ativas, duas passivas, uma suprema; ações ativas e suprema em ordem de prioridade, uma condição predefinida por habilidade. D-289 define a seleção de 60 habilidades, quatro ativas, três passivas e três supremas por classe. O catálogo de 72 permanece como referência.
 - HP/MP persistem entre encontros PvE; recuperação após derrota sem perda de níveis, XP, equipamentos ou ouro. Consumíveis reservados no PvE; nenhum consumível na arena. Ataque básico, recarga e apresentação gráfica são independentes.
 - Inventário e ouro compartilhados pela conta; nenhum saldo negativo, item duplicado ou equipamento equipado simultaneamente em dois personagens. Alteração que afeta atividade exige reconciliação e encerramento prévios.
 - Arena contínua no MVP, ranqueada e treinamento; Elo ofensivo/defensivo, no máximo 12 tentativas acumuladas, uma regenerada a cada 2h. Uma partida ranqueada em processamento por conta. Sem temporadas no MVP; limites defensivos e parâmetros de matchmaking pendentes.

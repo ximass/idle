@@ -1,12 +1,13 @@
 import {
-  attributeAllocationRequest as attributeAllocation, createCharacterRequest as newCharacter, entityId as characterId,
-  equipmentSlot, equipRequest as equipItem, idempotencyKey,
+  attributeAllocationRequest as attributeAllocation, buildMode, createCharacterRequest as newCharacter, entityId as characterId,
+  equipmentSlot, equipRequest as equipItem, idempotencyKey, skillId, skillLoadoutRequest, skillRankRequest,
 } from "@medieval-rpg/contracts";
 import { Body, Controller, Delete, Get, Header, Headers, HttpCode, Inject, Param, Post, Put, UseGuards } from "@nestjs/common";
 import type { SessionPrincipal } from "../auth/auth.service.js";
 import { CurrentSession, SessionGuard } from "../auth/session.guard.js";
 import { EquipmentService } from "../economy/equipment.service.js";
 import { readInput } from "../read-input.js";
+import { CharacterSkillsService } from "./character-skills.service.js";
 import { CharactersService } from "./characters.service.js";
 
 @Controller("characters")
@@ -15,6 +16,7 @@ export class CharactersController {
   constructor(
     @Inject(CharactersService) private readonly characters: CharactersService,
     @Inject(EquipmentService) private readonly equipment: EquipmentService,
+    @Inject(CharacterSkillsService) private readonly skills: CharacterSkillsService,
   ) {}
 
   @Post()
@@ -37,6 +39,30 @@ export class CharactersController {
   @Put(":id/attributes")
   allocate(@CurrentSession() { account }: SessionPrincipal, @Param("id") id: unknown, @Body() body: unknown) {
     return this.characters.allocate(account.id, readInput(characterId, id), readInput(attributeAllocation, body));
+  }
+
+  @Get(":id/skills")
+  @Header("Cache-Control", "no-store")
+  getSkills(@CurrentSession() { account }: SessionPrincipal, @Param("id") id: unknown) {
+    return this.skills.get(account.id, readInput(characterId, id));
+  }
+
+  @Put(":id/skills/:skillId")
+  learnSkill(
+    @CurrentSession() { account }: SessionPrincipal, @Param("id") id: unknown,
+    @Param("skillId") skill: unknown, @Body() body: unknown,
+  ) {
+    return this.skills.learn(account.id, readInput(characterId, id), readInput(skillId, skill),
+      readInput(skillRankRequest, body).rank);
+  }
+
+  @Put(":id/builds/:mode")
+  setBuild(
+    @CurrentSession() { account }: SessionPrincipal, @Param("id") id: unknown,
+    @Param("mode") mode: unknown, @Body() body: unknown,
+  ) {
+    return this.skills.setBuild(account.id, readInput(characterId, id), readInput(buildMode, mode),
+      readInput(skillLoadoutRequest, body));
   }
 
   @Put(":id/equipment/:slot")

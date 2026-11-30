@@ -13,15 +13,14 @@ export interface ClassPresentation {
 
 export const classPresentation: Readonly<Record<ClassId, ClassPresentation>> = {
   warrior: { name: "Guerreiro", summary: "Resistência física e combate corpo a corpo.", icon: "sword" },
-  archer: { name: "Arqueiro", summary: "Dano físico à distância e precisão.", icon: "sword" },
+  archer: { name: "Arqueiro", summary: "Dano físico à distância e precisão.", icon: "bow" },
   mage: { name: "Mago", summary: "Dano mágico, área e controle.", icon: "staff" },
-  rogue: { name: "Ladino", summary: "Dano explosivo e evasão.", icon: "sword" },
+  rogue: { name: "Ladino", summary: "Dano explosivo e evasão.", icon: "dagger" },
   cleric: { name: "Clérigo", summary: "Cura, suporte e dano sagrado.", icon: "mace" },
   paladin: { name: "Paladino", summary: "Mitigação, proteção e suporte.", icon: "shield" },
 };
 
-/** Classes aceitas pela API no Vertical Slice. */
-export const playableClasses: readonly ClassId[] = ["warrior", "mage", "cleric"];
+export const playableClasses: readonly ClassId[] = ["warrior", "archer", "mage", "rogue", "cleric", "paladin"];
 
 export const slotPresentation: Readonly<Record<EquipmentSlot, { readonly name: string; readonly icon: IconName }>> = {
   "main-hand": { name: "Mão principal", icon: "sword" },
@@ -42,8 +41,11 @@ interface ItemPresentation {
 
 const items: Readonly<Record<string, ItemPresentation>> = {
   "training-sword": { name: "Espada de treino", icon: "sword", kind: "equipment" },
+  "training-bow": { name: "Arco de treino", icon: "bow", kind: "equipment" },
+  "training-dagger": { name: "Adaga de treino", icon: "dagger", kind: "equipment" },
   "apprentice-staff": { name: "Cajado de aprendiz", icon: "staff", kind: "equipment" },
   "acolyte-mace": { name: "Maça de acólito", icon: "mace", kind: "equipment" },
+  "initiate-mace": { name: "Maça de iniciado", icon: "mace", kind: "equipment" },
   "training-boots": { name: "Botas de treino", icon: "boots", kind: "equipment" },
   "boar-tusk": { name: "Presa de javali", icon: "tusk", kind: "material" },
   "wolf-pelt": { name: "Pele de lobo", icon: "pelt", kind: "material" },

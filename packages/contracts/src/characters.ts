@@ -1,6 +1,8 @@
-import { classIds, equipmentSlots } from "@medieval-rpg/game-types";
+import { BPS_SCALE, classIds, equipmentSlots, MAX_SKILL_RANK } from "@medieval-rpg/game-types";
 import { z } from "zod";
 import { decimalString, entityId } from "./common.js";
+
+export { MAX_SKILL_RANK };
 
 export const characterSlots = Object.freeze([1, 2, 3] as const);
 
@@ -64,11 +66,42 @@ export const character = z.object({
 
 export const characterList = z.array(character);
 
+export const skillId = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
+const skillRank = z.int().min(1).max(MAX_SKILL_RANK);
+export const skillRankRequest = z.strictObject({ rank: skillRank });
+
+export const characterSkillProgress = z.object({
+  availablePoints: points,
+  skills: z.array(z.object({
+    id: skillId,
+    name: z.string(),
+    kind: z.enum(["active", "passive", "ultimate"]),
+    specializationId: z.string(),
+    requiredLevel: z.int().positive(),
+    allowedWeaponIds: z.array(z.string()).optional(),
+    rank: z.int().min(0).max(MAX_SKILL_RANK),
+  })),
+});
+
+const skillCondition = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("always") }),
+  z.strictObject({ kind: z.enum(["self-hp-below", "ally-hp-below"]), thresholdBps: z.int().min(0).max(BPS_SCALE) }),
+]);
+const buildAction = z.strictObject({ skillId, condition: skillCondition });
+export const buildMode = z.enum(["pve", "pvp"]);
+export const skillLoadout = z.strictObject({
+  actions: z.array(buildAction).max(4),
+  passives: z.array(skillId).max(2),
+});
+export const skillLoadoutRequest = skillLoadout.extend({ revision: points });
+
 export const characterBuild = z.object({
   id: z.uuidv7(),
-  mode: z.enum(["pve", "pvp"]),
+  mode: buildMode,
   revision: points,
   weaponId: z.string(),
+  actions: z.array(buildAction.extend({ rank: skillRank })),
+  passives: z.array(z.strictObject({ skillId, rank: skillRank })),
 });
 
 export const characterDetail = character.extend({ builds: z.array(characterBuild) });
@@ -81,3 +114,7 @@ export type PrimaryStats = z.infer<typeof primaryStats>;
 export type SecondaryStats = z.infer<typeof secondaryStats>;
 export type Character = z.infer<typeof character>;
 export type CharacterDetail = z.infer<typeof characterDetail>;
+export type BuildMode = z.infer<typeof buildMode>;
+export type CharacterBuild = z.infer<typeof characterBuild>;
+export type CharacterSkillProgress = z.infer<typeof characterSkillProgress>;
+export type SkillLoadoutRequest = z.infer<typeof skillLoadoutRequest>;

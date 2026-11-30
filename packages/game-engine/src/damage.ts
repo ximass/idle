@@ -88,7 +88,7 @@ export function resolveDamage(
   rules: GameRules,
   residue = 0n,
 ): DamageResult {
-  const { damageType, flatDamage, powerMultiplierBps } = power;
+  const { damageType, flatDamage, powerMultiplierBps, bypassEvasionBps, defensePenetrationBps } = power;
   integer(flatDamage, "flatDamage");
   integer(powerMultiplierBps, "powerMultiplierBps");
   validateResidue(residue, DAMAGE_RESIDUE_SCALE, "damageResidue");
@@ -110,9 +110,11 @@ export function resolveDamage(
   integer(rolls.critical, "rolls.critical", 0, BPS_SCALE - 1);
   integer(rolls.block, "rolls.block", 0, BPS_SCALE - 1);
   const evasion = chance(defender.evasionChanceBps, "evasionChanceBps");
+  const effectiveEvasion = bypassEvasionBps === undefined ? evasion
+    : Math.floor(evasion * (BPS_SCALE - chance(bypassEvasionBps, "bypassEvasionBps")) / BPS_SCALE);
   const hitChance = Math.max(
     rules.hit.minChanceBps,
-    Math.min(rules.hit.maxChanceBps, rules.hit.baseChanceBps - evasion),
+    Math.min(rules.hit.maxChanceBps, rules.hit.baseChanceBps - effectiveEvasion),
   );
   if (rolls.hit >= hitChance) {
     return { amount: 0, residue, hit: false, critical: false, blocked: false, mitigationBps: 0 };
@@ -121,6 +123,10 @@ export function resolveDamage(
   const physical = damageType === "physical";
   const attack = integer(physical ? attacker.physicalAttack : attacker.magicAttack, "attack");
   const defense = integer(physical ? defender.physicalDefense : defender.magicDefense, "defense");
+  const effectiveDefense = defensePenetrationBps === undefined ? defense : safeNumber(
+    (BigInt(defense) * BigInt(BPS_SCALE - chance(defensePenetrationBps, "defensePenetrationBps"))) / bpsScale,
+    "effectiveDefense",
+  );
   const criticalChance = chance(attacker.criticalChanceBps, "criticalChanceBps");
   const critical = rolls.critical < Math.min(criticalChance, rules.critical.maxChanceBps);
   const blocked =
@@ -129,7 +135,7 @@ export function resolveDamage(
       Math.min(chance(defender.blockChanceBps, "blockChanceBps"), rules.block.maxChanceBps);
   const criticalFactor = critical ? BigInt(rules.critical.damageMultiplierBps) : bpsScale;
   const blockFactor = blocked ? bpsScale - BigInt(rules.block.reductionBps) : bpsScale;
-  const mitigation = saturatingBps(defense, rules.mitigation, "floor");
+  const mitigation = saturatingBps(effectiveDefense, rules.mitigation, "floor");
   const base = BigInt(flatDamage) * bpsScale + BigInt(attack) * BigInt(powerMultiplierBps);
   const total = base * criticalFactor * (bpsScale - mitigation) * blockFactor + residue;
 

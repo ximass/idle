@@ -52,6 +52,9 @@ export type DirectEffect =
       readonly damageType: DamageType;
       readonly flatDamage: number;
       readonly powerMultiplierBps: Bps;
+      /** Frações da evasão ou defesa do alvo ignoradas por este impacto. */
+      readonly bypassEvasionBps?: Bps;
+      readonly defensePenetrationBps?: Bps;
     }
   | {
       readonly kind: "heal";
@@ -69,7 +72,13 @@ export type TimedEffect = { readonly durationMs: Milliseconds } & (
       readonly polarity: EffectPolarity;
     }
   | { readonly kind: "control"; readonly control: "stun" | "taunt" }
-  | { readonly kind: "periodic"; readonly tickEveryMs: Milliseconds; readonly effect: DirectEffect }
+  | {
+      readonly kind: "periodic";
+      readonly tickEveryMs: Milliseconds;
+      readonly effect: DirectEffect;
+      /** Instâncias simultâneas deste efeito por origem e alvo. O padrão é uma. */
+      readonly maxStacks?: number;
+    }
 );
 
 export type EffectDefinition =
@@ -117,7 +126,7 @@ interface SkillBase {
 
 export interface ActionSkillDefinition extends SkillBase {
   readonly kind: "active" | "ultimate";
-  readonly target: "self" | "enemy" | "lowest-hp-ally" | "afflicted-ally" | "casting-enemy";
+  readonly target: "self" | "enemy" | "rear-enemy" | "all-enemies" | "lowest-hp-ally" | "afflicted-ally" | "casting-enemy";
   /** Ranks 1 a 5, em ordem. */
   readonly ranks: readonly ActionSkillRankDefinition[];
 }
@@ -146,11 +155,20 @@ export interface EquippedAction extends RankedSkill {
   readonly condition: SkillCondition;
 }
 
-export interface CombatBuild {
-  readonly weaponId: WeaponId;
+/** Escolhas persistidas por modo. Ranks e arma são resolvidos pelo servidor. */
+export interface SkillLoadout {
+  readonly actions: readonly Omit<EquippedAction, "rank">[];
+  readonly passives: readonly SkillId[];
+}
+
+export interface RankedSkillLoadout {
   /** Ativas e suprema em ordem de prioridade. */
   readonly actions: readonly EquippedAction[];
   readonly passives: readonly (RankedSkill & { readonly condition?: never })[];
+}
+
+export interface CombatBuild extends RankedSkillLoadout {
+  readonly weaponId: WeaponId;
 }
 
 export interface MonsterDefinition {

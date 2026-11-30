@@ -47,6 +47,7 @@ function captureCombatant(actor: CombatantState): CombatantCheckpoint {
       sourceId: status.sourceId,
       skillId: status.skillId,
       effectIndex: status.effectIndex,
+      ...(status.stackIndex === 0 ? {} : { stackIndex: status.stackIndex }),
       expiresAtMs: status.expiresAtMs,
       expiresSequence: status.expiresSequence ?? null,
       tickSequence: status.tickSequence ?? null,
@@ -217,7 +218,9 @@ function restoreStatuses(
       "status.effectIndex",
       "efeito ativo desconhecido",
     );
-    const key = combatStatusKey(sourceId, skillId, effectIndex);
+    const maxStacks = effect.kind === "periodic" ? effect.maxStacks ?? 1 : 1;
+    const stackIndex = saved.stackIndex === undefined ? 0 : integer(saved.stackIndex, "status.stackIndex", 0, maxStacks - 1);
+    const key = combatStatusKey(sourceId, skillId, effectIndex, stackIndex);
     requireValue(!actor.statuses.has(key), "status", "efeito repetido");
     const expiresAtMs = integer(saved.expiresAtMs, "status.expiresAtMs", nowMs, state.cutoffMs);
     requireValue(
@@ -259,6 +262,7 @@ function restoreStatuses(
       sourceId,
       skillId,
       effectIndex,
+      stackIndex,
       effect,
       expiresAtMs,
       barrierRemaining,

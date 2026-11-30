@@ -59,9 +59,14 @@ As requisições com corpo usam JSON. Envie o `accessToken` retornado pelo login
 | `GET /characters` | Bearer | `200` com os personagens ativos da conta, em ordem de slot |
 | `GET /characters/:id` | Bearer | `200` com personagem e builds |
 | `PUT /characters/:id/attributes` | Bearer e totais de `strength`, `intelligence`, `vitality`, `agility` e `spirit` | `200` com a distribuição e os atributos atualizados |
+| `GET /characters/:id/skills` | Bearer | `200` com pontos disponíveis, habilidades da classe e ranks |
+| `PUT /characters/:id/skills/:skillId` | Bearer e `rank` alvo | `200` com os pontos e ranks atualizados |
+| `PUT /characters/:id/builds/:mode` | Bearer, `revision`, `actions` e `passives` | `200` com a configuração atualizada do modo `pve` ou `pvp` |
 | `DELETE /characters/:id` | Bearer | `204` e liberação de slot e classe |
 
-O Vertical Slice aceita `warrior`, `mage` e `cleric` nos slots 1 a 3. O personagem começa no nível 1, com XP `"0"` e dois perfis básicos, um PvE e um PvP. A API envia XP como string decimal e calcula os atributos pelo Game Engine usando o conteúdo experimental versionado. O `PUT` recebe o total investido em cada atributo e preserva os pontos já aplicados. A progressão que concede pontos chega na M2.05.
+A Alpha aceita `warrior`, `archer`, `mage`, `rogue`, `cleric` e `paladin` nos slots 1 a 3, com uma vaga por classe na equipe. O personagem começa no nível 1 com XP `"0"` e duas configurações de combate, uma PvE e uma PvP. A API envia XP como string decimal e calcula os atributos pelo Game Engine usando o conteúdo experimental versionado. A rota de atributos recebe o total investido em cada atributo e preserva os pontos já aplicados.
+
+Na aba **Habilidades**, o jogador consulta o catálogo ativo da classe, aprende e aprimora habilidades e ajusta as duas configurações de combate. A migração `0006_character_skills` habilita a persistência de ranks e configurações.
 
 ### Inventário e equipamentos
 

@@ -50,6 +50,7 @@ export interface StatusInstance {
   readonly sourceId: CombatantId;
   readonly skillId: SkillId;
   readonly effectIndex: number;
+  readonly stackIndex: number;
   readonly effect: TimedEffect;
   readonly expiresAtMs: number;
   readonly expiresSequence: number | undefined;
@@ -115,8 +116,8 @@ export interface CombatState {
 
 export class CombatEventLimitError extends RangeError {}
 
-export function combatStatusKey(sourceId: CombatantId, skillId: SkillId, index: number): string {
-  return JSON.stringify([sourceId, skillId, index]);
+export function combatStatusKey(sourceId: CombatantId, skillId: SkillId, index: number, stackIndex = 0): string {
+  return JSON.stringify(stackIndex === 0 ? [sourceId, skillId, index] : [sourceId, skillId, index, stackIndex]);
 }
 
 export function scheduleCombatEvent(

@@ -1,4 +1,4 @@
-import type { ClassId, MonsterId, WeaponId } from "./combat-content.js";
+import type { ClassId, MonsterId, RankedSkillLoadout, WeaponId } from "./combat-content.js";
 import type { RandomState } from "./random.js";
 import type { CombatResources, PveSoloInput } from "./simulation.js";
 import type { Bps, Milliseconds, PrimaryStats, StatModifier } from "./stats.js";
@@ -38,6 +38,8 @@ export interface PveActivityRules {
   readonly defeatRecoveryMs: Milliseconds;
   readonly maxConsecutiveFailures: number;
   readonly termination?: "death-or-supplies";
+  /** Habilita o snapshot de habilidades do personagem nas expedições desta versão. */
+  readonly characterSkills?: true;
   readonly rest: {
     readonly hpBelowBps: Bps;
     readonly mpBelowBps: Bps;
@@ -60,6 +62,7 @@ export interface PveActivityCharacter {
   /** Modificadores permanentes de equipamento, fixos durante a atividade. */
   readonly modifiers: readonly StatModifier[];
   readonly weaponId: WeaponId;
+  readonly skillLoadout?: RankedSkillLoadout;
   /** `null` começa com HP e MP máximos. */
   readonly resources: CombatResources | null;
 }

@@ -8,6 +8,7 @@ import {
   type MonsterSnapshot,
   primaryStatNames,
   type RankedSkill,
+  type RankedSkillLoadout,
   secondaryStatNames,
   type VersionRef,
 } from "@medieval-rpg/game-types";
@@ -89,6 +90,18 @@ function readAction(value: unknown): EquippedAction {
   };
 }
 
+export function readRankedSkillLoadout(value: unknown): RankedSkillLoadout {
+  const build = readRecord(value, "build");
+  return {
+    actions: Array.from(readList(build.actions, "snapshot.build.actions"), readAction),
+    passives: Array.from(readList(build.passives, "snapshot.build.passives"), (entry) => {
+      const passive = readRecord(entry, "snapshot.build.passive");
+      requireValue(!("condition" in passive), "snapshot.build.passive", "condição de ação");
+      return readRankedSkill(passive);
+    }),
+  };
+}
+
 function readSnapshot(value: unknown): CombatantSnapshot {
   const snapshot = readRecord(value, "snapshot");
   const { position, kind } = snapshot;
@@ -112,12 +125,7 @@ function readSnapshot(value: unknown): CombatantSnapshot {
     resources: { hp: integer(hp, "snapshot.hp") + 0, mp: integer(mp, "snapshot.mp") + 0 },
     build: {
       weaponId: readIdentifier(build.weaponId, "snapshot.build.weaponId"),
-      actions: Array.from(readList(build.actions, "snapshot.build.actions"), readAction),
-      passives: Array.from(readList(build.passives, "snapshot.build.passives"), (entry) => {
-        const passive = readRecord(entry, "snapshot.build.passive");
-        requireValue(!("condition" in passive), "snapshot.build.passive", "condição de ação");
-        return readRankedSkill(passive);
-      }),
+      ...readRankedSkillLoadout(build),
     },
   };
   if (kind === "character") {

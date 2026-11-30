@@ -1,6 +1,6 @@
 # RPG Idle Medieval — Documento vivo do projeto
 
-> Versão 0.22.0 · 29/11/2026 · Expedições solo contínuas e limite por ausência
+> Versão 0.23.0 · 29/11/2026 · Seleção das 60 habilidades do MVP
 >
 > Este documento centraliza as decisões do projeto. Deve ser atualizado ao longo das discussões, preservando a distinção entre decisões consolidadas, diretrizes propostas e questões em aberto.
 
@@ -31,14 +31,14 @@
 | Mundo e PvE | Regiões interconectadas desbloqueadas por nível; localidades solo/trio, dungeons exclusivamente trio, monstros de níveis fixos (seção 13) |
 | Sistema competitivo | Arena ranqueada e treinamento; poder real, Elo, 12 tentativas acumuláveis (uma a cada 2 horas), ranking contínuo no MVP; temporadas de 30 dias e reset parcial em fase posterior (seções 14 e 14D) |
 | Atributos e fórmulas | Crescimento automático por classe aprovado; recursos e poder básicos lineares, defesa/velocidade/evasão com retornos decrescentes; 12 atributos secundários aprovados, coeficientes pendentes (seção 9.10) |
-| Habilidades | 12 por classe, 72 no catálogo completo; 60 no MVP (10 por classe como distribuição proposta); três caminhos combináveis; maximização integral permitida; referência de conteúdo na seção 8.6 |
+| Habilidades | 60 no MVP, 10 por classe (D-289), com três caminhos combináveis e maximização integral permitida. A seção 8.6 preserva o catálogo de referência de 72 habilidades. |
 | Simulação e balanceamento | Game Engine TypeScript headless compartilhado com CLI, eventos discretos, sementes determinísticas, Monte Carlo, relatórios JSON/CSV e simulação econômica antes do lançamento (seção 14A) |
 | Modelo de acesso | Free-to-play, sem vantagens produtivas ou competitivas pagas; monetização fora do foco atual (seção 14B) |
 | UI/UX | RPG visual e gerenciamento estratégico; tema escuro medieval minimalista; desktop e mobile com mesma prioridade, equipe consolidada, renovação manual coletiva, mapa visual, resumo offline e Design System próprio (seção 14C) |
 | MVP | 6 classes, 60 habilidades, capital e 2 regiões, 8 comuns/4 elites/2 chefes, 1 dungeon Normal, 8 profissões, 40–60 equipamentos-base, 20–40 receitas, marketplace a preço fixo, arena ranqueada e treinamento sem temporadas, web responsiva; ver seção 14D |
 | Arquitetura de dados | Monólito modular; Game Content versionado no repositório; Game Engine puro; PostgreSQL autoritativo, UUID v7, reservas, checkpoints, snapshots, transações e migrations incrementais (seção 14E) |
 | Contratos TypeScript | Tipos internos separados de DTOs públicos, motor parametrizado, eventos determinísticos, BPS, BigInt serializado, snapshots imutáveis e checkpoints equivalentes (seção 14F) |
-| Fase atual | Planejamento estrutural encerrado; próximo marco: inicialização do monorepo e implementação do Game Engine. Simulador, schema físico, calibração, seleção final das habilidades e interfaces detalhadas pendentes |
+| Fase atual | Game Engine e Vertical Slice concluídos. Alpha fechada em implementação, com a seleção das habilidades do MVP aprovada. |
 
 ### 1.1. Direção do jogo
 
@@ -395,11 +395,11 @@ A stack NestJS, PostgreSQL e motor de jogo TypeScript puro permanece inalterada.
 - Como garantir viabilidade solo e diversidade dos 20 trios, evitando a obrigatoriedade prática de tank/healer e a dominância de uma classe?
 - Catálogo, disponibilidade e modelo de progressão profissional consolidados na seção 12; fórmulas e detalhes de produção pendentes.
 
-**Etapas relacionadas:** regras gerais de progressão na seção 9 e motor de combate na seção 10; estrutura de habilidades na seção 8.6; seleção final do catálogo e fórmulas calibradas permanecem pendentes.
+**Etapas relacionadas:** regras gerais de progressão na seção 9, motor de combate na seção 10 e estrutura de habilidades na seção 8.6. A seleção do MVP está na seção 14D.2 e as fórmulas seguem em calibração.
 
 ### 8.6. Habilidades e especializações — decisões da versão 0.13.0
 
-**Atualização 0.17.0:** as 72 habilidades continuam como catálogo completo de referência; o MVP público incluirá 60 (D-230). A distribuição e a seleção inicial propostas estão na seção 14D.2. Os cálculos de 180 combinações e 60 pontos abaixo referem-se ao catálogo de 72, não ao MVP.
+**Atualização 0.23.0:** as 72 habilidades continuam como catálogo completo de referência. D-230 define as 60 do MVP, e D-289 aprova a distribuição e seleção na seção 14D.2. Os cálculos de 180 combinações e 60 pontos abaixo referem-se ao catálogo de 72.
 
 | Tema | Definição consolidada |
 | --- | --- |
@@ -573,12 +573,12 @@ A progressão horizontal predominante não equivale a eliminar ganhos verticais 
 
 - Parâmetros da curva de XP, XP por encontro, XP/hora esperada e atributos iniciais; divisão automática aprovada na seção 9.6.
 - Fórmulas de atributos secundários, limites e escalonamento; retorno efetivo dos atributos em níveis elevados.
-- Marco de entrada no endgame, seleção final do catálogo, níveis mínimos de habilidades e custo de redefinição. Maximização e destino dos excedentes definidos na seção 8.6.
+- Marco de entrada no endgame, níveis mínimos de habilidades e custo de redefinição. Maximização e destino dos excedentes definidos na seção 8.6.
 - Parâmetros de PvP para níveis discrepantes; arena sem normalização, divisões, Elo e poder auxiliar aprovados na seção 14.
 - Regras gerais de profissões na seção 12; parâmetros de XP, produtividade e efeitos da exclusão de personagens ainda pendentes.
 - Regras de XP solo/trio, elegibilidade, recuperação de defasagem e desbloqueio de mapas; interrupção antecipada, derrota, renovação e consumo de suprimentos.
 
-**Etapas relacionadas:** motor de combate (seção 10); princípios de atributos e fórmulas consolidados na seção 9.10. Lista de secundários aprovada; parâmetros e seleção final das habilidades pendentes (seção 8.6).
+**Etapas relacionadas:** motor de combate (seção 10), atributos secundários aprovados e fórmulas experimentais (seção 9.10), seleção das habilidades do MVP (seção 14D.2).
 
 ### 9.10. Atributos secundários e fundamentos matemáticos — decisões da versão 0.12.0
 
@@ -1355,7 +1355,20 @@ Aprovadas em 28/11/2026 as 19 decisões abaixo (D-229 a D-247). O MVP público �
 
 ### 14D.2. Habilidades: 60 no lançamento
 
-**Proposta de distribuição, pendente de aprovação:** 10 habilidades por classe, 4 ativas, 3 passivas e 3 supremas (24/18/18 no total). Um caminho terá duas ativas, uma passiva e uma suprema; os dois restantes terão uma de cada. Preservar os três caminhos combináveis e os seis slots 3/2/1. A referência de 72 candidatas e 18 alternativas na seção 8.6 continua disponível; escolher as 12 adiadas durante a calibração, sem remover automaticamente nenhuma habilidade específica. Priorizar dano e sustentação solo, diversidade de alvos e respostas a controle, evasão, cura e barreiras. Requisitos de arma podem restringir ainda mais as opções; validar pelo menos três ativas elegíveis nas builds de referência maduras.
+**D-289.** O MVP inclui 10 habilidades por classe, com quatro ativas, três passivas e três supremas (24/18/18 no total). Em cada classe, um caminho oferece duas ativas, uma passiva e uma suprema. Os outros dois oferecem uma de cada. Preservam-se os três caminhos combináveis e os seis slots 3/2/1.
+
+A seleção aprovada corresponde às 72 candidatas da seção 8.6.2 com os seguintes adiamentos. A [M3.01 no plano](implementation-plan.md#m301--seleção-das-60-habilidades) registra a lista completa e as evidências.
+
+| Classe | Ativas adiadas |
+| --- | --- |
+| Guerreiro | Golpe de Escudo, Grito de Guerra |
+| Arqueiro | Chuva de Flechas, Armadilha de Espinhos |
+| Mago | Explosão Flamejante, Míssil Arcano |
+| Ladino | Execução, Golpe Desorientador |
+| Clérigo | Regeneração, Bênção de Poder |
+| Paladino | Proteção Divina, Luz Restauradora |
+
+A referência de 72 candidatas e 18 alternativas na seção 8.6 fica preservada. Dano e sustentação solo, diversidade de alvos e respostas a controle, evasão, cura e barreiras orientam a implementação. Requisitos específicos de arma, níveis mínimos e coeficientes seguem para especificação e calibração. As builds maduras de referência devem ter ao menos três ativas elegíveis.
 
 Nessa distribuição, C(4,3) × C(3,2) × 3 = 36 seleções teóricas por classe, contra 180 no catálogo de 72 (redução de 80% nas seleções, embora o volume de habilidades caia 16,7%). Não inclui ordem, condições, equipamentos, posições ou níveis. Com 10 habilidades e 5 ranks, incluindo um ponto para o desbloqueio, são 50 pontos; nível 51 se a obtenção começar no nível 2 e todos os requisitos forem satisfeitos. Excedentes acumulam; catálogo completo permanece com 72 e requer 60 pontos nas mesmas hipóteses. Não consolidar novos coeficientes ou níveis mínimos nesta etapa.
 
@@ -1960,6 +1973,7 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-286 | 28/11/2026 | Encontro PvE incompleto no corte da atividade encerra sem recompensa e preserva HP, MP e consumos anteriores ao corte. Renovação manual abre novo período de 12 horas após a liquidação. | Consolidada |
 | D-287 | 28/11/2026 | Parâmetros experimentais do Vertical Slice: Campos Verdes (Lobo 70%, Javali 30%), busca de 5 s, encontro de até 60 s, descanso abaixo de 70% de HP ou 30% de MP, poção entre encontros abaixo de 50% de HP, recuperação de 120 s após derrota, encerramento após três falhas consecutivas, curva 50·L² e recompensas por monstro. | Consolidada (experimental) |
 | D-288 | 29/11/2026 | Expedição solo nova continua enquanto a conta está conectada e por até 12 horas após perda da última conexão. A primeira morte ou falta de poção reservada quando necessária também encerra a expedição. Reinício manual após encerramento. | Consolidada |
+| D-289 | 29/11/2026 | Seleção das 60 habilidades do MVP na seção 14D.2. Cada classe tem quatro ativas, três passivas e três supremas em três caminhos combináveis. Preservar as 72 candidatas como referência. | Consolidada |
 
 ## 18. Histórico de versões
 
@@ -1992,6 +2006,7 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 
 | 0.21.0 | 28/11/2026 | D-287 registra os parâmetros experimentais da primeira localidade, da recuperação entre encontros, dos consumíveis, da curva de XP e das recompensas do Vertical Slice. |
 | 0.22.0 | 29/11/2026 | D-288 estabelece presença por conta, limite por ausência e condições de encerramento para novas expedições solo. |
+| 0.23.0 | 29/11/2026 | D-289 aprova a distribuição e a seleção das 60 habilidades do MVP após a M3.01. |
 
 ## 19. Manutenção deste documento
 

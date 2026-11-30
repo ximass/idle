@@ -2,21 +2,30 @@ import {
   experimentalBalancedContent,
   experimentalBalancedRules,
   experimentalContent,
+  experimentalMvpSkillContent,
+  experimentalMvpSkillRules,
   experimentalPveSolo,
   experimentalRules,
   experimentalSkillContent,
   experimentalSkillPveTrio,
   experimentalSkillRules,
+  soloReferenceBuilds,
+  soloReferenceContent,
+  soloReferenceRules,
 } from "@medieval-rpg/game-content";
-import { calculateSecondaryStats } from "@medieval-rpg/game-engine";
-import type {
-  CharacterSnapshot,
-  CombatContent,
-  DiagnosticDuelInput,
-  GameRules,
-  PveTrioInput,
-  SimulationInput,
-  VersionRef,
+import { calculateCharacterStats, calculateSecondaryStats, rankSkillLoadout } from "@medieval-rpg/game-engine";
+import {
+  type CharacterSnapshot,
+  type ClassId,
+  classIds,
+  type CombatContent,
+  type DiagnosticDuelInput,
+  type EquippedAction,
+  type GameRules,
+  type PveTrioInput,
+  type SimulationInput,
+  type SkillId,
+  type VersionRef,
 } from "@medieval-rpg/game-types";
 import { createCalibrationScenario } from "./calibration.js";
 
@@ -30,6 +39,12 @@ const bundles = [
 ];
 
 export const availableVersions = bundles.map(({ rules }) => rules.versions);
+export const mvpTrioScenario = {
+  id: "pve-mvp-trio",
+  versions: experimentalMvpSkillRules.versions,
+};
+const soloReferences = new Map(classIds.map((classId) => [`pve-solo-reference-${classId}`, classId]));
+export const soloReferenceScenarioIds = [...soloReferences.keys()];
 
 export interface Scenario {
   readonly id: string;
@@ -69,6 +84,102 @@ function withAdjustedMaxHp(member: CharacterSnapshot, rules: GameRules): Charact
     ...member,
     secondaryStats: { ...member.secondaryStats, maxHp },
     resources: { ...member.resources, hp },
+  };
+}
+
+function rankOneAction(skillId: SkillId): EquippedAction {
+  return { skillId, rank: 1, condition: { kind: "always" } };
+}
+
+function buildSoloReferenceScenario(id: string, classId: ClassId): Scenario {
+  const definition = soloReferenceContent.characters.find((entry) => entry.id === classId);
+  const wolf = soloReferenceContent.monsters.find((entry) => entry.id === "wild-wolf");
+  if (definition === undefined || wolf === undefined) throw new RangeError("Conteúdo da referência solo ausente.");
+  const level = 4;
+  const stats = calculateCharacterStats({ definition, level,
+    allocated: { strength: 0, intelligence: 0, vitality: 0, agility: 0, spirit: 0 } }, soloReferenceRules);
+  const loadout = soloReferenceBuilds[classId];
+  const learned = loadout.actions.map(({ skillId }) => ({ skillId, rank: 1 }));
+  return {
+    id,
+    description: `Build solo de referência ${classId} contra o Lobo Selvagem`,
+    hypotheses: ["Nível 4 com três ativas de rank 1, arma inicial e pontos de atributos livres acumulados."],
+    rules: soloReferenceRules,
+    content: soloReferenceContent,
+    input: {
+      mode: "pve-solo",
+      versions: soloReferenceRules.versions,
+      seed: "solo-reference",
+      maxDurationMs: 60_000,
+      players: [{
+        id: `reference-${classId}`, kind: "character", classId, level, position: "front", ...stats,
+        build: { weaponId: loadout.weaponId, ...rankSkillLoadout(loadout, learned) },
+        resources: { hp: stats.secondaryStats.maxHp, mp: stats.secondaryStats.maxMp },
+      }],
+      enemies: [{
+        id: "reference-wolf", kind: "monster", monsterId: wolf.id, level: wolf.level, position: "front",
+        primaryStats: wolf.primaryStats, secondaryStats: wolf.secondaryStats, build: wolf.build,
+        resources: { hp: wolf.secondaryStats.maxHp, mp: wolf.secondaryStats.maxMp },
+      }],
+      consumables: [],
+    },
+  };
+}
+
+function buildMvpTrioScenario(): Scenario {
+  const [warrior, mage, cleric] = experimentalSkillPveTrio.players;
+  const input: PveTrioInput = {
+    ...experimentalSkillPveTrio,
+    versions: mvpTrioScenario.versions,
+    players: [
+      {
+        ...withAdjustedMaxHp(warrior, experimentalBalancedRules),
+        build: {
+          weaponId: warrior.build.weaponId,
+          actions: ["guard-break", "brutal-strike", "challenge"].map(rankOneAction),
+          passives: [{ skillId: "iron-skin", rank: 1 }],
+        },
+      },
+      {
+        ...withAdjustedMaxHp(mage, experimentalBalancedRules),
+        build: {
+          weaponId: mage.build.weaponId,
+          actions: [
+            {
+              skillId: "arcane-barrier",
+              rank: 1,
+              condition: { kind: "self-hp-below", thresholdBps: 8_000 },
+            },
+            rankOneAction("ice-lance"),
+            rankOneAction("fireball"),
+          ],
+          passives: [],
+        },
+      },
+      {
+        ...withAdjustedMaxHp(cleric, experimentalBalancedRules),
+        build: {
+          weaponId: cleric.build.weaponId,
+          actions: [
+            { skillId: "heal", rank: 1, condition: { kind: "ally-hp-below", thresholdBps: 8_000 } },
+            rankOneAction("divine-flame"),
+            rankOneAction("holy-judgment"),
+          ],
+          passives: [],
+        },
+      },
+    ],
+  };
+  return {
+    id: mvpTrioScenario.id,
+    description: "Trio de referência com o primeiro conjunto de habilidades do MVP",
+    hypotheses: [
+      "Guerreiro, Mago e Clérigo com habilidades de rank 1 contra o Lobo experimental.",
+      "Efeitos, níveis mínimos e coeficientes são parâmetros de calibração da Alpha.",
+    ],
+    rules: experimentalMvpSkillRules,
+    content: experimentalMvpSkillContent,
+    input,
   };
 }
 
@@ -113,16 +224,30 @@ function buildInput(id: ScenarioId, rules: GameRules): SimulationInput | Diagnos
   }
 }
 
+function matchesVersions(candidate: VersionRef, requested: Partial<VersionRef>): boolean {
+  return (
+    (requested.engineVersion === undefined || requested.engineVersion === candidate.engineVersion) &&
+    (requested.contentVersion === undefined ||
+      requested.contentVersion === candidate.contentVersion) &&
+    (requested.schemaVersion === undefined || requested.schemaVersion === candidate.schemaVersion)
+  );
+}
+
 export function createScenario(id: string, versions: Partial<VersionRef> = {}): Scenario {
-  const bundle = bundles.find(({ rules }) => {
-    const candidate = rules.versions;
-    return (
-      (versions.engineVersion === undefined || versions.engineVersion === candidate.engineVersion) &&
-      (versions.contentVersion === undefined ||
-        versions.contentVersion === candidate.contentVersion) &&
-      (versions.schemaVersion === undefined || versions.schemaVersion === candidate.schemaVersion)
-    );
-  });
+  const soloClass = soloReferences.get(id);
+  if (soloClass !== undefined) {
+    if (!matchesVersions(soloReferenceRules.versions, versions)) {
+      throw new RangeError(`Combinação de versões indisponível: ${JSON.stringify(versions)}`);
+    }
+    return buildSoloReferenceScenario(id, soloClass);
+  }
+  if (id === mvpTrioScenario.id) {
+    if (!matchesVersions(mvpTrioScenario.versions, versions)) {
+      throw new RangeError(`Combinação de versões indisponível: ${JSON.stringify(versions)}`);
+    }
+    return buildMvpTrioScenario();
+  }
+  const bundle = bundles.find(({ rules }) => matchesVersions(rules.versions, versions));
   if (bundle === undefined) {
     throw new RangeError(`Combinação de versões indisponível: ${JSON.stringify(versions)}`);
   }

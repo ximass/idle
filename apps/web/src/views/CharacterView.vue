@@ -9,6 +9,7 @@ import ClassSigil from "../components/ClassSigil.vue";
 import EquipmentPanel from "../components/EquipmentPanel.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import ResourceBar from "../components/ResourceBar.vue";
+import SkillsPanel from "../components/SkillsPanel.vue";
 import { classPresentation } from "../content/labels";
 import { formatDecimal } from "../format";
 import { useActivitiesStore } from "../stores/activities";
@@ -23,6 +24,7 @@ const tabs = [
   { id: "atividade", label: "Atividade" },
   { id: "atributos", label: "Atributos" },
   { id: "equipamento", label: "Equipamento" },
+  { id: "habilidades", label: "Habilidades" },
 ] as const;
 type TabId = (typeof tabs)[number]["id"];
 
@@ -124,7 +126,8 @@ async function dismiss(): Promise<void> {
       <section :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="pt-5">
         <ActivityPanel v-if="tab === 'atividade'" :key="character.id" :character="character" />
         <AttributesPanel v-else-if="tab === 'atributos'" :character="character" />
-        <EquipmentPanel v-else :character="character" />
+        <EquipmentPanel v-else-if="tab === 'equipamento'" :character="character" />
+        <SkillsPanel v-else :key="character.id" :character="character" />
       </section>
 
       <section class="mt-12 border-t border-iron pt-5" aria-labelledby="dismiss-title">
@@ -187,11 +190,19 @@ async function dismiss(): Promise<void> {
   font-weight: 700;
 }
 
-@media (width < 24rem) {
+@media (width < 28rem) {
   .tab-button {
     flex: 1 1 auto;
-    padding: 0 0.25rem;
-    font-size: 0.9375rem;
+    gap: 0.125rem;
+    padding: 0 0.0625rem;
+    font-size: 0.875rem;
+  }
+
+  .tab-button .points {
+    min-width: 1rem;
+    height: 1rem;
+    padding-inline: 0.125rem;
+    font-size: 0.75rem;
   }
 }
 

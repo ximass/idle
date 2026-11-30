@@ -2,6 +2,9 @@ import { describe, expect, test } from "vitest";
 import {
   expeditionActivityRules,
   greenFields,
+  mvpExpeditionActivityRules,
+  mvpExpeditionContent,
+  mvpExpeditionRules,
   verticalSliceActivityRules,
   verticalSliceContent,
   verticalSliceRules,
@@ -13,6 +16,7 @@ import {
   experienceToNextLevel,
   levelForExperience,
   type PveActivityDefinition,
+  simulate,
   startPveActivity,
 } from "../packages/game-engine/src/index.js";
 import type {
@@ -117,6 +121,29 @@ function deepFreeze<T>(value: T): T {
   }
   return value;
 }
+
+test("conserva a build da expedição após serializar o checkpoint e retomar o combate", () => {
+  const activity = { ...definition, rules: mvpExpeditionActivityRules,
+    content: mvpExpeditionContent, combatRules: mvpExpeditionRules };
+  const skillLoadout = { actions: [{ skillId: "fireball", rank: 2, condition: { kind: "always" } }], passives: [] } as const;
+  const input = { seed, reserved: [], character: character("mage", { level: 3, skillLoadout }) };
+  const initial = deepFreeze(startPveActivity(input, activity));
+  expect(initial.character.skillLoadout).toEqual(skillLoadout);
+  expect(initial.character.skillLoadout).not.toBe(skillLoadout);
+  expect(() => startPveActivity(input, definition)).toThrow(/versão incompatível/);
+
+  const whole = runSegments(initial, [60_000], 0n, activity);
+  const split = runSegments(initial, [5_000, 8_000, 15_000, 60_000], 0n, activity);
+  expect(split.total).toEqual(whole.total);
+  expect(split.last.checkpoint).toEqual(whole.last.checkpoint);
+  const record = whole.last.lastEncounter;
+  if (record === null) throw new Error("Encontro com habilidade não concluído.");
+  expect(record.input.players[0].build.actions).toEqual(skillLoadout.actions);
+  const result = simulate(record.input, mvpExpeditionRules, mvpExpeditionContent, { trace: true });
+  expect(result).toMatchObject({ status: "completed", trace: expect.arrayContaining([
+    expect.objectContaining({ kind: "skill", stage: "complete", skillId: "fireball" }),
+  ]) });
+});
 
 describe("curva de experiência", () => {
   test("aplica 50·L² por nível e acumula a soma dos quadrados", () => {

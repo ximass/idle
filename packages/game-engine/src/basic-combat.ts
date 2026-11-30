@@ -63,6 +63,7 @@ import {
 
 const basicEngineVersion = "0.1.0-experimental.3";
 const skillEngineVersion = "0.1.0-experimental.4";
+const expandedSkillEngineVersion = "0.1.0-experimental.5";
 const defaultEventLimits = { maxEvents: 100_000, maxEventsPerInstant: 256 };
 const positionPriority: Readonly<Record<CombatPosition, number>> = { front: 0, middle: 1, rear: 2 };
 
@@ -305,7 +306,7 @@ function createCombatState<Input extends SimulationInput | DiagnosticDuelInput>(
 ): CombatState {
   assertCompatibleVersions(input.versions, rules.versions);
   const { engineVersion } = rules.versions;
-  const skillsEnabled = engineVersion === skillEngineVersion;
+  const skillsEnabled = engineVersion === skillEngineVersion || engineVersion === expandedSkillEngineVersion;
   if (!skillsEnabled && engineVersion !== basicEngineVersion) {
     throw new IncompatibleVersionsError("engineVersion: versão incompatível");
   }

@@ -68,7 +68,11 @@ function actionTarget(
     case "self":
       return actor;
     case "enemy":
+    case "all-enemies":
       return enemyTarget(state, actor, enemies);
+    case "rear-enemy":
+      return tauntSource(state, actor) ?? enemies.find(({ hp, position }) => hp > 0 && position === "rear")
+        ?? enemyTarget(state, actor, enemies);
     case "lowest-hp-ally":
       return lowestHp(allies, () => true);
     case "afflicted-ally":
@@ -90,8 +94,13 @@ function completeSkill(
   intents: EffectIntent[],
 ): void {
   const target = state.actorsById.get(targetId);
+  const [first, second] = state.teams;
+  const targets = action.target === "all-enemies"
+    ? (actor.side === first.side ? second.actors : first.actors).filter(({ hp }) => hp > 0)
+    : target === undefined || target.hp === 0 ? [] : [target];
   const atMs = state.timeline.nowMs;
-  if (target === undefined || target.hp === 0) {
+  const firstTarget = targets[0];
+  if (firstTarget === undefined) {
     state.trace?.push({
       kind: "skill",
       stage: "fizzle",
@@ -107,11 +116,13 @@ function completeSkill(
     stage: "complete",
     atMs,
     actorId: actor.id,
-    targetId,
+    targetId: target !== undefined && targets.includes(target) ? targetId : firstTarget.id,
     skillId: action.skillId,
   });
-  for (const [index, effect] of action.rank.effects.entries()) {
-    intents.push(prepareEffect(state, actor, target, effect, action.skillId, index));
+  for (const recipient of targets) {
+    for (const [index, effect] of action.rank.effects.entries()) {
+      intents.push(prepareEffect(state, actor, recipient, effect, action.skillId, index));
+    }
   }
 }
 

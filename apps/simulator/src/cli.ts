@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { calibrationScenarioIds } from "./calibration.js";
 import { formatCsv } from "./csv.js";
 import { runExperiment } from "./experiment.js";
-import { availableVersions, createScenario, scenarioIds } from "./scenarios.js";
+import { availableVersions, createScenario, mvpTrioScenario, scenarioIds, soloReferenceScenarioIds } from "./scenarios.js";
 
 const defaults = { scenario: "pve-solo", seed: "m1-simulator", runs: "1", format: "json" };
 
@@ -31,6 +31,8 @@ function usage(): string {
     "",
     "Cenários de calibração (motor com habilidades)",
     ...calibrationScenarioIds.map((id) => `  ${id}`),
+    `  ${mvpTrioScenario.id} (conteúdo ${mvpTrioScenario.versions.contentVersion})`,
+    ...soloReferenceScenarioIds.map((id) => `  ${id}`),
     "",
   ].join("\n");
 }

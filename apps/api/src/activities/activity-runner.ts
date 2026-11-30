@@ -1,22 +1,11 @@
 import type { LiveActivityScene } from "@medieval-rpg/contracts";
-import type { ClassId, CombatResources, PrimaryStats, StatModifier, VersionRef } from "@medieval-rpg/game-types";
+import type { ClassId, PveActivityCharacter, VersionRef } from "@medieval-rpg/game-types";
 import { ServiceUnavailableException } from "@nestjs/common";
 import { z } from "zod";
 
 export interface ActivityStack {
   readonly itemId: string;
   readonly quantity: bigint;
-}
-
-export interface ActivityCharacter {
-  readonly id: string;
-  readonly classId: ClassId;
-  readonly level: number;
-  readonly experience: bigint;
-  readonly allocated: PrimaryStats;
-  readonly weaponId: string;
-  readonly modifiers: readonly StatModifier[];
-  readonly resources: CombatResources | null;
 }
 
 const json = z.json();
@@ -94,12 +83,13 @@ export interface ActivityRunner {
   readonly id: string;
   readonly versions: VersionRef;
   readonly continuous?: boolean;
+  readonly characterSkills?: true;
   /** Localidade jogável atendida; o último executor registrado para ela inicia novas atividades. */
   readonly locationId?: string;
   readonly minimumLevel?: number;
   /** Itens aceitos em reserva; ausente aceita qualquer pilha. */
   readonly reservableItems?: readonly string[];
-  start(input: { character: ActivityCharacter; seed: string; reserved: readonly ActivityStack[] }): unknown;
+  start(input: { character: PveActivityCharacter; seed: string; reserved: readonly ActivityStack[] }): unknown;
   advance(input: {
     checkpoint: unknown;
     seed: string;

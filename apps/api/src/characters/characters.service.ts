@@ -1,6 +1,6 @@
-import { verticalSliceContent, verticalSliceRules } from "@medieval-rpg/game-content";
+import { soloReferenceContent, soloReferenceRules } from "@medieval-rpg/game-content";
 import { calculateCharacterStats, earnedFreeAttributePoints, reconcileCombatResources } from "@medieval-rpg/game-engine";
-import { type ClassId, type CombatBuild, type CombatResources, type PrimaryStats, primaryStatNames } from "@medieval-rpg/game-types";
+import { type ClassId, type CombatResources, type PrimaryStats, primaryStatNames } from "@medieval-rpg/game-types";
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { ActivitiesService } from "../activities/activities.service.js";
@@ -8,6 +8,7 @@ import { DatabaseService, type DatabaseTransaction } from "../db/database.servic
 import { characterBuilds, characterResources, characters } from "../db/schema.js";
 import { releaseCharacterEquipment } from "../economy/equipment.service.js";
 import { activeCharacter } from "./active-character.js";
+import { projectBuild, readLearnedSkills } from "./character-skill-loadout.js";
 import { type CombatProfile, allocatedPoints, initialWeapon, readCombatProfile, readCombatProfiles } from "./combat-profile.js";
 
 interface NewCharacter {
@@ -17,25 +18,19 @@ interface NewCharacter {
 }
 
 type CharacterRow = typeof characters.$inferSelect;
-type BuildRow = typeof characterBuilds.$inferSelect;
 
 function totalAllocated(allocated: PrimaryStats): bigint {
   return primaryStatNames.reduce((total, name) => total + BigInt(allocated[name]), 0n);
 }
 
-function projectBuild({ id, mode, revision }: BuildRow, weaponId: string) {
-  const basicBuild: CombatBuild = { weaponId, actions: [], passives: [] };
-  return { id, mode, revision, ...basicBuild };
-}
-
 // Atributos efetivos com o equipamento; HP e MP ausentes valem o máximo.
 function projectCharacter(character: CharacterRow, profile: Pick<CombatProfile, "modifiers">, resources: CombatResources | null) {
   const { id, classId, name, slot, level, experience } = character;
-  const definition = verticalSliceContent.characters.find((entry) => entry.id === classId);
+  const definition = soloReferenceContent.characters.find((entry) => entry.id === classId);
   if (definition === undefined) throw new Error("Definição experimental da classe ausente.");
 
   const allocated = allocatedPoints(character);
-  const stats = calculateCharacterStats({ definition, level, allocated }, verticalSliceRules, { permanent: profile.modifiers });
+  const stats = calculateCharacterStats({ definition, level, allocated }, soloReferenceRules, { permanent: profile.modifiers });
   const { maxHp, maxMp } = stats.secondaryStats;
   return {
     id, classId, name, slot, level,
@@ -45,7 +40,7 @@ function projectCharacter(character: CharacterRow, profile: Pick<CombatProfile, 
       allocated,
       availablePoints: Number(earnedFreeAttributePoints(level) - totalAllocated(allocated)),
       ...stats,
-      versions: verticalSliceRules.versions,
+      versions: soloReferenceRules.versions,
     },
   };
 }
@@ -70,9 +65,6 @@ export class CharactersService {
 
   async create(accountId: string, input: NewCharacter) {
     const weaponId = initialWeapon(input.classId);
-    if (weaponId === undefined) {
-      throw new BadRequestException("Classe indisponível no Vertical Slice.");
-    }
     return this.database.db.transaction(async (tx) => {
       const [character] = await tx.insert(characters).values({ ...input, accountId })
         .onConflictDoNothing().returning();
@@ -83,7 +75,7 @@ export class CharactersService {
         { characterId: character.id, mode: "pvp" },
       ]).returning();
       const profile = { weaponId, modifiers: [] };
-      return { ...projectCharacter(character, profile, null), builds: builds.map((build) => projectBuild(build, weaponId)) };
+      return { ...projectCharacter(character, profile, null), builds: builds.map((build) => projectBuild(build, weaponId, [])) };
     });
   }
 
@@ -110,7 +102,8 @@ export class CharactersService {
       const { profile, projection } = await projectStored(tx, character);
       const builds = await tx.select().from(characterBuilds)
         .where(eq(characterBuilds.characterId, id)).orderBy(characterBuilds.mode);
-      return { ...projection, builds: builds.map((build) => projectBuild(build, profile.weaponId)) };
+      const learned = await readLearnedSkills(tx, id);
+      return { ...projection, builds: builds.map((build) => projectBuild(build, profile.weaponId, learned)) };
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
   }
 

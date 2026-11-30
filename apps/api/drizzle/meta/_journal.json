@@ -43,6 +43,13 @@
       "when": 1795968878356,
       "tag": "0005_expedition_presence",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795993945516,
+      "tag": "0006_character_skills",
+      "breakpoints": true
     }
   ]
 }

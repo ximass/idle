@@ -48,6 +48,7 @@ export interface CombatStatusCheckpoint {
   readonly sourceId: CombatantId;
   readonly skillId: SkillId;
   readonly effectIndex: number;
+  readonly stackIndex?: number;
   readonly expiresAtMs: Milliseconds;
   readonly expiresSequence: number | null;
   readonly tickSequence: number | null;

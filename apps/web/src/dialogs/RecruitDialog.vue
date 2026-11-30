@@ -58,7 +58,7 @@ async function submit(): Promise<void> {
   <AdaptiveDialog
     v-model:open="ui.recruitOpen"
     title="Recrutar personagem"
-    description="Cada classe pode aparecer uma vez na equipe. Para trocar de classe, dispense o personagem e recrute outro."
+    description="Uma vaga por classe na equipe."
   >
     <form id="recruit-form" class="grid gap-5" novalidate @submit.prevent="submit">
       <div>
@@ -81,11 +81,11 @@ async function submit(): Promise<void> {
 
       <fieldset>
         <legend class="mb-1.5 font-bold">Classe</legend>
-        <div class="grid gap-2">
+        <div class="grid grid-cols-2 gap-2">
           <label
             v-for="id in playableClasses"
             :key="id"
-            class="option pixel-frame flex cursor-pointer items-center gap-3 p-3"
+            class="option pixel-frame grid min-w-0 cursor-pointer content-start gap-1 p-2 sm:p-3"
             :class="{ selected: classId === id, taken: takenClasses.has(id) }"
           >
             <input
@@ -96,14 +96,13 @@ async function submit(): Promise<void> {
               :value="id"
               :disabled="takenClasses.has(id)"
             >
-            <ClassSigil :class-id="id" />
-            <span class="min-w-0 flex-1">
-              <span class="block font-display text-heading text-parchment">{{ classPresentation[id].name }}</span>
-              <span class="block text-sm text-ash">
-                {{ takenClasses.has(id) ? "Já está na equipe." : classPresentation[id].summary }}
-              </span>
+            <span class="flex min-w-0 items-center gap-1.5 sm:gap-2">
+              <ClassSigil :class-id="id" size="xs" />
+              <span class="class-name min-w-0 font-display text-parchment">{{ classPresentation[id].name }}</span>
             </span>
-            <span v-if="classId === id" class="text-sm font-bold text-gold">Escolhida</span>
+            <span class="text-sm leading-tight text-ash">
+              {{ takenClasses.has(id) ? "Já está na equipe." : classPresentation[id].summary }}
+            </span>
           </label>
         </div>
       </fieldset>
@@ -129,6 +128,11 @@ async function submit(): Promise<void> {
 .option.selected {
   --frame-line: var(--color-gold);
   --frame-width: 2px;
+}
+
+.class-name {
+  font-size: clamp(1.125rem, 4.5vw, 1.375rem);
+  line-height: 1.15;
 }
 
 .option.taken {

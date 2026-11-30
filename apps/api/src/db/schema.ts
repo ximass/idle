@@ -1,4 +1,4 @@
-import { type ClassId, equipmentSlots } from "@medieval-rpg/game-types";
+import { type ClassId, equipmentSlots, type SkillLoadout } from "@medieval-rpg/game-types";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -84,11 +84,21 @@ export const characters = gameSchema.table("characters", {
 
 export const buildMode = gameSchema.enum("build_mode", ["pve", "pvp"]);
 
+export const characterSkills = gameSchema.table("character_skills", {
+  characterId: uuid("character_id").notNull().references(() => characters.id),
+  skillId: text("skill_id").notNull(),
+  rank: integer().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.characterId, table.skillId] }),
+  check("character_skills_rank_range", sql`${table.rank} between 1 and 5`),
+]);
+
 export const characterBuilds = gameSchema.table("character_builds", {
   id: uuid().primaryKey().default(sql`uuidv7()`),
   characterId: uuid("character_id").notNull().references(() => characters.id),
   mode: buildMode().notNull(),
   revision: integer().notNull().default(0),
+  skillLoadout: jsonb("skill_loadout").$type<SkillLoadout>().notNull().default(sql`'{"actions":[],"passives":[]}'::jsonb`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   unique("character_builds_character_mode_uq").on(table.characterId, table.mode),

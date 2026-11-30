@@ -94,18 +94,30 @@ test("recrutar personagem", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Recrutar personagem" });
   await expectAdaptiveDialog(page, dialog);
   await expect(dialog.getByRole("radio", { name: /Guerreiro/ })).toBeDisabled();
+  await expect(dialog.getByRole("radio")).toHaveCount(6);
+  await expect(dialog.getByRole("radio", { name: /Arqueiro/ })).toBeEnabled();
+  await expect(dialog.getByRole("radio", { name: /Ladino/ })).toBeEnabled();
   await capture(page, "05-recrutar");
 
-  await dialog.getByLabel("Nome").fill("Irmã Benedita");
+  await dialog.getByLabel("Nome").fill("Bento da Aurora");
+  await dialog.getByText("Paladino", { exact: true }).click();
+  await expect(dialog.getByRole("radio", { name: /Paladino/ })).toBeChecked();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "05-recrutar-paladino");
   await dialog.getByRole("button", { name: "Recrutar" }).click();
   await expect(page).toHaveURL(/\/equipe\/[0-9a-f-]+$/);
-  await expect(page.getByRole("heading", { name: "Irmã Benedita" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bento da Aurora" })).toBeVisible();
 });
 
 test("personagem: distribuir atributos", async ({ page }) => {
   await mockApi(page, populatedState());
   await page.goto(`/equipe/${ids.warrior}?aba=atributos`);
   await expect(page.getByRole("heading", { name: "Aldric Pedraferro" })).toBeVisible();
+  const tabs = page.getByRole("tablist", { name: "Seções do personagem" });
+  expect(await tabs.evaluate(async (element) => {
+    await document.fonts.ready;
+    return element.scrollWidth - element.clientWidth;
+  })).toBe(0);
   await page.getByRole("button", { name: "Adicionar ponto em Força" }).click();
   await page.getByRole("button", { name: "Adicionar ponto em Vitalidade" }).click();
   const panel = page.getByRole("tabpanel");

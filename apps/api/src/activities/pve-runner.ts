@@ -1,5 +1,9 @@
 import type { LiveActivityScene } from "@medieval-rpg/contracts";
-import { expeditionActivityRules, greenFields, verticalSliceActivityRules, verticalSliceContent, verticalSliceRules } from "@medieval-rpg/game-content";
+import {
+  expeditionActivityRules, greenFields, mvpExpeditionActivityRules, mvpExpeditionContent, mvpExpeditionRules,
+  soloReferenceActivityRules, soloReferenceContent, soloReferenceRules,
+  verticalSliceActivityRules, verticalSliceContent, verticalSliceRules,
+} from "@medieval-rpg/game-content";
 import {
   advanceCombat, advancePveActivity, type PveActivityDefinition, simulate, startPveActivity, validatePveActivityDefinition,
 } from "@medieval-rpg/game-engine";
@@ -98,6 +102,7 @@ export function createPveRunner(definition: PveActivityDefinition): ActivityRunn
     id: `pve-solo:${location.id}:${rules.version}`,
     versions: { ...combatRules.versions, schemaVersion: PVE_ACTIVITY_SCHEMA_VERSION },
     continuous: rules.termination === "death-or-supplies",
+    ...(rules.characterSkills ? { characterSkills: true } : {}),
     locationId: location.id,
     minimumLevel: location.minimumLevel,
     reservableItems: [rules.potion.itemId],
@@ -138,4 +143,18 @@ export const greenFieldsExpeditionRunner = createPveRunner({
   location: greenFields,
   combatRules: verticalSliceRules,
   content: verticalSliceContent,
+});
+
+export const greenFieldsSkillExpeditionRunner = createPveRunner({
+  rules: mvpExpeditionActivityRules,
+  location: greenFields,
+  combatRules: mvpExpeditionRules,
+  content: mvpExpeditionContent,
+});
+
+export const greenFieldsSoloReferenceRunner = createPveRunner({
+  rules: soloReferenceActivityRules,
+  location: greenFields,
+  combatRules: soloReferenceRules,
+  content: soloReferenceContent,
 });

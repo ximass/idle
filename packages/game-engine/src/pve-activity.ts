@@ -27,12 +27,12 @@ import {
 } from "@medieval-rpg/game-types";
 import { calculateCharacterStats, validateStatModifier } from "./attributes.js";
 import { advanceCombat, resumeCombat } from "./basic-combat.js";
-import { decodeCheckpointInput, readCheckpointInput } from "./checkpoint-input.js";
+import { decodeCheckpointInput, readCheckpointInput, readRankedSkillLoadout } from "./checkpoint-input.js";
 import { readCombatCheckpoint } from "./combat-checkpoint.js";
 import { chance, integer, requireValue } from "./numeric.js";
 import { createRandomState, nextRandomInt, restoreRandomState } from "./random.js";
 import { reconcileCombatResources } from "./resources.js";
-import { IncompatibleVersionsError } from "./validate-combat-data.js";
+import { IncompatibleVersionsError, validateCombatBuild } from "./validate-combat-data.js";
 
 const maxStoredQuantity = 9_223_372_036_854_775_807n;
 const enemyId = "encounter-enemy";
@@ -106,6 +106,8 @@ export function validatePveActivityDefinition({ rules, location, combatRules, co
   integer(rules.maxConsecutiveFailures, "rules.maxConsecutiveFailures", 1);
   requireValue(rules.termination === undefined || rules.termination === "death-or-supplies",
     "rules.termination", "regra desconhecida");
+  requireValue(rules.characterSkills === undefined || rules.characterSkills === true,
+    "rules.characterSkills", "regra desconhecida");
   chance(rules.rest.hpBelowBps, "rules.rest.hpBelowBps");
   chance(rules.rest.mpBelowBps, "rules.rest.mpBelowBps");
   integer(rules.rest.regenBpsPerSecond, "rules.rest.regenBpsPerSecond", 1, BPS_SCALE);
@@ -155,6 +157,7 @@ interface CharacterState {
   readonly allocated: PveActivityCharacter["allocated"];
   readonly modifiers: readonly StatModifier[];
   readonly weaponId: string;
+  readonly skillLoadout?: PveActivityCharacter["skillLoadout"];
 }
 
 function characterStats(definition: PveActivityDefinition, character: CharacterState) {
@@ -215,18 +218,35 @@ function readModifiers(value: unknown): StatModifier[] {
   });
 }
 
-function readCharacter(value: unknown, experience: bigint): CharacterState {
+function activitySkillLoadout(
+  value: unknown, character: Pick<CharacterState, "weaponId" | "classId" | "level">,
+  definition: PveActivityDefinition,
+) {
+  if (!definition.rules.characterSkills) {
+    requireValue(value === undefined, "character.skillLoadout", "versão incompatível com habilidades");
+    return {};
+  }
+  const skillLoadout = readRankedSkillLoadout(value);
+  validateCombatBuild({ weaponId: character.weaponId, ...skillLoadout }, definition.content,
+    character.level, character.classId);
+  return { skillLoadout };
+}
+
+function readCharacter(value: unknown, experience: bigint, definition: PveActivityDefinition): CharacterState {
   const record = plainObject(value, "character");
   const allocated = plainObject(record.allocated, "character.allocated");
+  const classId = readClassId(record.classId);
+  const level = integer(record.level, "character.level", 1);
+  const weaponId = identifierText(record.weaponId, "character.weaponId");
   return {
     id: identifierText(record.id, "character.id"),
-    classId: readClassId(record.classId),
-    level: integer(record.level, "character.level", 1),
+    classId, level,
     experience,
     allocated: Object.fromEntries(primaryStatNames.map((key) => [key, integer(allocated[key], `character.allocated.${key}`)])) as
       CharacterState["allocated"],
     modifiers: readModifiers(record.modifiers),
-    weaponId: identifierText(record.weaponId, "character.weaponId"),
+    weaponId,
+    ...activitySkillLoadout(record.skillLoadout, { weaponId, classId, level }, definition),
   };
 }
 
@@ -307,7 +327,7 @@ function readCheckpoint(checkpoint: unknown, definition: PveActivityDefinition):
   return {
     seed: readSeed(record.seed),
     processedMs: integer(record.processedMs, "checkpoint.processedMs"),
-    character: readCharacter(character, experience),
+    character: readCharacter(character, experience, definition),
     resources: readResources(record.resources, "resources"),
     phase: readPhase(record.phase),
     nextEncounterIndex: integer(record.nextEncounterIndex, "checkpoint.nextEncounterIndex"),
@@ -338,6 +358,7 @@ function writeCheckpoint(state: ActivityState, definition: PveActivityDefinition
       allocated: { ...character.allocated },
       modifiers: character.modifiers.map((modifier) => ({ ...modifier })),
       weaponId: character.weaponId,
+      ...(character.skillLoadout === undefined ? {} : { skillLoadout: character.skillLoadout }),
     },
     resources: { ...state.resources },
     phase: state.phase,
@@ -391,7 +412,7 @@ function encounterInput(state: ActivityState, definition: PveActivityDefinition,
     primaryStats: stats.primaryStats,
     secondaryStats: stats.secondaryStats,
     resources: reconcileCombatResources(state.resources, stats.secondaryStats),
-    build: { weaponId: state.character.weaponId, actions: [], passives: [] },
+    build: { weaponId: state.character.weaponId, ...(state.character.skillLoadout ?? { actions: [], passives: [] }) },
   };
   const enemy: MonsterSnapshot = {
     kind: "monster",
@@ -598,14 +619,17 @@ export function startPveActivity(
   validatePveActivityDefinition(definition);
   const { character } = input;
   requireValue(character.experience >= 0n && character.experience <= maxStoredQuantity, "character.experience", "fora do limite");
+  const level = Math.max(integer(character.level, "character.level", 1), levelForExperience(character.experience, definition.rules.experienceCurve));
+  const weaponId = identifierText(character.weaponId, "character.weaponId");
   const characterState: CharacterState = {
     id: identifierText(character.id, "character.id"),
     classId: character.classId,
-    level: Math.max(integer(character.level, "character.level", 1), levelForExperience(character.experience, definition.rules.experienceCurve)),
+    level,
     experience: character.experience,
     allocated: { ...character.allocated },
     modifiers: readModifiers(character.modifiers),
-    weaponId: identifierText(character.weaponId, "character.weaponId"),
+    weaponId,
+    ...activitySkillLoadout(character.skillLoadout, { weaponId, classId: character.classId, level }, definition),
   };
   requireValue(characterState.level >= definition.location.minimumLevel, "character.level", "nível abaixo do mínimo da localidade");
   const stats = characterStats(definition, characterState).secondaryStats;

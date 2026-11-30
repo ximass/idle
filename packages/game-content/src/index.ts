@@ -6,6 +6,7 @@ export {
   experimentalInventoryContent,
   type InventoryCatalog,
 } from "./experimental-inventory.js";
+export { experimentalMvpSkillContent, experimentalMvpSkillRules } from "./experimental-mvp-skills.js";
 export {
   experimentalSkillContent,
   experimentalSkillPveTrio,
@@ -19,3 +20,6 @@ export {
   verticalSliceRules,
 } from "./experimental-vertical-slice.js";
 export { experimentalContent, experimentalPveSolo, experimentalRules } from "./experimental.js";
+export { mvpExpeditionActivityRules, mvpExpeditionContent, mvpExpeditionRules } from "./mvp-expedition.js";
+export { mvpSkillCatalog } from "./mvp-skills.js";
+export { soloReferenceActivityRules, soloReferenceBuilds, soloReferenceContent, soloReferenceRules } from "./solo-reference.js";

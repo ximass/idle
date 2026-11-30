@@ -107,7 +107,7 @@ test("isola os personagens por conta, cria builds distintas e libera slot e clas
   });
   expect((await request({ method: "GET", url: "/characters" })).statusCode).toBe(401);
   expect((await create(4, "warrior")).statusCode).toBe(400);
-  expect((await create(1, "archer")).statusCode).toBe(400);
+  expect((await create(1, "unknown")).statusCode).toBe(400);
   const contenders = await Promise.all([create(1, "warrior"), create(1, "mage")]);
   expect(contenders.map(({ statusCode }) => statusCode).sort()).toEqual([201, 409]);
   const created = contenders.find(({ statusCode }) => statusCode === 201)?.json();
@@ -179,7 +179,7 @@ test("calcula atributos pelo motor e preserva XP e orçamento de pontos sob conc
       allocated: accepted, availablePoints: 0,
       primaryStats: { strength: 16 + accepted.strength, vitality: 16 + accepted.vitality },
       secondaryStats: { maxHp: 172 + 3 * (16 + accepted.vitality) },
-      versions: { contentVersion: "0.1.0-experimental.4" },
+      versions: { engineVersion: "0.1.0-experimental.5", contentVersion: "0.1.0-experimental.7" },
     },
   });
   expect((await allocate({ strength: 0, vitality: 0 })).statusCode).toBe(400);

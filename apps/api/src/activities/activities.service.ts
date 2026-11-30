@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { equipmentAppearance, offlineActivityLimitMs, type ReplayCombatant } from "@medieval-rpg/contracts";
+import { rankSkillLoadout } from "@medieval-rpg/game-engine";
 import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 import { and, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { readPresenceEnd } from "../auth/presence.service.js";
 import { activeCharacter } from "../characters/active-character.js";
+import { readBuild, readLearnedSkills, readLoadout } from "../characters/character-skill-loadout.js";
 import { allocatedPoints, readCombatProfile } from "../characters/combat-profile.js";
 import type { DatabaseService, DatabaseTransaction } from "../db/database.service.js";
 import {
@@ -272,11 +274,15 @@ export class ActivitiesService {
       const [resources] = await tx.select({ hp: characterResources.hp, mp: characterResources.mp })
         .from(characterResources).where(eq(characterResources.characterId, characterId));
       const { weaponId, modifiers, equipmentAppearance } = await readCombatProfile(tx, characterId, character.classId);
+      const skillLoadout = runner.characterSkills
+        ? rankSkillLoadout(readLoadout(await readBuild(tx, characterId, "pve")), await readLearnedSkills(tx, characterId))
+        : undefined;
       const seed = randomBytes(32).toString("hex");
       const checkpoint = startRunner(runner, {
         seed, reserved, character: {
           id: characterId, classId: character.classId, level: character.level, experience: character.experience,
           allocated: allocatedPoints(character), resources: resources ?? null, weaponId, modifiers,
+          ...(skillLoadout === undefined ? {} : { skillLoadout }),
         },
       });
       const startedAt = new Date(this.now());

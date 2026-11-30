@@ -3,7 +3,9 @@
  * um relógio com deslocamento controlado por `POST /test/clock`. Nunca é carregado por `src/main.ts`.
  */
 import { expeditionActivityRules, greenFields, verticalSliceContent, verticalSliceRules } from "@medieval-rpg/game-content";
-import { createPveRunner, greenFieldsExpeditionRunner, greenFieldsRunner } from "../dist/activities/pve-runner.js";
+import {
+  createPveRunner, greenFieldsExpeditionRunner, greenFieldsRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner,
+} from "../dist/activities/pve-runner.js";
 import { createApp } from "../dist/app.js";
 import { readApiPort, readDatabaseUrl } from "../dist/config.js";
 
@@ -30,7 +32,10 @@ const bootsRunner = createPveRunner({
   },
 });
 
-const app = await createApp(databaseUrl, { runners: [greenFieldsRunner, greenFieldsExpeditionRunner, bootsRunner], now: () => Date.now() + offsetMs });
+const app = await createApp(databaseUrl, {
+  runners: [greenFieldsRunner, greenFieldsExpeditionRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, bootsRunner],
+  now: () => Date.now() + offsetMs,
+});
 const fastify = app.getHttpAdapter().getInstance();
 fastify.post("/test/clock", async (request) => {
   const advance = Number(request.body?.advanceMs);

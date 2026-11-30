@@ -39,9 +39,11 @@ export {
 } from "./timeline.js";
 export {
   assertCompatibleVersions,
+  validateCombatBuild,
   validateCombatantSnapshot,
   validateCombatContent,
 } from "./validate-combat-data.js";
+export { availableSkillPoints, rankForSkillTarget, rankSkillLoadout } from "./skill-progression.js";
 export {
   advancePveActivity,
   experienceForLevel,

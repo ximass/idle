@@ -1,8 +1,8 @@
 # Plano incremental de implementação — RPG Idle Medieval
 
 > Versão do plano: 1.0.0 · 28/11/2026
-> Baseline: `medieval-rpg-projeto.md` v0.19.0 (D-001 a D-285)
-> Estado de implementação: M1.01 a M1.10 e M2.01 a M2.02 concluídas.
+> Baseline: `medieval-rpg-projeto.md` v0.23.0 (D-001 a D-289)
+> Estado de implementação: M1.01 a M1.10, M2.01 a M2.09 e M3.01 concluídas. M3.02 em andamento.
 
 ## 1. Objetivo e modo de uso
 
@@ -395,7 +395,7 @@ Passaram typecheck, lint, build, `db:check`, 215 testes do workspace, 28 testes 
 
 | ID / estado | Entrega | Critério de aceite |
 | --- | --- | --- |
-| M3.01 [ ] | Fechar seleção e distribuição das 60 habilidades do MVP (aprovação de produto); ampliar conteúdo gradualmente | Seis classes, três caminhos cada; nenhuma alteração estrutural sem decisão registrada |
+| M3.01 [x] | Aprovar a seleção e a distribuição das 60 habilidades do MVP (D-289) | Seis classes, três caminhos cada; nenhuma alteração estrutural sem decisão registrada |
 | M3.02 [ ] | Habilidades completas de referência e especializações; pontos, respec, condições, builds PvE/PvP | Limites de pontos/ranks, requisitos e slots testados; sinergias reais |
 | M3.03 [ ] | Atividades em trio, renovação coletiva, posições, defeat policies | Um ou três participantes, nunca dupla; alterações de build encerrando atividade relevante |
 | M3.04 [ ] | Dungeon Normal e chefes; acesso, sequência de encontros, loot | Trio obrigatório; recompensas e recuperação consistentes em reinícios |
@@ -403,7 +403,114 @@ Passaram typecheck, lint, build, `db:check`, 215 testes do workspace, 28 testes 
 | M3.06 [ ] | Interfaces de estratégia, equipamento, mapa e tutorial inicial | Fluxos principais validados com usuários em desktop/mobile |
 | M3.07 [ ] | Simulações com seis classes e alpha convidada | Solo viável; matriz de 20 composições e relatório de builds/matchups; problemas críticos triados |
 
-**Porta M3:** validar qualitativamente diversão, progressão e variedade estratégica. A seleção do catálogo precisa anteceder a publicação do conteúdo completo, mas a distribuição 4/3/3 por classe continua proposta, não regra automaticamente aprovada.
+**Porta M3.** Validar qualitativamente diversão, progressão e variedade estratégica. D-289 aprova a seleção inicial e a distribuição de quatro ativas, três passivas e três supremas por classe.
+
+### M3.01 — Seleção das 60 habilidades
+
+**Aprovação em 29/11/2026.** D-289 confirma a seleção das 60 habilidades e os 12 adiamentos abaixo. A partir das 72 candidatas da [seção 8.6.2](medieval-rpg-projeto.md#862-catálogo-de-referência--72-candidatas-e-18-alternativas), ficam 10 por classe, com quatro ativas, três passivas e três supremas. Em cada classe, um caminho oferece duas ativas e os demais oferecem uma. Cada caminho conserva uma passiva e uma suprema. São 24 ativas, 18 passivas e 18 supremas no catálogo, para os seis slots de build já aprovados (3/2/1). Coeficientes, níveis mínimos e requisitos específicos de armas seguem para especificação e calibração.
+
+| Classe / caminho | Ativas no MVP | Passiva no MVP | Suprema no MVP | Ativa a adiar e motivo |
+| --- | --- | --- | --- | --- |
+| Guerreiro / Defesa | Provocação | Pele de Ferro | Fortaleza Inabalável | **Golpe de Escudo.** A referência propõe exigir escudo, item ainda ausente do catálogo jogável. Provocação preserva a opção de redirecionar ataques no trio. |
+| Guerreiro / Ofensiva | Golpe Brutal, Redemoinho | Fúria | Ira do Berserker | — |
+| Guerreiro / Tática | Quebra de Guarda | Comandante | Investida Devastadora | **Grito de Guerra.** Priorizar a redução de defesa, que tem utilidade solo e favorece o dano físico do trio. |
+| Arqueiro / Pontaria | Disparo Preciso, Flecha Perfurante | Atirador Experiente | Flecha da Ruína | — |
+| Arqueiro / Velocidade | Disparo Duplo | Cadência | Rajada Implacável | **Chuva de Flechas.** Priorizar dano sustentado de alvo único nas ativas. Campo de Armadilhas já cobre dano em área. |
+| Arqueiro / Armadilhas | Armadilha Enredante | Sobrevivente | Campo de Armadilhas | **Armadilha de Espinhos.** A suprema já oferece dano periódico. Enredante mantém uma opção de controle na rotação de ativas. |
+| Mago / Fogo | Bola de Fogo | Combustão | Meteoro | **Explosão Flamejante.** Meteoro mantém a opção de dano em área no caminho. |
+| Mago / Gelo | Lança de Gelo, Prisão Glacial | Armadura de Gelo | Nevasca | — |
+| Mago / Arcano | Barreira Arcana | Fluxo Arcano | Sobrecarga Arcana | **Míssil Arcano.** Bola de Fogo e Lança de Gelo cobrem dano individual. A barreira dá ao Mago uma defesa ativa própria. |
+| Ladino / Assassinato | Ataque Furtivo | Lâmina Mortal | Dança das Lâminas | **Execução.** Priorizar a opção de atingir a retaguarda para pressionar alvos protegidos. |
+| Ladino / Venenos | Lâmina Envenenada, Toxina Debilitante | Toxicologia | Epidemia | — |
+| Ladino / Evasão | Bomba de Fumaça | Instinto de Sobrevivência | Véu das Sombras | **Golpe Desorientador.** Bomba de Fumaça mantém a evasão como opção ativa de sobrevivência. |
+| Clérigo / Cura | Cura | Fé Inabalável | Milagre Divino | **Regeneração.** Concentrar a cura ativa individual em Cura. O experimento abaixo testa esse recorte no trio de referência. |
+| Clérigo / Dano sagrado | Julgamento Sagrado, Chama Divina | Convicção | Ira Celestial | — |
+| Clérigo / Bênçãos | Dissipar | Harmonia | Consagração | **Bênção de Poder.** Consagração mantém o fortalecimento coletivo. Dissipar dá uma resposta ativa a efeitos negativos. |
+| Paladino / Proteção | Escudo Sagrado | Aura Protetora | Bastião Sagrado | **Proteção Divina.** Escudo Sagrado oferece prevenção para um alvo e Bastião Sagrado amplia a proteção para o trio. |
+| Paladino / Justiça | Golpe Justo, Martelo Divino | Cruzado | Julgamento Final | — |
+| Paladino / Purificação | Purificar | Pureza | Redenção | **Luz Restauradora.** Manter a sustentação centrada em prevenção de dano e preservar a purificação ativa. |
+
+#### Builds solo para validar o recorte
+
+As combinações abaixo orientam os testes de elegibilidade. A M3.02 implementa os perfis experimentais de arco, adaga e maça de Paladino e valida as três ativas de cada classe com sua arma inicial.
+
+| Classe | Arma de referência | Três ativas para o teste solo | O que verificar |
+| --- | --- | --- | --- |
+| Guerreiro | Espada de treino | Golpe Brutal, Redemoinho, Quebra de Guarda | Redemoinho funciona com um inimigo e as três ativas são elegíveis sem escudo. |
+| Arqueiro | Arco | Disparo Preciso, Flecha Perfurante, Disparo Duplo | O mesmo arco atende aos três disparos. Testar Disparo Preciso contra evasão e Flecha Perfurante contra defesa elevada. |
+| Mago | Cajado de aprendiz | Bola de Fogo, Lança de Gelo, Barreira Arcana | A barreira funciona no próprio Mago. Avaliar se o controle e a defesa compensam o custo de mana entre encontros. |
+| Ladino | Adaga | Ataque Furtivo, Lâmina Envenenada, Bomba de Fumaça | Ataque Furtivo também tem alvo elegível contra um inimigo frontal isolado. Toxina Debilitante oferece uma troca contra inimigos que se curam. |
+| Clérigo | Maça de acólito | Cura, Julgamento Sagrado, Chama Divina | Cura inclui o próprio Clérigo entre os alvos elegíveis. As duas ativas de dano precisam sustentar a progressão contra inimigos comuns. |
+| Paladino | Maça de uma mão | Escudo Sagrado, Golpe Justo, Martelo Divino | A barreira pode proteger o próprio Paladino. As duas ativas de Justiça são elegíveis com a mesma arma. |
+
+Na M3.02, validar o alvo de efeitos de grupo em solo e os três pares possíveis de passivas por classe. Especificar a redução de cura recebida junto à Toxina Debilitante. Na M3.07, medir vitórias, mortes, duração e produtividade ao longo de expedições solo com as seis classes. Nos trios, testar formações sem Guerreiro, Clérigo ou Paladino e respostas a controle, cura, evasão e barreiras.
+
+#### Controle experimental de Regeneração
+
+Executado com `createScenario('pvp-sustain-mirror', { contentVersion: '0.1.0-experimental.3' })` e `runExperiment` do simulador, motor `0.1.0-experimental.4` e schema 1. Trios de Guerreiro, Mago e Clérigo no nível 30, ranks 1, armas de treino, todos os pontos livres em ESP e prazo de 180 s. O controle filtra apenas `renewal` das ações do Clérigo nas equipes indicadas e mantém Cura, Dissipar e o resto da fixture. Foram 5.000 execuções por variante em cada semente (`m3.01-renewal-main` e `m3.01-renewal-validation`), alternando os lados e usando as mesmas sementes derivadas entre variantes. Os 30.000 combates terminaram sem falha técnica.
+
+| Configuração | Vitórias / derrotas / empates (principal) | Vitórias / derrotas / empates (validação) | p50 / p95 de duração (s), principal e validação |
+| --- | ---: | ---: | --- |
+| Espelho com Cura e Regeneração | 2.304 / 2.344 / 352 | 2.361 / 2.289 / 350 | 18,16 / 46,88 nas duas sementes |
+| Espelho com Cura | 2.230 / 2.321 / 449 | 2.256 / 2.257 / 487 | 18,99 / 46,96 nas duas sementes |
+| Cura contra Cura e Regeneração | 3.280 / 1.720 / 0 | 3.353 / 1.647 / 0 | 18,16 / 39,18 e 18,16 / 37,25 |
+
+Os empates foram por eliminação mútua. O espelho manteve p95 semelhante e retirar Regeneração de um lado deu a esse trio 65,60% e 67,06% de vitórias. O resultado sustenta adiar Regeneração nessa seleção inicial. Tirar uma ação da rotação afeta as janelas de ataque, os alvos e o consumo de mana, e este recorte usa apenas uma composição com parâmetros experimentais. A calibração das outras habilidades e da progressão solo permanece aberta.
+
+**Verificação da seleção.** Uma checagem em Node.js comparou as tabelas com a seção 8.6.2 e confirmou os 18 caminhos, as 60 habilidades distintas, os 12 adiamentos e a presença de três ativas selecionadas para cada build solo proposta.
+
+**Conclusão da M3.01.** A aprovação está registrada em D-289. A implementação versionada segue na M3.02.
+
+### M3.02 — Catálogo executável e progressão de habilidades
+
+**Primeiro incremento em 29/11/2026.** `mvp-skills-1` registra as 60 identidades aprovadas com IDs estáveis, classe, caminho e tipo. O conteúdo de combate `0.1.0-experimental.5`, com o motor `0.1.0-experimental.4` e schema 1, executa 12 habilidades de Guerreiro, Mago e Clérigo. Sete são reutilizadas das versões de calibração. Golpe Brutal, Quebra de Guarda, Lança de Gelo, Julgamento Sagrado e Chama Divina têm definições novas com cinco ranks. Neste incremento, o dano sagrado usa o tipo mágico e o nível mínimo, os custos e os coeficientes são experimentais. O cenário `pve-mvp-trio` seleciona esse conteúdo para calibração no simulador.
+
+```sh
+pnpm --filter @medieval-rpg/simulator start --scenario pve-mvp-trio --runs 1000 --seed m3.02-reference
+```
+
+**Verificação.** Os 60 nomes conferem com D-289 e a distribuição foi testada por classe e caminho. O cenário compilado executou 1.000 combates contra o Lobo sem falhas técnicas. O trace confirmou o uso das novas habilidades no trio, e `test/mvp-skills.test.ts` cobre conteúdo versionado, incompatibilidade de versões e repetição determinística. Passaram typecheck, lint, build, 218 testes do workspace e três da harness.
+
+**Progressão e builds.** A migração `0006_character_skills` guarda os ranks por personagem e adiciona às builds um conjunto vazio de habilidades por padrão. O servidor calcula um ponto por nível confirmado desde o nível 2, com zero no nível 1 como hipótese da Alpha. Cada rank custa um ponto, do desbloqueio ao rank 5. As duas builds compartilham os ranks aprendidos e guardam separadamente habilidades, ordem das ações e condições. O servidor valida classe, nível, arma, habilidades aprendidas e os limites de slots.
+
+| Rota autenticada | Operação |
+| --- | --- |
+| `GET /characters/:id/skills` | Consulta o saldo, o catálogo executável da classe e os ranks aprendidos. |
+| `PUT /characters/:id/skills/:skillId` | Recebe `rank` alvo e cobra a diferença. Repetir um rank já atingido devolve o estado atual. |
+| `PUT /characters/:id/builds/:mode` | Recebe `actions`, `passives` e `revision`. Cada ação tem `skillId` e uma condição. As passivas são IDs. Uma revisão antiga com conteúdo diferente gera conflito. |
+
+O executor `pve-activity-0.1.0-experimental.3` usa o catálogo de combate `0.1.0-experimental.6` para novas expedições em Campos Verdes. Ele fixa a build PvE resolvida no checkpoint, com os ranks e a arma, para usar a mesma configuração no combate e no replay. Mudanças efetivas na build PvE ou nos ranks que ela equipa reconciliam e encerram a expedição antes de gravar a alteração. Edições exclusivas da build PvP seguem com a expedição em andamento. A configuração de PvP será usada na arena de treinamento da M3.05.
+
+**Verificação.** Passaram typecheck, lint, build, `db:check`, 221 testes do workspace e 30 testes com PostgreSQL. `character-skills.integration.ts` cobre gasto concorrente, repetição de rank e build, propriedade, revisão, separação PvE/PvP e replay após mudança de rank. `test/pve-activity.test.ts` verifica o uso de uma habilidade e a equivalência entre avanço integral e segmentado após serializar seu checkpoint.
+
+**Builds solo das seis classes.** O conteúdo `0.1.0-experimental.7`, no motor `0.1.0-experimental.5` e schema 1, executa 22 habilidades de classe. Acrescenta Redemoinho e as três ativas de referência de cada uma das classes Arqueiro, Ladino e Paladino. As seis classes podem ser recrutadas e as builds de referência usam três pontos no nível 4 com a arma inicial. As três classes acrescentadas usam o sprite provisório existente. O quarto executor de Campos Verdes (`pve-activity-0.1.0-experimental.4`) usa esse conteúdo nas novas expedições.
+
+**Interações experimentais.** O Redemoinho aplica um impacto por inimigo vivo em ordem de formação. Ataque Furtivo prioriza a retaguarda com retorno à ordem normal se ela estiver vazia e respeita provocação. Disparo Preciso ignora uma fração da evasão, e Flecha Perfurante aplica penetração à defesa do alvo. Disparo Duplo sorteia dois impactos independentes no mesmo instante. O veneno acumula até duas camadas por origem e alvo, com ticks independentes. No limite, a camada mais próxima de expirar é substituída. Escudo Sagrado inclui o próprio Paladino entre os alvos elegíveis.
+
+```sh
+pnpm --filter @medieval-rpg/simulator start --scenario pve-solo-reference-archer --runs 1000 --seed m3.02-solo
+```
+
+Use o sufixo `warrior`, `archer`, `mage`, `rogue`, `cleric` ou `paladin` no simulador. Esses cenários isolam um encontro. A amostra de expedição usou `startPveActivity` e `advancePveActivity` com o mesmo conteúdo e personagem `reference-<classId>` no nível 4 com 700 XP, HP e MP cheios, três ativas de rank 1 e a arma inicial. Os pontos de atributos livres ficaram acumulados. A configuração ficou fixa durante 43.200.000 ms, sem modificadores de equipamento ou poções, com as sementes `m3.02-solo-primary` e `m3.02-solo-validation`. As 12 expedições chegaram ao corte sem morte.
+
+| Classe | Nível final | Vitórias na amostra principal / validação |
+| --- | ---: | ---: |
+| Guerreiro | 11 | 1.932 / 1.939 |
+| Arqueiro | 12 | 2.450 / 2.457 |
+| Mago | 12 | 2.466 / 2.477 |
+| Ladino | 12 | 2.492 / 2.500 |
+| Clérigo | 10 | 1.214 / 1.202 |
+| Paladino | 11 | 1.816 / 1.824 |
+
+O Clérigo morreu no nível 5 nas duas sementes quando Cura era priorizada abaixo de 60% de HP. O limiar de 45% passou nessas condições e foi usado na build experimental. Nos controles que começaram no nível 1 só com ataques básicos, as duas expedições de Clérigo e uma de Paladino morreram no nível 4. A progressão inicial e as diferenças de produtividade continuam em calibração.
+
+**Verificação.** Passaram typecheck, lint, build, `db:check`, 232 testes de workspace, 33 com PostgreSQL e três da harness. `test/solo-reference.test.ts` exercita as builds e a retomada com pilhas de veneno. A API testou recrutamento, aprendizado, expedição e replay de Arqueiro, Ladino e Paladino. Passaram 95 testes de Playwright com API simulada e os dois fluxos com API real em 320 e 1280 px. O recrutamento e a seleção do Paladino foram revisados nas capturas de 320, 390, 768, 1280 e 1440 px.
+
+**Interface de habilidades.** A ficha mostra nome, ícone, descrição, requisitos e rank de cada habilidade executável da classe. O jogador pode gastar pontos e editar separadamente as configurações PvE e PvP, com ordem das ações e condições predefinidas. A interface usa as rotas autenticadas e avisa antes de alterações que encerram a expedição em andamento. O recrutamento mostra as seis classes em uma grade de duas colunas. Uma instalação local do Vertical Slice precisa da migração `0006_character_skills` e de reiniciar a API compilada para carregar as novas classes e rotas.
+
+**Verificação da interface.** As 22 habilidades executáveis têm descrição e ícone. A suíte passou em 100 testes Playwright, com revisão das capturas de recrutamento e habilidades em 320, 390, 768, 1280 e 1440 px. O fluxo com a API real, em 320 e 1280 px, recrutou Arqueiro, Ladino e Paladino, aprendeu Disparo Preciso e verificou que a configuração persistiu após recarregar e encerrou a expedição PvE.
+
+**Próximo incremento.** Ampliar o catálogo executável com passivas e supremas e testar a variedade das builds. A redefinição paga depende da definição do custo. A hipótese de zero pontos no nível 1 deve ser validada na calibração da Alpha.
 
 ## 6. Marco 4 — Beta fechada
 
@@ -454,7 +561,7 @@ Os números abaixo são referências experimentais do planejamento, não condiç
 | PRNG, desempate simultâneo, arredondamentos, resíduos, agregação de modificadores | M1.03–05 | Testes determinísticos e de simetria |
 | Bases de atributos, coeficientes, intervalos, mitigação, mana, controle e custos | M1 e calibrações posteriores | Fixtures, experimentos, regressão |
 | Política de cancelamento de encontro parcial, curva XP, recuperação, reservas de consumíveis, desbloqueios regionais por profissão/combate | M2 antes dos fluxos afetados | Regras aprovadas e testes de equivalência |
-| Distribuição e seleção das 60 habilidades, requisitos de armas, conteúdo de monstros, receitas e equipamentos | M3–M4 | Catálogo validado e testes de variedade; distribuição 10 por classe ainda proposta |
+| Requisitos de armas, níveis mínimos, custo de redefinição, conteúdo de monstros, receitas e equipamentos | M3–M4 | Catálogo e builds validados, testes de variedade e calibração. Seleção das 60 habilidades aprovada em D-289. |
 | Poder de combate, Elo, limite defensivo, elegibilidade, tolerância de matchmaking e recompensas | Antes de M4.04–05 | Simulação de população, teste de abuso e aprovação; não assumir limite defensivo numérico já decidido |
 | Taxa do marketplace, arredondamento, política de venda parcial e consumo de materiais | Antes de M4.03 | Simulação econômica, transações e validação de regras |
 | Versionamento, retenção de replays e recuperação de partidas/atividades pendentes | M2 e M4 | Testes de deploy, falhas e restauração |
@@ -474,4 +581,4 @@ Formato sugerido de registro: `ID | estado | evidência (comandos/arquivos) | pe
 
 Não implementar monetização, loja, assinaturas, passe, pagamentos, temporadas e reset sazonal, guildas, torneios, chat, amigos, mensagens, eventos mundiais, conjuntos de equipamentos, gemas, encantamentos, dificuldades superiores de dungeon, ordens de compra, comércio direto ou apps nativos. Funcionalidades desejáveis (bestiário, auto-reciclagem, fragmentos, rankings secundários, conquistas gerais) somente após o essencial e com revisão de prioridade. Não criar infraestrutura antecipada para a visão futura.
 
-**Próxima tarefa do plano** — M2.06, contratos públicos Zod e interface Vue/Vite/Tailwind/Pinia para início, equipe e inventário.
+**Próxima tarefa do plano** — M3.02. Ampliar o catálogo executável com passivas e supremas e validar a variedade das builds.
