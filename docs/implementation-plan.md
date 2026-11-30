@@ -2,7 +2,7 @@
 
 > Versão do plano: 1.0.0 · 28/11/2026
 > Baseline: `medieval-rpg-projeto.md` v0.23.0 (D-001 a D-289)
-> Estado de implementação: M1.01 a M1.10, M2.01 a M2.09 e M3.01 concluídas. M3.02 em andamento.
+> Estado de implementação: M1.01 a M1.10, M2.01 a M2.09 e M3.01 a M3.03 concluídas.
 
 ## 1. Objetivo e modo de uso
 
@@ -347,7 +347,7 @@ O executor `pve-solo:green-fields:pve-activity-0.1.0-experimental.1` declara loc
 
 `packages/contracts` reúne os schemas Zod públicos de autenticação, personagens, equipamentos, inventário, atividades, localidades, relatório e replay. A API valida as entradas com esses schemas e a interface valida cada resposta. `contracts.integration.ts` e `vertical-slice-flow.integration.ts` conferem as respostas reais. `GET /inventory` informa `slot`, `classes`, `minimumLevel` e `modifiers` de cada instância, para a interface filtrar e comparar itens sem importar o catálogo.
 
-`apps/web` usa Vue, Vite, Tailwind CSS, Pinia e Vue Router e consome apenas os contratos. O Início mostra o estado das expedições e permite iniciar ou reiniciar por personagem, com escolha de localidade e reserva de poções. O formulário é compartilhado com a aba Atividade, que também mostra o andamento e o resultado confirmado e permite parar com confirmação. Início e Equipe oferecem a renovação coletiva com resultado individual (D-215 e D-216). Inventário tem sua própria tela em grade com comparação de modificadores. Trocar equipamento ou aplicar pontos nas abas do personagem avisa que a atividade será encerrada (D-286).
+`apps/web` usa Vue, Vite, Tailwind CSS, Pinia e Vue Router e consome apenas os contratos. Expedições mostra o estado das atividades, permite iniciar ou reiniciar por personagem com escolha de localidade e reserva de poções e oferece renovação coletiva com resultado individual (D-215 e D-216). Cada expedição em andamento ou encerrada abre uma tela de detalhe, que usa o mesmo formulário e exibe combate, resultado confirmado e parada com confirmação. Em Equipe, a ficha abre em Atributos e oferece as abas Equipamento e Habilidades. Trocar equipamento ou aplicar pontos avisa que a atividade será encerrada (D-286). O conteúdo do Início fica para uma etapa futura. Inventário tem sua própria tela em grade com comparação de modificadores.
 
 Abaixo de 48rem a navegação fica na base e os diálogos abrem como bottom sheet. A partir de 48rem a navegação é lateral e o modal de expedição fica centralizado. A partir de 80rem a coluna de 13rem à direita resume nome, classe e nível da equipe. Em larguras menores, o atalho para expandir a equipe aparece no cabeçalho. `AdaptiveDialog` usa `<dialog>` nativo e exibe a equipe expandida num painel à direita a partir de 48rem. A largura mínima é de 320 px.
 
@@ -357,11 +357,13 @@ Abaixo de 48rem a navegação fica na base e os diálogos abrem como bottom shee
 
 **Verificação da atualização em 29/11/2026.** Passaram 95 testes com API simulada. Foram revisadas as capturas do Início, do painel da equipe, da preparação e do reinício em 320, 390, 768, 1280 e 1440 px. Os testes também cobrem reserva de poções, nova tentativa após falha e foco ao fechar os diálogos. Os dois fluxos com API e PostgreSQL de testes confirmaram o início e o reinício pelo Início em 320 e 1280 px.
 
+**Navegação de Expedições em 30/11/2026.** Passaram typecheck, lint, build web, 233 testes do workspace, os 105 testes de Playwright com API simulada e os quatro fluxos com API e PostgreSQL de testes. A cobertura inclui Início vazio, ficha com Atributos selecionados, lista e detalhe de expedições em andamento e encerradas, e retorno do replay. As capturas foram revisadas em 320, 390, 768, 1280 e 1440 px.
+
 ### M2.07 — Replay, cena Phaser e relatório offline
 
 `advancePveActivity` devolve em `lastEncounter` a entrada do último encontro iniciado e concluído no lote. A liquidação grava esse registro no resumo, e `GET /activities/:id/replay` reproduz o encontro no servidor com trace, confere duração e desfecho e devolve só combatentes e eventos públicos. A semente derivada não sai do servidor. A interface não recalcula resultados: `frameAt` aplica os eventos confirmados, e o estado final independe de velocidade, pausa ou salto.
 
-A primeira cena do replay usava resolução lógica de 256×144 e sprites provisórios desenhados em código. A aba Atividade agora abre automaticamente um campo de 512×288 em perspectiva superior oblíqua. A clareira e os cinco sprites em `apps/web/src/assets/combat` são arte original gerada para Campos Verdes. A mesma cena apresenta o replay com controles de reprodução. O modo simplificado usa texto e respeita a preferência de movimento reduzido na primeira visita.
+A primeira cena do replay usava resolução lógica de 256×144 e sprites provisórios desenhados em código. O detalhe da expedição abre automaticamente um campo de 512×288 em perspectiva superior oblíqua. A clareira e os cinco sprites em `apps/web/src/assets/combat` são arte original gerada para Campos Verdes. A mesma cena apresenta o replay com controles de reprodução. O modo simplificado usa texto e respeita a preferência de movimento reduzido na primeira visita.
 
 `GET /activities/:id/scene` projeta o checkpoint e as reservas até o relógio do servidor. Durante o encontro retorna a linha do tempo pública até esse corte. Entre encontros informa busca ou recuperação. A interface consulta enquanto a aba está visível e mantém um pequeno atraso de apresentação para animar os golpes confirmados. Não é necessário gravar o trace de cada encontro. As consultas normais de cena não liquidam o combate. Uma defasagem superior a dois minutos aciona a reconciliação existente em lotes antes da leitura. A cadência e o atraso visual são parâmetros experimentais.
 
@@ -372,6 +374,8 @@ A primeira cena do replay usava resolução lógica de 256×144 e sprites provis
 **Verificação da cena contínua em 28/11/2026.** Passaram typecheck, lint, build, 211 testes do workspace, 22 testes de integração com PostgreSQL e os dois fluxos de navegador com API real. Os 80 casos de Playwright com API simulada cobrem as cinco larguras de referência. As capturas do campo foram revisadas em 320, 390, 768, 1280 e 1440 px. O fluxo com API real acompanha o primeiro encontro diretamente na aba Atividade.
 
 **Aparência do equipamento em 29/11/2026.** Guerreiro, Mago e Clérigo têm sprites-base em pixel art. Espada de treino, Cajado de aprendiz, Maça de acólito e Botas de treino usam camadas posicionadas no mesmo quadro da prévia de equipamento e da cena Phaser. O registro do participante guarda os IDs e versões das definições equipadas ao iniciar a atividade, na mesma transação que grava o checkpoint. A cena e o replay recebem apenas esses dados públicos. Atividades anteriores à migração usam o inventário durante a cena ao vivo e o sprite-base no replay. O catálogo atual ainda não oferece escudos ou peças de armadura para os demais slots. A integração valida o registro durante a busca e o combate e a reprodução após uma troca de botas. O Playwright valida a mudança da prévia, a diferença no canvas do replay e os diálogos adaptativos. Passaram typecheck, lint, build, 211 testes do workspace, 22 de PostgreSQL, 80 de navegador e os dois fluxos com API real.
+
+**Protótipo visual em 29/11/2026.** Campos Verdes usa quadros de corte, fogo e gelo com fonte editável em Aseprite e um esqueleto experimental do Mago com o runtime oficial do Spine para Phaser 4. O esqueleto reutiliza as imagens de corpo, cajado e botas. A linha do tempo visual usa o campo opcional `casts` para preparação e liberação e aplica vida conforme os eventos de dano e cura. A avaliação do Spine está habilitada em desenvolvimento e pode ser ativada em um build de teste com `VITE_SPINE_EVALUATION=1`. Para adoção na distribuição pública, permanece a confirmação da licença do Spine. Passaram typecheck, lint, 233 testes do workspace, 33 de PostgreSQL, 105 de Playwright em desenvolvimento e no build com Spine e quatro fluxos com API real no build padrão. As capturas do impacto foram revisadas nas cinco larguras de referência.
 
 ### M2.08 — Fluxo completo e testes de integração
 
@@ -396,8 +400,8 @@ Passaram typecheck, lint, build, `db:check`, 215 testes do workspace, 28 testes 
 | ID / estado | Entrega | Critério de aceite |
 | --- | --- | --- |
 | M3.01 [x] | Aprovar a seleção e a distribuição das 60 habilidades do MVP (D-289) | Seis classes, três caminhos cada; nenhuma alteração estrutural sem decisão registrada |
-| M3.02 [ ] | Habilidades completas de referência e especializações; pontos, respec, condições, builds PvE/PvP | Limites de pontos/ranks, requisitos e slots testados; sinergias reais |
-| M3.03 [ ] | Atividades em trio, renovação coletiva, posições, defeat policies | Um ou três participantes, nunca dupla; alterações de build encerrando atividade relevante |
+| M3.02 [x] | Habilidades completas de referência e especializações; pontos, respec, condições, builds PvE/PvP | Limites de pontos/ranks, requisitos e slots testados; sinergias reais |
+| M3.03 [x] | Atividades em trio, renovação coletiva, posições e regras de derrota | Um ou três participantes, nunca dupla; alterações de build encerrando atividade relevante |
 | M3.04 [ ] | Dungeon Normal e chefes; acesso, sequência de encontros, loot | Trio obrigatório; recompensas e recuperação consistentes em reinícios |
 | M3.05 [ ] | Arena de treinamento e snapshots PvP | Trio/trio sem normalização/consumíveis; HP/MP iniciais completos; treino não gera Elo, XP ou recompensas |
 | M3.06 [ ] | Interfaces de estratégia, equipamento, mapa e tutorial inicial | Fluxos principais validados com usuários em desktop/mobile |
@@ -510,7 +514,63 @@ O Clérigo morreu no nível 5 nas duas sementes quando Cura era priorizada abaix
 
 **Verificação da interface.** As 22 habilidades executáveis têm descrição e ícone. A suíte passou em 100 testes Playwright, com revisão das capturas de recrutamento e habilidades em 320, 390, 768, 1280 e 1440 px. O fluxo com a API real, em 320 e 1280 px, recrutou Arqueiro, Ladino e Paladino, aprendeu Disparo Preciso e verificou que a configuração persistiu após recarregar e encerrou a expedição PvE.
 
-**Próximo incremento.** Ampliar o catálogo executável com passivas e supremas e testar a variedade das builds. A redefinição paga depende da definição do custo. A hipótese de zero pontos no nível 1 deve ser validada na calibração da Alpha.
+**Passivas e supremas em 30/11/2026.** O conteúdo `0.1.0-experimental.8` executa as 60 habilidades de D-289, com o motor `0.1.0-experimental.6` e schema 1. Fecha o catálogo com as 18 passivas, 18 supremas e as ativas Armadilha Enredante, Toxina Debilitante e Purificar. Cada habilidade tem cinco ranks. A interface exibe descrições e ícones e permite ordenar a suprema junto às ativas. O quinto executor de Campos Verdes (`pve-activity-0.1.0-experimental.5`) usa esse conjunto para novas expedições. Os executores anteriores continuam registrados para retomada e replay. A migração `0006_character_skills` atende ao novo conteúdo.
+
+**Políticas experimentais.** As novas passivas podem ser aprendidas desde o nível 1 conforme o saldo de pontos. As supremas exigem nível 7, custam mana fixa mais 15% da mana máxima, com arredondamento para cima, e têm recarga entre 32 e 38 s. Efeitos coletivos incluem o conjurador em solo e os aliados vivos em trio. Auras passivas perdem efeito no nocaute da origem. Sobrevivente e Instinto de Sobrevivência reduzem o dano abaixo de 40% e 35% de HP, respectivamente. Combustão, Toxicologia e Convicção aumentam apenas dano da afinidade declarada na habilidade. Toxina Debilitante reduz a cura recebida entre 24% e 40%, conforme o rank, por 5 s e pode ser dissipada. As reduções são avaliadas nos lotes de impacto e os cálculos mantêm os resíduos fracionários no checkpoint. Níveis mínimos, magnitudes, custos, tempos e requisitos de arma seguem em calibração.
+
+```sh
+pnpm --filter @medieval-rpg/simulator start --scenario pve-mvp-build-mage-1 --runs 1000 --seed m3.02-build-primary
+```
+
+Os cenários `pve-mvp-build-<classe>-<1|2|3>` exercitam as três duplas de passivas e as três supremas de cada classe. Cada personagem começa no nível 7 com três ativas de referência, duas passivas e uma suprema, todas de rank 1. A tabela mostra vitórias em Campos Verdes em duas amostras de até 12 h, com `startPveActivity`, `advancePveActivity`, `experienceForLevel(7, curva)`, os snapshots dos cenários e as sementes `m3.02-build-primary` e `m3.02-build-validation`. Os recursos começam cheios, os pontos de atributos livres ficam acumulados, e o teste usa a arma inicial, sem modificadores de equipamento nem poções. A dupla de passivas e a suprema variam juntas.
+
+| Classe | Build 1 | Build 2 | Build 3 |
+| --- | ---: | ---: | ---: |
+| Guerreiro | 1.835 / 1.805 | 1.218 / 1.216 | 1.311 / 1.306 |
+| Arqueiro | 1.868 / 1.869 | 1.385 / 1.371 | 1.471 / 1.465 |
+| Mago | 2.180 / 2.179 | 1.790 / 1.785 | 1.661 / 1.654 |
+| Ladino | 1.759 / 1.743 | 1.352 / 1.348 | 1.333 / 1.329 |
+| Clérigo | 1.576 / 1.558 | 1.730 / 85 | 1.128 / 1.125 |
+| Paladino | 1.278 / 1.272 | 1.751 / 1.745 | 1.205 / 1.198 |
+
+Em 35 das 36 expedições os personagens chegaram ao corte sem morrer. O Clérigo com Ira Celestial morreu no nível 7 após 85 vitórias na semente de validação. Colocar Cura acima de Ira Celestial na prioridade reproduziu o mesmo resultado nas duas sementes. Tirar Ira Celestial da rotação levou a 1.400 e 1.385 vitórias com o Clérigo vivo no nível 11. A próxima calibração da suprema em solo deve medir o consumo de mana e a disponibilidade de Cura.
+
+**Verificação.** Passaram typecheck, lint, build, `db:check`, 262 testes do workspace, 34 com PostgreSQL e três da harness. O comando do simulador acima completou 1.000 combates sem falhas técnicas. `test/mvp-combat-skills.test.ts` cobre conjuração, custo, recarga e limites das 18 builds, alvos coletivos, aura após nocaute, sinergias de dano e cura, espelhamento e retomada segmentada. `character-skills.integration.ts` cobre aprendizado, slots, checkpoint, encerramento por mudança de passiva e suprema no replay. Passaram 105 testes Playwright com API simulada e quatro execuções de fluxo com API real. As capturas do diálogo de configuração foram revisadas em 320, 390, 768, 1280 e 1440 px.
+
+**Calibração da progressão e do Clérigo.** A Alpha concede um ponto de habilidade no nível 1, além do ponto ganho a cada novo nível. O conteúdo `0.1.0-experimental.9` aumenta o multiplicador de Julgamento Sagrado de 110% para 130% e reduz a parcela fixa de mana de Ira Celestial de 14 para 8, mantendo a parcela de 15% da mana máxima. O sexto executor de Campos Verdes (`pve-activity-0.1.0-experimental.6`) usa o novo conteúdo nas novas expedições.
+
+Os cenários `pve-mvp-starter-<classe>` disponibilizam um combate com a arma inicial e uma ativa de rank 1 por classe. `pve-mvp-build-cleric-2` aceita `--content-version 0.1.0-experimental.9` para comparar com a versão histórica que o cenário usa por padrão.
+
+```sh
+pnpm --filter @medieval-rpg/simulator start --scenario pve-mvp-starter-cleric --runs 1000 --seed m3.02-build-primary
+pnpm --filter @medieval-rpg/simulator start --scenario pve-mvp-build-cleric-2 --content-version 0.1.0-experimental.9 --runs 1000 --seed m3.02-build-primary
+```
+
+Na amostra de 30 expedições de uma hora, 11 Clérigos só com ataques básicos chegaram ao nível 4, ante 24 com Julgamento Sagrado a 110% e 27 com a versão a 130%. Com 30 expedições de até 12 h por versão e a build de nível 7, o conteúdo anterior teve quatro mortes e mediana de 1.717,5 vitórias. O novo conteúdo teve duas mortes e mediana de 1.944 vitórias. Nas duas sementes do incremento anterior, a build atual alcançou 1.955 e 1.941 vitórias.
+
+A amostra usou `m3.02-build-primary`, `m3.02-build-validation`, `m3.02-alpha-1` a `m3.02-alpha-8` e `m3.02-confirm-1` a `m3.02-confirm-20`. A simulação seguiu o procedimento da tabela anterior no Game Engine, com recursos cheios, pontos de atributos livres acumulados e sem equipamento com bônus ou poções. Em outra amostra com as mesmas sementes, uma nova expedição começou a cada 15 minutos ou após uma morte, transportando XP, HP e MP e derivando a próxima semente como `<semente>:<índice a partir de 0>`. O Clérigo usou Julgamento Sagrado a partir do nível 1, Chama Divina a partir do 2 e Cura abaixo de 45% de HP a partir do 3. As 30 trajetórias chegaram ao nível 4 em 45 a 54 minutos e ao nível 10 em 12 horas. O percurso pressupõe retorno para aplicar pontos e reiniciar a atividade.
+
+**Redefinições pagas.** Na Alpha, redefinir atributos custa 20 de ouro mais 2 por ponto livre investido. Redefinir habilidades custa 20 de ouro mais 5 por rank aprendido, incluindo o primeiro. Com apenas um rank aprendido, a operação custa 25 de ouro. Nas dez primeiras sementes descritas acima, todas as 60 expedições de até dez minutos do conjunto `pve-mvp-starter-<classe>` juntaram esse valor. A mediana por classe variou de 35,5 a 62,5 de ouro. Esses preços servem para testar mudanças de build e serão avaliados junto à economia da M4.
+
+A redefinição de atributos devolve os pontos livres e limita o HP e o MP persistidos aos novos máximos. A de habilidades devolve os pontos investidos, remove os ranks e esvazia as configurações PvE e PvP. Alterações que afetam o PvE reconciliam e encerram a expedição antes da mudança. Uma redefinição com a build PvE vazia permite continuar a expedição.
+
+As abas consultam a cotação em `GET /characters/:id/resets/:kind` e confirmam em `POST` na mesma rota, com `Idempotency-Key`. O servidor revalida o custo, a distribuição e o saldo antes de aplicar. A migração `0007_character_point_resets` guarda a revisão que invalida cotações antigas após redefinição. Cada débito fica no histórico da carteira e é gravado na mesma transação que as mudanças do personagem.
+
+**Verificação de encerramento da M3.02.** Passaram typecheck, lint, build, `db:check`, 269 testes do workspace, 37 com PostgreSQL, três da harness, 115 testes Playwright com API simulada e quatro fluxos com API real em 320 e 1280 px. Os dois comandos do simulador completaram 1.000 combates cada, sem falhas técnicas. A integração verificou débito único em requisições concorrentes, saldo insuficiente, cotação antiga, devolução de pontos, preservação dos recursos e encerramento seletivo do PvE. Os diálogos foram revisados em 320, 390, 768, 1280 e 1440 px. A calibração com jogadores, os trios e a economia continuam nos marcos previstos.
+
+### M3.03 — Expedições em trio
+
+Campos Verdes em trio requer três personagens livres da mesma conta, a partir do nível 1. A formação ocupa uma posição frontal, uma intermediária e uma de retaguarda, sem restrição de classe. Os ataques comuns priorizam a primeira posição viva quando nenhuma habilidade muda a seleção. A migração `0008_trio_activities` guarda a posição e a aparência de cada integrante e mantém a exclusividade por personagem. Atividades anteriores recebem a posição frontal.
+
+O executor experimental `pve-trio:green-fields-trio:pve-activity-0.1.0-experimental.7` usa o catálogo de combate da M3.02. Os encontros mantêm os pesos de Campos Verdes e acrescentam dois lobos à criatura sorteada. Uma vitória concede o XP do encontro a cada integrante e faz um único sorteio de ouro e loot para a conta. O prazo fixo de 12 horas começa no início da atividade. HP e MP persistem por integrante. Poções reservadas são compartilhadas e avaliadas entre encontros na ordem da formação. Se a reserva acabar, o descanso continua disponível.
+
+Um integrante nocauteado sai do encontro e os demais continuam. Entre encontros, o nocauteado se recupera por 120 s, inclusive depois de uma vitória. Quem ainda está de pé aplica os próprios limiares de descanso. Três eliminações consecutivas de todo o trio encerram a expedição. Uma eliminação mútua conta para esse limite e aparece como empate no replay. Empate com sobreviventes zera a sequência. Formação inimiga, emissão de recompensas, recuperação e limite de derrotas são parâmetros experimentais da Alpha.
+
+Uma alteração efetiva de build PvE, equipamento ou atributos de qualquer integrante reconcilia e encerra a atividade compartilhada com o corte de D-286. A build exclusiva de PvP pode mudar enquanto o trio está ativo. A liquidação grava XP e recursos individuais, recompensas e reservas da conta, checkpoint e liberação dos três na mesma transação. O relatório da conta mostra as recompensas compartilhadas uma vez.
+
+A tela de Expedições permite definir posições, reservar poções, acompanhar o combate e consultar o replay. A renovação coletiva repete a formação e a localidade do último trio quando os três estão livres e têm a mesma atividade encerrada. Esse atalho abre um novo período manual sem reservar poções. A preparação de trio permite ajustar posições e fazer nova reserva. A renovação das atividades solo mantém o resultado individual de cada tentativa.
+
+**Verificação em 30/11/2026.** Passaram typecheck, lint, build, `db:check`, 274 testes do workspace, 40 com PostgreSQL, três da harness, 120 testes Playwright com API simulada e seis fluxos com API real em 320 e 1280 px. As capturas de formação, combate e renovação foram revisadas em 320, 390, 768, 1280 e 1440 px. `test/pve-party.test.ts` cobre posições, um trio sem Guerreiro, Clérigo ou Paladino, recuperação, empates, eliminação e equivalência entre lotes. `apps/api/test/pve-activity.integration.ts` cobre elegibilidade, reserva, idempotência, corte, liberação coletiva e mudanças de build por modo. A calibração com jogadores segue na M3.07.
 
 ## 6. Marco 4 — Beta fechada
 
@@ -581,4 +641,4 @@ Formato sugerido de registro: `ID | estado | evidência (comandos/arquivos) | pe
 
 Não implementar monetização, loja, assinaturas, passe, pagamentos, temporadas e reset sazonal, guildas, torneios, chat, amigos, mensagens, eventos mundiais, conjuntos de equipamentos, gemas, encantamentos, dificuldades superiores de dungeon, ordens de compra, comércio direto ou apps nativos. Funcionalidades desejáveis (bestiário, auto-reciclagem, fragmentos, rankings secundários, conquistas gerais) somente após o essencial e com revisão de prioridade. Não criar infraestrutura antecipada para a visão futura.
 
-**Próxima tarefa do plano** — M3.02. Ampliar o catálogo executável com passivas e supremas e validar a variedade das builds.
+**Próxima tarefa do plano** — M3.04. Implementar a dungeon Normal, acesso, sequência de encontros, chefes e loot.

@@ -3,6 +3,7 @@ import { computed } from "vue";
 import ActivityResultList from "../components/ActivityResultList.vue";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import ClassSigil from "../components/ClassSigil.vue";
+import { locationName } from "../content/labels";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
 
@@ -35,6 +36,13 @@ const entries = computed(() => (activities.report?.characters ?? []).map((entry)
           </div>
         </div>
         <ActivityResultList :result="entry" />
+      </li>
+      <li v-for="party in activities.report?.parties" :key="party.activityId" class="grid gap-3">
+        <div>
+          <p class="font-display text-heading text-parchment">{{ locationName(party.locationId) }}</p>
+          <p v-if="party.finished" class="text-sm text-ash">Expedição do trio encerrada</p>
+        </div>
+        <ActivityResultList :result="party" shared />
       </li>
     </ul>
     <template #footer>

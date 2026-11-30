@@ -4,7 +4,7 @@
  */
 import { expeditionActivityRules, greenFields, verticalSliceContent, verticalSliceRules } from "@medieval-rpg/game-content";
 import {
-  createPveRunner, greenFieldsExpeditionRunner, greenFieldsRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner,
+  createPveRunner, greenFieldsExpeditionRunner, greenFieldsMvpAlphaRunner, greenFieldsMvpCombatRunner, greenFieldsPartyRunner, greenFieldsRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner,
 } from "../dist/activities/pve-runner.js";
 import { createApp } from "../dist/app.js";
 import { readApiPort, readDatabaseUrl } from "../dist/config.js";
@@ -33,7 +33,7 @@ const bootsRunner = createPveRunner({
 });
 
 const app = await createApp(databaseUrl, {
-  runners: [greenFieldsRunner, greenFieldsExpeditionRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, bootsRunner],
+  runners: [greenFieldsRunner, greenFieldsExpeditionRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsMvpCombatRunner, greenFieldsMvpAlphaRunner, greenFieldsPartyRunner, bootsRunner],
   now: () => Date.now() + offsetMs,
 });
 const fastify = app.getHttpAdapter().getInstance();

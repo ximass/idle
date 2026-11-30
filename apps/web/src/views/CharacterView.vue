@@ -2,17 +2,12 @@
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { describeError } from "../api/client";
-import ActivityPanel from "../components/ActivityPanel.vue";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import AttributesPanel from "../components/AttributesPanel.vue";
-import ClassSigil from "../components/ClassSigil.vue";
+import CharacterOverview from "../components/CharacterOverview.vue";
 import EquipmentPanel from "../components/EquipmentPanel.vue";
 import PixelIcon from "../components/PixelIcon.vue";
-import ResourceBar from "../components/ResourceBar.vue";
 import SkillsPanel from "../components/SkillsPanel.vue";
-import { classPresentation } from "../content/labels";
-import { formatDecimal } from "../format";
-import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
 
 const props = defineProps<{ id: string }>();
@@ -21,7 +16,6 @@ const router = useRouter();
 const roster = useRosterStore();
 
 const tabs = [
-  { id: "atividade", label: "Atividade" },
   { id: "atributos", label: "Atributos" },
   { id: "equipamento", label: "Equipamento" },
   { id: "habilidades", label: "Habilidades" },
@@ -29,13 +23,10 @@ const tabs = [
 type TabId = (typeof tabs)[number]["id"];
 
 const character = computed(() => roster.find(props.id));
-const tab = computed<TabId>(() => tabs.find(({ id }) => id === route.query.aba)?.id ?? "atividade");
-
-const activities = useActivitiesStore();
-const inField = computed(() => tab.value === "atividade" && activities.isActive(props.id));
+const tab = computed<TabId>(() => tabs.find(({ id }) => id === route.query.aba)?.id ?? "atributos");
 
 function selectTab(next: TabId): void {
-  void router.replace({ query: next === "atividade" ? {} : { aba: next } });
+  void router.replace({ query: next === "atributos" ? {} : { aba: next } });
 }
 
 // Setas trocam de aba, conforme o padrão de tablist da WAI-ARIA.
@@ -73,7 +64,7 @@ async function dismiss(): Promise<void> {
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl" :class="{ expedition: inField }">
+  <div class="mx-auto max-w-3xl">
     <RouterLink :to="{ name: 'team' }" class="inline-flex min-h-11 items-center gap-1 font-bold text-ash hover:text-bone">
       <PixelIcon name="back" />
       Equipe
@@ -86,21 +77,7 @@ async function dismiss(): Promise<void> {
     </div>
 
     <template v-else>
-      <header class="mt-3 flex items-center gap-4">
-        <ClassSigil :class-id="character.classId" :size="inField ? 'sm' : 'lg'" />
-        <div class="min-w-0">
-          <h2 class="text-title break-words md:text-[2.5rem]">{{ character.name }}</h2>
-          <p class="text-ash">
-            {{ classPresentation[character.classId].name }}, nível {{ character.level }}
-            <span class="whitespace-nowrap">({{ formatDecimal(character.experience) }} XP)</span>
-          </p>
-        </div>
-      </header>
-
-      <div class="resources mt-5 grid gap-3 sm:grid-cols-2">
-        <ResourceBar label="Vida" tone="hp" :value="character.resources.hp" :max="character.attributes.secondaryStats.maxHp" />
-        <ResourceBar label="Mana" tone="mp" :value="character.resources.mp" :max="character.attributes.secondaryStats.maxMp" />
-      </div>
+      <CharacterOverview :character="character" />
 
       <div role="tablist" aria-label="Seções do personagem" class="tabs mt-7 flex" @keydown="onTabKey">
         <button
@@ -124,8 +101,7 @@ async function dismiss(): Promise<void> {
       </div>
 
       <section :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="pt-5">
-        <ActivityPanel v-if="tab === 'atividade'" :key="character.id" :character="character" />
-        <AttributesPanel v-else-if="tab === 'atributos'" :character="character" />
+        <AttributesPanel v-if="tab === 'atributos'" :character="character" />
         <EquipmentPanel v-else-if="tab === 'equipamento'" :character="character" />
         <SkillsPanel v-else :key="character.id" :character="character" />
       </section>
@@ -163,12 +139,6 @@ async function dismiss(): Promise<void> {
 </template>
 
 <style scoped>
-.expedition .resources { grid-template-columns: 1fr 1fr; margin-top: .65rem; }
-.expedition .tabs { margin-top: .5rem; }
-.expedition header { margin-top: 0; }
-.expedition h2 { font-size: clamp(1.45rem, 3vw, 2rem); line-height: 1.1; }
-.expedition [role="tabpanel"] { padding-top: .75rem; }
-
 .tabs {
   border-bottom: 1px solid var(--color-iron);
   overflow-x: auto;

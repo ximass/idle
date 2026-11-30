@@ -7,6 +7,7 @@ import { formatInteger, formatSecondary } from "../format";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
 import PixelIcon from "./PixelIcon.vue";
+import PointResetButton from "./PointResetButton.vue";
 
 const props = defineProps<{ character: Character }>();
 const roster = useRosterStore();
@@ -21,12 +22,19 @@ const announcement = ref("");
 
 const spent = computed(() => primaryStatOrder.reduce((total, stat) => total + draft[stat], 0));
 const remaining = computed(() => props.character.attributes.availablePoints - spent.value);
+const hasAllocated = computed(() => primaryStatOrder.some((stat) => props.character.attributes.allocated[stat] > 0));
 
 function clearDraft(): void {
   for (const stat of primaryStatOrder) draft[stat] = 0;
 }
 
 watch(() => props.character.id, clearDraft);
+
+function onReset(): void {
+  clearDraft();
+  failure.value = null;
+  announcement.value = "Pontos de atributos devolvidos.";
+}
 
 function change(stat: PrimaryStat, delta: 1 | -1): void {
   if (delta === 1 && remaining.value <= 0) return;
@@ -117,10 +125,14 @@ const secondaryOrder: readonly (keyof SecondaryStats)[] = [
         <button type="button" class="btn btn-secondary pixel-frame flex-[1_1_8rem] sm:flex-none" :disabled="pending" @click="clearDraft">
           Desfazer
         </button>
-        <p class="basis-full text-sm text-ash">
-          Pontos aplicados não podem ser removidos depois.
-          <template v-if="activities.isActive(props.character.id)">Aplicar encerra a atividade em andamento.</template>
+        <p v-if="activities.isActive(props.character.id)" class="basis-full text-sm text-ash">
+          Aplicar encerra a atividade em andamento.
         </p>
+      </div>
+      <div v-if="hasAllocated" class="mt-4">
+        <PointResetButton
+          :key="character.id" :character-id="character.id" kind="attributes" :disabled="pending" @completed="onReset"
+        />
       </div>
       <p v-if="failure" role="alert" class="mt-3 text-ember">{{ failure }}</p>
     </section>

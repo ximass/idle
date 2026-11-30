@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { type Character, type LiveActivityScene, liveActivityScene } from "@medieval-rpg/contracts";
+import { type Activity, type Character, type LiveActivityScene, liveActivityScene, type ReplayCombatant } from "@medieval-rpg/contracts";
 import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
 import { describeError, request } from "../api/client";
 import { useSimplifiedCombat } from "../composables/simplifiedCombat";
-import { monsterNames } from "../content/labels";
+import { classPresentation, monsterNames } from "../content/labels";
 import { equippedBy } from "../equipment";
 import { type BattleTimeline, frameAt } from "../replay/timeline";
 import { useInventoryStore } from "../stores/inventory";
+import { useRosterStore } from "../stores/roster";
 import { useSessionStore } from "../stores/session";
 import ReplayStage from "./ReplayStage.vue";
 
-const props = defineProps<{ activityId: string; character: Character }>();
+const props = defineProps<{ activityId: string; character: Character; party?: Activity["party"] }>();
 const emit = defineEmits<{ finished: [] }>();
 const session = useSessionStore();
 const inventory = useInventoryStore();
+const roster = useRosterStore();
 const simplified = useSimplifiedCombat();
 const scene = shallowRef<LiveActivityScene | null>(null);
 const error = ref("");
@@ -68,6 +70,7 @@ const stance = computed(() => {
   return !phase || phase === "finished" ? "waiting" : phase;
 });
 const title = computed(() => {
+  if (encounter.value && props.party) return "Combate em trio";
   if (encounter.value) return monsterNames[encounter.value.monsterId] ?? encounter.value.monsterId;
   if (scene.value?.phase === "recovering") return "Recuperando forças";
   if (scene.value?.phase === "searching") return "Procurando inimigos";
@@ -82,6 +85,18 @@ const timeline = computed<BattleTimeline>(() => {
     return { ...encounter.value, combatants: encounter.value.combatants.map((fighter) =>
       fighter.id === hero.id && fighter.equipmentAppearance === undefined ? { ...fighter, equipmentAppearance: equipped } : fighter) };
   }
+  if (props.party) {
+    const combatants = props.party.flatMap(({ characterId, position }): ReplayCombatant[] => {
+      const member = roster.find(characterId);
+      if (member === undefined) return [];
+      return [{
+        id: member.id, side: "player", position, classId: member.classId, monsterId: null, level: member.level,
+        ...member.resources, maxHp: member.attributes.secondaryStats.maxHp, maxMp: member.attributes.secondaryStats.maxMp,
+        equipmentAppearance: [...equippedBy(inventory.inventory, member.id).values()],
+      }];
+    });
+    return { durationMs: 0, events: [], combatants };
+  }
   const phase = scene.value;
   const appearance = phase?.phase === "searching" || phase?.phase === "recovering" ? phase.equipmentAppearance : undefined;
   return { durationMs: 0, events: [], combatants: [{
@@ -91,13 +106,18 @@ const timeline = computed<BattleTimeline>(() => {
   }] };
 });
 const frame = computed(() => frameAt(timeline.value, simplified.value ? timeline.value.durationMs : playbackMs.value));
+
+function fighterName(fighter: ReplayCombatant): string {
+  if (fighter.monsterId) return monsterNames[fighter.monsterId] ?? fighter.monsterId;
+  return roster.find(fighter.id)?.name ?? (fighter.classId ? classPresentation[fighter.classId].name : "Personagem");
+}
 </script>
 
 <template>
   <figure class="battle mt-3" aria-label="Campo de batalha" :data-phase="stance">
     <div class="battle-heading">
       <div class="min-w-0">
-        <p class="text-sm text-ash">{{ encounter ? `Encontro ${encounter.encounterIndex + 1}` : character.name }}</p>
+        <p class="text-sm text-ash">{{ encounter ? `Encontro ${encounter.encounterIndex + 1}` : party ? "Trio" : character.name }}</p>
         <h4 class="font-display text-heading leading-tight text-parchment">{{ title }}</h4>
       </div>
       <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ash">
@@ -109,7 +129,7 @@ const frame = computed(() => frameAt(timeline.value, simplified.value ? timeline
       :scene-key="encounter ? String(encounter.encounterIndex) : stance" :stance="stance" @progress="playbackMs = $event" />
     <figcaption v-if="encounter" class="battle-stats">
       <span v-for="fighter in encounter.combatants" :key="fighter.id">
-        {{ fighter.side === "player" ? character.name : title }}
+        {{ fighterName(fighter) }}
         <strong>{{ frame.combatants.get(fighter.id)?.hp }} / {{ fighter.maxHp }} PV</strong>
       </span>
     </figcaption>

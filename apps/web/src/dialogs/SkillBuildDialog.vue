@@ -112,6 +112,8 @@ function save(): void {
               <input
                 type="checkbox"
                 class="size-5 shrink-0 accent-gold"
+                :aria-labelledby="`${formId}-name-${skill.id}`"
+                :aria-describedby="`${formId}-description-${skill.id}`"
                 :checked="selected.has(skill.id)"
                 :disabled="!selected.has(skill.id) && (!compatible(skill) || counts[skill.kind] >= limits[skill.kind])"
                 @change="toggle(skill)"
@@ -121,10 +123,12 @@ function save(): void {
                 :class="skillPresentation[skill.id]?.tone ?? 'text-gold'"
               />
               <span class="min-w-0">
-                <span class="block font-bold">{{ skill.name }}</span>
-                <span class="block text-sm text-ash">{{ skillPresentation[skill.id]?.description }}</span>
-                <span v-if="!compatible(skill)" class="block text-sm text-ember">
-                  Requer {{ skill.allowedWeaponIds?.map((id) => itemPresentation(id).name.toLocaleLowerCase("pt-BR")).join(" ou ") }}.
+                <span :id="`${formId}-name-${skill.id}`" class="block font-bold">{{ skill.name }}</span>
+                <span :id="`${formId}-description-${skill.id}`">
+                  <span class="block text-sm text-ash">{{ skillPresentation[skill.id]?.description }}</span>
+                  <span v-if="!compatible(skill)" class="block text-sm text-ember">
+                    Requer {{ skill.allowedWeaponIds?.map((id) => itemPresentation(id).name.toLocaleLowerCase("pt-BR")).join(" ou ") }}.
+                  </span>
                 </span>
               </span>
             </label>

@@ -66,7 +66,14 @@ As requisições com corpo usam JSON. Envie o `accessToken` retornado pelo login
 
 A Alpha aceita `warrior`, `archer`, `mage`, `rogue`, `cleric` e `paladin` nos slots 1 a 3, com uma vaga por classe na equipe. O personagem começa no nível 1 com XP `"0"` e duas configurações de combate, uma PvE e uma PvP. A API envia XP como string decimal e calcula os atributos pelo Game Engine usando o conteúdo experimental versionado. A rota de atributos recebe o total investido em cada atributo e preserva os pontos já aplicados.
 
-Na aba **Habilidades**, o jogador consulta o catálogo ativo da classe, aprende e aprimora habilidades e ajusta as duas configurações de combate. A migração `0006_character_skills` habilita a persistência de ranks e configurações.
+Na aba **Habilidades**, o jogador consulta o catálogo ativo da classe, aprende e aprimora habilidades e ajusta as duas configurações de combate. A Alpha concede um ponto de habilidade inicial e mais um por nível ganho. A migração `0006_character_skills` habilita a persistência de ranks e configurações.
+
+As abas **Atributos** e **Habilidades** oferecem redefinições separadas. A migração `0007_character_point_resets` habilita a cotação versionada por personagem e o registro dos débitos. Os preços experimentais estão na M3.02 do plano.
+
+| Método e rota | Entrada | Resultado |
+| --- | --- | --- |
+| `GET /characters/:id/resets/:kind` | Bearer e `kind` igual a `attributes` ou `skills` | `200` com pontos devolvidos, custo, saldo, efeito no PvE e cotação |
+| `POST /characters/:id/resets/:kind` | Bearer, `Idempotency-Key` e `quote` retornada pela consulta | `204` após o débito e a redefinição. Se os pontos mudarem ou faltar ouro, retorna `409`. |
 
 ### Inventário e equipamentos
 
@@ -112,9 +119,9 @@ Para validar as 12 horas, o corte de encontros e a retomada após falha, rode `p
 
 O token da sessão fica no `localStorage` do navegador e é descartado no logout ou quando a API responde `401`.
 
-Ao abrir a página ou restabelecer a conexão de presença, a interface reconcilia as atividades e mostra o resumo desde a última visualização neste navegador. Enquanto a página está visível, ela sincroniza a cada 60 s. Cada aba autenticada mantém o WebSocket de presença mesmo minimizada. Na aba Atividade, o campo de batalha acompanha o personagem desde a busca até o combate e a recuperação. A cena e o replay histórico carregam o Phaser sob demanda. O replay oferece velocidades 1x, 2x e 4x e salto ao resultado. Ambas as telas oferecem modo simplificado e suspendem a renderização com a aba oculta.
+Ao abrir a página ou restabelecer a conexão de presença, a interface reconcilia as atividades e mostra o resumo desde a última visualização neste navegador. Enquanto a página está visível, ela sincroniza a cada 60 s. Cada aba autenticada mantém o WebSocket de presença mesmo minimizada. No detalhe da expedição, o campo de batalha acompanha o personagem desde a busca até o combate e a recuperação. A cena e o replay histórico carregam o Phaser sob demanda. O replay oferece velocidades 1x, 2x e 4x e salto ao resultado. Ambas as telas oferecem modo simplificado e suspendem a renderização com a aba oculta.
 
-Na tela Início é possível iniciar ou reiniciar expedições com escolha de localidade e reserva de poções. A partir de 1280 px, a coluna direita resume a equipe e oferece o botão Expandir equipe. Em telas menores, o botão fica no cabeçalho.
+Em Expedições é possível iniciar ou reiniciar atividades com escolha de localidade e reserva de poções, além de abrir o detalhe de expedições em andamento ou encerradas. A ficha em Equipe abre em Atributos e oferece as abas Equipamento e Habilidades. O conteúdo do Início fica para uma etapa futura. A partir de 1280 px, a coluna direita resume a equipe e oferece o botão Expandir equipe. Em telas menores, o botão fica no cabeçalho.
 
 Abaixo de 768 px a navegação fica na base e os diálogos abrem como bottom sheet. A partir de 768 px a navegação passa para a lateral, a equipe expandida abre à direita e a preparação da expedição abre num modal centralizado. A largura mínima suportada é 320 px.
 
@@ -130,6 +137,16 @@ O fluxo completo do Vertical Slice roda pela interface com a API compilada e o b
 ```sh
 pnpm --filter @medieval-rpg/web test:flow
 ```
+
+### Animações de Campos Verdes
+
+Os efeitos de corte, fogo e gelo vêm de [combat-effects.aseprite](apps/web/src/assets/combat/combat-effects.aseprite), com cinco quadros de 32×32 por efeito. O Phaser usa o PNG exportado. A partir da pasta `apps/web/src/assets/combat`, exporte com o Aseprite disponível no PATH. [CLI do Aseprite](https://aseprite.org/docs/cli/)
+
+```sh
+aseprite -b combat-effects.aseprite --sheet-type rows --sheet-width 160 --sheet combat-effects.png
+```
+
+Em desenvolvimento, a cena de um Mago carrega o runtime Spine Phaser 4 e o esqueleto experimental [mage-rig.json](apps/web/src/assets/combat/mage-rig.json). Para avaliar o mesmo recorte em um build do Playwright, rode `VITE_SPINE_EVALUATION=1 pnpm --filter @medieval-rpg/web test:e2e`. O build padrão usa o sprite em camadas. Confirme a licença do Spine antes de distribuir um build com o runtime. [Licença dos runtimes](https://esotericsoftware.com/spine-runtimes-license)
 
 ## Simulador
 

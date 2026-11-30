@@ -5,6 +5,7 @@ import {
   type CombatantSnapshot,
   type CombatBuild,
   type CombatContent,
+  type CombatReduction,
   type DirectEffect,
   type EffectDefinition,
   type GameRules,
@@ -21,6 +22,7 @@ import {
   validatePrimaryStats,
   validateStatModifier,
 } from "./attributes.js";
+import { advancedSkillEngineVersion } from "./combat-versions.js";
 import { validateDamageRules } from "./damage.js";
 import { chance, integer, requireValue } from "./numeric.js";
 
@@ -80,7 +82,20 @@ function validateSecondaryStats(stats: SecondaryStats, field: string): void {
   }
 }
 
-function validateDirectEffect(effect: DirectEffect, field: string): void {
+function validateDamageTag(tag: unknown, field: string): void {
+  requireValue(tag === "burn" || tag === "poison" || tag === "holy", field, "afinidade de dano inválida");
+}
+
+function validateReduction(reduction: CombatReduction, field: string): void {
+  requireValue(
+    ["damage-taken", "periodic-damage-taken", "healing-received", "control-duration"].includes(reduction.appliesTo),
+    field,
+    "redução de combate inválida",
+  );
+  integer(reduction.reductionBps, `${field}.reductionBps`, 1, BPS_SCALE);
+}
+
+function validateDirectEffect(effect: DirectEffect, field: string, advancedSkills: boolean): void {
   requireValue(effect.kind === "damage" || effect.kind === "heal", field, "esperado dano ou cura");
   integer(effect.powerMultiplierBps, `${field}.powerMultiplierBps`);
   if (effect.kind === "heal") {
@@ -92,16 +107,20 @@ function validateDirectEffect(effect: DirectEffect, field: string): void {
       "tipo de dano desconhecido",
     );
     integer(effect.flatDamage, `${field}.flatDamage`);
+    if (effect.tag !== undefined) {
+      requireValue(advancedSkills, field, "afinidade de dano incompatível com a versão");
+      validateDamageTag(effect.tag, field);
+    }
     if (effect.bypassEvasionBps !== undefined) chance(effect.bypassEvasionBps, `${field}.bypassEvasionBps`);
     if (effect.defensePenetrationBps !== undefined) chance(effect.defensePenetrationBps, `${field}.defensePenetrationBps`);
   }
 }
 
-function validateEffect(effect: EffectDefinition, field: string): void {
+function validateEffect(effect: EffectDefinition, field: string, advancedSkills: boolean): void {
   switch (effect.kind) {
     case "damage":
     case "heal":
-      validateDirectEffect(effect, field);
+      validateDirectEffect(effect, field, advancedSkills);
       return;
     case "interrupt":
       return;
@@ -131,10 +150,14 @@ function validateEffect(effect: EffectDefinition, field: string): void {
         "controle inválido",
       );
       break;
+    case "reduction":
+      requireValue(advancedSkills, field, "redução de combate incompatível com a versão");
+      validateReduction(effect.reduction, field);
+      break;
     case "periodic":
       integer(effect.tickEveryMs, `${field}.tickEveryMs`, 1);
       if (effect.maxStacks !== undefined) integer(effect.maxStacks, `${field}.maxStacks`, 1, 8);
-      validateDirectEffect(effect.effect, field);
+      validateDirectEffect(effect.effect, field, advancedSkills);
       break;
     default:
       requireValue(false, field, "tipo de efeito inválido");
@@ -153,6 +176,7 @@ function validateSkill(
   skill: SkillDefinition,
   content: CombatContent,
   maxRankEntries: number,
+  advancedSkills: boolean,
 ): void {
   const field = `skills.${skill.id}`;
   const { owner } = skill;
@@ -201,8 +225,18 @@ function validateSkill(
         `limite de ${maxRankEntries} regras passivas por rank`,
       );
       for (const rule of rank.rules) {
-        if (rule.kind === "stat-modifier") {
+        if (rule.kind !== "stat-modifier" && rule.kind !== "trigger") {
+          requireValue(advancedSkills, rankField, "regra passiva incompatível com a versão");
+        }
+        if (rule.kind === "stat-modifier" || rule.kind === "ally-stat-modifier") {
           validateStatModifier(rule.modifier, rankField);
+        } else if (rule.kind === "damage-bonus") {
+          validateDamageTag(rule.tag, rankField);
+          integer(rule.bonusBps, `${rankField}.bonusBps`, 1, BPS_SCALE);
+        } else if (rule.kind === "reduction") {
+          validateReduction(rule.reduction, rankField);
+          requireValue(rule.target === undefined || rule.target === "all-allies", rankField, "alvo passivo inválido");
+          if (rule.belowHpBps !== undefined) integer(rule.belowHpBps, `${rankField}.belowHpBps`, 1, BPS_SCALE);
         } else {
           requireValue(
             rule.kind === "trigger" && rule.on === "basic-hit",
@@ -215,7 +249,7 @@ function validateSkill(
             "alvo de gatilho inválido",
           );
           integer(rule.cooldownMs, `${rankField}.cooldownMs`, 1);
-          validateDirectEffect(rule.effect, rankField);
+          validateDirectEffect(rule.effect, rankField, advancedSkills);
         }
       }
     }
@@ -228,7 +262,8 @@ function validateSkill(
     "tipo de habilidade inválido",
   );
   requireValue(
-    ["self", "enemy", "rear-enemy", "all-enemies", "lowest-hp-ally", "afflicted-ally", "casting-enemy"].includes(skill.target),
+    ["self", "enemy", "rear-enemy", "all-enemies", "lowest-hp-ally", "afflicted-ally", "casting-enemy"].includes(skill.target) ||
+      (advancedSkills && skill.target === "all-allies"),
     field,
     "alvo desconhecido",
   );
@@ -249,7 +284,7 @@ function validateSkill(
     integer(rank.manaCost.flat, `${rankField}.manaCost.flat`);
     integer(rank.manaCost.maxMpCostBps, `${rankField}.manaCost.maxMpCostBps`, 0, BPS_SCALE);
     for (const effect of rank.effects) {
-      validateEffect(effect, rankField);
+      validateEffect(effect, rankField, advancedSkills);
     }
   }
 }
@@ -375,8 +410,9 @@ export function validateCombatContent(content: CombatContent, rules: GameRules):
   }
 
   const maxRankEntries = rules.skillCombat === undefined ? Number.MAX_SAFE_INTEGER : 16;
+  const advancedSkills = rules.versions.engineVersion === advancedSkillEngineVersion;
   for (const skill of content.skills) {
-    validateSkill(skill, content, maxRankEntries);
+    validateSkill(skill, content, maxRankEntries, advancedSkills);
   }
 
   for (const monster of content.monsters) {

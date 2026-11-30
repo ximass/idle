@@ -18,7 +18,8 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Senha", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Criar conta" }).last().click();
-  await expect(page.getByRole("heading", { name: "Sua equipe começa aqui" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+  const expeditions = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Expedições" });
 
   // Sair e entrar de novo cobre o login com a conta recém-criada.
   if ((page.viewportSize()?.width ?? 0) < 768) {
@@ -34,19 +35,20 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await page.getByRole("button", { name: "Entrar" }).last().click();
   const presence = await presenceReady;
 
+  await expeditions.click();
   await page.getByRole("button", { name: "Recrutar personagem", exact: true }).click();
   await page.getByRole("dialog", { name: "Recrutar personagem" }).getByLabel("Nome").fill(name);
   await page.getByRole("button", { name: "Recrutar", exact: true }).click();
   await expect(page.getByRole("heading", { name })).toBeVisible();
 
-  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Início" }).click();
+  await expeditions.click();
   await page.getByRole("button", { name: `Iniciar atividade de ${name}` }).click();
   const start = page.getByRole("dialog", { name: "Iniciar atividade" });
   await start.getByText("test-boots-fields").click();
   await start.getByRole("button", { name: "Iniciar atividade" }).click();
   await expect(start).toBeHidden();
   await page.getByRole("link", { name: `Ver expedição de ${name}` }).click();
-  const panel = page.getByRole("tabpanel");
+  const panel = page.getByRole("main");
   await expect(panel.getByText("Em expedição", { exact: true })).toBeVisible();
 
   const field = panel.getByRole("figure", { name: "Campo de batalha" });
@@ -99,13 +101,15 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await expect(item.getByText("Em uso")).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await page.goto("/equipe");
-  await page.getByRole("link", { name: new RegExp(name) }).first().click();
+  await expeditions.click();
+  await page.getByRole("link", { name: `Ver expedição de ${name}` }).click();
   await expect(panel.getByRole("heading", { name: "Última atividade" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Equipe" }).click();
+  await page.getByRole("link", { name: new RegExp(name) }).first().click();
   await page.getByRole("tab", { name: "Equipamento" }).click();
   await expect(page.getByRole("button", { name: /Pés\s*Botas de treino/ })).toBeVisible();
   await expect(page.locator('[data-layer="training-boots"]')).toBeVisible();
-  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Início" }).click();
+  await expeditions.click();
   await page.getByRole("button", { name: `Reiniciar atividade de ${name}` }).click();
   const restart = page.getByRole("dialog", { name: "Reiniciar atividade" });
   await restart.getByText("Campos Verdes").click();

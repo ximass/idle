@@ -2,7 +2,7 @@ import { experimentalBalancedContent, experimentalBalancedRules, experimentalPve
 import { classIds, type PveSoloInput } from "@medieval-rpg/game-types";
 import { z } from "zod";
 import { advanceActivityEncounter } from "../src/activities/activity-encounter.js";
-import type { ActivityRunner } from "../src/activities/activity-runner.js";
+import type { SoloActivityRunner } from "../src/activities/activity-runner.js";
 
 const fixtureCheckpoint = z.strictObject({
   id: z.uuidv7(),
@@ -20,7 +20,7 @@ export const encounterSpacingMs = 149_999;
 const rules = experimentalBalancedRules;
 const content = experimentalBalancedContent;
 
-export const fixtureRunner: ActivityRunner = {
+export const fixtureRunner: SoloActivityRunner = {
   id: "activity-fixture-v1",
   versions: rules.versions,
   start({ character }) {

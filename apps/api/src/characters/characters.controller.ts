@@ -1,6 +1,7 @@
 import {
   attributeAllocationRequest as attributeAllocation, buildMode, createCharacterRequest as newCharacter, entityId as characterId,
-  equipmentSlot, equipRequest as equipItem, idempotencyKey, skillId, skillLoadoutRequest, skillRankRequest,
+  equipmentSlot, equipRequest as equipItem, idempotencyKey, pointResetKind, pointResetRequest, skillId,
+  skillLoadoutRequest, skillRankRequest,
 } from "@medieval-rpg/contracts";
 import { Body, Controller, Delete, Get, Header, Headers, HttpCode, Inject, Param, Post, Put, UseGuards } from "@nestjs/common";
 import type { SessionPrincipal } from "../auth/auth.service.js";
@@ -9,6 +10,7 @@ import { EquipmentService } from "../economy/equipment.service.js";
 import { readInput } from "../read-input.js";
 import { CharacterSkillsService } from "./character-skills.service.js";
 import { CharactersService } from "./characters.service.js";
+import { PointResetsService } from "./point-resets.service.js";
 
 @Controller("characters")
 @UseGuards(SessionGuard)
@@ -17,6 +19,7 @@ export class CharactersController {
     @Inject(CharactersService) private readonly characters: CharactersService,
     @Inject(EquipmentService) private readonly equipment: EquipmentService,
     @Inject(CharacterSkillsService) private readonly skills: CharacterSkillsService,
+    @Inject(PointResetsService) private readonly resets: PointResetsService,
   ) {}
 
   @Post()
@@ -39,6 +42,24 @@ export class CharactersController {
   @Put(":id/attributes")
   allocate(@CurrentSession() { account }: SessionPrincipal, @Param("id") id: unknown, @Body() body: unknown) {
     return this.characters.allocate(account.id, readInput(characterId, id), readInput(attributeAllocation, body));
+  }
+
+  @Get(":id/resets/:kind")
+  @Header("Cache-Control", "no-store")
+  quoteReset(
+    @CurrentSession() { account }: SessionPrincipal, @Param("id") id: unknown, @Param("kind") kind: unknown,
+  ) {
+    return this.resets.quote(account.id, readInput(characterId, id), readInput(pointResetKind, kind));
+  }
+
+  @Post(":id/resets/:kind")
+  @HttpCode(204)
+  resetPoints(
+    @CurrentSession() { account }: SessionPrincipal, @Param("id") id: unknown, @Param("kind") kind: unknown,
+    @Body() body: unknown, @Headers("idempotency-key") key: unknown,
+  ) {
+    return this.resets.reset(account.id, readInput(characterId, id), readInput(pointResetKind, kind),
+      readInput(pointResetRequest, body).quote, readInput(idempotencyKey, key));
   }
 
   @Get(":id/skills")

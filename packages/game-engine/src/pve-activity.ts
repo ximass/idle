@@ -4,6 +4,7 @@ import {
   type CombatAdvanceResult,
   type CombatContent,
   type CombatOutcome,
+  type CombatPosition,
   type CombatResources,
   type ExperienceCurve,
   type GameRules,
@@ -19,6 +20,12 @@ import {
   type PveActivityStack,
   type PveEncounterRecord,
   type PveSoloInput,
+  type PveTrioInput,
+  type PveParty,
+  type PvePartyBatch,
+  type PvePartyCharacter,
+  type PvePartyCheckpoint,
+  type PvePartyRecovery,
   type RandomState,
   type SecondaryStats,
   type StatModifier,
@@ -36,6 +43,9 @@ import { IncompatibleVersionsError, validateCombatBuild } from "./validate-comba
 
 const maxStoredQuantity = 9_223_372_036_854_775_807n;
 const enemyId = "encounter-enemy";
+const positions = ["front", "middle", "rear"] as const;
+type EncounterInput = PveSoloInput | PveTrioInput;
+type Phase = PveActivityPhase | Extract<PvePartyCheckpoint["phase"], { kind: "party-recovering" }>;
 
 export interface PveActivityDefinition {
   readonly rules: PveActivityRules;
@@ -104,7 +114,8 @@ export function validatePveActivityDefinition({ rules, location, combatRules, co
   integer(rules.encounterMaxMs, "rules.encounterMaxMs", 1);
   integer(rules.defeatRecoveryMs, "rules.defeatRecoveryMs", 1);
   integer(rules.maxConsecutiveFailures, "rules.maxConsecutiveFailures", 1);
-  requireValue(rules.termination === undefined || rules.termination === "death-or-supplies",
+  requireValue(location.mode === "trio" ? rules.termination === "party-consecutive-failures"
+    : rules.termination === undefined || rules.termination === "death-or-supplies",
     "rules.termination", "regra desconhecida");
   requireValue(rules.characterSkills === undefined || rules.characterSkills === true,
     "rules.characterSkills", "regra desconhecida");
@@ -116,7 +127,7 @@ export function validatePveActivityDefinition({ rules, location, combatRules, co
   integer(rules.potion.healBps, "rules.potion.healBps", 1, BPS_SCALE);
 
   identifier(location.id, "location.id");
-  requireValue(location.mode === "solo", "location.mode", "modo indisponível");
+  requireValue(location.mode === "solo" || location.mode === "trio", "location.mode", "modo indisponível");
   integer(location.minimumLevel, "location.minimumLevel", 1);
   requireValue(Array.isArray(location.encounters) && location.encounters.length > 0, "location.encounters", "lista vazia");
   requireValue(content.contentVersion === combatRules.versions.contentVersion, "content.contentVersion", "versão incompatível");
@@ -124,6 +135,10 @@ export function validatePveActivityDefinition({ rules, location, combatRules, co
   for (const [index, encounter] of location.encounters.entries()) {
     const field = `location.encounters[${index}]`;
     requireValue(content.monsters.some(({ id }) => id === encounter.monsterId), `${field}.monsterId`, "monstro ausente");
+    requireValue(location.mode === "trio"
+      ? Array.isArray(encounter.allies) && encounter.allies.length === 2 &&
+        encounter.allies.every((ally) => content.monsters.some(({ id }) => id === ally))
+      : encounter.allies === undefined, `${field}.allies`, "formação inimiga inválida");
     totalWeight = integer(totalWeight + integer(encounter.weight, `${field}.weight`, 1), "location.totalWeight", 1, 2 ** 32);
     integer(encounter.experience, `${field}.experience`);
     integer(encounter.gold.min, `${field}.gold.min`);
@@ -178,7 +193,7 @@ function fullResources(stats: SecondaryStats): CombatResources {
   return { hp: stats.maxHp, mp: stats.maxMp };
 }
 
-function interpolate(phase: Extract<PveActivityPhase, { kind: "recovering" }>, stats: SecondaryStats, atMs: number) {
+function interpolate(phase: Omit<PvePartyRecovery, "characterId">, stats: SecondaryStats, atMs: number) {
   const elapsed = BigInt(Math.min(atMs, phase.untilMs) - phase.startedAtMs);
   const duration = BigInt(phase.untilMs - phase.startedAtMs);
   const value = (from: number, max: number) => (from >= max ? max : from + Number((BigInt(max - from) * elapsed) / duration));
@@ -261,7 +276,7 @@ function identifierText(value: unknown, field: string): string {
   return value;
 }
 
-function readPhase(value: unknown): PveActivityPhase {
+function readPhase(value: unknown, mode: LocationDefinition["mode"], members: readonly MemberState[]): Phase {
   const record = plainObject(value, "phase");
   switch (record.kind) {
     case "ready":
@@ -269,7 +284,7 @@ function readPhase(value: unknown): PveActivityPhase {
     case "searching":
       return { kind: "searching", untilMs: integer(record.untilMs, "phase.untilMs") };
     case "recovering": {
-      requireValue(record.cause === "rest" || record.cause === "defeat", "phase.cause", "causa desconhecida");
+      requireValue(mode === "solo" && (record.cause === "rest" || record.cause === "defeat"), "phase.cause", "causa desconhecida");
       const startedAtMs = integer(record.startedAtMs, "phase.startedAtMs");
       return {
         kind: "recovering",
@@ -278,6 +293,23 @@ function readPhase(value: unknown): PveActivityPhase {
         untilMs: integer(record.untilMs, "phase.untilMs", startedAtMs + 1),
         from: readResources(record.from, "phase.from"),
       };
+    }
+    case "party-recovering": {
+      requireValue(mode === "trio" && Array.isArray(record.recoveries) && record.recoveries.length > 0,
+        "phase.recoveries", "recuperação incompatível");
+      const recoveries = record.recoveries.map((value: unknown) => {
+        const recovery = plainObject(value, "phase.recovery");
+        const characterId = identifierText(recovery.characterId, "phase.recovery.characterId");
+        requireValue(members.some(({ character }) => character.id === characterId), "phase.recovery.characterId", "personagem ausente");
+        const startedAtMs = integer(recovery.startedAtMs, "phase.recovery.startedAtMs");
+        return { characterId, startedAtMs, untilMs: integer(recovery.untilMs, "phase.recovery.untilMs", startedAtMs + 1),
+          from: readResources(recovery.from, "phase.recovery.from") };
+      });
+      requireValue(new Set(recoveries.map(({ characterId }) => characterId)).size === recoveries.length,
+        "phase.recoveries", "personagem repetido");
+      const untilMs = Math.max(...recoveries.map((recovery) => recovery.untilMs));
+      requireValue(record.untilMs === untilMs, "phase.untilMs", "fim de recuperação incompatível");
+      return { kind: "party-recovering", recoveries, untilMs };
     }
     case "fighting":
       return {
@@ -294,12 +326,47 @@ function readPhase(value: unknown): PveActivityPhase {
   }
 }
 
+interface MemberState {
+  readonly character: CharacterState;
+  readonly position: CombatPosition;
+  resources: CombatResources;
+}
+
+function readMember(value: unknown, definition: PveActivityDefinition): MemberState {
+  const member = plainObject(value, "member");
+  const character = plainObject(member.character, "character");
+  requireValue(typeof character.experience === "string" && /^(0|[1-9][0-9]{0,18})$/.test(character.experience),
+    "character.experience", "esperada string decimal canônica");
+  const experience = BigInt(character.experience);
+  requireValue(experience <= maxStoredQuantity, "character.experience", "fora do limite");
+  const position = definition.location.mode === "solo" ? "front" : positions.find((value) => value === character.position);
+  requireValue(position !== undefined, "character.position", "posição desconhecida");
+  return {
+    character: readCharacter(character, experience, definition),
+    position,
+    resources: readResources(member.resources, "resources"),
+  };
+}
+
+function validateParty(members: readonly MemberState[]): asserts members is readonly [MemberState, MemberState, MemberState] {
+  requireValue(members.length === 3, "members", "trio obrigatório");
+  requireValue(new Set(members.map(({ character }) => character.id)).size === 3 &&
+    new Set(members.map(({ character }) => character.classId)).size === 3 &&
+    positions.every((position) => members.some((member) => member.position === position)),
+  "members", "trio exige personagens, classes e posições distintos");
+}
+
+function orderParty(members: MemberState[]) {
+  members.sort((a, b) => positions.indexOf(a.position) - positions.indexOf(b.position));
+  validateParty(members);
+  return members;
+}
+
 interface ActivityState {
   readonly seed: string;
   processedMs: number;
-  readonly character: CharacterState;
-  resources: CombatResources;
-  phase: PveActivityPhase;
+  readonly members: readonly [MemberState, ...MemberState[]];
+  phase: Phase;
   nextEncounterIndex: number;
   consecutiveFailures: number;
   readonly requiresReservedPotions?: boolean;
@@ -315,11 +382,13 @@ function readCheckpoint(checkpoint: unknown, definition: PveActivityDefinition):
     throw new IncompatibleVersionsError("checkpoint.activityVersion: versão incompatível");
   }
   requireValue(record.locationId === definition.location.id, "checkpoint.locationId", "localidade incompatível");
-  const character = plainObject(record.character, "character");
-  requireValue(typeof character.experience === "string" && /^(0|[1-9][0-9]{0,18})$/.test(character.experience),
-    "character.experience", "esperada string decimal canônica");
-  const experience = BigInt(character.experience);
-  requireValue(experience <= maxStoredQuantity, "character.experience", "fora do limite");
+  let members: ActivityState["members"];
+  if (definition.location.mode === "trio") {
+    requireValue(Array.isArray(record.members) && record.members.length === 3, "checkpoint.members", "trio obrigatório");
+    members = orderParty(record.members.map((member: unknown) => readMember(member, definition)));
+  } else {
+    members = [readMember(record, definition)];
+  }
   const requiresReservedPotions = record.requiresReservedPotions;
   requireValue(definition.rules.termination === "death-or-supplies"
     ? typeof requiresReservedPotions === "boolean" : requiresReservedPotions === undefined,
@@ -327,9 +396,8 @@ function readCheckpoint(checkpoint: unknown, definition: PveActivityDefinition):
   return {
     seed: readSeed(record.seed),
     processedMs: integer(record.processedMs, "checkpoint.processedMs"),
-    character: readCharacter(character, experience, definition),
-    resources: readResources(record.resources, "resources"),
-    phase: readPhase(record.phase),
+    members,
+    phase: readPhase(record.phase, definition.location.mode, members),
     nextEncounterIndex: integer(record.nextEncounterIndex, "checkpoint.nextEncounterIndex"),
     consecutiveFailures: integer(record.consecutiveFailures, "checkpoint.consecutiveFailures"),
     ...(typeof requiresReservedPotions === "boolean" ? { requiresReservedPotions } : {}),
@@ -342,30 +410,52 @@ function readSeed(seed: unknown): string {
   return seed;
 }
 
-function writeCheckpoint(state: ActivityState, definition: PveActivityDefinition): PveActivityCheckpoint {
-  const { character } = state;
+function writeCharacter(character: CharacterState): PveActivityCheckpoint["character"] {
+  return {
+    id: character.id,
+    classId: character.classId,
+    level: character.level,
+    experience: character.experience.toString(),
+    allocated: { ...character.allocated },
+    modifiers: character.modifiers.map((modifier) => ({ ...modifier })),
+    weaponId: character.weaponId,
+    ...(character.skillLoadout === undefined ? {} : { skillLoadout: character.skillLoadout }),
+  };
+}
+
+function checkpointBase(state: ActivityState, definition: PveActivityDefinition) {
   return {
     schemaVersion: PVE_ACTIVITY_SCHEMA_VERSION,
     activityVersion: definition.rules.version,
     locationId: definition.location.id,
     seed: state.seed,
     processedMs: state.processedMs,
-    character: {
-      id: character.id,
-      classId: character.classId,
-      level: character.level,
-      experience: character.experience.toString(),
-      allocated: { ...character.allocated },
-      modifiers: character.modifiers.map((modifier) => ({ ...modifier })),
-      weaponId: character.weaponId,
-      ...(character.skillLoadout === undefined ? {} : { skillLoadout: character.skillLoadout }),
-    },
-    resources: { ...state.resources },
-    phase: state.phase,
     nextEncounterIndex: state.nextEncounterIndex,
     consecutiveFailures: state.consecutiveFailures,
-    ...(state.requiresReservedPotions === undefined ? {} : { requiresReservedPotions: state.requiresReservedPotions }),
     random: state.random,
+  } as const;
+}
+
+function writeCheckpoint(state: ActivityState, definition: PveActivityDefinition): PveActivityCheckpoint {
+  const [member] = state.members;
+  requireValue(state.phase.kind !== "party-recovering", "phase", "fase incompatível");
+  return {
+    ...checkpointBase(state, definition),
+    character: writeCharacter(member.character),
+    resources: { ...member.resources },
+    phase: state.phase,
+    ...(state.requiresReservedPotions === undefined ? {} : { requiresReservedPotions: state.requiresReservedPotions }),
+  };
+}
+
+function writePartyCheckpoint(state: ActivityState, definition: PveActivityDefinition): PvePartyCheckpoint {
+  requireValue(state.phase.kind !== "recovering", "phase", "fase incompatível");
+  return {
+    ...checkpointBase(state, definition),
+    members: state.members.map(({ character, position, resources }) => ({
+      character: { ...writeCharacter(character), position }, resources: { ...resources },
+    })),
+    phase: state.phase,
   };
 }
 
@@ -378,9 +468,9 @@ class BatchAccumulator {
   readonly equipmentGrants: string[] = [];
   potionsUsed = 0n;
   endedAtMs: number | null = null;
-  endReason: PveActivityBatch["endReason"];
+  endReason: PveActivityBatch["endReason"] | PvePartyBatch["endReason"];
   readonly totals = { victories: 0, defeats: 0, draws: 0, interrupted: 0 };
-  lastEncounter: PveEncounterRecord | null = null;
+  lastEncounter: PveEncounterRecord<EncounterInput> | null = null;
 }
 
 function draw(state: ActivityState, upperExclusive: number): number {
@@ -399,40 +489,53 @@ function pickEncounter(state: ActivityState, location: LocationDefinition): Loca
   throw new RangeError("location.encounters: sorteio fora dos pesos");
 }
 
-function encounterInput(state: ActivityState, definition: PveActivityDefinition, monsterId: string, index: number): PveSoloInput {
-  const monster = definition.content.monsters.find(({ id }) => id === monsterId);
-  requireValue(monster !== undefined, "phase.monsterId", "monstro ausente");
-  const stats = characterStats(definition, state.character);
-  const player: CharacterSnapshot = {
+function playerSnapshot({ character, position, resources }: MemberState, definition: PveActivityDefinition): CharacterSnapshot {
+  const stats = characterStats(definition, character);
+  return {
     kind: "character",
-    id: state.character.id,
-    classId: state.character.classId,
-    level: state.character.level,
-    position: "front",
+    id: character.id,
+    classId: character.classId,
+    level: character.level,
+    position,
     primaryStats: stats.primaryStats,
     secondaryStats: stats.secondaryStats,
-    resources: reconcileCombatResources(state.resources, stats.secondaryStats),
-    build: { weaponId: state.character.weaponId, ...(state.character.skillLoadout ?? { actions: [], passives: [] }) },
+    resources: reconcileCombatResources(resources, stats.secondaryStats),
+    build: { weaponId: character.weaponId, ...(character.skillLoadout ?? { actions: [], passives: [] }) },
   };
-  const enemy: MonsterSnapshot = {
+}
+
+function enemySnapshot(definition: PveActivityDefinition, monsterId: string, position: CombatPosition): MonsterSnapshot {
+  const monster = definition.content.monsters.find(({ id }) => id === monsterId);
+  requireValue(monster !== undefined, "phase.monsterId", "monstro ausente");
+  return {
     kind: "monster",
-    id: enemyId,
+    id: position === "front" ? enemyId : `${enemyId}-${position}`,
     monsterId: monster.id,
     level: monster.level,
-    position: "front",
+    position,
     primaryStats: monster.primaryStats,
     secondaryStats: monster.secondaryStats,
     resources: { hp: monster.secondaryStats.maxHp, mp: monster.secondaryStats.maxMp },
     build: monster.build,
   };
-  return {
-    mode: "pve-solo",
+}
+
+function encounterInput(state: ActivityState, definition: PveActivityDefinition, encounter: LocationEncounter, index: number): EncounterInput {
+  const base = {
     versions: definition.combatRules.versions,
     seed: `${state.seed}:${index}`,
     maxDurationMs: definition.rules.encounterMaxMs,
-    players: [player],
-    enemies: [enemy],
     consumables: [],
+  };
+  const [front, middle, rear] = state.members;
+  const player = playerSnapshot(front, definition);
+  const enemy = enemySnapshot(definition, encounter.monsterId, "front");
+  if (encounter.allies === undefined) return { ...base, mode: "pve-solo", players: [player], enemies: [enemy] };
+  requireValue(middle !== undefined && rear !== undefined, "members", "trio obrigatório");
+  return {
+    ...base, mode: "pve-trio",
+    players: [player, playerSnapshot(middle, definition), playerSnapshot(rear, definition)],
+    enemies: [enemy, enemySnapshot(definition, encounter.allies[0], "middle"), enemySnapshot(definition, encounter.allies[1], "rear")],
   };
 }
 
@@ -442,9 +545,9 @@ function encounterOutcome(outcome: CombatOutcome): PveEncounterRecord["outcome"]
 }
 
 /** Recupera a entrada inicial de um combate em andamento a partir do checkpoint de combate já gravado. */
-function savedEncounterInput(combat: unknown): PveSoloInput {
+function savedEncounterInput(combat: unknown, mode: LocationDefinition["mode"]): EncounterInput {
   const input = decodeCheckpointInput(readCheckpointInput(readCombatCheckpoint(combat).initialInput));
-  requireValue(input.mode === "pve-solo", "phase.combat", "modo de combate incompatível");
+  requireValue(input.mode === (mode === "solo" ? "pve-solo" : "pve-trio"), "phase.combat", "modo de combate incompatível");
   return input;
 }
 
@@ -453,8 +556,8 @@ function combatResult(result: CombatAdvanceResult) {
   return result;
 }
 
-function characterResources(state: ActivityState, combatants: readonly (CombatResources & { combatantId: string })[]) {
-  const entry = combatants.find(({ combatantId }) => combatantId === state.character.id);
+function characterResources(characterId: string, combatants: readonly (CombatResources & { combatantId: string })[]) {
+  const entry = combatants.find(({ combatantId }) => combatantId === characterId);
   requireValue(entry !== undefined, "combat", "personagem ausente do combate");
   return { hp: entry.hp, mp: entry.mp };
 }
@@ -463,9 +566,17 @@ function grantVictory(state: ActivityState, encounter: LocationEncounter, defini
   batch.totals.victories += 1;
   state.consecutiveFailures = 0;
   const experience = BigInt(encounter.experience);
-  requireValue(state.character.experience + experience <= maxStoredQuantity, "character.experience", "limite excedido");
-  state.character.experience += experience;
   batch.experience += experience;
+  for (const member of state.members) {
+    const { character } = member;
+    requireValue(character.experience + experience <= maxStoredQuantity, "character.experience", "limite excedido");
+    character.experience += experience;
+    const level = levelForExperience(character.experience, definition.rules.experienceCurve);
+    if (level > character.level) {
+      character.level = level;
+      member.resources = reconcileCombatResources(member.resources, characterStats(definition, character).secondaryStats);
+    }
+  }
   batch.gold += BigInt(encounter.gold.min + draw(state, encounter.gold.max - encounter.gold.min + 1));
   for (const drop of encounter.drops) {
     if (draw(state, BPS_SCALE) >= drop.chanceBps) continue;
@@ -475,39 +586,67 @@ function grantVictory(state: ActivityState, encounter: LocationEncounter, defini
       batch.equipmentGrants.push(drop.definitionId);
     }
   }
-  const level = levelForExperience(state.character.experience, definition.rules.experienceCurve);
-  if (level > state.character.level) {
-    // O novo nível vale a partir do próximo encontro; HP e MP atuais só são limitados ao novo máximo.
-    state.character.level = level;
-    state.resources = reconcileCombatResources(state.resources, characterStats(definition, state.character).secondaryStats);
+}
+
+function applyPotion(resources: CombatResources, stats: SecondaryStats, rules: PveActivityRules, potions: { available: bigint }, batch: BatchAccumulator) {
+  potions.available -= 1n;
+  batch.potionsUsed += 1n;
+  const healed = Math.max(1, Number((BigInt(stats.maxHp) * BigInt(rules.potion.healBps)) / BigInt(BPS_SCALE)));
+  return { hp: Math.min(stats.maxHp, resources.hp + healed), mp: resources.mp };
+}
+
+function restRequired(resources: CombatResources, stats: SecondaryStats, rules: PveActivityRules) {
+  return belowBps(resources.hp, stats.maxHp, rules.rest.hpBelowBps) || belowBps(resources.mp, stats.maxMp, rules.rest.mpBelowBps);
+}
+
+function prepareParty(state: ActivityState, definition: PveActivityDefinition, atMs: number, potions: { available: bigint }, batch: BatchAccumulator) {
+  const { rules } = definition;
+  const recoveries: PvePartyRecovery[] = [];
+  for (const member of state.members) {
+    const stats = characterStats(definition, member.character).secondaryStats;
+    let resources = reconcileCombatResources(member.resources, stats);
+    if (resources.hp > 0 && potions.available > 0n && belowBps(resources.hp, stats.maxHp, rules.potion.hpBelowBps)) {
+      resources = applyPotion(resources, stats, rules, potions, batch);
+    }
+    member.resources = resources;
+    const duration = resources.hp === 0 ? rules.defeatRecoveryMs : restRequired(resources, stats, rules)
+      ? restDurationMs(resources, stats, rules.rest.regenBpsPerSecond) : 0;
+    if (duration > 0) recoveries.push({
+      characterId: member.character.id, startedAtMs: atMs, untilMs: atMs + duration, from: resources,
+    });
   }
+  state.phase = recoveries.length > 0
+    ? { kind: "party-recovering", recoveries, untilMs: Math.max(...recoveries.map(({ untilMs }) => untilMs)) }
+    : { kind: "searching", untilMs: atMs + rules.searchMs };
 }
 
 function prepareNextEncounter(state: ActivityState, definition: PveActivityDefinition, atMs: number, potions: { available: bigint }, batch: BatchAccumulator) {
+  if (definition.location.mode === "trio") {
+    prepareParty(state, definition, atMs, potions, batch);
+    return;
+  }
+  const [member] = state.members;
   const { rules } = definition;
-  const stats = characterStats(definition, state.character).secondaryStats;
-  let resources = reconcileCombatResources(state.resources, stats);
+  const stats = characterStats(definition, member.character).secondaryStats;
+  let resources = reconcileCombatResources(member.resources, stats);
   if (resources.hp === 0) {
-    state.resources = resources;
+    member.resources = resources;
     state.phase = { kind: "recovering", cause: "defeat", startedAtMs: atMs, untilMs: atMs + rules.defeatRecoveryMs, from: resources };
     return;
   }
   if (belowBps(resources.hp, stats.maxHp, rules.potion.hpBelowBps)) {
     if (potions.available > 0n) {
-      potions.available -= 1n;
-      batch.potionsUsed += 1n;
-      const healed = Math.max(1, Number((BigInt(stats.maxHp) * BigInt(rules.potion.healBps)) / BigInt(BPS_SCALE)));
-      resources = { hp: Math.min(stats.maxHp, resources.hp + healed), mp: resources.mp };
+      resources = applyPotion(resources, stats, rules, potions, batch);
     } else if (state.requiresReservedPotions) {
-      state.resources = resources;
+      member.resources = resources;
       state.phase = { kind: "ended", atMs };
       batch.endedAtMs = atMs;
       batch.endReason = "supplies";
       return;
     }
   }
-  state.resources = resources;
-  if (belowBps(resources.hp, stats.maxHp, rules.rest.hpBelowBps) || belowBps(resources.mp, stats.maxMp, rules.rest.mpBelowBps)) {
+  member.resources = resources;
+  if (restRequired(resources, stats, rules)) {
     const untilMs = atMs + restDurationMs(resources, stats, rules.rest.regenBpsPerSecond);
     state.phase = { kind: "recovering", cause: "rest", startedAtMs: atMs, untilMs, from: resources };
     return;
@@ -517,7 +656,7 @@ function prepareNextEncounter(state: ActivityState, definition: PveActivityDefin
 
 function runUntil(state: ActivityState, definition: PveActivityDefinition, input: PveActivityAdvance, potions: { available: bigint }, batch: BatchAccumulator) {
   const { untilMs } = input;
-  const combatOptions = { deferTimeoutAtCutoff: definition.rules.termination === "death-or-supplies" };
+  const combatOptions = { deferTimeoutAtCutoff: definition.rules.termination !== undefined };
   for (;;) {
     const phase = state.phase;
     if (phase.kind === "ended") return;
@@ -531,23 +670,35 @@ function runUntil(state: ActivityState, definition: PveActivityDefinition, input
       const encounter = pickEncounter(state, definition.location);
       const encounterIndex = state.nextEncounterIndex;
       state.nextEncounterIndex += 1;
-      const combatInput = encounterInput(state, definition, encounter.monsterId, encounterIndex);
+      const combatInput = encounterInput(state, definition, encounter, encounterIndex);
       const result = combatResult(advanceCombat(combatInput, definition.combatRules, definition.content, untilMs - phase.untilMs, combatOptions));
       settleCombat(state, definition, input, potions, batch, { startedAtMs: phase.untilMs, monsterId: encounter.monsterId, encounterIndex }, combatInput, result);
       if (state.phase.kind === "fighting") return;
       continue;
     }
+    if (phase.kind === "party-recovering") {
+      for (const member of state.members) {
+        const recovery = phase.recoveries.find(({ characterId }) => characterId === member.character.id);
+        if (recovery !== undefined) {
+          member.resources = interpolate(recovery, characterStats(definition, member.character).secondaryStats, untilMs);
+        }
+      }
+      if (phase.untilMs >= untilMs) return;
+      state.phase = { kind: "searching", untilMs: phase.untilMs + definition.rules.searchMs };
+      continue;
+    }
     if (phase.kind === "recovering") {
+      const [member] = state.members;
       if (phase.untilMs >= untilMs) {
-        state.resources = interpolate(phase, characterStats(definition, state.character).secondaryStats, untilMs);
+        member.resources = interpolate(phase, characterStats(definition, member.character).secondaryStats, untilMs);
         return;
       }
-      state.resources = fullResources(characterStats(definition, state.character).secondaryStats);
+      member.resources = fullResources(characterStats(definition, member.character).secondaryStats);
       state.phase = { kind: "searching", untilMs: phase.untilMs + definition.rules.searchMs };
       continue;
     }
     const result = combatResult(resumeCombat(phase.combat, definition.combatRules, definition.content, untilMs - phase.startedAtMs, combatOptions));
-    settleCombat(state, definition, input, potions, batch, phase, savedEncounterInput(phase.combat), result);
+    settleCombat(state, definition, input, potions, batch, phase, savedEncounterInput(phase.combat, definition.location.mode), result);
     if (state.phase.kind === "fighting") return;
   }
 }
@@ -559,11 +710,11 @@ function settleCombat(
   potions: { available: bigint },
   batch: BatchAccumulator,
   fight: { startedAtMs: number; monsterId: string; encounterIndex: number },
-  combatInput: PveSoloInput,
+  combatInput: EncounterInput,
   result: Exclude<CombatAdvanceResult, { status: "technical-failure" }>,
 ) {
   if (result.status === "in-progress") {
-    state.resources = characterResources(state, result.checkpoint.combatants);
+    for (const member of state.members) member.resources = characterResources(member.character.id, result.checkpoint.combatants);
     if (closing) {
       batch.totals.interrupted += 1;
       state.phase = { kind: "ended", atMs: untilMs };
@@ -578,7 +729,7 @@ function settleCombat(
     encounterIndex: fight.encounterIndex, monsterId: fight.monsterId, startedAtMs: fight.startedAtMs, durationMs: result.durationMs,
     outcome: encounterOutcome(result.outcome), input: combatInput,
   };
-  state.resources = characterResources(state, result.finalResources);
+  for (const member of state.members) member.resources = characterResources(member.character.id, result.finalResources);
   const encounter = definition.location.encounters.find(({ monsterId }) => monsterId === fight.monsterId);
   requireValue(encounter !== undefined, "phase.monsterId", "encontro ausente na localidade");
   if (result.outcome.kind === "victory" && result.outcome.winner === "players") {
@@ -586,14 +737,18 @@ function settleCombat(
   } else {
     if (result.outcome.kind === "draw") batch.totals.draws += 1;
     else batch.totals.defeats += 1;
-    if (!expedition) state.consecutiveFailures += 1;
+    if (definition.location.mode === "trio") {
+      const wiped = state.members.every(({ resources }) => resources.hp === 0);
+      state.consecutiveFailures = wiped ? state.consecutiveFailures + 1 : 0;
+    } else if (!expedition) state.consecutiveFailures += 1;
     if (state.consecutiveFailures >= definition.rules.maxConsecutiveFailures) {
       state.phase = { kind: "ended", atMs: endedAtMs };
       batch.endedAtMs = endedAtMs;
+      if (definition.location.mode === "trio") batch.endReason = "defeat-limit";
       return;
     }
   }
-  if (expedition && state.resources.hp === 0) {
+  if (expedition && state.members[0].resources.hp === 0) {
     state.phase = { kind: "ended", atMs: endedAtMs };
     batch.endedAtMs = endedAtMs;
     batch.endReason = "death";
@@ -611,13 +766,7 @@ function reservedPotions(reserved: readonly PveActivityStack[], itemId: string):
   return total;
 }
 
-/** Cria o checkpoint inicial e avalia a recuperação antes do primeiro encontro. */
-export function startPveActivity(
-  input: { readonly character: PveActivityCharacter; readonly seed: string; readonly reserved: readonly PveActivityStack[] },
-  definition: PveActivityDefinition,
-): PveActivityCheckpoint {
-  validatePveActivityDefinition(definition);
-  const { character } = input;
+function createMember(character: PveActivityCharacter, position: CombatPosition, definition: PveActivityDefinition): MemberState {
   requireValue(character.experience >= 0n && character.experience <= maxStoredQuantity, "character.experience", "fora do limite");
   const level = Math.max(integer(character.level, "character.level", 1), levelForExperience(character.experience, definition.rules.experienceCurve));
   const weaponId = identifierText(character.weaponId, "character.weaponId");
@@ -633,28 +782,49 @@ export function startPveActivity(
   };
   requireValue(characterState.level >= definition.location.minimumLevel, "character.level", "nível abaixo do mínimo da localidade");
   const stats = characterStats(definition, characterState).secondaryStats;
+  return { character: characterState, position,
+    resources: character.resources === null ? fullResources(stats) : reconcileCombatResources(readResources(character.resources, "character.resources"), stats),
+  };
+}
+
+function initialState(
+  members: ActivityState["members"], input: { readonly seed: string; readonly reserved: readonly PveActivityStack[] },
+  definition: PveActivityDefinition,
+): ActivityState {
   const seed = readSeed(input.seed);
   const potions = reservedPotions(input.reserved, definition.rules.potion.itemId);
-  const state: ActivityState = {
+  return {
     seed,
     processedMs: 0,
-    character: characterState,
-    resources: character.resources === null ? fullResources(stats) : reconcileCombatResources(readResources(character.resources, "character.resources"), stats),
+    members,
     phase: { kind: "ready", atMs: 0 },
     nextEncounterIndex: 0,
     consecutiveFailures: 0,
     ...(definition.rules.termination === "death-or-supplies" ? { requiresReservedPotions: potions > 0n } : {}),
     random: createRandomState(seed, "pve-activity", definition.location.id),
   };
-  return writeCheckpoint(state, definition);
 }
 
-/** Processa os eventos em [processedMs, untilMs). Não altera o checkpoint recebido. */
-export function advancePveActivity(
-  checkpoint: unknown,
+export function startPveActivity(
+  input: { readonly character: PveActivityCharacter; readonly seed: string; readonly reserved: readonly PveActivityStack[] },
   definition: PveActivityDefinition,
-  input: PveActivityAdvance,
-): PveActivityBatch {
+): PveActivityCheckpoint {
+  validatePveActivityDefinition(definition);
+  requireValue(definition.location.mode === "solo", "location.mode", "modo incompatível");
+  return writeCheckpoint(initialState([createMember(input.character, "front", definition)], input, definition), definition);
+}
+
+export function startPveParty(
+  input: { readonly party: PveParty; readonly seed: string; readonly reserved: readonly PveActivityStack[] },
+  definition: PveActivityDefinition,
+): PvePartyCheckpoint {
+  validatePveActivityDefinition(definition);
+  requireValue(definition.location.mode === "trio", "location.mode", "modo incompatível");
+  const members = orderParty(input.party.map((character: PvePartyCharacter) => createMember(character, character.position, definition)));
+  return writePartyCheckpoint(initialState(members, input, definition), definition);
+}
+
+function advanceActivity(checkpoint: unknown, definition: PveActivityDefinition, input: PveActivityAdvance) {
   validatePveActivityDefinition(definition);
   const state = readCheckpoint(checkpoint, definition);
   integer(input.untilMs, "untilMs", state.processedMs);
@@ -666,18 +836,43 @@ export function advancePveActivity(
     state.phase = { kind: "ended", atMs: input.untilMs };
   }
   state.processedMs = batch.endedAtMs ?? input.untilMs;
-  return {
-    checkpoint: writeCheckpoint(state, definition),
-    resources: { ...state.resources },
-    level: state.character.level,
-    experience: batch.experience,
+  return { state, batch, rewards: {
     gold: batch.gold,
     loot: Array.from(batch.loot, ([itemId, quantity]) => ({ itemId, quantity })).toSorted((a, b) => (a.itemId < b.itemId ? -1 : 1)),
     equipmentGrants: [...batch.equipmentGrants],
     consumed: batch.potionsUsed === 0n ? [] : [{ itemId: definition.rules.potion.itemId, quantity: batch.potionsUsed }],
     endedAtMs: batch.endedAtMs,
-    ...(batch.endReason === undefined ? {} : { endReason: batch.endReason }),
     totals: { ...batch.totals },
-    lastEncounter: batch.lastEncounter,
+  } };
+}
+
+/** Processa os eventos em [processedMs, untilMs). Não altera o checkpoint recebido. */
+export function advancePveActivity(checkpoint: unknown, definition: PveActivityDefinition, input: PveActivityAdvance): PveActivityBatch {
+  requireValue(definition.location.mode === "solo", "location.mode", "modo incompatível");
+  const { state, batch, rewards } = advanceActivity(checkpoint, definition, input);
+  const [member] = state.members;
+  const { endReason, lastEncounter } = batch;
+  requireValue(endReason !== "defeat-limit" && lastEncounter?.input.mode !== "pve-trio", "batch", "modo incompatível");
+  return {
+    ...rewards, checkpoint: writeCheckpoint(state, definition),
+    resources: { ...member.resources }, level: member.character.level, experience: batch.experience,
+    ...(endReason === undefined ? {} : { endReason }),
+    lastEncounter: lastEncounter === null ? null : { ...lastEncounter, input: lastEncounter.input },
+  };
+}
+
+export function advancePveParty(checkpoint: unknown, definition: PveActivityDefinition, input: PveActivityAdvance): PvePartyBatch {
+  requireValue(definition.location.mode === "trio", "location.mode", "modo incompatível");
+  const { state, batch, rewards } = advanceActivity(checkpoint, definition, input);
+  const { endReason, lastEncounter } = batch;
+  requireValue((endReason === undefined || endReason === "defeat-limit") && lastEncounter?.input.mode !== "pve-solo",
+    "batch", "modo incompatível");
+  return {
+    ...rewards, checkpoint: writePartyCheckpoint(state, definition),
+    members: state.members.map(({ character, resources }) => ({
+      characterId: character.id, resources: { ...resources }, level: character.level, experience: batch.experience,
+    })),
+    ...(endReason === undefined ? {} : { endReason }),
+    lastEncounter: lastEncounter === null ? null : { ...lastEncounter, input: lastEncounter.input },
   };
 }

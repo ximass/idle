@@ -2,7 +2,7 @@ import {
   type Account, account, type Activity, activity as activitySchema, type ActivityResult, attributeAllocationRequest,
   type Character, characterDetail, characterList, createCharacterRequest, type EncounterReplay, encounterReplay,
   type EquipmentInstance, equipRequest, type Inventory, inventory as inventorySchema, locationList, offlineReport,
-  type LiveActivityScene, type OfflineReport, session, startActivityRequest,
+  combatPosition, type LiveActivityScene, type OfflineReport, session, startActivityRequest, startTrioRequest,
 } from "@medieval-rpg/contracts";
 import type { Page, Route, WebSocketRoute } from "@playwright/test";
 
@@ -84,6 +84,7 @@ export interface MockState {
   presenceSocket?: WebSocketRoute;
   /** Itens aceitos como reserva na localidade de teste. */
   reservableItems?: string[];
+  trioLocation?: boolean;
 }
 
 export const emptyResult: ActivityResult = {
@@ -210,7 +211,7 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
       } else socket.close({ code: 1008 });
     });
   });
-  await page.route("**/api/**", async (route) => {
+  await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname.replace(/^\/api/, "");
@@ -232,7 +233,10 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
     if (method === "GET" && path === "/characters") return json(route, 200, state.characters);
 
     if (method === "GET" && path === "/activities/locations") {
-      return json(route, 200, locationList.parse([{ id: "green-fields", mode: "solo", minimumLevel: 1, reservableItems: state.reservableItems ?? ["minor-health-potion"] }]));
+      return json(route, 200, locationList.parse([
+        { id: "green-fields", mode: "solo", minimumLevel: 1, reservableItems: state.reservableItems ?? ["minor-health-potion"] },
+        ...(state.trioLocation ? [{ id: "green-fields-trio", mode: "trio", minimumLevel: 1, reservableItems: ["minor-health-potion"] }] : []),
+      ]));
     }
     if (method === "GET" && path === "/activities/report") {
       const since = url.searchParams.get("since") ?? new Date().toISOString();
@@ -263,6 +267,20 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
       };
       return json(route, 201, started);
     }
+    if (method === "POST" && path === "/activities/trio" && state.trioLocation) {
+      const body = startTrioRequest.parse(request.postDataJSON());
+      const party = combatPosition.options.map((position) => ({
+        characterId: body.formation[position], position, result: emptyResult,
+      }));
+      const started = activitySchema.parse({
+        ...runningActivity(body.formation.front, 0),
+        id: `019ad101-0000-7000-8000-${String(state.activities.length).padStart(12, "0")}`,
+        runnerId: "pve-trio:green-fields-trio:pve-activity-0.1.0-experimental.7",
+        locationId: body.locationId, expiresAt: new Date(Date.now() + 12 * hourMs).toISOString(), party,
+      });
+      state.activities.push(...party.map(({ characterId, result }) => ({ ...started, characterId, result })));
+      return json(route, 201, started);
+    }
     const activityPath = path.match(/^\/activities\/([^/]+)(\/stop|\/replay|\/scene)?$/);
     if (activityPath) {
       const [, activityId, action] = activityPath;
@@ -277,7 +295,8 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
       }
       if (method === "POST" && action === "/stop") {
         const stopped: Activity = { ...current, stopMs: current.processedMs, finishedAt: new Date().toISOString(), endReason: "stopped" };
-        state.activities = state.activities.map((entry) => (entry.id === current.id ? stopped : entry));
+        state.activities = state.activities.map((entry) => entry.id === current.id
+          ? { ...stopped, characterId: entry.characterId, result: entry.result } : entry);
         return json(route, 200, stopped);
       }
       if (method === "GET" && action === undefined) return json(route, 200, current);

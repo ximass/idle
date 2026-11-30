@@ -16,6 +16,11 @@ test("habilidades: catálogo, aprendizado e prioridade da configuração", async
       { id: "fireball", name: "Bola de Fogo", kind: "active", specializationId: "fire", requiredLevel: 1, rank: 0,
         allowedWeaponIds: ["apprentice-staff"] },
       { id: "arcane-barrier", name: "Barreira Arcana", kind: "active", specializationId: "arcane", requiredLevel: 1, rank: 1 },
+      { id: "combustion", name: "Combustão", kind: "passive", specializationId: "fire", requiredLevel: 1, rank: 1 },
+      { id: "arcane-flow", name: "Fluxo Arcano", kind: "passive", specializationId: "arcane", requiredLevel: 1, rank: 1 },
+      { id: "ice-armor", name: "Armadura de Gelo", kind: "passive", specializationId: "ice", requiredLevel: 1, rank: 1 },
+      { id: "meteor", name: "Meteoro", kind: "ultimate", specializationId: "fire", requiredLevel: 7, rank: 1 },
+      { id: "blizzard", name: "Nevasca", kind: "ultimate", specializationId: "ice", requiredLevel: 7, rank: 1 },
     ],
   };
   const builds: Record<"pve" | "pvp", CharacterBuild> = {
@@ -38,13 +43,17 @@ test("habilidades: catálogo, aprendizado e prioridade da configuração", async
   await page.route(`${path}/builds/pve`, (route) => {
     const payload = skillLoadoutRequest.parse(route.request().postDataJSON());
     expect(payload).toEqual({
-      revision: 1, passives: [],
+      revision: 1, passives: ["combustion", "arcane-flow"],
       actions: [
         { skillId: "fireball", condition: { kind: "self-hp-below", thresholdBps: 4250 } },
         { skillId: "arcane-barrier", condition: { kind: "always" } },
+        { skillId: "meteor", condition: { kind: "always" } },
       ],
     });
-    builds.pve = { ...builds.pve, revision: 2, actions: payload.actions.map((action) => ({ ...action, rank: 1 })) };
+    builds.pve = {
+      ...builds.pve, revision: 2, actions: payload.actions.map((action) => ({ ...action, rank: 1 })),
+      passives: payload.passives.map((skillId) => ({ skillId, rank: 1 })),
+    };
     return route.fulfill({ json: builds.pve });
   });
 
@@ -71,7 +80,12 @@ test("habilidades: catálogo, aprendizado e prioridade da configuração", async
   await panel.getByRole("button", { name: "Editar configuração PvE" }).click();
   const editor = page.getByRole("dialog", { name: "Editar configuração PvE" });
   await expectAdaptiveDialog(page, editor);
-  await editor.getByRole("checkbox", { name: "Bola de Fogo" }).check();
+  await editor.getByRole("checkbox", { name: "Bola de Fogo", exact: true }).check();
+  await editor.getByRole("checkbox", { name: "Combustão" }).check();
+  await editor.getByRole("checkbox", { name: "Fluxo Arcano" }).check();
+  await expect(editor.getByRole("checkbox", { name: "Armadura de Gelo" })).toBeDisabled();
+  await editor.getByRole("checkbox", { name: "Meteoro" }).check();
+  await expect(editor.getByRole("checkbox", { name: "Nevasca" })).toBeDisabled();
   await editor.getByRole("button", { name: "Aumentar prioridade de Bola de Fogo" }).click();
   await editor.getByLabel("Condição de uso").first().selectOption("self-hp-below");
   await editor.getByLabel("Limite de vida (%)").fill("42.5");
@@ -81,6 +95,8 @@ test("habilidades: catálogo, aprendizado e prioridade da configuração", async
   const priority = panel.getByRole("list", { name: "Prioridade das ações" });
   await expect(priority.getByRole("listitem").first()).toContainText("Bola de Fogo");
   await expect(priority.getByText("Vida própria abaixo de 42,5%")).toBeVisible();
+  await expect(priority.getByText("Meteoro", { exact: true })).toBeVisible();
+  await expect(panel.getByText(/Passivas Combustão, Fluxo Arcano/)).toBeVisible();
   await panel.getByRole("button", { name: "PvP", exact: true }).click();
   await expect(panel.getByText("Nenhuma habilidade equipada no PvP.")).toBeVisible();
   await expectNoHorizontalOverflow(page);

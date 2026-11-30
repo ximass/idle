@@ -1,17 +1,21 @@
+import type { VersionRef } from "@medieval-rpg/game-types";
 import { performance } from "node:perf_hooks";
 import { parseArgs } from "node:util";
 import { calibrationScenarioIds } from "./calibration.js";
 import { formatCsv } from "./csv.js";
 import { runExperiment } from "./experiment.js";
-import { availableVersions, createScenario, mvpTrioScenario, scenarioIds, soloReferenceScenarioIds } from "./scenarios.js";
+import {
+  availableVersions, createScenario, mvpBuildScenarioIds, mvpBuildVersions, mvpStarterScenarioIds,
+  mvpStarterVersions, mvpTrioScenario, scenarioIds, soloReferenceScenarioIds,
+} from "./scenarios.js";
 
 const defaults = { scenario: "pve-solo", seed: "m1-simulator", runs: "1", format: "json" };
 
+function describeVersion({ engineVersion, contentVersion, schemaVersion }: VersionRef): string {
+  return `  motor ${engineVersion} · conteúdo ${contentVersion} · schema ${schemaVersion}`;
+}
+
 function usage(): string {
-  const versions = availableVersions.map(
-    ({ engineVersion, contentVersion, schemaVersion }) =>
-      `  motor ${engineVersion} · conteúdo ${contentVersion} · schema ${schemaVersion}`,
-  );
   return [
     "Simulador de combate medieval",
     "",
@@ -26,13 +30,21 @@ function usage(): string {
     "  --benchmark                Medir tempo real, throughput e pico de RSS",
     "  -h, --help                 Mostrar esta ajuda",
     "",
-    "Combinações compatíveis, em ordem de preferência automática",
-    ...versions,
+    "Combinações dos cenários principais, em ordem de preferência automática",
+    ...availableVersions.map(describeVersion),
     "",
     "Cenários de calibração (motor com habilidades)",
     ...calibrationScenarioIds.map((id) => `  ${id}`),
     `  ${mvpTrioScenario.id} (conteúdo ${mvpTrioScenario.versions.contentVersion})`,
     ...soloReferenceScenarioIds.map((id) => `  ${id}`),
+    "",
+    "Cenários pve-mvp-build-* (a primeira combinação é o padrão)",
+    ...mvpBuildVersions.map(describeVersion),
+    ...mvpBuildScenarioIds.map((id) => `  ${id}`),
+    "",
+    "Cenários pve-mvp-starter-*",
+    describeVersion(mvpStarterVersions),
+    ...mvpStarterScenarioIds.map((id) => `  ${id}`),
     "",
   ].join("\n");
 }

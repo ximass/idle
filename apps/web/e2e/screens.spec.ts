@@ -26,16 +26,21 @@ test("acesso: entrar e criar conta", async ({ page }) => {
   await page.getByLabel("Senha", { exact: true }).fill("uma frase longa de acesso");
   await page.getByRole("button", { name: "Criar conta" }).last().click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "Sua equipe começa aqui" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(page.getByRole("main")).toHaveText("");
   await expectNoHorizontalOverflow(page);
   await capture(page, "03-inicio-vazio");
+  await openPrimaryNav(page, "Expedições");
+  await expect(page.getByRole("heading", { name: "Sua equipe começa aqui" })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "03-expedicoes-vazias");
 });
 
-test("início com expedições e expansão da equipe", async ({ page }) => {
+test("expedições e expansão da equipe", async ({ page }) => {
   const state = populatedState();
   state.activities = [runningActivity(ids.warrior, 0)];
   await mockApi(page, state);
-  await page.goto("/");
+  await page.goto("/expedicoes");
   const expeditions = page.getByRole("region", { name: "Expedições" });
   await expect(expeditions.getByRole("link", { name: "Ver expedição de Aldric Pedraferro" })).toBeVisible();
   await expect(expeditions.getByRole("button", { name: "Iniciar atividade de Lyra" })).toBeVisible();
@@ -51,7 +56,7 @@ test("início com expedições e expansão da equipe", async ({ page }) => {
     await expect(summary).toBeHidden();
   }
   await expectNoHorizontalOverflow(page);
-  await capture(page, "04-inicio");
+  await capture(page, "04-expedicoes");
 
   const expand = page.getByRole("button", { name: "Expandir equipe" });
   await expand.click();
@@ -85,6 +90,9 @@ test("início com expedições e expansão da equipe", async ({ page }) => {
   await expect(team).toBeHidden();
   await expect(page).toHaveURL(new RegExp(`/equipe/${ids.warrior}$`));
   await expect(page.getByRole("heading", { name: "Aldric Pedraferro" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Atributos/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Atividade" })).toHaveCount(0);
+  await expect(page.getByRole("figure", { name: "Campo de batalha" })).toHaveCount(0);
 });
 
 test("recrutar personagem", async ({ page }) => {
@@ -228,8 +236,31 @@ test("menu Mais e saída da conta", async ({ page }) => {
 });
 
 test("navegação principal", async ({ page }) => {
-  await mockApi(page, populatedState());
+  const state = populatedState();
+  state.activities = [runningActivity(ids.warrior, 0), {
+    ...runningActivity(ids.mage, 0), finishedAt: new Date().toISOString(), endReason: "death",
+  }];
+  await mockApi(page, state);
   await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Principal" });
+  const expeditionNav = nav.getByRole("link", { name: "Expedições" });
+  const main = page.getByRole("main");
+  await expect(main).toHaveText("");
+  await openPrimaryNav(page, "Expedições");
+  await expect(page).toHaveURL(/\/expedicoes$/);
+  await expect(expeditionNav).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "Ver expedição de Aldric Pedraferro" }).click();
+  await expect(page).toHaveURL(new RegExp(`/expedicoes/${ids.warrior}$`));
+  await expect(expeditionNav).toHaveAttribute("aria-current", "page");
+  await expect(main.getByRole("figure", { name: "Campo de batalha" })).toBeVisible();
+  await expect(main.getByRole("tab")).toHaveCount(0);
+  await main.getByRole("link", { name: "Expedições" }).click();
+  await page.getByRole("link", { name: "Ver expedição de Lyra" }).click();
+  await expect(page).toHaveURL(new RegExp(`/expedicoes/${ids.mage}$`));
+  await expect(main.getByRole("heading", { name: "Última atividade" })).toBeVisible();
+  await expect(main.getByRole("radio", { name: /Campos Verdes/ })).toBeChecked();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "14-expedicao-encerrada");
   await openPrimaryNav(page, "Equipe");
   await expect(page).toHaveURL(/\/equipe$/);
   await expectNoHorizontalOverflow(page);

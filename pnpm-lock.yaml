@@ -91,6 +91,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@esotericsoftware/spine-phaser-v4':
+        specifier: 4.3.13
+        version: 4.3.13(phaser@4.2.1)
       '@fontsource-variable/grenze-gotisch':
         specifier: 5.3.0
         version: 5.3.0
@@ -735,6 +738,20 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@esotericsoftware/spine-canvas@4.3.13':
+    resolution: {integrity: sha512-L4iIkYUAYJxnzBfNqZTs5Be2HifgvaN2f/KM3aopIG0tbQYQQdAcgbjf5HsvwKgM65studN+/9gGIX3QoRLDIA==}
+
+  '@esotericsoftware/spine-core@4.3.13':
+    resolution: {integrity: sha512-iGs/40qOWSQYicABebDzFSwFOS1Nsm0dCCS8sGqbpVuThRKdLYeI1cVJpmATSpEmtcetEABTmh97NoBnt7XLDw==}
+
+  '@esotericsoftware/spine-phaser-v4@4.3.13':
+    resolution: {integrity: sha512-t5hODd0yEv1XFmrs5z/4gnG9XN/Q3T4rHClRtStQn69Z1K6+Cn/1Fx74L9EelIjivLvC3vFD5O9wINLPhHxFpA==}
+    peerDependencies:
+      phaser: ^4.2.1
+
+  '@esotericsoftware/spine-webgl@4.3.13':
+    resolution: {integrity: sha512-VdMtDU03HcoUfLlt0FXBzSvh53nLS7Hej0ibJ3kCuDf5hftAsDAiwZhhS6Ze+5nDCGrkNzPmssZcT+96FoOjIQ==}
 
   '@fastify/ajv-compiler@4.0.8':
     resolution: {integrity: sha512-xYcAFYoyP/NELMgj6I7LmMAmiqeXMal0wsM2SgueN9OyMr6bVKHomO9OxuStC7bIAEl4Z3JXBbDPwpXRp59NPQ==}
@@ -2771,6 +2788,23 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@esotericsoftware/spine-canvas@4.3.13':
+    dependencies:
+      '@esotericsoftware/spine-core': 4.3.13
+
+  '@esotericsoftware/spine-core@4.3.13': {}
+
+  '@esotericsoftware/spine-phaser-v4@4.3.13(phaser@4.2.1)':
+    dependencies:
+      '@esotericsoftware/spine-canvas': 4.3.13
+      '@esotericsoftware/spine-core': 4.3.13
+      '@esotericsoftware/spine-webgl': 4.3.13
+      phaser: 4.2.1
+
+  '@esotericsoftware/spine-webgl@4.3.13':
+    dependencies:
+      '@esotericsoftware/spine-core': 4.3.13
 
   '@fastify/ajv-compiler@4.0.8':
     dependencies:

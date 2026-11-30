@@ -39,18 +39,20 @@ onMounted(async () => {
 });
 
 const character = computed(() => roster.find(props.id));
+const trio = computed(() => replay.value?.combatants.filter(({ side }) => side === "player").length === 3);
 const outcomeText = computed(() => {
   const outcome = replay.value?.outcome;
   if (outcome === "victory") return "Vitória";
   if (outcome === "defeat") return "Derrota";
-  return "Empate no tempo limite";
+  return trio.value ? "Empate" : "Empate no tempo limite";
 });
 const monster = computed(() => monsterNames[replay.value?.monsterId ?? ""] ?? replay.value?.monsterId ?? "");
 const finalFrame = computed(() => (replay.value === null ? null : frameAt(replay.value, replay.value.durationMs)));
 
 function nameOf(id: string): string {
   const combatant = replay.value?.combatants.find((entry) => entry.id === id);
-  if (combatant?.side === "player") return character.value?.name ?? (combatant.classId ? classPresentation[combatant.classId].name : "Personagem");
+  if (combatant?.side === "player") return roster.find(id)?.name ?? (combatant.classId ? classPresentation[combatant.classId].name : "Personagem");
+  if (combatant?.monsterId) return monsterNames[combatant.monsterId] ?? combatant.monsterId;
   return monster.value;
 }
 
@@ -89,11 +91,11 @@ function onEnd(): void {
 <template>
   <div class="mx-auto max-w-3xl">
     <RouterLink
-      :to="{ name: 'character', params: { id: props.id } }"
+      :to="{ name: 'expedition', params: { id: props.id } }"
       class="inline-flex min-h-11 items-center gap-1 font-bold text-ash hover:text-bone"
     >
       <PixelIcon name="back" />
-      {{ character?.name ?? "Personagem" }}
+      Voltar à expedição
     </RouterLink>
 
     <p v-if="failure" role="alert" class="mt-4 text-ember">{{ failure }}</p>
@@ -105,7 +107,7 @@ function onEnd(): void {
 
     <template v-else>
       <header class="mt-3">
-        <h2 class="text-title">{{ character?.name ?? "Personagem" }} contra {{ monster }}</h2>
+        <h2 class="text-title">{{ trio ? "Combate em trio" : `${character?.name ?? "Personagem"} contra ${monster}` }}</h2>
         <p class="text-ash">
           Encontro {{ replay.encounterIndex + 1 }}, aos {{ formatDuration(replay.startedAtMs) }} de atividade.
           Duração de {{ (replay.durationMs / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) }} s.

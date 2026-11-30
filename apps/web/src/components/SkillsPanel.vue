@@ -13,6 +13,7 @@ import { useActivitiesStore } from "../stores/activities";
 import { useSessionStore } from "../stores/session";
 import AdaptiveDialog from "./AdaptiveDialog.vue";
 import PixelIcon from "./PixelIcon.vue";
+import PointResetButton from "./PointResetButton.vue";
 
 const props = defineProps<{ character: Character }>();
 const session = useSessionStore();
@@ -151,6 +152,12 @@ function reloadBuild(): void {
   mutationFailure.value = null;
   void load();
 }
+
+function onReset(): void {
+  mutationFailure.value = null;
+  announcement.value = "Pontos de habilidades devolvidos.";
+  void load();
+}
 </script>
 
 <template>
@@ -198,6 +205,11 @@ function reloadBuild(): void {
             </button>
           </li>
         </ul>
+        <div v-if="progress.skills.some(({ rank }) => rank > 0)" class="mt-4">
+          <PointResetButton
+            :character-id="character.id" kind="skills" :disabled="pending || loading" @completed="onReset"
+          />
+        </div>
       </section>
 
       <section aria-labelledby="combat-build-title" class="build-summary pixel-frame p-4">

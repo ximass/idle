@@ -1,5 +1,5 @@
 import {
-  type Activity, activity as activitySchema, activityList, type Location, locationList, offlineReport, type OfflineReport,
+  type Activity, activity as activitySchema, activityList, type Location, locationList, offlineReport, type OfflineReport, type TrioFormation,
 } from "@medieval-rpg/contracts";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
@@ -60,15 +60,32 @@ export const useActivitiesStore = defineStore("activities", () => {
   const loaded = ref(false);
   let reportBaseline: string | null = null;
 
-  const active = computed(() => [...byCharacter.value.values()].filter((entry) => entry.finishedAt === null));
+  const active = computed(() => [...new Map([...byCharacter.value.values()]
+    .filter((entry) => entry.finishedAt === null).map((entry) => [entry.id, entry])).values()]);
 
   function isActive(characterId: string): boolean {
     return byCharacter.value.get(characterId)?.finishedAt === null;
   }
 
-  function remember(entry: Activity): void {
+  function indexActivity(target: Map<string, Activity>, entry: Activity): void {
+    if (entry.party === undefined) {
+      target.set(entry.characterId, entry);
+      return;
+    }
+    for (const { characterId, result } of entry.party) {
+      target.set(characterId, { ...entry, characterId, result });
+    }
+  }
+
+  function remember(entry: Activity, started = false): void {
     const next = new Map(byCharacter.value);
-    next.set(entry.characterId, entry);
+    // Encerrar uma atividade histórica não deve substituir uma atividade mais nova do personagem.
+    const updates = new Map<string, Activity>();
+    indexActivity(updates, entry);
+    for (const [id, update] of updates) {
+      const known = next.get(id);
+      if (known === undefined || known.id === update.id || (started && update.startedAt >= known.startedAt)) next.set(id, update);
+    }
     byCharacter.value = next;
   }
 
@@ -83,10 +100,28 @@ export const useActivitiesStore = defineStore("activities", () => {
   async function sync(): Promise<void> {
     syncing.value = true;
     try {
+      const before = byCharacter.value;
       const latest = await request("/activities/latest", activityList, { token: session.token });
-      const reconciled = await Promise.all(latest.map((entry) => entry.finishedAt !== null ? entry
-        : request(`/activities/${entry.id}`, activitySchema, { token: session.token })));
-      byCharacter.value = new Map(reconciled.map((entry) => [entry.characterId, entry]));
+      const open = new Map(latest.filter((entry) => entry.finishedAt === null).map((entry) => [entry.id, entry]));
+      const reconciled = await Promise.all([...open.keys()].map((id) =>
+        request(`/activities/${id}`, activitySchema, { token: session.token })));
+      const next = new Map(latest.map((entry) => [entry.characterId, entry]));
+      for (const entry of reconciled) {
+        const updates = new Map<string, Activity>();
+        indexActivity(updates, entry);
+        for (const [id, update] of updates) if (next.get(id)?.id === update.id) next.set(id, update);
+      }
+      // Um início confirmado durante a consulta tem precedência sobre a lista lida antes dele.
+      for (const [id, known] of byCharacter.value) {
+        if (before.get(id) === known) continue;
+        const fetched = next.get(id);
+        if (!fetched || (known.id !== fetched.id && known.startedAt >= fetched.startedAt) ||
+          (known.id === fetched.id && known.finishedAt !== null && fetched.finishedAt === null)) next.set(id, known);
+      }
+      for (const [id, removed] of before) {
+        if (!byCharacter.value.has(id) && next.get(id)?.id === removed.id) next.delete(id);
+      }
+      byCharacter.value = next;
       loaded.value = true;
       await Promise.all([useRosterStore().load(), useInventoryStore().load()]);
     } finally {
@@ -100,8 +135,20 @@ export const useActivitiesStore = defineStore("activities", () => {
     const started = await request("/activities", activitySchema, {
       method: "POST", body: { characterId, locationId, reserved }, token: session.token, idempotencyKey,
     });
-    remember(started);
+    remember(started, true);
     await useInventoryStore().load();
+    return started;
+  }
+
+  async function startTrio(
+    formation: TrioFormation, locationId: string, reserved: readonly ReservedItem[], idempotencyKey: string,
+  ): Promise<Activity> {
+    const started = await request("/activities/trio", activitySchema, {
+      method: "POST", body: { formation, locationId, reserved }, token: session.token, idempotencyKey,
+    });
+    remember(started, true);
+    // A sincronização da conta pode atualizar o inventário se esta consulta falhar.
+    void useInventoryStore().load().catch(() => undefined);
     return started;
   }
 
@@ -115,7 +162,10 @@ export const useActivitiesStore = defineStore("activities", () => {
     const outcomes: RenewalOutcome[] = [];
     for (const characterId of characterIds) {
       try {
-        await start(characterId, locationId, [], keys(characterId));
+        const previous = byCharacter.value.get(characterId);
+        const target = previous?.party === undefined && previous?.locationId &&
+          locations.value?.some((location) => location.id === previous.locationId && location.mode === "solo") ? previous.locationId : locationId;
+        await start(characterId, target, [], keys(characterId));
         outcomes.push({ characterId, ok: true, message: null });
       } catch (error) {
         outcomes.push({ characterId, ok: false, message: describeError(error) });
@@ -151,9 +201,21 @@ export const useActivitiesStore = defineStore("activities", () => {
     report.value = null;
   }
 
-  function forget(characterId: string): void {
+  async function forgetDismissedCharacter(characterId: string): Promise<void> {
+    const previous = byCharacter.value.get(characterId);
+    const activeTrio = previous?.party !== undefined && previous.finishedAt === null ? previous : undefined;
+    if (activeTrio !== undefined) {
+      const closed = await request(`/activities/${activeTrio.id}`, activitySchema, { token: session.token }).catch(() => null);
+      if (closed !== null && closed.finishedAt !== null) remember(closed);
+    }
     const next = new Map(byCharacter.value);
     next.delete(characterId);
+    // O DELETE encerra o trio mesmo se a leitura dos resultados ainda estiver indisponível.
+    if (activeTrio !== undefined) {
+      for (const [id, entry] of next) {
+        if (entry.id === activeTrio.id && entry.finishedAt === null) next.delete(id);
+      }
+    }
     byCharacter.value = next;
   }
 
@@ -167,6 +229,6 @@ export const useActivitiesStore = defineStore("activities", () => {
 
   return {
     byCharacter, locations, report, syncing, loaded, active, isActive,
-    loadLocations, sync, start, stop, renew, loadReport, acknowledgeReport, forget, reset,
+    loadLocations, sync, start, startTrio, stop, renew, loadReport, acknowledgeReport, forgetDismissedCharacter, reset,
   };
 });

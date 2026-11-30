@@ -13,6 +13,7 @@ export const settlementSummary = z.object({
   consumed: stacks,
   returned: stacks,
   level: z.int().positive().optional(),
+  members: z.array(z.object({ characterId: z.uuidv7(), experience: decimal, level: z.int().positive() })).length(3).optional(),
   totals: z.object({
     victories: z.int().nonnegative(), defeats: z.int().nonnegative(),
     draws: z.int().nonnegative(), interrupted: z.int().nonnegative(),
@@ -21,6 +22,15 @@ export const settlementSummary = z.object({
 });
 
 export type SettlementSummary = z.infer<typeof settlementSummary>;
+
+export function forCharacter(summary: SettlementSummary, characterId: string, includePartyAssets: boolean): SettlementSummary {
+  if (summary.members === undefined) return summary;
+  const member = summary.members.find((member) => member.characterId === characterId);
+  if (member === undefined) throw new Error("Personagem ausente na liquidação do trio.");
+  const { experience, level } = member;
+  return includePartyAssets ? { ...summary, experience, level }
+    : { experience, level, gold: 0n, loot: [], equipmentGrants: [], consumed: [], returned: [] };
+}
 
 /** Soma de liquidações, serializada com strings decimais. */
 export class ResultAccumulator {

@@ -30,18 +30,23 @@ const teamOpen = ref(false);
 const failure = ref<string | null>(null);
 
 interface NavItem {
-  readonly name: "home" | "team" | "inventory";
+  readonly name: "home" | "expeditions" | "team" | "inventory";
   readonly label: string;
   readonly icon: IconName;
 }
 
 const navItems: readonly NavItem[] = [
   { name: "home", label: "Início", icon: "keep" },
+  { name: "expeditions", label: "Expedições", icon: "sword" },
   { name: "team", label: "Equipe", icon: "party" },
   { name: "inventory", label: "Inventário", icon: "bag" },
 ];
 
-const section = computed(() => (route.name === "character" ? "team" : route.name));
+const section = computed(() => {
+  if (route.name === "character") return "team";
+  if (route.name === "expedition" || route.name === "replay") return "expeditions";
+  return route.name;
+});
 const title = computed(() => route.meta.title ?? "");
 
 /** Intervalo moderado de polling enquanto a página está visível (REST antes de WebSocket). */
@@ -306,7 +311,7 @@ onUnmounted(() => {
   inset: auto 0 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   padding-bottom: env(safe-area-inset-bottom);
   border-top: 1px solid var(--color-iron);
   background: var(--color-crypt);

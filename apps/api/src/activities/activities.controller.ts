@@ -1,4 +1,4 @@
-import { entityId as activityId, idempotencyKey, startActivityRequest } from "@medieval-rpg/contracts";
+import { entityId as activityId, idempotencyKey, startActivityRequest, startTrioRequest } from "@medieval-rpg/contracts";
 import { Body, Controller, Get, Header, Headers, HttpCode, Inject, Param, Post, Query, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import type { SessionPrincipal } from "../auth/auth.service.js";
@@ -18,6 +18,16 @@ export class ActivitiesController {
     const { characterId, locationId, reserved } = readInput(startActivityRequest, body);
     return this.activities.startAtLocation(account.id, {
       characterId, locationId,
+      reserved: reserved.map(({ itemId, quantity }) => ({ itemId, quantity: BigInt(quantity) })),
+      operationKey: readInput(idempotencyKey, key),
+    });
+  }
+
+  @Post("trio")
+  startTrio(@CurrentSession() { account }: SessionPrincipal, @Body() body: unknown, @Headers("idempotency-key") key: unknown) {
+    const { formation, locationId, reserved } = readInput(startTrioRequest, body);
+    return this.activities.startTrioAtLocation(account.id, {
+      formation, locationId,
       reserved: reserved.map(({ itemId, quantity }) => ({ itemId, quantity: BigInt(quantity) })),
       operationKey: readInput(idempotencyKey, key),
     });

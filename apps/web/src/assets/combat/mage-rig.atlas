@@ -1,0 +1,12 @@
+mage-rig.png
+size: 96,64
+filter: Nearest,Nearest
+pma: false
+body
+bounds: 2,2,39,56
+staff
+bounds: 43,2,25,56
+near-boot
+bounds: 70,2,11,12
+far-boot
+bounds: 83,2,9,10

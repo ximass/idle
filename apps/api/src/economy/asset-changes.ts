@@ -29,6 +29,22 @@ function updatedQuantity(current: bigint, change: bigint): bigint {
   return next;
 }
 
+export async function readGoldBalance(tx: DatabaseTransaction, accountId: string): Promise<bigint> {
+  const [wallet] = await tx.select({ balance: accountWallets.goldBalance })
+    .from(accountWallets).where(eq(accountWallets.accountId, accountId));
+  return wallet?.balance ?? 0n;
+}
+
+/** Registra o movimento na mesma transação que reservou a operação e bloqueou a conta. */
+export async function applyWalletDelta(
+  tx: DatabaseTransaction, accountId: string, operationId: string, amount: bigint,
+): Promise<void> {
+  const balanceAfter = updatedQuantity(await readGoldBalance(tx, accountId), amount);
+  await tx.insert(accountWallets).values({ accountId, goldBalance: balanceAfter })
+    .onConflictDoUpdate({ target: accountWallets.accountId, set: { goldBalance: balanceAfter } });
+  await tx.insert(walletTransactions).values({ operationId, amount, balanceAfter });
+}
+
 // O chamador pode gravar a liquidação na mesma transação, mantendo a chave estável entre tentativas.
 export function applyAssetChanges(tx: DatabaseTransaction, accountId: string, input: z.input<typeof assetChange>) {
   const { operationKey, reason, gold, stacks, equipmentGrants } = readInput(assetChange, input);
@@ -47,11 +63,7 @@ export function applyAssetChanges(tx: DatabaseTransaction, accountId: string, in
     if (operation.repeated) return operation;
 
     if (gold !== 0n) {
-      const [wallet] = await savepoint.select().from(accountWallets).where(eq(accountWallets.accountId, accountId));
-      const balanceAfter = updatedQuantity(wallet?.goldBalance ?? 0n, gold);
-      await savepoint.insert(accountWallets).values({ accountId, goldBalance: balanceAfter })
-        .onConflictDoUpdate({ target: accountWallets.accountId, set: { goldBalance: balanceAfter } });
-      await savepoint.insert(walletTransactions).values({ operationId: operation.id, amount: gold, balanceAfter });
+      await applyWalletDelta(savepoint, accountId, operation.id, gold);
     }
 
     for (const { itemId, quantity } of orderedStacks) {

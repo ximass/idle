@@ -1,12 +1,12 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { expeditionActivityRules, greenFields, verticalSliceActivityRules, verticalSliceContent, verticalSliceRules } from "@medieval-rpg/game-content";
-import { activity as activityDto, encounterReplay, liveActivityScene } from "@medieval-rpg/contracts";
+import { activity as activityDto, activityList, characterDetail, encounterReplay, liveActivityScene, offlineReport } from "@medieval-rpg/contracts";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
 import { ActivitiesService } from "../src/activities/activities.service.js";
 import { InvalidEncounterInputError } from "../src/activities/pve-encounter-input.js";
-import { createPveRunner, greenFieldsExpeditionRunner, greenFieldsRunner } from "../src/activities/pve-runner.js";
+import { createPveRunner, greenFieldsExpeditionRunner, greenFieldsPartyRunner, greenFieldsRunner } from "../src/activities/pve-runner.js";
 import { createApp } from "../src/app.js";
 import { DatabaseService } from "../src/db/database.service.js";
 import { activityDurationMs } from "../src/db/schema.js";
@@ -27,6 +27,7 @@ const characterSchema = z.object({
   attributes: z.object({ secondaryStats: z.object({ maxHp: z.int(), physicalDefense: z.int() }) }),
 });
 let now = epoch;
+let authAddress = 1;
 let app: Awaited<ReturnType<typeof createApp>> | undefined;
 
 const brutalBoar = createPveRunner({
@@ -54,10 +55,11 @@ function api() {
 }
 
 async function newAccount() {
+  const remoteAddress = `127.0.0.${authAddress++}`;
   const payload = { email: `${randomUUID()}@example.test`, password: randomBytes(18).toString("base64url") };
-  const register = await api().inject({ method: "POST", url: "/auth/register", payload });
+  const register = await api().inject({ method: "POST", url: "/auth/register", payload, remoteAddress });
   expect(register.statusCode).toBe(201);
-  const login = await api().inject({ method: "POST", url: "/auth/login", payload });
+  const login = await api().inject({ method: "POST", url: "/auth/login", payload, remoteAddress });
   const { accessToken } = z.object({ accessToken: z.string() }).parse(login.json());
   return { id: idSchema.parse(register.json()).id, headers: { authorization: `Bearer ${accessToken}` } };
 }
@@ -109,7 +111,7 @@ async function stored(id: string) {
 
 beforeAll(async () => {
   await migrateTestDatabase(url);
-  app = await createApp(url, { runners: [greenFieldsRunner, brutalBoar, timeoutRunner], now: () => now });
+  app = await createApp(url, { runners: [greenFieldsRunner, greenFieldsPartyRunner, brutalBoar, timeoutRunner], now: () => now });
   await app.init();
 }, 10_000);
 
@@ -401,3 +403,143 @@ test("a cena acompanha o encontro aberto, respeita o corte e não liquida cada c
   await api().inject({ method: "POST", url: `/activities/${started.id}/stop`, headers: owner.headers });
   expect(await observe()).toEqual({ phase: "finished" });
 });
+
+function startTrio(owner: Owner, payload: object, key = randomUUID()) {
+  return api().inject({ method: "POST", url: "/activities/trio", headers: { ...owner.headers, "idempotency-key": key }, payload });
+}
+
+async function trioOf(owner: Owner) {
+  const front = await newCharacter(owner, "rogue", 1);
+  const middle = await newCharacter(owner, "mage", 2);
+  const rear = await newCharacter(owner, "archer", 3);
+  await pool.query("update game.characters set level = 8, experience = 7000 where account_id = $1", [owner.id]);
+  await pool.query("update game.characters set level = 9, experience = 10200 where id = $1", [middle]);
+  return { front, middle, rear };
+}
+
+test("valida a formação e não reserva personagens nem poções quando um integrante está ocupado", async () => {
+  const owner = await newAccount();
+  const formation = await trioOf(owner);
+  const outsider = await newAccount();
+  const other = await newCharacter(outsider);
+  const locationId = "green-fields-trio";
+  await grant(owner.id, { stacks: [{ itemId: potion, quantity: 3n }] });
+
+  expect((await startTrio(owner, { locationId, formation: { front: formation.front, rear: formation.rear } })).statusCode).toBe(400);
+  expect((await startTrio(owner, { locationId, formation: { ...formation, middle: formation.front } })).statusCode).toBe(400);
+  expect((await startTrio(owner, { locationId, formation: { ...formation, middle: other } })).statusCode).toBe(404);
+  expect((await startTrio(owner, { locationId: "green-fields", formation })).statusCode).toBe(404);
+  expect((await startActivity(owner, { locationId, characterId: formation.front })).statusCode).toBe(404);
+
+  const solo = await startActivity(owner, { characterId: formation.middle, locationId: "green-fields" });
+  expect(solo.statusCode).toBe(201);
+  expect((await startTrio(owner, { locationId, formation, reserved: [{ itemId: potion, quantity: "3" }] })).statusCode).toBe(409);
+  const active = activityList.parse((await api().inject({ method: "GET", url: "/activities", headers: owner.headers })).json());
+  expect(active.map(({ characterId }) => characterId)).toEqual([formation.middle]);
+  expect((await inventoryOf(owner)).stacks.find(({ itemId }) => itemId === potion)?.quantity).toBe("3");
+});
+
+test("liquida o trio uma vez, preserva formações no replay e encerra os três ao alterar a build PvE", async () => {
+  const owner = await newAccount();
+  const formation = await trioOf(owner);
+  await grant(owner.id, {
+    stacks: [{ itemId: potion, quantity: 3n }], equipmentGrants: ["training-boots", "training-boots", "training-boots"],
+  });
+  const boots = (await inventoryOf(owner)).equipment;
+  for (const [index, characterId] of Object.values(formation).entries()) {
+    const item = boots[index];
+    if (item === undefined) throw new Error("Botas de referência ausentes.");
+    const equipped = await api().inject({ method: "PUT", url: `/characters/${characterId}/equipment/feet`,
+      headers: { ...owner.headers, "idempotency-key": randomUUID() }, payload: { equipmentId: item.id } });
+    expect(equipped.statusCode).toBe(204);
+  }
+  const mage = `/characters/${formation.middle}`;
+  const change = (path: string, payload: object) =>
+    api().inject({ method: "PUT", url: `${mage}/${path}`, headers: owner.headers, payload });
+  expect((await change("skills/fireball", { rank: 1 })).statusCode).toBe(200);
+  const build = { actions: [{ skillId: "fireball", condition: { kind: "always" } }], passives: [] };
+  const saveBuild = async (mode: "pve" | "pvp") => {
+    const detail = characterDetail.parse((await api().inject({ method: "GET", url: mage, headers: owner.headers })).json());
+    const current = detail.builds.find((entry) => entry.mode === mode);
+    if (current === undefined) throw new Error("Build de referência ausente.");
+    return change(`builds/${mode}`, { ...build, revision: current.revision });
+  };
+  const body = { locationId: "green-fields-trio", formation, reserved: [{ itemId: potion, quantity: "3" }] };
+  const key = randomUUID();
+  const [response, repeated] = await Promise.all([startTrio(owner, body, key), startTrio(owner, body, key)]);
+  expect([response.statusCode, repeated.statusCode]).toEqual([201, 201]);
+  const initial = activityDto.parse(response.json());
+  expect(activityDto.parse(repeated.json()).id).toBe(initial.id);
+  expect(initial.party?.map(({ characterId, position }) => [position, characterId])).toEqual(Object.entries(formation));
+  expect(initial.expiresAt).toBe(new Date(epoch + 43_200_000).toISOString());
+  expect((await startTrio(owner, { ...body, formation: { ...formation, front: formation.rear, rear: formation.front } }, key)).statusCode).toBe(409);
+
+  now += 90_000;
+  const reconcile = () => api().inject({ method: "GET", url: `/activities/${initial.id}`, headers: owner.headers });
+  const [first, parallel] = await Promise.all([reconcile(), reconcile()]);
+  const result = activityDto.parse(first.json());
+  expect(activityDto.parse(parallel.json()).result).toEqual(result.result);
+  expect(result.result.victories).toBeGreaterThan(0);
+  const replayResponse = await api().inject({ method: "GET", url: `/activities/${initial.id}/replay`, headers: owner.headers });
+  const replay = encounterReplay.parse(replayResponse.json());
+  expect(replay.combatants).toHaveLength(6);
+  expect(replay.combatants.filter(({ side }) => side === "player").map(({ id, position, equipmentAppearance }) => ({
+    id, position, equipped: equipmentAppearance?.some(({ slot, definitionId }) => slot === "feet" && definitionId === "training-boots"),
+  }))).toEqual(Object.entries(formation).map(([position, id]) => ({ id, position, equipped: true })));
+
+  expect((await saveBuild("pvp")).statusCode).toBe(200);
+  expect(activityDto.parse((await reconcile()).json()).finishedAt).toBeNull();
+  now += 1;
+  expect((await saveBuild("pve")).statusCode).toBe(200);
+  const stopped = activityDto.parse((await reconcile()).json());
+  expect(stopped).toMatchObject({ endReason: "stopped", stopMs: now - epoch });
+  expect(stopped.finishedAt).not.toBeNull();
+  expect((await pool.query("select count(*)::int as count from game.activity_participants where activity_id = $1 and released_at is not null",
+    [initial.id])).rows).toEqual([{ count: 3 }]);
+  for (const member of stopped.party ?? []) {
+    const startXp = member.characterId === formation.middle ? 10_200n : 7_000n;
+    expect(BigInt((await characterOf(owner, member.characterId)).experience)).toBe(startXp + BigInt(member.result.experience));
+  }
+  expect((await inventoryOf(owner)).gold).toBe(stopped.result.gold);
+  expect((await inventoryOf(owner)).stacks.find(({ itemId }) => itemId === potion)?.quantity ?? "0").toBe(
+    String(BigInt(stopped.result.returned.find(({ itemId }) => itemId === potion)?.quantity ?? "0") +
+      BigInt(stopped.result.loot.find(({ itemId }) => itemId === potion)?.quantity ?? "0")),
+  );
+
+  now += 1;
+  const reportResponse = await api().inject({ method: "GET",
+    url: `/activities/report?since=${encodeURIComponent(new Date(epoch).toISOString())}`, headers: owner.headers });
+  const report = offlineReport.parse(reportResponse.json());
+  expect(report.characters.map(({ gold, level }) => [gold, level]).toSorted()).toEqual([["0", 8], ["0", 8], ["0", 9]]);
+  expect(report.parties).toEqual([expect.objectContaining({ activityId: initial.id, gold: stopped.result.gold, finished: true })]);
+
+  const renewed = await startTrio(owner, { ...body, reserved: [] });
+  expect(renewed.statusCode).toBe(201);
+  const second = activityDto.parse(renewed.json());
+  expect(second.id).not.toBe(initial.id);
+  expect(second.party?.map(({ characterId }) => characterId)).toEqual(Object.values(formation));
+  expect((await stored(second.id)).checkpoint).toMatchObject({ members: expect.arrayContaining([
+    expect.objectContaining({ character: expect.objectContaining({
+      id: formation.middle, skillLoadout: { actions: [{ ...build.actions[0], rank: 1 }], passives: [] },
+    }) }),
+  ]) });
+});
+
+test("trio atinge o limite de 12 horas, libera os três e exige uma nova operação para retornar", async () => {
+  const owner = await newAccount();
+  const formation = await trioOf(owner);
+  const body = { locationId: "green-fields-trio", formation };
+  const key = randomUUID();
+  const started = activityDto.parse((await startTrio(owner, body, key)).json());
+  now += 43_200_001;
+  const result = await api().inject({ method: "GET", url: `/activities/${started.id}`, headers: owner.headers });
+  const expired = activityDto.parse(result.json());
+  expect(expired).toMatchObject({ processedMs: 43_200_000, endReason: "time-limit" });
+  const active = await api().inject({ method: "GET", url: "/activities", headers: owner.headers });
+  expect(activityList.parse(active.json())).toEqual([]);
+  const repeated = activityDto.parse((await startTrio(owner, body, key)).json());
+  expect(repeated).toEqual(expired);
+  const next = activityDto.parse((await startTrio(owner, body)).json());
+  expect(next).toMatchObject({ processedMs: 0, finishedAt: null });
+  expect(next.id).not.toBe(expired.id);
+}, 25_000);

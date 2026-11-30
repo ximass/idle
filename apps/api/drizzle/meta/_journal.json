@@ -50,6 +50,20 @@
       "when": 1795993945516,
       "tag": "0006_character_skills",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796050355644,
+      "tag": "0007_character_point_resets",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796051591784,
+      "tag": "0008_trio_activities",
+      "breakpoints": true
     }
   ]
 }

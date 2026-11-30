@@ -46,11 +46,13 @@ export {
 export { availableSkillPoints, rankForSkillTarget, rankSkillLoadout } from "./skill-progression.js";
 export {
   advancePveActivity,
+  advancePveParty,
   experienceForLevel,
   experienceToNextLevel,
   levelForExperience,
   type PveActivityAdvance,
   type PveActivityDefinition,
   startPveActivity,
+  startPveParty,
   validatePveActivityDefinition,
 } from "./pve-activity.js";

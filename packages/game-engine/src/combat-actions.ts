@@ -6,6 +6,7 @@ import {
   prepareEffect,
 } from "./combat-effects.js";
 import {
+  combatAllies,
   type CombatantState,
   type CombatState,
   type EquippedCombatAction,
@@ -67,6 +68,8 @@ function actionTarget(
   switch (target) {
     case "self":
       return actor;
+    case "all-allies":
+      return actor;
     case "enemy":
     case "all-enemies":
       return enemyTarget(state, actor, enemies);
@@ -97,6 +100,7 @@ function completeSkill(
   const [first, second] = state.teams;
   const targets = action.target === "all-enemies"
     ? (actor.side === first.side ? second.actors : first.actors).filter(({ hp }) => hp > 0)
+    : action.target === "all-allies" ? combatAllies(state, actor).filter(({ hp }) => hp > 0)
     : target === undefined || target.hp === 0 ? [] : [target];
   const atMs = state.timeline.nowMs;
   const firstTarget = targets[0];

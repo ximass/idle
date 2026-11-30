@@ -50,4 +50,20 @@ describe("linha do tempo do replay", () => {
     expect(final.combatants.get("hero")?.hp).toBe(100);
     expect(final.applied).toBe(replay.events.length);
   });
+
+  test("a conjuração não avança o dano antes do impacto confirmado", () => {
+    const cast = { sourceId: "hero", targetId: "enemy", skillId: "fireball" };
+    const timeline: EncounterReplay = {
+      ...replay,
+      casts: [
+        { ...cast, atMs: 200, stage: "start" },
+        { ...cast, atMs: 600, stage: "interrupted" },
+        { ...cast, atMs: 800, stage: "start" },
+        { ...cast, atMs: 1_600, stage: "complete" },
+      ],
+      events: [{ ...cast, kind: "attack", atMs: 1_600, hit: true, critical: false, blocked: false, damage: 12 }],
+    };
+    expect(frameAt(timeline, 1_599).combatants.get("enemy")?.hp).toBe(30);
+    expect(frameAt(timeline, 1_600).combatants.get("enemy")?.hp).toBe(18);
+  });
 });

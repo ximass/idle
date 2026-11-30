@@ -25,6 +25,12 @@ export type WeaponId = string;
 export type SkillId = string;
 export type MonsterId = string;
 export type DamageType = "physical" | "magic" | "true";
+export type DamageTag = "burn" | "poison" | "holy";
+
+export interface CombatReduction {
+  readonly appliesTo: "damage-taken" | "periodic-damage-taken" | "healing-received" | "control-duration";
+  readonly reductionBps: Bps;
+}
 
 export interface VersionRef {
   readonly engineVersion: string;
@@ -52,6 +58,7 @@ export type DirectEffect =
       readonly damageType: DamageType;
       readonly flatDamage: number;
       readonly powerMultiplierBps: Bps;
+      readonly tag?: DamageTag;
       /** Frações da evasão ou defesa do alvo ignoradas por este impacto. */
       readonly bypassEvasionBps?: Bps;
       readonly defensePenetrationBps?: Bps;
@@ -72,6 +79,7 @@ export type TimedEffect = { readonly durationMs: Milliseconds } & (
       readonly polarity: EffectPolarity;
     }
   | { readonly kind: "control"; readonly control: "stun" | "taunt" }
+  | { readonly kind: "reduction"; readonly reduction: CombatReduction }
   | {
       readonly kind: "periodic";
       readonly tickEveryMs: Milliseconds;
@@ -89,6 +97,14 @@ export type EffectDefinition =
 
 export type PassiveRule =
   | { readonly kind: "stat-modifier"; readonly modifier: StatModifier }
+  | { readonly kind: "ally-stat-modifier"; readonly modifier: StatModifier }
+  | { readonly kind: "damage-bonus"; readonly tag: DamageTag; readonly bonusBps: Bps }
+  | {
+      readonly kind: "reduction";
+      readonly reduction: CombatReduction;
+      readonly target?: "all-allies";
+      readonly belowHpBps?: Bps;
+    }
   | {
       readonly kind: "trigger";
       readonly on: "basic-hit";
@@ -126,7 +142,7 @@ interface SkillBase {
 
 export interface ActionSkillDefinition extends SkillBase {
   readonly kind: "active" | "ultimate";
-  readonly target: "self" | "enemy" | "rear-enemy" | "all-enemies" | "lowest-hp-ally" | "afflicted-ally" | "casting-enemy";
+  readonly target: "self" | "enemy" | "rear-enemy" | "all-enemies" | "all-allies" | "lowest-hp-ally" | "afflicted-ally" | "casting-enemy";
   /** Ranks 1 a 5, em ordem. */
   readonly ranks: readonly ActionSkillRankDefinition[];
 }

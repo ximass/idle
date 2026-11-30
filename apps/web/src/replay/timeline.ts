@@ -1,6 +1,6 @@
 import type { EncounterScene, ReplayEvent } from "@medieval-rpg/contracts";
 
-export type BattleTimeline = Pick<EncounterScene, "combatants" | "durationMs" | "events">;
+export type BattleTimeline = Pick<EncounterScene, "combatants" | "durationMs" | "events" | "casts">;
 
 export interface CombatantFrame {
   readonly hp: number;

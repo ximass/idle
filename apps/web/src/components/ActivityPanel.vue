@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { Character } from "@medieval-rpg/contracts";
 import { computed, nextTick, ref } from "vue";
-import { activityEndLabels } from "../activity";
+import { activityEndLabels, positionLabels, savedFormation } from "../activity";
 import { describeError } from "../api/client";
 import { locationName } from "../content/labels";
+import TrioExpeditionDialog from "../dialogs/TrioExpeditionDialog.vue";
 import { useActivitiesStore } from "../stores/activities";
+import { useRosterStore } from "../stores/roster";
 import ActivityResultList from "./ActivityResultList.vue";
 import ActivityStartForm from "./ActivityStartForm.vue";
 import AdaptiveDialog from "./AdaptiveDialog.vue";
@@ -12,8 +14,13 @@ import LiveCombat from "./LiveCombat.vue";
 
 const props = defineProps<{ character: Character }>();
 const activities = useActivitiesStore();
+const roster = useRosterStore();
 
 const current = computed(() => activities.byCharacter.get(props.character.id) ?? null);
+const party = computed(() => current.value?.party);
+const previous = computed(() => savedFormation(party.value));
+const trioOpen = ref(false);
+const trioAvailable = computed(() => roster.characters?.length === 3 && roster.characters.every(({ id }) => !activities.isActive(id)));
 
 const starting = ref(false);
 const failure = ref<string | null>(null);
@@ -65,13 +72,23 @@ function clock(iso: string): string {
         <h3 id="activity-current" class="text-heading">{{ locationName(current.locationId) }}</h3>
         <p class="text-ash">{{ current.stopMs === null ? "Em expedição" : "Encerrando expedição" }}</p>
       </div>
+      <ul v-if="party" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Formação do trio">
+        <li v-for="{ characterId, position } in party" :key="characterId" class="wrap-anywhere">
+          <span class="text-ash">{{ positionLabels[position] }}</span>
+          <strong class="ml-1">{{ roster.find(characterId)?.name ?? "Personagem" }}</strong>
+        </li>
+      </ul>
       <LiveCombat v-if="current.stopMs === null" :key="current.id"
-        :activity-id="current.id" :character="character" @finished="refreshFinished" />
-      <p class="mt-2 text-sm text-ash">Iniciada em {{ clock(current.startedAt) }}.</p>
+        :activity-id="current.id" :character="character" :party="party" @finished="refreshFinished" />
+      <p class="mt-2 text-sm text-ash">
+        Iniciada em {{ clock(current.startedAt) }}.
+        <template v-if="party && current.expiresAt"> Limite em {{ clock(current.expiresAt) }}.</template>
+      </p>
 
       <p v-if="failure" role="alert" class="mt-3 text-ember">{{ failure }}</p>
-      <h4 class="mt-5 font-bold text-ash">Resultado confirmado até agora</h4>
+      <h4 class="mt-5 font-bold text-ash">{{ party ? "Resultado do trio" : "Resultado confirmado até agora" }}</h4>
       <div class="mt-2">
+        <p v-if="party" class="mb-2 text-sm text-ash">Ouro e itens são compartilhados. A experiência exibida é de {{ character.name }}.</p>
         <ActivityResultList :result="current.result" />
       </div>
 
@@ -87,7 +104,9 @@ function clock(iso: string): string {
         </button>
         <button type="button" class="btn btn-danger pixel-frame" @click="stopOpen = true">Parar atividade</button>
       </div>
-      <p class="mt-3 text-sm text-ash">Trocar equipamento ou aplicar pontos também encerra a atividade.</p>
+      <p class="mt-3 text-sm text-ash">
+        {{ party ? "Uma mudança de build PvE em qualquer integrante encerra a expedição do trio." : "Trocar equipamento ou aplicar pontos também encerra a atividade." }}
+      </p>
     </section>
 
     <template v-else>
@@ -106,21 +125,25 @@ function clock(iso: string): string {
         </RouterLink>
       </section>
 
+      <button v-if="party && trioAvailable" class="btn btn-secondary pixel-frame justify-self-start" type="button"
+        aria-haspopup="dialog" @click="trioOpen = true">Reiniciar trio</button>
+
       <section aria-labelledby="activity-start">
-        <h3 id="activity-start" class="text-heading">{{ current?.finishedAt ? "Reiniciar atividade" : "Iniciar atividade" }}</h3>
+        <h3 id="activity-start" class="text-heading">{{ party ? "Expedição solo" : current?.finishedAt ? "Reiniciar atividade" : "Iniciar atividade" }}</h3>
         <ActivityStartForm
           v-model:starting="starting"
           :character="props.character"
-          :restart="Boolean(current?.finishedAt)"
+          :restart="Boolean(current?.finishedAt && !party)"
           @started="focusBattlefield"
         />
       </section>
     </template>
 
+    <TrioExpeditionDialog v-model:open="trioOpen" :previous="previous" @started="focusBattlefield" />
     <AdaptiveDialog
       v-model:open="stopOpen"
       title="Parar a atividade?"
-      description="O servidor liquida o período até agora e libera o personagem."
+      :description="party ? 'O servidor liquida o período até agora e libera os três integrantes.' : 'O servidor liquida o período até agora e libera o personagem.'"
     >
       <ul class="grid list-disc gap-1.5 pl-5">
         <li>Recompensas de encontros concluídos ficam com você.</li>

@@ -12,6 +12,7 @@
     "test:flow": "playwright test -c playwright.flow.config.ts"
   },
   "dependencies": {
+    "@esotericsoftware/spine-phaser-v4": "4.3.13",
     "@fontsource-variable/grenze-gotisch": "5.3.0",
     "@fontsource/alegreya-sans": "5.3.0",
     "@medieval-rpg/contracts": "workspace:*",

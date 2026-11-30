@@ -26,7 +26,7 @@ const reserveId = useId();
 function available(itemId: string): bigint {
   return BigInt(inventory.inventory?.stacks.find((stack) => stack.itemId === itemId)?.quantity ?? "0");
 }
-const options = computed(() => (activities.locations ?? []).map((location) => ({
+const options = computed(() => (activities.locations ?? []).filter(({ mode }) => mode === "solo").map((location) => ({
   ...location,
   name: locationName(location.id),
   summary: locationPresentation[location.id]?.summary ?? "",

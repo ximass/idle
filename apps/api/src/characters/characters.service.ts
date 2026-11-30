@@ -1,5 +1,5 @@
-import { soloReferenceContent, soloReferenceRules } from "@medieval-rpg/game-content";
-import { calculateCharacterStats, earnedFreeAttributePoints, reconcileCombatResources } from "@medieval-rpg/game-engine";
+import { soloReferenceRules } from "@medieval-rpg/game-content";
+import { earnedFreeAttributePoints, reconcileCombatResources } from "@medieval-rpg/game-engine";
 import { type ClassId, type CombatResources, type PrimaryStats, primaryStatNames } from "@medieval-rpg/game-types";
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -9,7 +9,7 @@ import { characterBuilds, characterResources, characters } from "../db/schema.js
 import { releaseCharacterEquipment } from "../economy/equipment.service.js";
 import { activeCharacter } from "./active-character.js";
 import { projectBuild, readLearnedSkills } from "./character-skill-loadout.js";
-import { type CombatProfile, allocatedPoints, initialWeapon, readCombatProfile, readCombatProfiles } from "./combat-profile.js";
+import { type CombatProfile, allocatedPoints, calculateAllocatedStats, initialWeapon, readCombatProfile, readCombatProfiles, totalAllocated } from "./combat-profile.js";
 
 interface NewCharacter {
   readonly classId: ClassId;
@@ -19,18 +19,11 @@ interface NewCharacter {
 
 type CharacterRow = typeof characters.$inferSelect;
 
-function totalAllocated(allocated: PrimaryStats): bigint {
-  return primaryStatNames.reduce((total, name) => total + BigInt(allocated[name]), 0n);
-}
-
 // Atributos efetivos com o equipamento; HP e MP ausentes valem o máximo.
 function projectCharacter(character: CharacterRow, profile: Pick<CombatProfile, "modifiers">, resources: CombatResources | null) {
   const { id, classId, name, slot, level, experience } = character;
-  const definition = soloReferenceContent.characters.find((entry) => entry.id === classId);
-  if (definition === undefined) throw new Error("Definição experimental da classe ausente.");
-
   const allocated = allocatedPoints(character);
-  const stats = calculateCharacterStats({ definition, level, allocated }, soloReferenceRules, { permanent: profile.modifiers });
+  const stats = calculateAllocatedStats(classId, level, allocated, profile.modifiers);
   const { maxHp, maxMp } = stats.secondaryStats;
   return {
     id, classId, name, slot, level,

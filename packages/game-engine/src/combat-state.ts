@@ -68,6 +68,9 @@ export interface CombatantState {
   readonly power: DamagePower & { readonly damageType: WeaponProfile["basicDamageType"] };
   readonly actions: readonly EquippedCombatAction[];
   readonly passives: readonly StatModifier[];
+  readonly allyModifiers: readonly StatModifier[];
+  readonly damageBonuses: readonly Extract<PassiveRule, { readonly kind: "damage-bonus" }>[];
+  readonly reductions: readonly Extract<PassiveRule, { readonly kind: "reduction" }>[];
   readonly triggers: readonly CombatTrigger[];
   readonly statuses: Map<string, StatusInstance>;
   readonly damageResidues: Map<CombatantId, bigint>;
@@ -109,6 +112,7 @@ export interface CombatState {
   readonly trace: CombatTraceEvent[] | undefined;
   readonly rules: GameRules;
   readonly skillsEnabled: boolean;
+  readonly advancedSkills: boolean;
   readonly measureControl: boolean;
   timeline: TimelineSnapshot<CombatEvent>;
   random: RandomState;
@@ -180,7 +184,16 @@ export function scheduleAction(state: CombatState, actor: CombatantState): void 
   });
 }
 
-export function refreshCombatantStats(actor: CombatantState, rules: GameRules): void {
+export function combatAllies(state: CombatState, actor: CombatantState): readonly CombatantState[] {
+  const [first, second] = state.teams;
+  return actor.side === first.side ? first.actors : second.actors;
+}
+
+export function refreshCombatantStats(
+  actor: CombatantState,
+  rules: GameRules,
+  allies: readonly CombatantState[] = [],
+): void {
   const temporary: StatModifier[] = [];
   for (const { effect } of actor.statuses.values()) {
     if (effect.kind === "modifier") temporary.push(effect.modifier);
@@ -189,7 +202,10 @@ export function refreshCombatantStats(actor: CombatantState, rules: GameRules): 
     actor.primary,
     actor.baseStats,
     rules,
-    actor.passives,
+    allies.length === 0 ? actor.passives : [
+      ...actor.passives,
+      ...allies.flatMap((ally) => ally.hp > 0 ? ally.allyModifiers : []),
+    ],
     temporary,
   );
   const resources = reconcileCombatResources(actor, actor.stats);

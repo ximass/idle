@@ -25,6 +25,7 @@ onMounted(async () => {
   if (!element) return;
   try {
     const scene = await import("../replay/scene");
+    const rig = feed.value.timeline.combatants.some(({ classId }) => classId === "mage") ? await scene.loadMageRig() : null;
     if (element !== container.value) return;
     handle = scene.mountReplay(element, feed.value, {
       onReady: () => {
@@ -36,7 +37,7 @@ onMounted(async () => {
       },
       onProgress: (atMs) => emit("progress", atMs),
       onEnd: () => emit("end"),
-    });
+    }, rig);
     document.addEventListener("visibilitychange", onVisibility);
   } catch {
     failed.value = true;

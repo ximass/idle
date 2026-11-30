@@ -1,6 +1,6 @@
 import type { ClassId, MonsterId, RankedSkillLoadout, WeaponId } from "./combat-content.js";
 import type { RandomState } from "./random.js";
-import type { CombatResources, PveSoloInput } from "./simulation.js";
+import type { CombatPosition, CombatResources, PveSoloInput, PveTrioInput } from "./simulation.js";
 import type { Bps, Milliseconds, PrimaryStats, StatModifier } from "./stats.js";
 
 export const PVE_ACTIVITY_SCHEMA_VERSION = 1;
@@ -17,6 +17,8 @@ export type ActivityDrop =
 
 export interface LocationEncounter {
   readonly monsterId: MonsterId;
+  /** Inimigos adicionais, em ordem de posição, para encontros em trio. */
+  readonly allies?: readonly [MonsterId, MonsterId];
   readonly weight: number;
   readonly experience: number;
   readonly gold: { readonly min: number; readonly max: number };
@@ -25,7 +27,7 @@ export interface LocationEncounter {
 
 export interface LocationDefinition {
   readonly id: string;
-  readonly mode: "solo";
+  readonly mode: "solo" | "trio";
   readonly minimumLevel: number;
   readonly encounters: readonly [LocationEncounter, ...LocationEncounter[]];
 }
@@ -37,7 +39,7 @@ export interface PveActivityRules {
   readonly encounterMaxMs: Milliseconds;
   readonly defeatRecoveryMs: Milliseconds;
   readonly maxConsecutiveFailures: number;
-  readonly termination?: "death-or-supplies";
+  readonly termination?: "death-or-supplies" | "party-consecutive-failures";
   /** Habilita o snapshot de habilidades do personagem nas expedições desta versão. */
   readonly characterSkills?: true;
   readonly rest: {
@@ -66,6 +68,16 @@ export interface PveActivityCharacter {
   /** `null` começa com HP e MP máximos. */
   readonly resources: CombatResources | null;
 }
+
+export type PvePartyCharacter = PveActivityCharacter & { readonly position: CombatPosition };
+export type PveParty = readonly [PvePartyCharacter, PvePartyCharacter, PvePartyCharacter];
+
+export type PvePartyRecovery = {
+  readonly characterId: string;
+  readonly startedAtMs: Milliseconds;
+  readonly untilMs: Milliseconds;
+  readonly from: CombatResources;
+};
 
 export type PveActivityPhase =
   /** Avalia poção, descanso ou recuperação antes do próximo encontro. */
@@ -107,6 +119,15 @@ export interface PveActivityCheckpoint {
   readonly random: RandomState;
 }
 
+export interface PvePartyCheckpoint extends Omit<PveActivityCheckpoint, "character" | "resources" | "phase" | "requiresReservedPotions"> {
+  readonly members: readonly {
+    readonly character: PveActivityCheckpoint["character"] & { readonly position: CombatPosition };
+    readonly resources: CombatResources;
+  }[];
+  readonly phase: Exclude<PveActivityPhase, { kind: "recovering" }> |
+    { readonly kind: "party-recovering"; readonly recoveries: readonly PvePartyRecovery[]; readonly untilMs: Milliseconds };
+}
+
 export interface PveActivityStack {
   readonly itemId: string;
   readonly quantity: bigint;
@@ -123,13 +144,20 @@ export interface PveActivityTotals {
  * Último encontro iniciado e concluído no lote. A entrada permite ao servidor reproduzir o combate
  * com trace; contém a semente derivada e não deve ser enviada ao cliente.
  */
-export interface PveEncounterRecord {
+export interface PveEncounterRecord<Input = PveSoloInput> {
   readonly encounterIndex: number;
   readonly monsterId: MonsterId;
   readonly startedAtMs: Milliseconds;
   readonly durationMs: Milliseconds;
   readonly outcome: "victory" | "defeat" | "draw";
-  readonly input: PveSoloInput;
+  readonly input: Input;
+}
+
+export interface PvePartyBatch extends Omit<PveActivityBatch, "checkpoint" | "resources" | "level" | "experience" | "endReason" | "lastEncounter"> {
+  readonly checkpoint: PvePartyCheckpoint;
+  readonly members: readonly { readonly characterId: string; readonly resources: CombatResources; readonly level: number; readonly experience: bigint }[];
+  readonly endReason?: "defeat-limit";
+  readonly lastEncounter: PveEncounterRecord<PveTrioInput> | null;
 }
 
 export interface PveActivityBatch {

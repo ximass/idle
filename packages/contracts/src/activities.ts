@@ -16,9 +16,19 @@ export const startActivityRequest = z.strictObject({
   reserved: z.array(z.strictObject({ itemId: z.string().min(1).max(64), quantity: positiveDecimal })).max(16).default([]),
 });
 
+export const combatPosition = z.enum(["front", "middle", "rear"]);
+export type CombatPosition = z.infer<typeof combatPosition>;
+
+const trioFormation = z.strictObject({ front: z.uuidv7(), middle: z.uuidv7(), rear: z.uuidv7() })
+  .refine((formation) => new Set(Object.values(formation).map((id) => id.toLowerCase())).size === 3,
+    "Selecione três personagens diferentes.");
+
+export const startTrioRequest = startActivityRequest.omit({ characterId: true }).extend({ formation: trioFormation });
+export type TrioFormation = z.infer<typeof trioFormation>;
+
 export const location = z.object({
   id: z.string(),
-  mode: z.literal("solo"),
+  mode: z.enum(["solo", "trio"]),
   minimumLevel: z.int().positive(),
   reservableItems: z.array(z.string()),
 });
@@ -43,7 +53,7 @@ export const activityResult = z.object({
   level: z.int().positive().nullable(),
 });
 
-export const activityEndReason = z.enum(["death", "supplies", "offline-limit", "stopped"]);
+export const activityEndReason = z.enum(["death", "supplies", "offline-limit", "stopped", "time-limit", "defeat-limit"]);
 export type ActivityEndReason = z.infer<typeof activityEndReason>;
 
 export const activity = z.object({
@@ -58,6 +68,7 @@ export const activity = z.object({
   finishedAt: z.iso.datetime().nullable(),
   endReason: activityEndReason.nullable().default(null),
   result: activityResult,
+  party: z.array(z.object({ characterId: z.uuidv7(), position: combatPosition, result: activityResult })).length(3).optional(),
 });
 
 export const activityList = z.array(activity);
@@ -69,6 +80,11 @@ export const offlineReport = z.object({
     characterId: z.uuidv7(),
     finishedActivities: count,
   })),
+  parties: z.array(activityResult.extend({
+    activityId: z.uuidv7(),
+    locationId: z.string().nullable(),
+    finished: z.boolean(),
+  })).optional(),
 });
 
 export const equipmentAppearance = z.array(z.object({
@@ -82,6 +98,7 @@ export type EquipmentAppearance = z.infer<typeof equipmentAppearance>;
 export const replayCombatant = z.object({
   id: z.string(),
   side: z.enum(["player", "enemy"]),
+  position: combatPosition.optional(),
   classId: classId.nullable(),
   monsterId: z.string().nullable(),
   level: z.int().positive(),
@@ -102,10 +119,19 @@ export const replayEvent = z.discriminatedUnion("kind", [
     critical: z.boolean(),
     blocked: z.boolean(),
     damage: count,
+    skillId: z.string().min(1).optional(),
   }),
   z.object({ kind: z.literal("heal"), atMs: count, sourceId: z.string(), targetId: z.string(), amount: count }),
   z.object({ kind: z.literal("knockout"), atMs: count, combatantId: z.string() }),
 ]);
+
+const replayCast = z.object({
+  atMs: count,
+  sourceId: z.string(),
+  targetId: z.string(),
+  skillId: z.string().min(1),
+  stage: z.enum(["start", "complete", "fizzle", "interrupted"]),
+});
 
 /** Eventos confirmados de um encontro, reproduzidos pelo servidor; o cliente não recalcula o resultado. */
 export const encounterScene = z.object({
@@ -115,6 +141,7 @@ export const encounterScene = z.object({
   durationMs: count,
   combatants: z.array(replayCombatant),
   events: z.array(replayEvent),
+  casts: z.array(replayCast).optional(),
 });
 
 export const encounterReplay = encounterScene.extend({
@@ -138,4 +165,5 @@ export type Activity = z.infer<typeof activity>;
 export type OfflineReport = z.infer<typeof offlineReport>;
 export type ReplayCombatant = z.infer<typeof replayCombatant>;
 export type ReplayEvent = z.infer<typeof replayEvent>;
+export type ReplayCast = z.infer<typeof replayCast>;
 export type EncounterReplay = z.infer<typeof encounterReplay>;

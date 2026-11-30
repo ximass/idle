@@ -63,8 +63,7 @@ export const useRosterStore = defineStore("roster", () => {
 
   async function dismiss(id: string): Promise<void> {
     await request(`/characters/${id}`, null, { method: "DELETE", token: session.token });
-    useActivitiesStore().forget(id);
-    await Promise.all([load(), useInventoryStore().load()]);
+    await Promise.all([useActivitiesStore().forgetDismissedCharacter(id), load(), useInventoryStore().load()]);
   }
 
   function reset(): void {

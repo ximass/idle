@@ -1,4 +1,4 @@
-import { type ClassId, equipmentSlots, type SkillLoadout } from "@medieval-rpg/game-types";
+import { type ClassId, type CombatPosition, equipmentSlots, type SkillLoadout } from "@medieval-rpg/game-types";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -62,6 +62,7 @@ export const characters = gameSchema.table("characters", {
   vitality: bigint("allocated_vitality", { mode: "number" }).notNull().default(0),
   agility: bigint("allocated_agility", { mode: "number" }).notNull().default(0),
   spirit: bigint("allocated_spirit", { mode: "number" }).notNull().default(0),
+  resetRevision: integer("reset_revision").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -151,7 +152,7 @@ export const characterEquipment = gameSchema.table("character_equipment", {
   }),
 ]);
 
-export const economyOperationKind = gameSchema.enum("economy_operation_kind", ["assets", "equip", "character-delete", "activity-start"]);
+export const economyOperationKind = gameSchema.enum("economy_operation_kind", ["assets", "equip", "character-delete", "activity-start", "character-reset"]);
 
 export const economyOperations = gameSchema.table("economy_operations", {
   id: uuid().primaryKey().default(sql`uuidv7()`),
@@ -210,7 +211,7 @@ export const characterResources = gameSchema.table("character_resources", {
     and greatest(${table.hp}, ${table.mp}) <= 9007199254740991`),
 ]);
 
-export const activityEndReason = gameSchema.enum("activity_end_reason", ["death", "supplies", "offline-limit", "stopped"]);
+export const activityEndReason = gameSchema.enum("activity_end_reason", ["death", "supplies", "offline-limit", "stopped", "time-limit", "defeat-limit"]);
 
 export const activities = gameSchema.table("activities", {
   id: uuid().primaryKey().default(sql`uuidv7()`),
@@ -244,12 +245,16 @@ export const activities = gameSchema.table("activities", {
 ]);
 
 export const activityParticipants = gameSchema.table("activity_participants", {
-  activityId: uuid("activity_id").primaryKey(),
+  activityId: uuid("activity_id").notNull(),
   accountId: uuid("account_id").notNull(),
   characterId: uuid("character_id").notNull(),
+  position: text().$type<CombatPosition>().notNull().default("front"),
   equipmentAppearance: jsonb("equipment_appearance"),
   releasedAt: timestamp("released_at", { withTimezone: true, precision: 3 }),
 }, (table) => [
+  primaryKey({ columns: [table.activityId, table.characterId] }),
+  unique("activity_participants_position_uq").on(table.activityId, table.position),
+  check("activity_participants_position", sql`${table.position} in ('front', 'middle', 'rear')`),
   uniqueIndex("activity_participants_active_character_uq").on(table.characterId).where(sql`${table.releasedAt} is null`),
   foreignKey({
     name: "activity_participants_activity_owner_fk",

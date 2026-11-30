@@ -10,6 +10,9 @@ declare module "vue-router" {
 
 export const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior(to, from, savedPosition) {
+    return savedPosition ?? (to.path === from.path ? undefined : { top: 0 });
+  },
   routes: [
     {
       path: "/entrar",
@@ -22,6 +25,19 @@ export const router = createRouter({
       component: () => import("./components/AppShell.vue"),
       children: [
         { path: "", name: "home", component: () => import("./views/HomeView.vue"), meta: { title: "Início" } },
+        {
+          path: "expedicoes",
+          name: "expeditions",
+          component: () => import("./views/ExpeditionsView.vue"),
+          meta: { title: "Expedições" },
+        },
+        {
+          path: "expedicoes/:id",
+          name: "expedition",
+          component: () => import("./views/ExpeditionView.vue"),
+          props: true,
+          meta: { title: "Expedição" },
+        },
         { path: "equipe", name: "team", component: () => import("./views/TeamView.vue"), meta: { title: "Equipe" } },
         {
           path: "equipe/:id",
@@ -31,7 +47,8 @@ export const router = createRouter({
           meta: { title: "Personagem" },
         },
         {
-          path: "equipe/:id/combate/:activityId",
+          path: "expedicoes/:id/combate/:activityId",
+          alias: "/equipe/:id/combate/:activityId",
           name: "replay",
           component: () => import("./views/ReplayView.vue"),
           props: true,

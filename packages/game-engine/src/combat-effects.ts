@@ -7,8 +7,10 @@ import {
   type SkillId,
   type TimedEffect,
 } from "@medieval-rpg/game-types";
+import { combatReductionBps, damageBonusBps } from "./combat-adjustments.js";
 import {
   cancelCombatEvent,
+  combatAllies,
   combatStatusKey,
   type CombatState,
   type CombatantState,
@@ -41,6 +43,7 @@ export type EffectIntent =
             readonly kind: "status";
             readonly effect: Exclude<EffectDefinition, DirectEffect>;
             readonly index: number;
+            readonly controlReductionBps: number;
           }
       ));
 
@@ -50,6 +53,7 @@ export function prepareDamage(
   target: CombatantState,
   power: DamagePower,
   skillId?: SkillId,
+  periodic = false,
 ): DamageIntent {
   let rolls = { hit: 0, critical: 0, block: 0 };
   if (power.damageType !== "true") {
@@ -66,6 +70,10 @@ export function prepareDamage(
     rolls,
     state.rules,
     source.damageResidues.get(target.id),
+    state.advancedSkills ? {
+      bonusBps: damageBonusBps(source, power.tag),
+      reductionBps: combatReductionBps(state, target, "damage-taken", periodic),
+    } : undefined,
   );
   source.damageResidues.set(target.id, damage.residue);
   return { kind: "damage", source, target, damageType: power.damageType, skillId, damage };
@@ -78,27 +86,35 @@ export function prepareEffect(
   effect: EffectDefinition,
   skillId: SkillId,
   index: number,
+  periodic = false,
 ): EffectIntent {
-  if (effect.kind === "damage") return prepareDamage(state, source, target, effect, skillId);
+  if (effect.kind === "damage") return prepareDamage(state, source, target, effect, skillId, periodic);
   if (effect.kind === "heal") {
-    const scaled =
+    const base =
       BigInt(effect.flatHealing) * bpsScale +
-      BigInt(source.stats.healingPower) * BigInt(effect.powerMultiplierBps) +
-      (source.healResidues.get(target.id) ?? 0n);
-    source.healResidues.set(target.id, scaled % bpsScale);
+      BigInt(source.stats.healingPower) * BigInt(effect.powerMultiplierBps);
+    const healing = state.advancedSkills
+      ? base * BigInt(BPS_SCALE - combatReductionBps(state, target, "healing-received"))
+      : base;
+    const scale = state.advancedSkills ? bpsScale ** 2n : bpsScale;
+    const scaled = healing + (source.healResidues.get(target.id) ?? 0n);
+    source.healResidues.set(target.id, scaled % scale);
     return {
       kind: "heal",
       source,
       target,
       skillId,
-      amount: safeNumber(scaled / bpsScale, "healing"),
+      amount: safeNumber(scaled / scale, "healing"),
     };
   }
-  return { kind: "status", source, target, skillId, effect, index };
+  const controlReductionBps = effect.kind === "control" && state.advancedSkills
+    ? combatReductionBps(state, target, "control-duration") : 0;
+  return { kind: "status", source, target, skillId, effect, index, controlReductionBps };
 }
 
 export function effectPolarity(effect: TimedEffect): EffectPolarity {
   if (effect.kind === "modifier") return effect.polarity;
+  if (effect.kind === "reduction") return effect.reduction.appliesTo === "healing-received" ? "harmful" : "beneficial";
   return effect.kind === "control" ||
     (effect.kind === "periodic" && effect.effect.kind === "damage")
     ? "harmful"
@@ -162,10 +178,12 @@ export function prepareTick(
   if (source === undefined) return undefined;
   status.tickSequence = undefined;
   scheduleTick(state, target, status);
-  return prepareEffect(state, source, target, status.effect.effect, status.skillId, 0);
+  return prepareEffect(state, source, target, status.effect.effect, status.skillId, 0, true);
 }
 
-function controlDuration(state: CombatState, target: CombatantState, baseMs: number): number {
+function controlDuration(
+  state: CombatState, target: CombatantState, baseMs: number, reductionBps: number,
+): number {
   const resistance = state.rules.skillCombat?.controlResistance;
   if (resistance === undefined) return baseMs;
   const now = state.timeline.nowMs;
@@ -175,10 +193,10 @@ function controlDuration(state: CombatState, target: CombatantState, baseMs: num
   ) {
     target.resistanceBps = 0;
   }
-  const duration = safeNumber(
-    (BigInt(baseMs) * BigInt(BPS_SCALE - target.resistanceBps)) / bpsScale,
-    "controlDurationMs",
-  );
+  const resisted = BigInt(baseMs) * BigInt(BPS_SCALE - target.resistanceBps);
+  const duration = safeNumber(state.advancedSkills
+    ? resisted * BigInt(BPS_SCALE - reductionBps) / (bpsScale ** 2n)
+    : resisted / bpsScale, "controlDurationMs");
   target.lastControlAtMs = now;
   target.resistanceBps = Math.min(resistance.maxBps, target.resistanceBps + resistance.stepBps);
   return duration;
@@ -219,14 +237,14 @@ function periodicStackIndex(
 
 function applyStatus(
   state: CombatState,
-  intent: EffectActors & { readonly skillId: SkillId; readonly index: number },
+  intent: Extract<EffectIntent, { kind: "status" }>,
   effect: TimedEffect,
 ): boolean {
   const { source, target, skillId, index } = intent;
   const now = state.timeline.nowMs;
   const durationMs =
     effect.kind === "control"
-      ? controlDuration(state, target, effect.durationMs)
+      ? controlDuration(state, target, effect.durationMs, intent.controlReductionBps)
       : effect.durationMs;
   if (durationMs === 0) {
     state.trace?.push({
@@ -335,7 +353,7 @@ function knockout(state: CombatState, actor: CombatantState): void {
     if (status.effect.kind === "modifier") removedModifier = true;
   }
   actor.statuses.clear();
-  if (removedModifier) refreshCombatantStats(actor, state.rules);
+  if (removedModifier) refreshCombatantStats(actor, state.rules, combatAllies(state, actor));
   state.trace?.push({ kind: "knockout", atMs: state.timeline.nowMs, combatantId: actor.id });
 }
 
@@ -422,7 +440,13 @@ export function applyEffectBatch(
       dirtyStun.add(target);
     }
   }
-  for (const actor of dirtyStats) refreshCombatantStats(actor, state.rules);
+  for (const actor of damaged) {
+    if (actor.hp > 0) continue;
+    if (actor.allyModifiers.length > 0) {
+      for (const ally of combatAllies(state, actor)) dirtyStats.add(ally);
+    }
+  }
+  for (const actor of dirtyStats) refreshCombatantStats(actor, state.rules, combatAllies(state, actor));
   for (const actor of damaged) if (actor.hp === 0) knockout(state, actor);
   for (const actor of dirtyStun) {
     if (!actor.waitingForStun || actor.hp === 0) continue;

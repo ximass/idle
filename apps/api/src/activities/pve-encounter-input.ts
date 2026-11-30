@@ -1,4 +1,4 @@
-import { classIds, type PveSoloInput } from "@medieval-rpg/game-types";
+import { classIds, type PveSoloInput, type PveTrioInput } from "@medieval-rpg/game-types";
 import { z } from "zod";
 
 const count = z.int().nonnegative();
@@ -36,19 +36,25 @@ const combatant = {
 const quantity = z.string().regex(/^(0|[1-9][0-9]*)$/).transform(BigInt);
 
 /**
- * Forma da entrada de PvE solo gravada na liquidação (JSON puro). A estrutura é validada aqui, na
+ * Forma da entrada de PvE gravada na liquidação (JSON puro). A estrutura é validada aqui, na
  * fronteira do banco; o motor revalida o conteúdo (catálogo, limites, versões) ao simular.
  */
-export const pveSoloInput: z.ZodType<PveSoloInput, unknown> = z.strictObject({
-  mode: z.literal("pve-solo"),
-  versions: z.strictObject({ engineVersion: id, contentVersion: id, schemaVersion: z.int().nonnegative() }),
-  seed: id,
-  maxDurationMs: z.int().positive(),
-  players: z.tuple([z.strictObject({ ...combatant, kind: z.literal("character"), classId: z.enum(classIds) })]),
-  enemies: z.tuple([z.strictObject({ ...combatant, kind: z.literal("monster"), monsterId: id })],
-    z.strictObject({ ...combatant, kind: z.literal("monster"), monsterId: id })),
-  consumables: z.array(z.strictObject({ itemId: id, quantity })),
-});
+const player = z.strictObject({ ...combatant, kind: z.literal("character"), classId: z.enum(classIds) });
+const enemy = z.strictObject({ ...combatant, kind: z.literal("monster"), monsterId: id });
+const encounterInput: z.ZodType<PveSoloInput | PveTrioInput, unknown> = z.discriminatedUnion("mode", [
+  z.strictObject({
+    mode: z.literal("pve-solo"), players: z.tuple([player]), enemies: z.tuple([enemy], enemy),
+    versions: z.strictObject({ engineVersion: id, contentVersion: id, schemaVersion: z.int().nonnegative() }),
+    seed: id, maxDurationMs: z.int().positive(),
+    consumables: z.array(z.strictObject({ itemId: id, quantity })),
+  }),
+  z.strictObject({
+    mode: z.literal("pve-trio"), players: z.tuple([player, player, player]), enemies: z.tuple([enemy], enemy),
+    versions: z.strictObject({ engineVersion: id, contentVersion: id, schemaVersion: z.int().nonnegative() }),
+    seed: id, maxDurationMs: z.int().positive(),
+    consumables: z.array(z.strictObject({ itemId: id, quantity })),
+  }),
+]);
 
 /** Registro de encontro persistido que não tem a forma esperada. */
 export class InvalidEncounterInputError extends Error {
@@ -58,8 +64,8 @@ export class InvalidEncounterInputError extends Error {
   }
 }
 
-export function readEncounterInput(value: unknown): PveSoloInput {
-  const parsed = pveSoloInput.safeParse(value);
+export function readEncounterInput(value: unknown): PveSoloInput | PveTrioInput {
+  const parsed = encounterInput.safeParse(value);
   if (!parsed.success) throw new InvalidEncounterInputError(z.prettifyError(parsed.error));
   return parsed.data;
 }

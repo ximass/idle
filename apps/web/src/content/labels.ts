@@ -94,6 +94,7 @@ export const primaryStatHints: Readonly<Record<(typeof primaryStatOrder)[number]
 
 export const locationPresentation: Readonly<Record<string, { readonly name: string; readonly summary: string }>> = {
   "green-fields": { name: "Campos Verdes", summary: "Lobos selvagens e javalis, um de cada vez." },
+  "green-fields-trio": { name: "Campos Verdes em trio", summary: "Grupos de lobos selvagens e javalis." },
 };
 
 export function locationName(id: string | null): string {

@@ -1,0 +1,66 @@
+{
+  "skeleton": { "spine": "4.3.13", "width": 80, "height": 64 },
+  "bones": [
+    { "name": "root" },
+    { "name": "body", "parent": "root" },
+    { "name": "grip", "parent": "body", "x": 18, "y": 27 }
+  ],
+  "slots": [
+    { "name": "weapon", "bone": "grip" },
+    { "name": "body", "bone": "body", "attachment": "body" },
+    { "name": "far-foot", "bone": "body" },
+    { "name": "near-foot", "bone": "body" }
+  ],
+  "skins": [
+    {
+      "name": "default",
+      "attachments": {
+        "weapon": { "staff": { "x": 0.5, "y": 2, "width": 25, "height": 56 } },
+        "body": { "body": { "x": 2.5, "y": 28, "width": 39, "height": 56 } },
+        "far-foot": { "far-boot": { "x": -9.5, "y": 5, "width": 9, "height": 10 } },
+        "near-foot": { "near-boot": { "x": 12.5, "y": 6, "width": 11, "height": 12 } }
+      }
+    }
+  ],
+  "animations": {
+    "idle": {
+      "bones": {
+        "body": { "translate": [{}, { "time": 0.45, "y": 1 }, { "time": 0.9 }] },
+        "grip": { "rotate": [{ "value": -2 }, { "time": 0.45, "value": 2 }, { "time": 0.9, "value": -2 }] }
+      }
+    },
+    "walk": {
+      "bones": {
+        "body": { "rotate": [{ "value": -4 }, { "time": 0.1, "value": -7 }, { "time": 0.25, "value": -4 }] },
+        "grip": { "rotate": [{ "value": 8 }, { "time": 0.1, "value": -7 }, { "time": 0.25, "value": 8 }] }
+      }
+    },
+    "prepare": {
+      "bones": {
+        "body": {
+          "rotate": [{}, { "time": 0.16, "value": 7 }, { "time": 0.35, "value": 5 }],
+          "translate": [{}, { "time": 0.16, "x": -2 }, { "time": 0.35, "x": -2 }]
+        },
+        "grip": {
+          "rotate": [{}, { "time": 0.16, "value": 28 }, { "time": 0.35, "value": 24 }],
+          "translate": [{}, { "time": 0.16, "y": 5 }, { "time": 0.35, "y": 5 }]
+        }
+      }
+    },
+    "release": {
+      "bones": {
+        "body": { "rotate": [{ "value": 5 }, { "time": 0.08, "value": -8 }, { "time": 0.28 }] },
+        "grip": {
+          "rotate": [{ "value": 24 }, { "time": 0.08, "value": -34 }, { "time": 0.28 }],
+          "translate": [{ "y": 5 }, { "time": 0.08, "x": 4, "y": 2 }, { "time": 0.28 }]
+        }
+      }
+    },
+    "hit": {
+      "bones": {
+        "body": { "rotate": [{ "value": 12 }, { "time": 0.16 }] },
+        "grip": { "rotate": [{ "value": 18 }, { "time": 0.16 }] }
+      }
+    }
+  }
+}

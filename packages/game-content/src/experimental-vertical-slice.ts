@@ -2,6 +2,7 @@ import type {
   CombatContent,
   GameRules,
   LocationDefinition,
+  LocationEncounter,
   MonsterDefinition,
   PveActivityRules,
 } from "@medieval-rpg/game-types";
@@ -64,7 +65,7 @@ export const expeditionActivityRules = freezeFixture<PveActivityRules>({
   termination: "death-or-supplies",
 });
 
-export const greenFields = freezeFixture<LocationDefinition>({
+export const greenFields = freezeFixture<LocationDefinition & { encounters: readonly [LocationEncounter, LocationEncounter] }>({
   id: "green-fields",
   mode: "solo",
   minimumLevel: 1,

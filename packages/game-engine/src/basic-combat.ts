@@ -9,6 +9,7 @@ import {
   type CombatPosition,
   type DiagnosticDuelInput,
   type GameRules,
+  type PassiveRule,
   type SimulationInput,
   type SimulationOptions,
   type SimulationResult,
@@ -40,6 +41,7 @@ import {
 } from "./combat-input.js";
 import { resolveElimination } from "./combat-outcome.js";
 import {
+  combatAllies,
   CombatEventLimitError,
   type CombatState,
   type CombatTrigger,
@@ -51,6 +53,12 @@ import {
   tauntSource,
   type TeamState,
 } from "./combat-state.js";
+import {
+  advancedSkillEngineVersion,
+  basicEngineVersion,
+  expandedSkillEngineVersion,
+  skillEngineVersion,
+} from "./combat-versions.js";
 import { integer, NumericLimitError, requireValue } from "./numeric.js";
 import { createRandomState } from "./random.js";
 import { regenerateMana } from "./resources.js";
@@ -61,9 +69,6 @@ import {
   validateCombatContent,
 } from "./validate-combat-data.js";
 
-const basicEngineVersion = "0.1.0-experimental.3";
-const skillEngineVersion = "0.1.0-experimental.4";
-const expandedSkillEngineVersion = "0.1.0-experimental.5";
 const defaultEventLimits = { maxEvents: 100_000, maxEventsPerInstant: 256 };
 const positionPriority: Readonly<Record<CombatPosition, number>> = { front: 0, middle: 1, rear: 2 };
 
@@ -74,9 +79,7 @@ function compareCombatantIds(first: CombatantState, second: CombatantState): num
 
 function createTeam(
   team: CombatFormation["teams"][number],
-  startFull: boolean,
   content: CombatContent,
-  rules: GameRules,
   skillsEnabled: boolean,
 ): TeamState {
   const actors = team.members.map<CombatantState>((snapshot) => {
@@ -86,6 +89,9 @@ function createTeam(
 
     const actions: EquippedCombatAction[] = [];
     const passives: StatModifier[] = [];
+    const allyModifiers: StatModifier[] = [];
+    const damageBonuses: Extract<PassiveRule, { kind: "damage-bonus" }>[] = [];
+    const reductions: Extract<PassiveRule, { kind: "reduction" }>[] = [];
     const triggers: CombatTrigger[] = [];
     if (skillsEnabled) {
       for (const equipped of snapshot.build.actions) {
@@ -111,8 +117,13 @@ function createTeam(
         const rank = skill.ranks[equipped.rank - 1];
         requireValue(rank !== undefined, "build.passives", "rank ausente");
         for (const rule of rank.rules) {
-          if (rule.kind === "stat-modifier") passives.push(rule.modifier);
-          else triggers.push({ skillId: skill.id, rule, readyAtMs: 0 });
+          switch (rule.kind) {
+            case "stat-modifier": passives.push(rule.modifier); break;
+            case "ally-stat-modifier": allyModifiers.push(rule.modifier); break;
+            case "damage-bonus": damageBonuses.push(rule); break;
+            case "reduction": reductions.push(rule); break;
+            case "trigger": triggers.push({ skillId: skill.id, rule, readyAtMs: 0 }); break;
+          }
         }
       }
     }
@@ -132,6 +143,9 @@ function createTeam(
       },
       actions,
       passives,
+      allyModifiers,
+      damageBonuses,
+      reductions,
       triggers,
       statuses: new Map(),
       damageResidues: new Map(),
@@ -157,11 +171,6 @@ function createTeam(
       damageAbsorbed: 0n,
       controlledMs: 0,
     };
-    if (passives.length > 0) refreshCombatantStats(actor, rules);
-    if (startFull) {
-      actor.hp = actor.stats.maxHp;
-      actor.mp = actor.stats.maxMp + 0;
-    }
     return actor;
   });
   actors.sort(
@@ -256,7 +265,7 @@ function runCombat(state: CombatState, untilMs: number): CombatOutcome | undefin
       if (actor !== undefined && expireStatus(state, actor, payload.statusKey, sequence))
         dirtyStats.add(actor);
     }
-    for (const actor of dirtyStats) refreshCombatantStats(actor, state.rules);
+    for (const actor of dirtyStats) refreshCombatantStats(actor, state.rules, combatAllies(state, actor));
 
     const casting = new Set(
       state.actors
@@ -306,7 +315,8 @@ function createCombatState<Input extends SimulationInput | DiagnosticDuelInput>(
 ): CombatState {
   assertCompatibleVersions(input.versions, rules.versions);
   const { engineVersion } = rules.versions;
-  const skillsEnabled = engineVersion === skillEngineVersion || engineVersion === expandedSkillEngineVersion;
+  const advancedSkills = engineVersion === advancedSkillEngineVersion;
+  const skillsEnabled = advancedSkills || engineVersion === skillEngineVersion || engineVersion === expandedSkillEngineVersion;
   if (!skillsEnabled && engineVersion !== basicEngineVersion) {
     throw new IncompatibleVersionsError("engineVersion: versão incompatível");
   }
@@ -331,8 +341,20 @@ function createCombatState<Input extends SimulationInput | DiagnosticDuelInput>(
   const formation = getFormation(input);
   validateCombatFormation(formation, content);
   const [firstTeam, secondTeam] = formation.teams;
-  const first = createTeam(firstTeam, formation.startFull, content, rules, skillsEnabled);
-  const second = createTeam(secondTeam, formation.startFull, content, rules, skillsEnabled);
+  const first = createTeam(firstTeam, content, skillsEnabled);
+  const second = createTeam(secondTeam, content, skillsEnabled);
+  for (const team of [first, second]) {
+    // A arena começa com todos vivos antes de calcular as auras.
+    if (formation.startFull) for (const actor of team.actors) actor.hp = actor.baseStats.maxHp;
+    const hasAura = team.actors.some(({ allyModifiers }) => allyModifiers.length > 0);
+    for (const actor of team.actors) {
+      if (hasAura || actor.passives.length > 0) refreshCombatantStats(actor, rules, team.actors);
+      if (formation.startFull) {
+        actor.hp = actor.stats.maxHp;
+        actor.mp = actor.stats.maxMp;
+      }
+    }
+  }
   const actors = [...first.actors, ...second.actors].sort(compareCombatantIds);
   return {
     teams: [first, second],
@@ -342,6 +364,7 @@ function createCombatState<Input extends SimulationInput | DiagnosticDuelInput>(
     timeline,
     rules,
     skillsEnabled,
+    advancedSkills,
     actorsById: new Map(actors.map((actor) => [actor.id, actor])),
     measureControl: skillsEnabled && options.measureControl === true,
     versions: {

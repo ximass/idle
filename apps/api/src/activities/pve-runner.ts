@@ -1,49 +1,66 @@
-import type { LiveActivityScene } from "@medieval-rpg/contracts";
+import type { LiveActivityScene, ReplayCast, ReplayEvent } from "@medieval-rpg/contracts";
 import {
-  expeditionActivityRules, greenFields, mvpExpeditionActivityRules, mvpExpeditionContent, mvpExpeditionRules,
+  expeditionActivityRules, greenFields, greenFieldsParty, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaPartyRules, mvpAlphaRules,
+  mvpCombatActivityRules, mvpCombatContent, mvpCombatRules,
+  mvpExpeditionActivityRules, mvpExpeditionContent, mvpExpeditionRules,
   soloReferenceActivityRules, soloReferenceContent, soloReferenceRules,
   verticalSliceActivityRules, verticalSliceContent, verticalSliceRules,
 } from "@medieval-rpg/game-content";
 import {
-  advanceCombat, advancePveActivity, type PveActivityDefinition, simulate, startPveActivity, validatePveActivityDefinition,
+  advanceCombat, advancePveActivity, advancePveParty, type PveActivityDefinition, simulate, startPveActivity, startPveParty, validatePveActivityDefinition,
 } from "@medieval-rpg/game-engine";
-import { type CombatTraceEvent, type PveSoloInput, PVE_ACTIVITY_SCHEMA_VERSION } from "@medieval-rpg/game-types";
+import { type CombatTraceEvent, type PveSoloInput, type PveTrioInput, PVE_ACTIVITY_SCHEMA_VERSION } from "@medieval-rpg/game-types";
 import { z } from "zod";
-import type { ActivityRunner, ActivityStack, EncounterRecord, EncounterReplay } from "./activity-runner.js";
+import type { ActivityRunner, ActivityStack, EncounterRecord, PartyActivityRunner, SoloActivityRunner } from "./activity-runner.js";
 import { readEncounterInput } from "./pve-encounter-input.js";
 
-function publicEvent(event: CombatTraceEvent): EncounterReplay["events"][number][] {
-  switch (event.kind) {
-    case "basic-attack":
-    case "skill-damage":
-      return [{
-        kind: "attack", atMs: event.atMs, sourceId: event.attackerId, targetId: event.targetId,
-        hit: event.hit, critical: event.critical, blocked: event.blocked, damage: event.effectiveDamage,
-      }];
-    case "heal":
-      return [{ kind: "heal", atMs: event.atMs, sourceId: event.sourceId, targetId: event.targetId, amount: event.effectiveHealing }];
-    case "knockout":
-      return [{ kind: "knockout", atMs: event.atMs, combatantId: event.combatantId }];
-    default:
-      return [];
+type EncounterInput = PveSoloInput | PveTrioInput;
+
+function publicTrace(trace: readonly CombatTraceEvent[] = []) {
+  const events: ReplayEvent[] = [];
+  const casts: ReplayCast[] = [];
+  for (const event of trace) {
+    switch (event.kind) {
+      case "basic-attack":
+      case "skill-damage":
+        events.push({
+          kind: "attack", atMs: event.atMs, sourceId: event.attackerId, targetId: event.targetId,
+          hit: event.hit, critical: event.critical, blocked: event.blocked, damage: event.effectiveDamage,
+          ...(event.kind === "skill-damage" ? { skillId: event.skillId } : {}),
+        });
+        break;
+      case "skill":
+        if (event.stage !== "trigger") casts.push({
+          atMs: event.atMs, sourceId: event.actorId, targetId: event.targetId, skillId: event.skillId, stage: event.stage,
+        });
+        break;
+      case "heal":
+        events.push({ kind: "heal", atMs: event.atMs, sourceId: event.sourceId, targetId: event.targetId, amount: event.effectiveHealing });
+        break;
+      case "knockout":
+        events.push({ kind: "knockout", atMs: event.atMs, combatantId: event.combatantId });
+        break;
+    }
   }
+  return { events, ...(casts.length > 0 ? { casts } : {}) };
 }
 
 /** Reproduz o encontro gravado e confere duração e desfecho antes de expor os eventos. */
-function replayEncounter(definition: PveActivityDefinition, input: PveSoloInput, record: Pick<EncounterRecord, "durationMs" | "outcome">) {
+function replayEncounter(definition: PveActivityDefinition, input: EncounterInput, record: Pick<EncounterRecord, "durationMs" | "outcome">) {
   const result = simulate(input, definition.combatRules, definition.content, { trace: true });
   if (result.status !== "completed") throw new Error("Replay sem resultado.");
   const outcome = result.outcome.kind === "draw" ? "draw" : result.outcome.winner === "players" ? "victory" : "defeat";
   if (result.durationMs !== record.durationMs || outcome !== record.outcome) throw new Error("Replay divergente.");
-  return { combatants: publicCombatants(input), events: (result.trace ?? []).flatMap(publicEvent) };
+  return { combatants: publicCombatants(input), ...publicTrace(result.trace) };
 }
 
-function publicCombatants(input: PveSoloInput) {
+function publicCombatants(input: EncounterInput) {
   return [
     ...input.players.map((player) => ({ ...player, side: "player" as const })),
     ...input.enemies.map((enemy) => ({ ...enemy, side: "enemy" as const })),
   ].map((entry) => ({
     id: entry.id, side: entry.side,
+    ...(input.mode === "pve-trio" ? { position: entry.position } : {}),
     classId: entry.kind === "character" ? entry.classId : null,
     monsterId: entry.kind === "monster" ? entry.monsterId : null,
     level: entry.level, maxHp: entry.secondaryStats.maxHp, maxMp: entry.secondaryStats.maxMp,
@@ -56,7 +73,7 @@ const sceneCheckpoint = z.object({
   phase: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("ready") }),
     z.object({ kind: z.literal("ended") }),
-    z.object({ kind: z.enum(["recovering", "searching"]), untilMs: z.int().nonnegative() }),
+    z.object({ kind: z.enum(["recovering", "party-recovering", "searching"]), untilMs: z.int().nonnegative() }),
     z.object({
       kind: z.literal("fighting"), startedAtMs: z.int().nonnegative(), encounterIndex: z.int().nonnegative(),
       monsterId: z.string(), combat: z.object({ initialInput: z.unknown() }),
@@ -68,7 +85,8 @@ function observeEncounter(
   definition: PveActivityDefinition, checkpoint: unknown, toMs: number, reserved: readonly ActivityStack[],
 ): LiveActivityScene {
   const { processedMs } = position.parse(checkpoint);
-  const batch = toMs > processedMs ? advancePveActivity(checkpoint, definition, { untilMs: toMs, closing: false, reserved }) : null;
+  const advance = definition.location.mode === "trio" ? advancePveParty : advancePveActivity;
+  const batch = toMs > processedMs ? advance(checkpoint, definition, { untilMs: toMs, closing: false, reserved }) : null;
   const { phase } = sceneCheckpoint.parse(batch?.checkpoint ?? checkpoint);
   if (phase.kind === "ended") return { phase: "finished" };
   // Deixa o golpe final visível por uma atualização antes de passar à busca ou ao descanso.
@@ -80,56 +98,69 @@ function observeEncounter(
   }
   if (phase.kind !== "fighting") {
     if (phase.kind === "ready") return { phase: "searching", remainingMs: 0 };
-    return { phase: phase.kind, remainingMs: Math.max(0, phase.untilMs - toMs) };
+    return { phase: phase.kind === "party-recovering" ? "recovering" : phase.kind, remainingMs: Math.max(0, phase.untilMs - toMs) };
   }
   const input = readEncounterInput(phase.combat.initialInput);
   const durationMs = toMs - phase.startedAtMs;
   const result = advanceCombat(input, definition.combatRules, definition.content, durationMs, {
-    trace: true, deferTimeoutAtCutoff: definition.rules.termination === "death-or-supplies",
+    trace: true, deferTimeoutAtCutoff: definition.rules.termination !== undefined,
   });
   if (result.status !== "in-progress") throw new Error("Encontro divergente.");
   return { phase: "combat", encounter: { encounterIndex: phase.encounterIndex, monsterId: phase.monsterId,
-    startedAtMs: phase.startedAtMs, durationMs, combatants: publicCombatants(input), events: (result.trace ?? []).flatMap(publicEvent) } };
+    startedAtMs: phase.startedAtMs, durationMs, combatants: publicCombatants(input), ...publicTrace(result.trace) } };
 }
 
 const position = z.looseObject({ seed: z.string(), processedMs: z.int().nonnegative() });
 
-/** Executor de PvE solo de uma localidade, identificado pela localidade e pela versão das regras. */
-export function createPveRunner(definition: PveActivityDefinition): ActivityRunner {
+type RunnerAdvance = ActivityRunner["advance"];
+
+function runnerAdvance<Batch extends { endedAtMs: number | null }>(
+  definition: PveActivityDefinition,
+  advance: (checkpoint: unknown, definition: PveActivityDefinition, input: Parameters<typeof advancePveActivity>[2]) => Batch,
+) {
+  return ({ checkpoint, seed, fromMs, toMs, closing, reserved }: Parameters<RunnerAdvance>[0]) => {
+    const saved = position.parse(checkpoint);
+    if (saved.seed !== seed || saved.processedMs !== fromMs) throw new Error("Checkpoint fora da posição liquidada.");
+    const { endedAtMs, ...batch } = advance(checkpoint, definition, { untilMs: toMs, closing, reserved });
+    return { ...batch, ...(endedAtMs === null ? {} : { endedAtMs }) };
+  };
+}
+
+function createRunnerBase(definition: PveActivityDefinition) {
   validatePveActivityDefinition(definition);
   const { location, rules, combatRules } = definition;
   return {
-    id: `pve-solo:${location.id}:${rules.version}`,
+    id: `pve-${location.mode}:${location.id}:${rules.version}`,
     versions: { ...combatRules.versions, schemaVersion: PVE_ACTIVITY_SCHEMA_VERSION },
     continuous: rules.termination === "death-or-supplies",
-    ...(rules.characterSkills ? { characterSkills: true } : {}),
+    ...(rules.characterSkills ? { characterSkills: true as const } : {}),
     locationId: location.id,
     minimumLevel: location.minimumLevel,
     reservableItems: [rules.potion.itemId],
-    start: ({ character, seed, reserved }) => startPveActivity({ character, seed, reserved }, definition),
-    observe: (checkpoint, toMs, reserved) => observeEncounter(definition, checkpoint, toMs, reserved),
-    replay: (record) => replayEncounter(definition, readEncounterInput(record.input), record),
-    advance({ checkpoint, seed, fromMs, toMs, closing, reserved }) {
-      const saved = position.parse(checkpoint);
-      if (saved.seed !== seed || saved.processedMs !== fromMs) throw new Error("Checkpoint fora da posição liquidada.");
-      const batch = advancePveActivity(checkpoint, definition, { untilMs: toMs, closing, reserved });
-      return {
-        checkpoint: batch.checkpoint,
-        resources: batch.resources,
-        experience: batch.experience,
-        gold: batch.gold,
-        loot: [...batch.loot],
-        equipmentGrants: [...batch.equipmentGrants],
-        consumed: [...batch.consumed],
-        level: batch.level,
-        totals: batch.totals,
-        lastEncounter: batch.lastEncounter,
-        ...(batch.endedAtMs === null ? {} : { endedAtMs: batch.endedAtMs }),
-        ...(batch.endReason === undefined ? {} : { endReason: batch.endReason }),
-      };
-    },
+    observe: (checkpoint: unknown, toMs: number, reserved: readonly ActivityStack[]) => observeEncounter(definition, checkpoint, toMs, reserved),
+    replay: (record: EncounterRecord) => replayEncounter(definition, readEncounterInput(record.input), record),
   };
 }
+
+/** Executor PvE solo de uma localidade, identificado pela localidade e pela versão das regras. */
+export function createPveRunner(definition: PveActivityDefinition): SoloActivityRunner {
+  return {
+    ...createRunnerBase(definition),
+    advance: runnerAdvance(definition, advancePveActivity),
+    start: (input) => startPveActivity(input, definition),
+  };
+}
+
+const partyDefinition = {
+  rules: mvpAlphaPartyRules, location: greenFieldsParty, combatRules: mvpAlphaRules, content: mvpAlphaContent,
+};
+
+export const greenFieldsPartyRunner: PartyActivityRunner = {
+  ...createRunnerBase(partyDefinition),
+  advance: runnerAdvance(partyDefinition, advancePveParty),
+  mode: "trio",
+  start: (input) => startPveParty(input, partyDefinition),
+};
 
 export const greenFieldsRunner = createPveRunner({
   rules: verticalSliceActivityRules,
@@ -157,4 +188,18 @@ export const greenFieldsSoloReferenceRunner = createPveRunner({
   location: greenFields,
   combatRules: soloReferenceRules,
   content: soloReferenceContent,
+});
+
+export const greenFieldsMvpCombatRunner = createPveRunner({
+  rules: mvpCombatActivityRules,
+  location: greenFields,
+  combatRules: mvpCombatRules,
+  content: mvpCombatContent,
+});
+
+export const greenFieldsMvpAlphaRunner = createPveRunner({
+  rules: mvpAlphaActivityRules,
+  location: greenFields,
+  combatRules: mvpAlphaRules,
+  content: mvpAlphaContent,
 });

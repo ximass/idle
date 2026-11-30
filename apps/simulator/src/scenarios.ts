@@ -9,6 +9,11 @@ import {
   experimentalSkillContent,
   experimentalSkillPveTrio,
   experimentalSkillRules,
+  mvpAlphaContent,
+  mvpAlphaRules,
+  mvpCombatContent,
+  mvpCombatRules,
+  mvpSkillCatalog,
   soloReferenceBuilds,
   soloReferenceContent,
   soloReferenceRules,
@@ -25,6 +30,7 @@ import {
   type PveTrioInput,
   type SimulationInput,
   type SkillId,
+  type SkillLoadout,
   type VersionRef,
 } from "@medieval-rpg/game-types";
 import { createCalibrationScenario } from "./calibration.js";
@@ -45,6 +51,26 @@ export const mvpTrioScenario = {
 };
 const soloReferences = new Map(classIds.map((classId) => [`pve-solo-reference-${classId}`, classId]));
 export const soloReferenceScenarioIds = [...soloReferences.keys()];
+const mvpBuildBundles = [
+  { content: mvpCombatContent, rules: mvpCombatRules },
+  { content: mvpAlphaContent, rules: mvpAlphaRules },
+];
+export const mvpBuildVersions = mvpBuildBundles.map(({ rules }) => rules.versions);
+const mvpBuilds = new Map<string, { classId: ClassId; variant: number }>(classIds.flatMap((classId) =>
+  [0, 1, 2].map((variant) => [`pve-mvp-build-${classId}-${variant + 1}`, { classId, variant }] as const),
+));
+export const mvpBuildScenarioIds = [...mvpBuilds.keys()];
+const starterActions = {
+  warrior: "brutal-strike",
+  archer: "precise-shot",
+  mage: "fireball",
+  rogue: "sneak-attack",
+  cleric: "holy-judgment",
+  paladin: "righteous-strike",
+} as const satisfies Record<ClassId, SkillId>;
+const mvpStarters = new Map(classIds.map((classId) => [`pve-mvp-starter-${classId}`, classId]));
+export const mvpStarterScenarioIds = [...mvpStarters.keys()];
+export const mvpStarterVersions = mvpAlphaRules.versions;
 
 export interface Scenario {
   readonly id: string;
@@ -91,29 +117,33 @@ function rankOneAction(skillId: SkillId): EquippedAction {
   return { skillId, rank: 1, condition: { kind: "always" } };
 }
 
-function buildSoloReferenceScenario(id: string, classId: ClassId): Scenario {
-  const definition = soloReferenceContent.characters.find((entry) => entry.id === classId);
-  const wolf = soloReferenceContent.monsters.find((entry) => entry.id === "wild-wolf");
+function buildSoloReferenceScenario(
+  id: string, classId: ClassId,
+  { content, rules, level, loadout, hypothesis }: {
+    content: CombatContent; rules: GameRules; level: number; loadout: SkillLoadout; hypothesis: string;
+  },
+): Scenario {
+  const definition = content.characters.find((entry) => entry.id === classId);
+  const wolf = content.monsters.find((entry) => entry.id === "wild-wolf");
   if (definition === undefined || wolf === undefined) throw new RangeError("Conteúdo da referência solo ausente.");
-  const level = 4;
   const stats = calculateCharacterStats({ definition, level,
-    allocated: { strength: 0, intelligence: 0, vitality: 0, agility: 0, spirit: 0 } }, soloReferenceRules);
-  const loadout = soloReferenceBuilds[classId];
-  const learned = loadout.actions.map(({ skillId }) => ({ skillId, rank: 1 }));
+    allocated: { strength: 0, intelligence: 0, vitality: 0, agility: 0, spirit: 0 } }, rules);
+  const learned = [...loadout.actions.map(({ skillId }) => skillId), ...loadout.passives]
+    .map((skillId) => ({ skillId, rank: 1 }));
   return {
     id,
     description: `Build solo de referência ${classId} contra o Lobo Selvagem`,
-    hypotheses: ["Nível 4 com três ativas de rank 1, arma inicial e pontos de atributos livres acumulados."],
-    rules: soloReferenceRules,
-    content: soloReferenceContent,
+    hypotheses: [hypothesis],
+    rules,
+    content,
     input: {
       mode: "pve-solo",
-      versions: soloReferenceRules.versions,
+      versions: rules.versions,
       seed: "solo-reference",
       maxDurationMs: 60_000,
       players: [{
         id: `reference-${classId}`, kind: "character", classId, level, position: "front", ...stats,
-        build: { weaponId: loadout.weaponId, ...rankSkillLoadout(loadout, learned) },
+        build: { weaponId: soloReferenceBuilds[classId].weaponId, ...rankSkillLoadout(loadout, learned) },
         resources: { hp: stats.secondaryStats.maxHp, mp: stats.secondaryStats.maxMp },
       }],
       enemies: [{
@@ -123,6 +153,23 @@ function buildSoloReferenceScenario(id: string, classId: ClassId): Scenario {
       }],
       consumables: [],
     },
+  };
+}
+
+function mvpBuildLoadout(classId: ClassId, variant: number) {
+  const entries = mvpSkillCatalog.skills.filter(({ owner }) => owner.classId === classId);
+  const ultimate = entries.filter(({ kind }) => kind === "ultimate")[variant];
+  if (ultimate === undefined) throw new RangeError("Suprema ausente na build de referência.");
+  const action = {
+    skillId: ultimate.id,
+    condition: ultimate.id === "divine-miracle" || ultimate.id === "unbreakable-fortress"
+      ? { kind: "self-hp-below", thresholdBps: 6_000 } as const
+      : { kind: "always" } as const,
+  };
+  return {
+    actions: [action, ...soloReferenceBuilds[classId].actions],
+    passives: entries.filter(({ kind }) => kind === "passive")
+      .filter((_, index) => index !== (variant + 2) % 3).map(({ id }) => id),
   };
 }
 
@@ -234,12 +281,38 @@ function matchesVersions(candidate: VersionRef, requested: Partial<VersionRef>):
 }
 
 export function createScenario(id: string, versions: Partial<VersionRef> = {}): Scenario {
+  const starter = mvpStarters.get(id);
+  if (starter !== undefined) {
+    if (!matchesVersions(mvpStarterVersions, versions)) {
+      throw new RangeError(`Combinação de versões indisponível: ${JSON.stringify(versions)}`);
+    }
+    return buildSoloReferenceScenario(id, starter, {
+      content: mvpAlphaContent, rules: mvpAlphaRules, level: 1,
+      loadout: { actions: [rankOneAction(starterActions[starter])], passives: [] },
+      hypothesis: "Nível 1 com o ponto inicial investido em uma ativa de rank 1 e a arma inicial.",
+    });
+  }
+  const mvpBuild = mvpBuilds.get(id);
+  if (mvpBuild !== undefined) {
+    const bundle = mvpBuildBundles.find(({ rules }) => matchesVersions(rules.versions, versions));
+    if (bundle === undefined) {
+      throw new RangeError(`Combinação de versões indisponível: ${JSON.stringify(versions)}`);
+    }
+    return buildSoloReferenceScenario(id, mvpBuild.classId, {
+      ...bundle, level: 7, loadout: mvpBuildLoadout(mvpBuild.classId, mvpBuild.variant),
+      hypothesis: "Nível 7 com três ativas, duas passivas e uma suprema de rank 1, arma inicial e pontos de atributos livres acumulados.",
+    });
+  }
   const soloClass = soloReferences.get(id);
   if (soloClass !== undefined) {
     if (!matchesVersions(soloReferenceRules.versions, versions)) {
       throw new RangeError(`Combinação de versões indisponível: ${JSON.stringify(versions)}`);
     }
-    return buildSoloReferenceScenario(id, soloClass);
+    return buildSoloReferenceScenario(id, soloClass, {
+      content: soloReferenceContent, rules: soloReferenceRules, level: 4,
+      loadout: soloReferenceBuilds[soloClass],
+      hypothesis: "Nível 4 com três ativas de rank 1, arma inicial e pontos de atributos livres acumulados.",
+    });
   }
   if (id === mvpTrioScenario.id) {
     if (!matchesVersions(mvpTrioScenario.versions, versions)) {

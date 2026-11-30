@@ -1,6 +1,7 @@
 import type { EquipmentAppearance } from "@medieval-rpg/contracts";
-import { soloReferenceBuilds } from "@medieval-rpg/game-content";
-import type { ClassId, PrimaryStats, StatModifier } from "@medieval-rpg/game-types";
+import { soloReferenceBuilds, soloReferenceContent, soloReferenceRules } from "@medieval-rpg/game-content";
+import { calculateCharacterStats } from "@medieval-rpg/game-engine";
+import { type ClassId, type PrimaryStats, type StatModifier, primaryStatNames } from "@medieval-rpg/game-types";
 import { eq, inArray } from "drizzle-orm";
 import type { DatabaseTransaction } from "../db/database.service.js";
 import { characterEquipment, equipmentInstances } from "../db/schema.js";
@@ -18,6 +19,18 @@ export function initialWeapon(classId: ClassId) {
 
 export function allocatedPoints({ strength, intelligence, vitality, agility, spirit }: PrimaryStats): PrimaryStats {
   return { strength, intelligence, vitality, agility, spirit };
+}
+
+export function totalAllocated(allocated: PrimaryStats): bigint {
+  return primaryStatNames.reduce((total, name) => total + BigInt(allocated[name]), 0n);
+}
+
+export function calculateAllocatedStats(
+  classId: ClassId, level: number, allocated: PrimaryStats, modifiers: readonly StatModifier[],
+) {
+  const definition = soloReferenceContent.characters.find((entry) => entry.id === classId);
+  if (definition === undefined) throw new Error("Definição experimental da classe ausente.");
+  return calculateCharacterStats({ definition, level, allocated }, soloReferenceRules, { permanent: modifiers });
 }
 
 function equippedItems(tx: DatabaseTransaction, characterIds: readonly string[]) {

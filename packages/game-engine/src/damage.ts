@@ -19,6 +19,7 @@ import {
 
 // Quatro fatores em BPS. O dano é truncado depois de aplicar todos.
 export const DAMAGE_RESIDUE_SCALE = bpsScale ** 4n;
+export const ADJUSTED_DAMAGE_RESIDUE_SCALE = DAMAGE_RESIDUE_SCALE * bpsScale ** 2n;
 
 export type DamagePower = Omit<Extract<EffectDefinition, { readonly kind: "damage" }>, "kind">;
 
@@ -87,17 +88,24 @@ export function resolveDamage(
   rolls: DamageRolls,
   rules: GameRules,
   residue = 0n,
+  adjustment?: { readonly bonusBps: Bps; readonly reductionBps: Bps },
 ): DamageResult {
   const { damageType, flatDamage, powerMultiplierBps, bypassEvasionBps, defensePenetrationBps } = power;
   integer(flatDamage, "flatDamage");
   integer(powerMultiplierBps, "powerMultiplierBps");
-  validateResidue(residue, DAMAGE_RESIDUE_SCALE, "damageResidue");
+  const scale = adjustment === undefined ? DAMAGE_RESIDUE_SCALE : ADJUSTED_DAMAGE_RESIDUE_SCALE;
+  validateResidue(residue, scale, "damageResidue");
+  const factor = adjustment === undefined ? 1n :
+    (bpsScale + BigInt(integer(adjustment.bonusBps, "damageBonusBps"))) *
+    (bpsScale - BigInt(chance(adjustment.reductionBps, "damageReductionBps")));
 
   // Política experimental. Dano verdadeiro usa o valor fixo e acerta sem crítico ou bloqueio.
   if (damageType === "true") {
+    const total = adjustment === undefined ? BigInt(flatDamage) * scale + residue :
+      BigInt(flatDamage) * DAMAGE_RESIDUE_SCALE * factor + residue;
     return {
-      amount: flatDamage,
-      residue,
+      amount: safeNumber(total / scale, "damage"),
+      residue: total % scale,
       hit: true,
       critical: false,
       blocked: false,
@@ -137,11 +145,11 @@ export function resolveDamage(
   const blockFactor = blocked ? bpsScale - BigInt(rules.block.reductionBps) : bpsScale;
   const mitigation = saturatingBps(effectiveDefense, rules.mitigation, "floor");
   const base = BigInt(flatDamage) * bpsScale + BigInt(attack) * BigInt(powerMultiplierBps);
-  const total = base * criticalFactor * (bpsScale - mitigation) * blockFactor + residue;
+  const total = base * criticalFactor * (bpsScale - mitigation) * blockFactor * factor + residue;
 
   return {
-    amount: safeNumber(total / DAMAGE_RESIDUE_SCALE, "damage"),
-    residue: total % DAMAGE_RESIDUE_SCALE,
+    amount: safeNumber(total / scale, "damage"),
+    residue: total % scale,
     hit: true,
     critical,
     blocked,

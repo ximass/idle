@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { BuildMode, SkillLoadoutRequest } from "@medieval-rpg/contracts";
-import { mvpSkillCatalog, soloReferenceContent } from "@medieval-rpg/game-content";
+import { alphaProgression, mvpAlphaContent, mvpSkillCatalog } from "@medieval-rpg/game-content";
 import {
   availableSkillPoints,
   rankForSkillTarget,
@@ -28,8 +28,7 @@ import {
 } from "./character-skill-loadout.js";
 import { readCombatProfile } from "./combat-profile.js";
 
-// Hipótese da seção 8.6.1 para a Alpha. D-042 concede um ponto por nível ganho.
-const initialSkillPoints = 0;
+const { initialSkillPoints } = alphaProgression;
 
 async function readCharacter(tx: DatabaseTransaction, accountId: string, id: string) {
   const [character] = await tx.select().from(characters).where(activeCharacter(accountId, id));
@@ -41,7 +40,7 @@ function skillProgress(character: typeof characters.$inferSelect, learned: reado
   const ranks = new Map(learned.map(({ skillId, rank }) => [skillId, rank]));
   const skills = mvpSkillCatalog.skills.flatMap(({ id, name, kind, owner }) => {
     if (owner.classId !== character.classId) return [];
-    const definition = soloReferenceContent.skills.find((skill) => skill.id === id);
+    const definition = mvpAlphaContent.skills.find((skill) => skill.id === id);
     if (definition === undefined) return [];
     const { requiredLevel, allowedWeaponIds } = definition;
     return [
@@ -91,7 +90,7 @@ export class CharacterSkillsService {
   async learn(accountId: string, id: string, skillId: string, targetRank: number) {
     return this.activities.mutateCharacter(accountId, id, async (tx, requireInactive) => {
       const character = await readCharacter(tx, accountId, id);
-      const skill = soloReferenceContent.skills.find((entry) => entry.id === skillId);
+      const skill = mvpAlphaContent.skills.find((entry) => entry.id === skillId);
       if (skill?.owner.kind !== "class" || skill.owner.classId !== character.classId) {
         throw new BadRequestException("Habilidade indisponível para esta classe.");
       }
@@ -155,7 +154,7 @@ export class CharacterSkillsService {
 
       const combatBuild = validateChoice(() => {
         const build = { weaponId, ...rankSkillLoadout(loadout, learned) };
-        validateCombatBuild(build, soloReferenceContent, character.level, character.classId);
+        validateCombatBuild(build, mvpAlphaContent, character.level, character.classId);
         return build;
       });
       if (mode === "pve") await requireInactive();

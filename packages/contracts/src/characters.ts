@@ -106,6 +106,15 @@ export const characterBuild = z.object({
 
 export const characterDetail = character.extend({ builds: z.array(characterBuild) });
 
+export const pointResetKind = z.enum(["attributes", "skills"]);
+export const pointResetRequest = z.strictObject({ quote: z.string().regex(/^[a-f0-9]{64}$/) });
+export const pointResetQuote = pointResetRequest.extend({
+  points,
+  goldCost: decimalString,
+  goldBalance: decimalString,
+  affectsPve: z.boolean(),
+});
+
 export type ClassId = z.infer<typeof classId>;
 export type EquipmentSlot = z.infer<typeof equipmentSlot>;
 export type CreateCharacterRequest = z.input<typeof createCharacterRequest>;
@@ -118,3 +127,5 @@ export type BuildMode = z.infer<typeof buildMode>;
 export type CharacterBuild = z.infer<typeof characterBuild>;
 export type CharacterSkillProgress = z.infer<typeof characterSkillProgress>;
 export type SkillLoadoutRequest = z.infer<typeof skillLoadoutRequest>;
+export type PointResetKind = z.infer<typeof pointResetKind>;
+export type PointResetQuote = z.infer<typeof pointResetQuote>;

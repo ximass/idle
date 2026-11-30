@@ -5,7 +5,7 @@ import { itemPresentation } from "../content/labels";
 import { formatDecimal, formatInteger } from "../format";
 import PixelIcon from "./PixelIcon.vue";
 
-const props = defineProps<{ result: ActivityResult }>();
+const props = defineProps<{ result: ActivityResult; shared?: boolean }>();
 
 const items = computed(() => {
   const grants = new Map<string, number>();
@@ -20,8 +20,9 @@ const potionsUsed = computed(() => props.result.consumed.find(({ itemId }) => it
 
 <template>
   <div class="grid gap-3">
-    <dl class="grid grid-cols-2 gap-px border border-iron bg-iron min-[30rem]:grid-cols-4">
-      <div class="bg-ink p-2.5">
+    <dl class="grid grid-cols-2 gap-px border border-iron bg-iron"
+      :class="shared ? 'min-[30rem]:grid-cols-3' : 'min-[30rem]:grid-cols-4'">
+      <div v-if="!shared" class="bg-ink p-2.5">
         <dt class="text-sm text-ash">Experiência</dt>
         <dd class="font-bold">{{ formatDecimal(props.result.experience) }} XP</dd>
       </div>

@@ -10,12 +10,13 @@ import {
 } from "@medieval-rpg/game-types";
 import { readDecimal, readIdentifier, readList, readRecord } from "./checkpoint-input.js";
 import {
+  combatAllies,
   combatStatusKey,
   type CombatantState,
   type CombatState,
   refreshCombatantStats,
 } from "./combat-state.js";
-import { DAMAGE_RESIDUE_SCALE } from "./damage.js";
+import { ADJUSTED_DAMAGE_RESIDUE_SCALE, DAMAGE_RESIDUE_SCALE } from "./damage.js";
 import { bpsScale, integer, requireValue, validateResidue } from "./numeric.js";
 import { restoreRandomState } from "./random.js";
 import { MANA_REGEN_RESIDUE_SCALE } from "./resources.js";
@@ -214,6 +215,7 @@ function restoreStatuses(
       effect?.kind === "barrier" ||
         effect?.kind === "control" ||
         effect?.kind === "modifier" ||
+        effect?.kind === "reduction" ||
         effect?.kind === "periodic",
       "status.effectIndex",
       "efeito ativo desconhecido",
@@ -323,7 +325,7 @@ function restoreCombatant(
   restoreCooldowns(actor.actions, saved.actionReadyAtMs, "checkpoint.actionReadyAtMs", cutoffMs);
   restoreCooldowns(actor.triggers, saved.triggerReadyAtMs, "checkpoint.triggerReadyAtMs", cutoffMs);
   restoreStatuses(state, actor, pending, saved.statuses);
-  refreshCombatantStats(actor, state.rules);
+  refreshCombatantStats(actor, state.rules, combatAllies(state, actor));
   actor.hp = integer(saved.hp, "checkpoint.hp", 0, actor.stats.maxHp) + 0;
   actor.mp = integer(saved.mp, "checkpoint.mp", 0, actor.stats.maxMp) + 0;
   actor.manaResidue = readResidue(
@@ -335,14 +337,14 @@ function restoreCombatant(
     state,
     actor.damageResidues,
     saved.damageResidues,
-    DAMAGE_RESIDUE_SCALE,
+    state.advancedSkills ? ADJUSTED_DAMAGE_RESIDUE_SCALE : DAMAGE_RESIDUE_SCALE,
     "checkpoint.damageResidues",
   );
   restoreResidues(
     state,
     actor.healResidues,
     saved.healResidues,
-    bpsScale,
+    state.advancedSkills ? bpsScale ** 2n : bpsScale,
     "checkpoint.healResidues",
   );
   actor.nextActionSequence = matchEvent(pending, saved.nextActionSequence, {
@@ -419,15 +421,18 @@ export function restoreCombatCheckpoint(
     "checkpoint.combatants",
     "quantidade incompatível com as equipes",
   );
-  for (const [index, actor] of state.actors.entries()) {
+  const savedActors = state.actors.map((actor, index) => {
     const saved = readRecord(actors[index], "checkpoint.combatant");
     requireValue(
       saved.combatantId === actor.id,
       "checkpoint.combatantId",
       "ordem ou identidade incompatível",
     );
-    restoreCombatant(state, actor, pending, saved);
-  }
+    // A presença de cada origem de aura é determinada pelo HP no checkpoint.
+    actor.hp = integer(saved.hp, "checkpoint.hp") + 0;
+    return { actor, saved };
+  });
+  for (const { actor, saved } of savedActors) restoreCombatant(state, actor, pending, saved);
   requireValue(
     pending.size === 0,
     "timeline.pending",
