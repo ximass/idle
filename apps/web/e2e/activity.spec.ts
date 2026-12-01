@@ -273,6 +273,56 @@ test("replay do último combate: escala, aba oculta e resultado", async ({ page 
   await expect(page.getByRole("heading", { name: "Campos Verdes" })).toBeVisible();
 });
 
+test("replay do Paladino e do Lobo com caminhada e ataques quadro a quadro", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const state = populatedState();
+  const current = runningActivity(ids.warrior, 3 * hourMs, sampleResult);
+  const replay = sampleReplay(current.id, ids.warrior);
+  state.activities = [current];
+  state.characters = state.characters.map((character) => character.id === ids.warrior
+    ? { ...character, classId: "paladin" }
+    : character);
+  state.replay = {
+    ...replay,
+    combatants: replay.combatants.map((fighter) => fighter.id !== ids.warrior ? fighter : {
+      ...fighter,
+      classId: "paladin",
+      equipmentAppearance: [
+        { slot: "main-hand", definitionId: "initiate-mace", definitionVersion: "1" },
+        { slot: "off-hand", definitionId: "wooden-shield", definitionVersion: "1" },
+        { slot: "feet", definitionId: "training-boots", definitionVersion: "1" },
+      ],
+    }),
+  };
+  await mockApi(page, state);
+  await page.clock.install();
+  await page.goto(`/equipe/${ids.warrior}/combate/${current.id}`);
+  const stage = page.locator("[data-render-state]");
+  const canvas = stage.locator("canvas");
+  await expect(stage).toHaveAttribute("data-render-state", "running");
+  await page.clock.pauseAt(new Date(Date.now() + 1_000));
+  const render = () => canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
+  const entrance = await render();
+  await page.getByRole("button", { name: "Reproduzir" }).click();
+  await page.clock.runFor(225);
+  expect(await render()).not.toBe(entrance);
+  await capture(page, "29-paladino-lobo-caminhada");
+
+  // 680 ms de entrada, mais 900 ms até o primeiro ataque e 30 ms de contato.
+  await page.clock.runFor(1_385);
+  await expect(page.getByRole("button", { name: "Pausar" })).toBeVisible();
+  const paladinContact = await render();
+  await capture(page, "30-paladino-impacto");
+  await page.clock.runFor(450);
+  expect(await render()).not.toBe(paladinContact);
+  await capture(page, "31-lobo-impacto");
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole("button", { name: "Ir ao resultado" }).click();
+  await expect(page.getByText("Lobo Selvagem: 0 / 60 de vida")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("replay do Mago distingue preparação, impacto e dano confirmado", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

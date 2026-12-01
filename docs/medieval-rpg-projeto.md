@@ -1,6 +1,6 @@
 # RPG Idle Medieval — Documento vivo do projeto
 
-> Versão 0.31.0 · 30/11/2026 · Restauração de recursos ao fim da run
+> Versão 0.32.0 · 30/11/2026 · Direção de arte dos combatentes
 >
 > Este documento centraliza as decisões do projeto. Deve ser atualizado ao longo das discussões, preservando a distinção entre decisões consolidadas, diretrizes propostas e questões em aberto.
 
@@ -675,7 +675,7 @@ A confirmação geral consolida as recomendações do motor de combate e a revis
 | Característica | Definição |
 | --- | --- |
 | Modelo de combate | Tempo contínuo baseado em eventos; avançar relógio virtual até a próxima ação relevante. |
-| Direção visual | Warspear Online como referência; pixel art 2D, perspectiva superior oblíqua (top-down em três quartos), cenários tilemaps. Substitui a proposta de perspectiva lateral. |
+| Direção visual | Pixel art 2D em perspectiva superior oblíqua e cenários tilemaps (D-051). Personagens e monstros seguem a folha de fantasia heroica aprovada em D-302. |
 | Movimentação | Automática e visual, sem controle manual; não determina o resultado oficial. |
 | Simulação espacial | Sem colisões físicas, distâncias espaciais ou pathfinding autoritativo inicialmente. |
 | Posicionamento lógico | Três posições: frontal, intermediária e retaguarda; sem restrições de classe. |
@@ -727,6 +727,8 @@ Efeitos terão dados estruturados de duração, intensidade, periodicidade, orig
 - **D-288.** Nas novas expedições solo, uma conexão autenticada mantém a conta presente, inclusive com aba minimizada. A ausência começa quando a última conexão encerra ou expira. O retorno antes de 12 horas continua a mesma expedição. Ao atingir 12 horas offline, aplica-se o corte de D-286 e a próxima expedição exige novo início manual. A primeira morte encerra a expedição. Empate com sobrevivência permite continuar. Se a expedição começou com poções reservadas, ela encerra quando precisar usar outra e a reserva estiver vazia. É possível começar sem poções. Drops vão ao inventário, e iniciar outra expedição com HP zero aplica a recuperação de D-287. A mudança se aplica ao novo executor. Expedições anteriores preservam seu executor e prazo.
 
 ### 10.5. Direção visual e responsabilidades técnicas
+
+**D-302.** Personagens e monstros adotam a fantasia medieval heroica da [folha de sprites aprovada](arte/direcao-dos-sprites.md), com proporções adultas, materiais legíveis e silhuetas fortes. World of Warcraft é referência de tom. A perspectiva superior oblíqua e os cenários em pixel art seguem D-051.
 
 Warspear Online é referência estética, não autorização para copiar seus sprites, mapas, marca ou mecânicas. Criar ou licenciar assets próprios. Utilizar cenários pixel art em perspectiva superior oblíqua, sprites animados, barras de recursos, efeitos mágicos, projéteis e indicações de dano/cura. Equipamentos visíveis e animações direcionais são diretrizes, com quantidade de variações e prioridade no MVP ainda abertas.
 
@@ -1653,7 +1655,8 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | Old School RuneScape | Economia, habilidades e liberdade de progressão |
 | Shakes & Fidget | Arenas, rankings e retenção competitiva |
 | Poke Idle | Combate automatizado, simplicidade e incentivo competitivo |
-| Warspear Online | Referência visual principal: pixel art, perspectiva superior oblíqua, cenários tilemaps e representação de personagens em combate |
+| Warspear Online | Perspectiva superior oblíqua em pixel art e cenários tilemaps (D-051) |
+| World of Warcraft | Tom de fantasia heroica, peso das armaduras e silhuetas dos combatentes (D-302) |
 
 ## 16. Roadmap de definição e implementação
 
@@ -2017,6 +2020,7 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-299 | 30/11/2026 | Raridade sorteada no drop com pesos por fonte e +15% nos atributos base por nível de raridade; parâmetros experimentais. | Consolidada |
 | D-300 | 30/11/2026 | Vitória na dungeon Normal leva o HP e o MP para a onda seguinte. Poções reservadas recuperam HP conforme o limiar de uso. Recuperação automática ao entrar e depois de perder a run. | Consolidada |
 | D-301 | 30/11/2026 | Dungeon restaura imediatamente o HP e o MP de todo o trio ao concluir ou fracassar uma run. | Consolidada |
+| D-302 | 30/11/2026 | Adota a folha de referência de fantasia heroica para os sprites de personagens e monstros. Complementa D-051. | Consolidada |
 
 ## 18. Histórico de versões
 
@@ -2058,6 +2062,7 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | 0.29.0 | 30/11/2026 | D-298 define a bolsa de venenos do Ladino. D-299 aprova o sorteio experimental de raridade por fonte e o bônus de 15% por nível. |
 | 0.30.0 | 30/11/2026 | D-300 elimina o descanso automático após vitórias na dungeon Normal e mantém os recursos do fim do combate entre ondas. |
 | 0.31.0 | 30/11/2026 | D-301 restaura HP e MP do trio ao concluir ou fracassar uma run de dungeon. |
+| 0.32.0 | 30/11/2026 | D-302 define a direção de arte dos combatentes. |
 
 ## 19. Manutenção deste documento
 

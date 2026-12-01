@@ -61,13 +61,13 @@ export function motionAt(home: Formation, stance: Stance, atMs: number, ambientM
 export const attackLeadMs = 420;
 export const attackRecoveryMs = 440;
 
-export function attackMotion(source: ActorMotion, target: Point, age: number, ranged: boolean): ActorMotion {
+export function attackMotion(source: ActorMotion, target: Point, age: number, ranged: boolean, reach = 25): ActorMotion {
   const facing = target.x >= source.x ? 1 : -1;
   const windup = ease((age + attackLeadMs) / 150);
   const drawBack = 28 * windup * (1 - windup);
   const contact = age < 0 ? ease((age + 300) / 300) : 1 - ease(age / attackRecoveryMs);
   const distance = Math.abs(target.x - source.x);
-  const advance = ranged ? 7 : Math.min(91, Math.max(0, distance - 25));
+  const advance = ranged ? 7 : Math.min(91, Math.max(0, distance - reach));
   return {
     x: source.x + facing * (advance * contact - drawBack),
     y: ranged ? source.y : blend(source.y, target.y + 4, contact) - Math.sin(contact * Math.PI) * 5,

@@ -3,7 +3,7 @@
   "bones": [
     { "name": "root" },
     { "name": "body", "parent": "root" },
-    { "name": "grip", "parent": "body", "x": 18, "y": 27 }
+    { "name": "grip", "parent": "body", "x": 20, "y": 35 }
   ],
   "slots": [
     { "name": "weapon", "bone": "grip" },
@@ -20,10 +20,10 @@
           "staff": { "x": 0.5, "y": 2, "width": 25, "height": 56 },
           "runed-staff": { "x": 0.5, "y": 2, "width": 25, "height": 56 }
         },
-        "off-hand": { "enchanted-grimoire": { "x": -6.5, "y": 22.5, "width": 11, "height": 13 } },
+        "off-hand": { "enchanted-grimoire": { "x": -2.5, "y": 27.5, "width": 11, "height": 13 } },
         "body": { "body": { "x": 2.5, "y": 28, "width": 39, "height": 56 } },
-        "far-foot": { "far-boot": { "x": -9.5, "y": 5, "width": 9, "height": 10 } },
-        "near-foot": { "near-boot": { "x": 12.5, "y": 6, "width": 11, "height": 12 } }
+        "far-foot": { "far-boot": { "x": -12.5, "y": 5, "width": 9, "height": 10 } },
+        "near-foot": { "near-boot": { "x": 16.5, "y": 6, "width": 11, "height": 12 } }
       }
     }
   ],

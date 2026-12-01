@@ -1,10 +1,13 @@
 import type { ReplayCast, ReplayCombatant, ReplayEvent } from "@medieval-rpg/contracts";
 import Phaser from "phaser";
 import effects from "../assets/combat/combat-effects.png";
+import paladinMotion from "../assets/combat/paladin-motion.png";
+import wolfMotion from "../assets/combat/wolf-motion.png";
 import { characterLayers, characterTextures, spriteFrame } from "../content/character-sprite";
 import { skillPresentation } from "../content/skills";
 import { type ActorMotion, attackLeadMs, attackMotion, attackRecoveryMs, type Formation, formationFor, motionAt, type Point, type Stance } from "./choreography";
 import type { createMage, poseMage } from "./mage-rig";
+import { paladinEquipmentPose, paladinFrame, spriteMotionFrame, wolfFrame } from "./sprite-motion";
 import { battlefieldTextures, monsterTextureAliases } from "./sprites";
 import { aftermathMs, type BattleTimeline, entranceMs, frameAt, liveAftermathMs, liveEntranceMs, type ReplaySpeed, skillName, startingTime } from "./timeline";
 
@@ -36,12 +39,20 @@ interface Actor {
   entry: Point | undefined;
   motion: ActorMotion;
   monster: boolean;
+  fighter: ReplayCombatant;
+  animation: "paladin" | "wolf" | null;
+  animationFrame: number;
   mage: ReturnType<typeof createMage> | null;
   pose: MagePose;
 }
 
 const skillLabelMs = 1_120;
 type Attack = Extract<ReplayEvent, { kind: "attack" }>;
+
+function monsterTexture(fighter: ReplayCombatant): string | null {
+  const id = fighter.monsterId;
+  return id === null ? null : monsterTextureAliases[id] ?? id;
+}
 
 function skillColor(id: string): number {
   const skill = skillPresentation[id];
@@ -73,6 +84,8 @@ class BattleScene extends Phaser.Scene {
   preload(): void {
     for (const [id, url] of Object.entries({ ...battlefieldTextures, ...characterTextures })) this.load.image(id, url);
     this.load.spritesheet("combat-effects", effects, { frameWidth: effectSize, frameHeight: effectSize });
+    this.load.spritesheet("paladin-motion", paladinMotion, { frameWidth: paladinFrame.width, frameHeight: paladinFrame.height });
+    this.load.spritesheet("wolf-motion", wolfMotion, { frameWidth: wolfFrame.width, frameHeight: wolfFrame.height });
     this.rig?.preloadMage(this);
   }
 
@@ -85,18 +98,35 @@ class BattleScene extends Phaser.Scene {
     this.callbacks.onReady();
   }
 
-  private textureFor(fighter: ReplayCombatant): string {
+  private textureFor(fighter: ReplayCombatant, frame = 0): string {
     if (fighter.classId === null) {
-      const texture = fighter.monsterId ? monsterTextureAliases[fighter.monsterId] ?? fighter.monsterId : null;
+      const texture = monsterTexture(fighter);
+      if (texture === "wild-wolf") return "wolf-motion";
       return texture && this.textures.exists(texture) ? texture : "warrior";
     }
 
-    const layers = characterLayers(fighter.classId, fighter.equipmentAppearance);
-    const id = `character:${layers.map(({ texture }) => texture).join(":")}`;
+    const pose = fighter.classId === "paladin" ? paladinEquipmentPose(frame) : undefined;
+    const layers = characterLayers(fighter.classId, fighter.equipmentAppearance, pose);
+    const id = `character:${layers.map(({ texture }) => texture).join(":")}:${frame}`;
     if (this.textures.exists(id)) return id;
-    const texture = this.textures.createCanvas(id, spriteFrame.width, spriteFrame.height);
+    const size = pose ? paladinFrame : spriteFrame;
+    const texture = this.textures.createCanvas(id, size.width, size.height);
     if (texture === null) return "warrior";
-    for (const layer of layers) texture.drawFrame(layer.texture, undefined, layer.x, layer.y, false);
+    texture.context.imageSmoothingEnabled = false;
+    for (const layer of layers) {
+      if (pose && layer.texture === "paladin") {
+        texture.drawFrame("paladin-motion", frame, 0, 0, false);
+      } else if (layer.rotation) {
+        const { pivot: [x, y], degrees } = layer.rotation;
+        texture.context.save();
+        texture.context.translate(x, y);
+        texture.context.rotate(Phaser.Math.DegToRad(degrees));
+        texture.drawFrame(layer.texture, undefined, layer.x - x, layer.y - y, false);
+        texture.context.restore();
+      } else {
+        texture.drawFrame(layer.texture, undefined, layer.x, layer.y, false);
+      }
+    }
     texture.update();
     return id;
   }
@@ -119,15 +149,22 @@ class BattleScene extends Phaser.Scene {
       const entry = previous.get(fighter.id);
       const motion = motionAt(home, stance, this.atMs, 0, entry, live ? liveEntranceMs : entranceMs);
       const { x, y } = motion;
-      const sprite = this.add.image(x, y, this.textureFor(fighter))
-        .setOrigin(fighter.classId === null ? 0.5 : spriteFrame.anchorX / spriteFrame.width, 1);
+      const animation = fighter.classId === "paladin" ? "paladin"
+        : fighter.classId === null && monsterTexture(fighter) === "wild-wolf" ? "wolf" : null;
+      const size = animation === "paladin" ? paladinFrame : spriteFrame;
+      const sprite = this.add.image(x, y, this.textureFor(fighter), animation === "wolf" ? 0 : undefined)
+        .setOrigin(fighter.classId === null ? 0.5 : size.anchorX / size.width, 1);
       const mage = fighter.classId === "mage" && this.rig ? this.rig.createMage(this, x, y) : null;
       if (mage) {
         this.rig?.equipMage(mage, fighter.equipmentAppearance);
         sprite.setVisible(false);
       }
-      const shadow = this.add.ellipse(x, y - 3, fighter.classId === null ? sprite.width * 0.65 : 32, 10, 0x17251a, 0.42).setDepth(1);
-      this.actors.set(fighter.id, { sprite, shadow, home, entry, motion, monster: fighter.classId === null, mage, pose: { name: "idle", elapsedMs: 0 } });
+      const shadowWidth = animation === "wolf" ? 42 : fighter.classId === null ? sprite.width * 0.65 : 32;
+      const shadow = this.add.ellipse(x, y - 3, shadowWidth, 10, 0x17251a, 0.42).setDepth(1);
+      this.actors.set(fighter.id, {
+        sprite, shadow, home, entry, motion, monster: fighter.classId === null,
+        fighter, animation, animationFrame: 0, mage, pose: { name: "idle", elapsedMs: 0 },
+      });
     }
   }
 
@@ -147,6 +184,11 @@ class BattleScene extends Phaser.Scene {
         for (const fighter of next.timeline.combatants) {
           const actor = this.actors.get(fighter.id);
           if (!actor) continue;
+          actor.fighter = fighter;
+          if (actor.animation) {
+            actor.animationFrame = -1;
+            continue;
+          }
           const texture = this.textureFor(fighter);
           if (texture !== actor.sprite.texture.key) {
             actor.sprite.setTexture(texture);
@@ -158,15 +200,22 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
+  private drawSpriteFrame(actor: Actor, frame: number): void {
+    if (frame === actor.animationFrame) return;
+    actor.animationFrame = frame;
+    if (actor.animation === "wolf") actor.sprite.setFrame(frame);
+    else actor.sprite.setTexture(this.textureFor(actor.fighter, frame));
+  }
+
   private drawActor(actor: Actor, fall: number, hitAge: number): void {
     const { sprite, shadow, motion, home } = actor;
     const recoil = hitAge < 260 ? Math.sin((1 - hitAge / 260) * Math.PI / 2) : 0;
-    const step = Math.abs(motion.stride);
+    const step = actor.animation ? 0 : Math.abs(motion.stride);
     const bob = (1 - fall) * step * 3.5;
     sprite.setPosition(Math.round(motion.x - motion.facing * recoil * 11), Math.round(motion.y - bob)).setDepth(motion.y);
     const facing = actor.monster ? -motion.facing : motion.facing;
     sprite.setScale(facing * (1 + step * 0.035), 1 - step * 0.045);
-    sprite.setAngle(motion.angle - home.direction * (fall * 68 + recoil * 12)).setAlpha(1 - fall * 0.58).clearTint();
+    sprite.setAngle((actor.animation ? 0 : motion.angle) - home.direction * (fall * 68 + recoil * 12)).setAlpha(1 - fall * 0.58).clearTint();
     if (recoil > 0.6) sprite.setTint(0xffb1a3);
     shadow.setPosition(sprite.x, motion.y - 2).setAlpha(0.42 - bob * 0.05);
     if (fall === 0 && step > 0.8) {
@@ -347,8 +396,14 @@ class BattleScene extends Phaser.Scene {
       const cast = casts.get(id);
       const castAge = cast ? this.atMs - cast.atMs : Infinity;
       const hit = liveHits.get(id) ?? Infinity;
-      actor.motion = target && !down ? attackMotion(base, target, age, actor.home.ranged) : base;
+      actor.motion = target && !down ? attackMotion(base, target, age, actor.home.ranged, actor.animation ? 43 : 25) : base;
       const moving = stance === "searching" || (stance === "combat" && this.atMs < 0);
+      if (actor.animation) {
+        const walkMs = moving && !down
+          ? Math.max(0, stance === "combat" ? this.atMs + (live ? liveEntranceMs : entranceMs) : ambient)
+          : null;
+        this.drawSpriteFrame(actor, spriteMotionFrame(walkMs, target && !down ? age : null));
+      }
       actor.pose = target && !down ? { name: "release", elapsedMs: age + attackLeadMs }
         : cast?.stage === "start" && !down ? { name: "prepare", elapsedMs: castAge }
         : cast?.stage === "complete" && castAge < 280 && !down ? { name: "release", elapsedMs: castAge }

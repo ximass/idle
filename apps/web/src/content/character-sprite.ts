@@ -50,20 +50,21 @@ export const characterTextures = {
 
 type TextureId = keyof typeof characterTextures;
 type Point = readonly [x: number, y: number];
-type Layer = { texture: TextureId; x: number; y: number };
+type Layer = { texture: TextureId; x: number; y: number; rotation?: { pivot: Point; degrees: number } };
 
 // Coordenadas inteiras no quadro comum. A arma passa atrás dos dedos do sprite-base; a mão secundária
 // fica à frente do corpo, centrada na mão traseira (`offHand`), ou atrás dele, nas costas (`back`).
 type Body = { texture: TextureId; body: Point; hand: Point; offHand: Point; back: Point; farFoot: Point; nearFoot: Point };
-// Paladino, Arqueiro e Ladino derivam do corpo do Guerreiro e compartilham a geometria.
-const fighter = { body: [17, 8], hand: [55, 37], offHand: [29, 43], back: [26, 28], farFoot: [22, 54], nearFoot: [44, 52] } as const;
+export type PaladinEquipmentPose = Pick<Body, "hand" | "offHand" | "farFoot" | "nearFoot"> & { weaponAngle: number };
+// Os quatro combatentes usam a mesma escala e postura de empunhadura.
+const fighter = { body: [17, 8], hand: [56, 28], offHand: [29, 36], back: [26, 28], farFoot: [17, 54], nearFoot: [47, 52] } as const;
 const bodies = new Map<ClassId, Body>([
   ["warrior", { texture: "warrior", ...fighter }],
   ["paladin", { texture: "paladin", ...fighter }],
   ["archer", { texture: "archer", ...fighter }],
   ["rogue", { texture: "rogue", ...fighter }],
-  ["mage", { texture: "mage", body: [18, 8], hand: [53, 37], offHand: [28, 41], back: [26, 28], farFoot: [21, 54], nearFoot: [42, 52] }],
-  ["cleric", { texture: "cleric", body: [18, 8], hand: [52, 37], offHand: [28, 41], back: [26, 28], farFoot: [20, 54], nearFoot: [42, 52] }],
+  ["mage", { texture: "mage", body: [18, 8], hand: [55, 29], offHand: [32, 36], back: [26, 28], farFoot: [18, 54], nearFoot: [46, 52] }],
+  ["cleric", { texture: "cleric", body: [18, 8], hand: [55, 29], offHand: [30, 36], back: [26, 28], farFoot: [18, 54], nearFoot: [46, 52] }],
 ]);
 
 const grips = new Map<string, { texture: TextureId; grip: Point }>([
@@ -93,15 +94,18 @@ function layer(texture: TextureId, [x, y]: Point): Layer {
   return { texture, x, y };
 }
 
-export function characterLayers(classId: ClassId, equipment: EquipmentAppearance = []): Layer[] {
-  const body = bodies.get(classId);
-  if (body === undefined) return [layer("warrior", [17, 8])];
+export function characterLayers(classId: ClassId, equipment: EquipmentAppearance = [], pose?: PaladinEquipmentPose): Layer[] {
+  const base = bodies.get(classId);
+  if (base === undefined) return [layer("warrior", [17, 8])];
+  const body = pose ? { ...base, ...pose, back: [pose.offHand[0] - 3, pose.offHand[1] - 15] as const } : base;
 
   const weaponId = equipment.find(({ slot }) => slot === "main-hand")?.definitionId ?? "";
   const weapon = grips.get(weaponId);
   const layers = [layer(body.texture, body.body)];
   if (weapon !== undefined) {
-    layers.unshift(layer(weapon.texture, [body.hand[0] - weapon.grip[0], body.hand[1] - weapon.grip[1]]));
+    const drawn = layer(weapon.texture, [body.hand[0] - weapon.grip[0], body.hand[1] - weapon.grip[1]]);
+    if (pose?.weaponAngle) drawn.rotation = { pivot: body.hand, degrees: pose.weaponAngle };
+    layers.unshift(drawn);
   }
   const offHand = offHands.get(equipment.find(({ slot }) => slot === "off-hand")?.definitionId ?? "");
   if (offHand !== undefined) {
