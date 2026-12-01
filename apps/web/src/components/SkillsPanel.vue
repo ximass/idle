@@ -215,8 +215,9 @@ function onReset(): void {
                   </span>
                   <div class="min-w-0 flex-1">
                     <p class="font-bold leading-tight text-parchment">{{ skill.name }}</p>
+                    <span class="kind-tag mt-1">{{ skillKinds[skill.kind] }}</span>
                     <p class="text-sm text-ash">
-                      <span class="kind">{{ skillKinds[skill.kind] }}</span> · Nível {{ skill.requiredLevel }} ·
+                      Nível {{ skill.requiredLevel }} ·
                       {{ skill.rank === 0 ? "Não aprendida" : `Rank ${skill.rank}/${MAX_SKILL_RANK}` }}
                     </p>
                   </div>
@@ -398,13 +399,16 @@ function onReset(): void {
   --frame-line: var(--color-gold);
 }
 
-.skill-icon {
-  --frame-fill: var(--color-ink);
+.skill-card.active {
+  --kind-color: var(--color-ember);
 }
 
-.skill-card.ultimate .kind {
-  color: var(--color-gold);
-  font-weight: 700;
+.skill-card.passive {
+  --kind-color: var(--color-lapis);
+}
+
+.skill-icon {
+  --frame-fill: var(--color-ink);
 }
 
 .pips {
@@ -435,8 +439,8 @@ function onReset(): void {
 }
 
 .kind-tag {
-  border-color: var(--color-gold);
-  color: var(--color-gold);
+  border-color: var(--kind-color, var(--color-gold));
+  color: var(--kind-color, var(--color-gold));
   vertical-align: 0.125em;
 }
 

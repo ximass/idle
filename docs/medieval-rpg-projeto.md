@@ -1,6 +1,6 @@
 # RPG Idle Medieval — Documento vivo do projeto
 
-> Versão 0.32.0 · 30/11/2026 · Direção de arte dos combatentes
+> Versão 0.34.0 · 01/12/2026 · Entrada e tela da dungeon
 >
 > Este documento centraliza as decisões do projeto. Deve ser atualizado ao longo das discussões, preservando a distinção entre decisões consolidadas, diretrizes propostas e questões em aberto.
 
@@ -1040,6 +1040,7 @@ Recomendar ledger econômico append-only, idempotência, locks ou controle de co
 - **D-292.** Meta de calibração da dungeon: em média, o dobro de ouro e o dobro de itens obtidos por personagem-hora em relação a expedições solo dos mesmos personagens no mesmo nível. A comparação é feita pelo simulador com as mesmas versões e sementes registradas. Um personagem recriado só entra na dungeon ao atingir o nível mínimo pelas expedições solo.
 - **D-300.** Depois de vencer uma onda da dungeon Normal, o trio avança com o HP e o MP do fim do combate. Poções reservadas podem recuperar HP de integrantes vivos conforme o limiar de uso. Quem terminou nocauteado segue com HP zero. A regra vale também após vencer o chefe, ao passar à primeira onda da próxima run. A recuperação prevista em D-291 é aplicada ao entrar na dungeon e após uma run fracassada. Atividades iniciadas em versões anteriores seguem suas regras versionadas.
 - **D-301.** Ao derrotar o chefe ou fracassar uma run da dungeon, o trio recupera imediatamente 100% do HP e do MP, inclusive integrantes nocauteados e na falha que encerra a atividade. Entre ondas da mesma run vale D-300. A restauração é exclusiva de dungeons. Atividades já iniciadas seguem a versão de origem.
+- **D-304.** Ao iniciar uma atividade de dungeon, os três integrantes entram com HP e MP máximos, inclusive se chegarem nocauteados. A entrada dispensa descanso e consumo de poções e segue para a busca da primeira onda. Entre ondas e ao fim de uma run, valem D-300 e D-301. Atividades já iniciadas seguem a versão de origem. A tela da dungeon é identificada pela atividade e destaca a formação, o combate e os resultados do trio. O cabeçalho de personagem pertence ao detalhe da expedição.
 
 ### 13.5. Coleta, missões e bestiário
 
@@ -1144,10 +1145,10 @@ Uma tentativa regenerada a cada duas horas permite 12 novas tentativas a cada 24
 
 ### 14.5. Temporadas, rankings e recompensas
 
-Após o MVP: temporadas de 30 dias, com reset parcial do Elo. No MVP, ranking contínuo sem reset sazonal. Níveis, profissões, habilidades, equipamentos, ouro e inventário permanecem. Exemplo não aprovado: ancorar rating em 1500 e preservar 50% da distância até a âncora (2400 vira 1950; 1100 vira 1300). Avaliar compressão excessiva, especialmente entre equipes de poderes muito diferentes; não usar reset como substituto de balanceamento. Bronze, Prata, Ouro, Platina, Diamante, Mestre e Lendário são nomes intermediários propostos, com faixas a definir.
+Após o MVP: temporadas de 30 dias, com reset parcial do Elo. No MVP, ranking contínuo sem reset sazonal. Níveis, profissões, habilidades, equipamentos, ouro e inventário permanecem. Exemplo não aprovado: ancorar rating em 1500 e preservar 50% da distância até a âncora (2400 vira 1950; 1100 vira 1300). Avaliar compressão excessiva, especialmente entre equipes de poderes muito diferentes; não usar reset como substituto de balanceamento. D-303 define as divisões do ranking contínuo na seção 14D.3.
 
 - Ranking de arena por conta; ranking de nível de combate por personagem; poder de combate por equipe e profissões por personagem são unidades recomendadas. Rankings adicionais não implicam reset sazonal de progressão ou prêmios adicionais automáticos.
-- Cosméticos, títulos e reconhecimento são as recompensas competitivas aprovadas. Propor histórico de temporadas, Hall da Fama e variantes cosméticas reaproveitando assets. Critérios de elegibilidade, classificação final versus melhor posição, participação mínima, desempates do ranking, entrega e regras para evitar manipulação seguem em aberto.
+- Cosméticos, títulos e reconhecimento são as recompensas competitivas aprovadas. D-303 especifica elegibilidade, desempates e cosméticos do ranking contínuo. Para as temporadas futuras, seguem em aberto os critérios de classificação final versus melhor posição, participação mínima, desempates, entrega e regras para evitar manipulação. Histórico de temporadas, Hall da Fama e variantes cosméticas seguem como propostas.
 - A frequência mensal cria até cerca de 12 ciclos em 360 dias; reduzir custo artístico com emblemas, títulos, molduras e variantes visuais. Evitar transformar a temporada em obrigação diária ou distribuir prêmios que aumentem o poder de quem já venceu.
 - Informações públicas: equipamentos, atributos e habilidades. Condições e prioridades estratégicas permanecem privadas; não enviar configuração privada nos payloads públicos ou em replays. Logs podem permitir inferir comportamento, mas não devem expor a configuração original. Definir visibilidade dos históricos e replays de terceiros.
 
@@ -1178,7 +1179,7 @@ Recomendações: reserva atômica de tentativa e vaga defensiva, idempotência p
 
 - Fórmula de poder de combate, parâmetros de Elo, rating inicial, calibração e limites do matchmaking.
 - Número/janela de defesas, elegibilidade de contas, intervalo entre confrontos repetidos, tentativas iniciais e no reset, falhas, cancelamentos e regras de abuso.
-- Faixas de divisões, percentual e âncora do reset, elegibilidade para prêmios, desempates de ranking, catálogo de recompensas e visibilidade/retenção de replays.
+- Para as temporadas futuras, percentual e âncora do reset, elegibilidade para prêmios, desempates e catálogo de recompensas. Visibilidade e retenção de replays seguem em aberto.
 - Duração máxima da batalha, derrota simultânea, resolução no instante limite, regras de atualização de configuração e proteção de dados estratégicos.
 - Retornos decrescentes, relação entre XP necessária e XP/h, mecanismos de recuperação de defasagem e relevância dos equipamentos em níveis altos. Não alterar as decisões de poder real ou níveis ilimitados sem nova aprovação.
 
@@ -1407,7 +1408,9 @@ Nessa distribuição, C(4,3) × C(3,2) × 3 = 36 seleções teóricas por classe
 
 ### 14D.3. Arena contínua e recompensas
 
-Arena assíncrona trio contra trio, ranqueada e treinamento; configuração única, poder real, Elo, matchmaking automático com poder auxiliar, divisões Bronze a Lendário, 12 tentativas acumuláveis e regeneração a cada 2 horas, rating de ambos os participantes e limite defensivo permanecem. Não haverá temporadas, reset parcial, ranking sazonal congelado, jobs de fechamento ou premiação sazonal no MVP. A regra futura de temporadas de 30 dias permanece aprovada. Ranking contínuo é a interpretação operacional do adiamento; não pressupõe novas regras de decaimento. Títulos e emblemas sem poder são aprovados; marcos de divisão/vitórias, elegibilidade mínima e distinção entre divisão atual e conquista histórica são propostas. Sem adversário elegível, recomenda-se não consumir tentativa; bots somente identificados em testes/treinamento, nunca simulando jogadores no ranking. Limite defensivo, parâmetros Elo, critérios de emparelhamento, recompensas e replays ainda exigem especificação. Monitorar estagnação do ranking, entrada tardia e disponibilidade de adversários; sem temporada não significa que o problema de poder acumulado esteja resolvido.
+Arena assíncrona trio contra trio, ranqueada e treinamento; configuração única, poder real, Elo, matchmaking automático com poder auxiliar, divisões Bronze a Lendário, 12 tentativas acumuláveis e regeneração a cada 2 horas, rating de ambos os participantes e limite defensivo permanecem. Não haverá temporadas, reset parcial, ranking sazonal congelado, jobs de fechamento ou premiação sazonal no MVP. A regra futura de temporadas de 30 dias permanece aprovada. Ranking contínuo é a interpretação operacional do adiamento; não pressupõe novas regras de decaimento. Sem adversário elegível, recomenda-se não consumir tentativa; bots somente identificados em testes/treinamento, nunca simulando jogadores no ranking. Limite defensivo, parâmetros Elo, critérios de emparelhamento e replays ainda exigem especificação. Monitorar estagnação do ranking, entrada tardia e disponibilidade de adversários; sem temporada não significa que o problema de poder acumulado esteja resolvido.
+
+**D-303.** A conta entra no ranking ao concluir cinco partidas ranqueadas como desafiante. A classificação usa Elo atual e os empates compartilham posição. Cada integrante do trio aparece com o ícone e o nome da classe e seu nível atual. Bronze é a divisão inicial. Prata, Ouro, Platina, Diamante, Mestre e Lendário começam a 50, 150, 250, 350, 450 e 550 pontos acima do Elo inicial da M4.04, respectivamente. Desde a quinta ofensiva concluída, o Elo após cada confronto, inclusive em defesa, concede o título e o emblema da divisão alcançada e das anteriores. As conquistas são cosméticas e permanentes. A tela destaca a maior conquista e mostra a divisão atual. Rankings secundários ficam para depois.
 
 ### 14D.4. Recorte funcional e conteúdo
 
@@ -2021,6 +2024,8 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-300 | 30/11/2026 | Vitória na dungeon Normal leva o HP e o MP para a onda seguinte. Poções reservadas recuperam HP conforme o limiar de uso. Recuperação automática ao entrar e depois de perder a run. | Consolidada |
 | D-301 | 30/11/2026 | Dungeon restaura imediatamente o HP e o MP de todo o trio ao concluir ou fracassar uma run. | Consolidada |
 | D-302 | 30/11/2026 | Adota a folha de referência de fantasia heroica para os sprites de personagens e monstros. Complementa D-051. | Consolidada |
+| D-303 | 01/12/2026 | Ranking contínuo da arena por Elo da conta, com posições compartilhadas e cinco desafios concluídos para qualificação. Divisões concedem títulos e emblemas permanentes conforme a seção 14D.3. Complementa D-240 e D-241. | Consolidada |
+| D-304 | 01/12/2026 | Dungeons começam com HP e MP máximos para todo o trio, sem descanso inicial ou consumo de poções. O detalhe da dungeon tem tela própria, dedicada ao trio. Atualiza a entrada prevista em D-300. | Consolidada |
 
 ## 18. Histórico de versões
 
@@ -2063,6 +2068,8 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | 0.30.0 | 30/11/2026 | D-300 elimina o descanso automático após vitórias na dungeon Normal e mantém os recursos do fim do combate entre ondas. |
 | 0.31.0 | 30/11/2026 | D-301 restaura HP e MP do trio ao concluir ou fracassar uma run de dungeon. |
 | 0.32.0 | 30/11/2026 | D-302 define a direção de arte dos combatentes. |
+| 0.33.0 | 01/12/2026 | D-303 define qualificação, empates, divisões e cosméticos permanentes do ranking contínuo da arena. |
+| 0.34.0 | 01/12/2026 | D-304 restaura HP e MP na entrada da dungeon e separa seu detalhe da tela de expedição. |
 
 ## 19. Manutenção deste documento
 

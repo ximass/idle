@@ -11,7 +11,7 @@ import { useRosterStore } from "../stores/roster";
 import { useSessionStore } from "../stores/session";
 import ReplayStage from "./ReplayStage.vue";
 
-const props = defineProps<{ activityId: string; character: Character; party?: Activity["party"] }>();
+const props = defineProps<{ activityId: string; character?: Character | undefined; party?: Activity["party"] }>();
 const emit = defineEmits<{ finished: [] }>();
 const session = useSessionStore();
 const inventory = useInventoryStore();
@@ -107,13 +107,15 @@ const title = computed(() => {
   return "Entrando no campo";
 });
 const timeline = computed<BattleTimeline>(() => {
-  const hero = props.character;
-  // Atividades anteriores ao registro visual podem usar o inventário enquanto estão em andamento.
-  const equipped = [...equippedBy(inventory.inventory, hero.id).values()];
   if (encounter.value) {
+    // Atividades anteriores ao registro visual podem usar o inventário enquanto estão em andamento.
     return { ...encounter.value, combatants: encounter.value.combatants.map((fighter) =>
-      fighter.id === hero.id && fighter.equipmentAppearance === undefined ? { ...fighter, equipmentAppearance: equipped } : fighter) };
+      fighter.side === "player" && fighter.equipmentAppearance === undefined
+        ? { ...fighter, equipmentAppearance: [...equippedBy(inventory.inventory, fighter.id).values()] } : fighter) };
   }
+  const hero = props.character;
+  if (hero === undefined) return { durationMs: 0, events: [], combatants: [] };
+  const equipped = [...equippedBy(inventory.inventory, hero.id).values()];
   if (props.party) {
     const combatants = props.party.flatMap(({ characterId, position }): ReplayCombatant[] => {
       const member = roster.find(characterId);
@@ -151,7 +153,7 @@ function fighterName(fighter: ReplayCombatant): string {
   <figure class="battle mt-3" aria-label="Campo de batalha" :data-phase="stance">
     <div class="battle-heading">
       <div class="min-w-0">
-        <p class="text-sm text-ash">{{ stageLabel ?? (encounter ? `Encontro ${encounter.encounterIndex + 1}` : party ? "Trio" : character.name) }}</p>
+        <p class="text-sm text-ash">{{ stageLabel ?? (encounter ? `Encontro ${encounter.encounterIndex + 1}` : party ? "Trio" : character?.name) }}</p>
         <h4 class="font-display text-heading leading-tight text-parchment">{{ title }}</h4>
       </div>
       <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ash">

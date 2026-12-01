@@ -54,10 +54,10 @@ import {
   type TeamState,
 } from "./combat-state.js";
 import {
-  advancedSkillEngineVersion,
   basicEngineVersion,
   expandedSkillEngineVersion,
   skillEngineVersion,
+  supportsAdvancedSkills,
 } from "./combat-versions.js";
 import { integer, NumericLimitError, requireValue } from "./numeric.js";
 import { createRandomState } from "./random.js";
@@ -315,7 +315,7 @@ function createCombatState<Input extends SimulationInput | DiagnosticDuelInput>(
 ): CombatState {
   assertCompatibleVersions(input.versions, rules.versions);
   const { engineVersion } = rules.versions;
-  const advancedSkills = engineVersion === advancedSkillEngineVersion;
+  const advancedSkills = supportsAdvancedSkills(engineVersion);
   const skillsEnabled = advancedSkills || engineVersion === skillEngineVersion || engineVersion === expandedSkillEngineVersion;
   if (!skillsEnabled && engineVersion !== basicEngineVersion) {
     throw new IncompatibleVersionsError("engineVersion: versão incompatível");

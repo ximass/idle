@@ -20,4 +20,6 @@ As permissões nativas correspondem aos prefixos de `git commit`, `git push` e `
 
 Registre na memória aprendizados confirmados que ajudem em tarefas futuras. Aponte a origem no plano, no documento principal ou em um teste. Mantenha a memória livre de segredos, dados pessoais e transcrições.
 
+O [Guia do jogo](../apps/web/src/content/guide.ts) é a documentação para jogadores disponível em `/guia`. A regra compartilhada no [AGENTS.md](../AGENTS.md) exige que a seção seja atualizada na mesma entrega de uma funcionalidade relevante. Preserve os identificadores das seções existentes para manter válidos os links diretos. A busca indexa o título, os parágrafos e as palavras-chave.
+
 Ao alterar `rules/git.json`, atualize as regras nativas dos três agentes. Na raiz do projeto, rode `rtk proxy node --test harness/harness.test.mjs` para conferir os adaptadores e o conteúdo entregue pelo hook. O teste do Codex usa o CLI quando disponível.

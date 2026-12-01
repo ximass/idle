@@ -179,6 +179,9 @@ export function validatePveActivityDefinition({ rules, location, combatRules, co
   requireValue(rules.restoreDungeonResourcesAfterRun === undefined
     || (location.mode === "dungeon" && rules.restoreDungeonResourcesAfterRun === true),
     "rules.restoreDungeonResourcesAfterRun", "regra exclusiva de dungeon");
+  requireValue(rules.restoreDungeonResourcesOnEntry === undefined
+    || (location.mode === "dungeon" && rules.restoreDungeonResourcesOnEntry === true),
+    "rules.restoreDungeonResourcesOnEntry", "regra exclusiva de dungeon");
   chance(rules.rest.hpBelowBps, "rules.rest.hpBelowBps");
   chance(rules.rest.mpBelowBps, "rules.rest.mpBelowBps");
   integer(rules.rest.regenBpsPerSecond, "rules.rest.regenBpsPerSecond", 1, BPS_SCALE);
@@ -919,8 +922,10 @@ function createMember(character: PveActivityCharacter, position: CombatPosition,
   };
   requireValue(characterState.level >= definition.location.minimumLevel, "character.level", "nível abaixo do mínimo da localidade");
   const stats = characterStats(definition, characterState).secondaryStats;
+  const resources = character.resources === null ? null : readResources(character.resources, "character.resources");
   return { character: characterState, position,
-    resources: character.resources === null ? fullResources(stats) : reconcileCombatResources(readResources(character.resources, "character.resources"), stats),
+    resources: resources === null || definition.rules.restoreDungeonResourcesOnEntry
+      ? fullResources(stats) : reconcileCombatResources(resources, stats),
   };
 }
 

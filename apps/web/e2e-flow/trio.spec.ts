@@ -23,11 +23,12 @@ test("abre o combate da dungeon e renova o trio usando a API real", async ({ pag
 
   await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Expedições" }).click();
   await page.getByRole("button", { name: "Entrar na dungeon" }).click();
-  const start = page.getByRole("dialog", { name: "Dungeon em trio" });
-  await start.getByLabel("Linha frontal").selectOption({ label: "Rui das Sombras" });
+  const start = page.getByRole("dialog", { name: "Covil das Presas" });
+  await start.getByRole("button", { name: /Mover .*Linha frontal/ }).click();
+  await start.getByRole("button", { name: /Mover Rui das Sombras, Retaguarda/ }).click();
   await start.getByRole("button", { name: "Entrar na dungeon" }).click();
-  await expect(page.getByText("Na dungeon", { exact: true })).toHaveCount(3);
-  await page.getByRole("link", { name: "Ver dungeon de Ari da Torre" }).click();
+  await expect(page).toHaveURL(/\/dungeons\/[^/]+#campo-de-batalha$/);
+  const dungeonUrl = page.url().replace(/#.*$/, "");
   await expect(page.getByRole("list", { name: "Formação do trio" }).getByRole("listitem").first()).toContainText("Rui das Sombras");
 
   expect((await request.post(`${api}/test/clock`, { data: { advanceMs: 90_000 } })).ok()).toBe(true);
@@ -36,6 +37,7 @@ test("abre o combate da dungeon e renova o trio usando a API real", async ({ pag
   await expect(page.getByText("A dungeon não concede experiência.")).toBeVisible();
   await expect(page.getByRole("term").filter({ hasText: "Runs concluídas" })).toBeVisible();
   await page.getByRole("link", { name: "Ver último combate" }).click();
+  await expect(page).toHaveURL(`${dungeonUrl}/combate`);
   await expect(page.getByRole("heading", { name: "Combate em trio" })).toBeVisible();
   await page.getByLabel("Modo simplificado").check();
   const fighters = page.getByRole("region", { name: /Vitória|Derrota|Empate/ }).getByRole("list");
@@ -43,6 +45,7 @@ test("abre o combate da dungeon e renova o trio usando a API real", async ({ pag
   await expect(fighters.getByRole("listitem").first()).toContainText("Rui das Sombras");
 
   await page.getByRole("link", { name: "Voltar à dungeon" }).click();
+  await expect(page).toHaveURL(dungeonUrl);
   await page.getByRole("button", { name: "Parar atividade" }).click();
   const stop = page.getByRole("dialog", { name: "Parar a atividade?" });
   await stop.getByRole("button", { name: "Parar atividade" }).click();
@@ -51,5 +54,5 @@ test("abre o combate da dungeon e renova o trio usando a API real", async ({ pag
   await expect(page.getByText("Atividade interrompida", { exact: true })).toHaveCount(3);
   await page.getByRole("button", { name: "Iniciar atividades livres" }).click();
   await page.getByRole("button", { name: "Renovar trio" }).click();
-  await expect(page.getByText("Na dungeon", { exact: true })).toHaveCount(3);
+  await expect(page).toHaveURL(/\/dungeons\/[^/]+#campo-de-batalha$/);
 });

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { positionLabels, savedFormation } from "../activity";
+import { useRouter } from "vue-router";
+import { battlefieldHash, dungeonRoute, positionLabels, savedFormation } from "../activity";
 import { describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import { locationName } from "../content/labels";
@@ -9,6 +10,7 @@ import { type RenewalOutcome, useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
 import { useUiStore } from "../stores/ui";
 
+const router = useRouter();
 const ui = useUiStore();
 const roster = useRosterStore();
 const activities = useActivitiesStore();
@@ -55,9 +57,10 @@ async function renew(): Promise<void> {
   try {
     if (party) {
       const intent = JSON.stringify([target, party, lastParty.value?.id]);
-      await activities.startTrio(party, target, [], intents.get(intent));
+      const entered = await activities.startTrio(party, target, [], intents.get(intent));
       intents.settle(intent);
       ui.renewOpen = false;
+      await router.push(dungeonRoute(entered.id, battlefieldHash));
       return;
     }
     const results = await activities.renew(idle.value.map(({ id }) => id), target, (id) => intents.get(`${id}:${target}`));

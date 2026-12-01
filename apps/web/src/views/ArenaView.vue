@@ -6,6 +6,7 @@ import { ApiRequestError, describeError } from "../api/client";
 import { trainingOutcomeLabels } from "../arena";
 import ClassSigil from "../components/ClassSigil.vue";
 import PixelIcon from "../components/PixelIcon.vue";
+import RankedArena from "../components/RankedArena.vue";
 import { classPresentation, playableClasses } from "../content/labels";
 import { createIntentKeys } from "../equipment";
 import { useArenaStore } from "../stores/arena";
@@ -159,7 +160,11 @@ async function train(): Promise<void> {
 
 <template>
   <div class="mx-auto max-w-3xl">
-    <p class="max-w-[60ch] text-ash">
+    <RouterLink v-if="arena.overview?.rankedEnabled" :to="{ name: 'arena-ranking' }" class="btn btn-secondary pixel-frame">
+      <PixelIcon name="shield" />
+      Ver ranking da arena
+    </RouterLink>
+    <p v-if="!arena.overview?.rankedEnabled" class="max-w-[60ch] text-ash">
       Teste seu trio contra adversários de referência. O treino não altera rating, não concede experiência nem
       recompensas e não interrompe expedições ou dungeons.
     </p>
@@ -179,6 +184,8 @@ async function train(): Promise<void> {
     </section>
 
     <template v-else>
+      <RankedArena v-if="arena.overview?.rankedEnabled" :formation-ready="savedValid && !dirty" />
+
       <section class="mt-6" aria-labelledby="arena-formation">
         <h2 id="arena-formation" class="text-heading">Trio da arena</h2>
         <p class="mt-1 text-sm text-ash">

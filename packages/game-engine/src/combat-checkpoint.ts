@@ -16,7 +16,7 @@ import {
   type CombatState,
   refreshCombatantStats,
 } from "./combat-state.js";
-import { ADJUSTED_DAMAGE_RESIDUE_SCALE, DAMAGE_RESIDUE_SCALE } from "./damage.js";
+import { damageResidueScale } from "./damage.js";
 import { bpsScale, integer, requireValue, validateResidue } from "./numeric.js";
 import { restoreRandomState } from "./random.js";
 import { MANA_REGEN_RESIDUE_SCALE } from "./resources.js";
@@ -337,7 +337,7 @@ function restoreCombatant(
     state,
     actor.damageResidues,
     saved.damageResidues,
-    state.advancedSkills ? ADJUSTED_DAMAGE_RESIDUE_SCALE : DAMAGE_RESIDUE_SCALE,
+    damageResidueScale(state.rules, state.advancedSkills),
     "checkpoint.damageResidues",
   );
   restoreResidues(

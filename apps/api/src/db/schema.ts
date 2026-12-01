@@ -336,3 +336,71 @@ export const arenaTrainingMatches = gameSchema.table("arena_training_matches", {
   index("arena_training_matches_account_created_idx").on(table.accountId, table.createdAt),
   check("arena_training_matches_duration", sql`${table.durationMs} >= 0`),
 ]);
+
+export const arenaRankedAccounts = gameSchema.table("arena_ranked_accounts", {
+  accountId: uuid("account_id").primaryKey().references(() => accounts.id),
+  rating: integer().notNull(),
+  peakRating: integer("peak_rating").notNull(),
+  wins: integer().notNull().default(0),
+  losses: integer().notNull().default(0),
+  draws: integer().notNull().default(0),
+  completedChallenges: integer("completed_challenges").notNull().default(0),
+  highestDivision: integer("highest_division"),
+  remainingAttempts: integer("remaining_attempts").notNull(),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true, precision: 3 }),
+}, (table) => [
+  index("arena_ranked_accounts_rating_idx").on(table.rating),
+  index("arena_ranked_accounts_leaderboard_idx").on(table.rating.desc(), table.accountId)
+    .where(sql`${table.highestDivision} is not null`),
+  check("arena_ranked_accounts_rating", sql`${table.rating} >= 0 and ${table.peakRating} >= ${table.rating}`),
+  check("arena_ranked_accounts_record", sql`${table.wins} >= 0 and ${table.losses} >= 0 and ${table.draws} >= 0`),
+  check("arena_ranked_accounts_ranking", sql`${table.completedChallenges} >= 0
+    and ((${table.completedChallenges} < 5) = (${table.highestDivision} is null))
+    and (${table.highestDivision} is null or ${table.highestDivision} between 1 and 7)`),
+  check("arena_ranked_accounts_attempts", sql`${table.remainingAttempts} between 0 and 12
+    and ((${table.nextAttemptAt} is null) = (${table.remainingAttempts} = 12))`),
+]);
+
+export const arenaRankedMatchStatus = gameSchema.enum("arena_ranked_match_status", ["pending", "completed", "failed"]);
+
+export const arenaRankedMatches = gameSchema.table("arena_ranked_matches", {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  challengerId: uuid("challenger_id").notNull().references(() => accounts.id),
+  defenderId: uuid("defender_id").notNull().references(() => accounts.id),
+  operationKey: uuid("operation_key").notNull(),
+  status: arenaRankedMatchStatus().notNull().default("pending"),
+  rulesVersion: text("rules_version").notNull(),
+  engineVersion: text("engine_version").notNull(),
+  contentVersion: text("content_version").notNull(),
+  schemaVersion: integer("schema_version").notNull(),
+  input: jsonb().notNull(),
+  equipmentAppearance: jsonb("equipment_appearance").notNull(),
+  challengerRating: integer("challenger_rating").notNull(),
+  defenderRating: integer("defender_rating").notNull(),
+  ratingDelta: integer("rating_delta"),
+  outcome: arenaMatchOutcome(),
+  durationMs: integer("duration_ms"),
+  createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull(),
+  settledAt: timestamp("settled_at", { withTimezone: true, precision: 3 }),
+}, (table) => [
+  unique("arena_ranked_matches_challenger_key_uq").on(table.challengerId, table.operationKey),
+  index("arena_ranked_matches_challenger_time_idx").on(table.challengerId, table.createdAt),
+  index("arena_ranked_matches_defender_time_idx").on(table.defenderId, table.createdAt),
+  index("arena_ranked_matches_pair_time_idx").on(table.challengerId, table.defenderId, table.createdAt),
+  index("arena_ranked_matches_pending_idx").on(table.createdAt).where(sql`${table.status} = 'pending'`),
+  check("arena_ranked_matches_distinct", sql`${table.challengerId} <> ${table.defenderId}`),
+  check("arena_ranked_matches_state", sql`
+    ((${table.status} = 'pending') = (${table.settledAt} is null))
+    and (${table.settledAt} is null or ${table.settledAt} >= ${table.createdAt})
+    and ((${table.status} = 'completed') = (${table.outcome} is not null))
+    and ((${table.status} = 'completed') = (${table.ratingDelta} is not null))
+    and ((${table.status} = 'completed') = (${table.durationMs} is not null))
+    and (${table.durationMs} is null or ${table.durationMs} >= 0)
+    and ${table.challengerRating} >= 0 and ${table.defenderRating} >= 0`),
+]);
+
+/** Uma reserva por conta, independentemente do lado em que ela participa. */
+export const arenaRankedReservations = gameSchema.table("arena_ranked_reservations", {
+  accountId: uuid("account_id").primaryKey().references(() => accounts.id),
+  matchId: uuid("match_id").notNull().references(() => arenaRankedMatches.id),
+}, (table) => [index("arena_ranked_reservations_match_idx").on(table.matchId)]);

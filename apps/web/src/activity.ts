@@ -1,4 +1,5 @@
 import type { Activity, ActivityEndReason, CombatPosition, TrioFormation } from "@medieval-rpg/contracts";
+import { isDungeon } from "./content/labels";
 
 export const activityEndLabels: Readonly<Record<ActivityEndReason, string>> = {
   death: "Personagem derrotado",
@@ -18,4 +19,14 @@ export function savedFormation(party: Activity["party"]): TrioFormation | undefi
   const middle = party?.find(({ position }) => position === "middle")?.characterId;
   const rear = party?.find(({ position }) => position === "rear")?.characterId;
   if (front && middle && rear) return { front, middle, rear };
+}
+
+export const battlefieldHash = "#campo-de-batalha";
+
+export function dungeonRoute(activityId: string, hash = "") {
+  return { name: "dungeon", params: { activityId }, hash };
+}
+
+export function activityDetailRoute(characterId: string, activity: Activity | undefined) {
+  return activity && isDungeon(activity.locationId) ? dungeonRoute(activity.id) : { name: "expedition", params: { id: characterId } };
 }

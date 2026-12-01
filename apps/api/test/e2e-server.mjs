@@ -3,7 +3,7 @@
  * um relógio com deslocamento controlado por `POST /test/clock`. Nunca é carregado por `src/main.ts`.
  */
 import {
-  expeditionActivityRules, fangDenGear, greenFields, mvpDungeonRunResetRules, mvpGearContent, mvpGearRules, verticalSliceContent,
+  expeditionActivityRules, fangDenGear, greenFields, mvpDungeonEntryRules, mvpGearContent, mvpGearRules, verticalSliceContent,
   verticalSliceRules,
 } from "@medieval-rpg/game-content";
 import {
@@ -38,7 +38,7 @@ const bootsRunner = createPveRunner({
 // Dungeon de teste: aceita recrutas de nível 1 com monstros enfraquecidos. Registrada por último, atende `fang-den`.
 const dungeonMonsters = new Set(["den-wolf", "bristleback-boar", "ancient-tusk"]);
 const testDungeonRunner = createPartyRunner({
-  rules: { ...mvpDungeonRunResetRules, version: "pve-dungeon-0.1.0-test.5" },
+  rules: { ...mvpDungeonEntryRules, version: "pve-dungeon-0.1.0-test.6" },
   location: { ...fangDenGear, minimumLevel: 1 },
   combatRules: mvpGearRules,
   content: {

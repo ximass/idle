@@ -24,7 +24,7 @@ import {
   validatePrimaryStats,
   validateStatModifier,
 } from "./attributes.js";
-import { advancedSkillEngineVersion } from "./combat-versions.js";
+import { supportsAdvancedSkills } from "./combat-versions.js";
 import { validateDamageRules } from "./damage.js";
 import { chance, integer, requireValue } from "./numeric.js";
 
@@ -427,7 +427,7 @@ export function validateCombatContent(content: CombatContent, rules: GameRules):
   }
 
   const maxRankEntries = rules.skillCombat === undefined ? Number.MAX_SAFE_INTEGER : 16;
-  const advancedSkills = rules.versions.engineVersion === advancedSkillEngineVersion;
+  const advancedSkills = supportsAdvancedSkills(rules.versions.engineVersion);
   for (const skill of content.skills) {
     validateSkill(skill, content, maxRankEntries, advancedSkills);
   }

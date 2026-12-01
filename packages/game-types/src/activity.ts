@@ -81,6 +81,8 @@ export interface PveActivityRules {
   readonly carryDungeonResourcesAfterVictory?: true;
   /** Restaura HP e MP do trio ao concluir ou falhar uma run. */
   readonly restoreDungeonResourcesAfterRun?: true;
+  /** Inicia a atividade da dungeon com HP e MP máximos em todo o trio. */
+  readonly restoreDungeonResourcesOnEntry?: true;
   readonly rest: {
     readonly hpBelowBps: Bps;
     readonly mpBelowBps: Bps;

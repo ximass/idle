@@ -1,9 +1,9 @@
-import { combatPosition, encounterScene, startTrioRequest } from "@medieval-rpg/contracts";
+import { activity, combatPosition, encounterScene, startTrioRequest } from "@medieval-rpg/contracts";
 import { expect, test } from "@playwright/test";
 import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow } from "./helpers";
 import { ids, mockApi, populatedState } from "./mock-api";
 
-test("organiza, encerra e renova os três integrantes na mesma dungeon", async ({ page }) => {
+test("organiza, encerra e renova os três integrantes na mesma dungeon", async ({ page, hasTouch }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const state = populatedState();
@@ -15,24 +15,52 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   await mockApi(page, state);
   await page.goto("/expedicoes");
   await page.getByRole("button", { name: "Entrar na dungeon" }).click();
-  const dialog = page.getByRole("dialog", { name: "Dungeon em trio" });
+  const dialog = page.getByRole("dialog", { name: "Covil das Presas" });
   await expectAdaptiveDialog(page, dialog);
-  await dialog.getByLabel("Linha frontal").selectOption(archerId);
-  await expect(dialog.getByLabel("Retaguarda")).toHaveValue(ids.warrior);
-  await expect(dialog).toContainText("Cada run tem 4 etapas e termina no chefe.");
-  await expect(dialog).toContainText("sem experiência");
-  await dialog.getByLabel("Reservar Poção de vida menor").fill("2");
-  await expectNoHorizontalOverflow(page);
-  await capture(page, "27-entrar-na-dungeon");
-  const start = page.waitForRequest((request) => request.url().endsWith("/activities/trio") && request.method() === "POST");
+  const front = dialog.getByRole("button", { name: /Mover .*Linha frontal/ });
+  const rear = dialog.getByRole("button", { name: /Mover .*Retaguarda/ });
+  await rear.scrollIntoViewIfNeeded();
+  const from = await rear.boundingBox();
+  const to = await front.boundingBox();
+  if (!from || !to) throw new Error("Posições do trio sem coordenadas.");
+  const x = Math.round(from.x + from.width / 2);
+  const startY = Math.round(from.y + from.height / 2);
+  const endY = Math.round(to.y + to.height / 2);
+  if (hasTouch) {
+    const touch = await page.context().newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: startY }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: (startY + endY) / 2 }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: endY }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await touch.detach();
+  } else {
+    await page.mouse.move(x, startY);
+    await page.mouse.down();
+    await page.mouse.move(x, endY, { steps: 5 });
+    await page.mouse.up();
+  }
+  await expect(front).toHaveAccessibleName("Mover Dara do Bosque, Linha frontal");
+  await expect(rear).toHaveAccessibleName("Mover Aldric Pedraferro, Retaguarda");
+  const potion = dialog.getByLabel("Reservar Poção de vida menor");
+  await potion.fill("999999");
   await dialog.getByRole("button", { name: "Entrar na dungeon" }).click();
-  const body = startTrioRequest.parse((await start).postDataJSON());
+  await expect(dialog.getByRole("alert")).toContainText("dentro do estoque disponível");
+  await potion.fill("2");
+  await expectNoHorizontalOverflow(page);
+  await dialog.getByRole("heading", { name: "Formação do trio" }).evaluate((heading) => heading.scrollIntoView({ block: "start" }));
+  await capture(page, "27-entrar-na-dungeon");
+  const start = page.waitForResponse((response) => response.url().endsWith("/activities/trio") && response.request().method() === "POST");
+  await dialog.getByRole("button", { name: "Entrar na dungeon" }).click();
+  const response = await start;
+  const entered = activity.parse(await response.json());
+  const body = startTrioRequest.parse(response.request().postDataJSON());
   expect(body).toEqual({
     formation: { front: archerId, middle: ids.mage, rear: ids.warrior },
     locationId: "fang-den", reserved: [{ itemId: "minor-health-potion", quantity: "2" }],
   });
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("Na dungeon", { exact: true })).toHaveCount(3);
+  await expect(page).toHaveURL(`/dungeons/${entered.id}#campo-de-batalha`);
+  await expect(page.getByRole("region", { name: "Covil das Presas" })).toBeFocused();
 
   const boss = encounterScene.parse({
     encounterIndex: 3, monsterId: "ancient-tusk", startedAtMs: 5000, durationMs: 1600,
@@ -65,9 +93,12 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
     ],
   });
   state.liveScene = { phase: "combat", encounter: boss, stage: { index: 3, total: 4 } };
-  await page.getByRole("link", { name: "Ver dungeon de Lyra" }).click();
   await expect(page.getByRole("heading", { name: "Dungeon", exact: true, level: 1 })).toBeVisible();
   await expect(page).toHaveTitle("Dungeon | RPG Idle Medieval");
+  await expect(page.getByRole("heading", { name: "Covil das Presas", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dara do Bosque", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Vida", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Mana", { exact: true })).toHaveCount(0);
   const formation = page.getByRole("list", { name: "Formação do trio" });
   await expect(formation.getByRole("listitem")).toHaveCount(3);
   await expect(formation.getByRole("listitem").first()).toContainText("Dara do Bosque");
@@ -94,6 +125,9 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   }, stage: { index: 0, total: 4 } };
   await expect(field.getByText("Etapa 1 de 4")).toBeVisible({ timeout: 1500 });
   await expect(field.getByText("Presa Ancestral")).toHaveCount(0);
+  await page.goto(`/expedicoes/${ids.mage}#campo-de-batalha`);
+  await expect(page).toHaveURL(`/dungeons/${entered.id}#campo-de-batalha`);
+  await expect(page.getByRole("region", { name: "Covil das Presas" })).toBeFocused();
   expect(errors).toEqual([]);
   await page.getByRole("button", { name: "Parar atividade" }).click();
   const stop = page.getByRole("dialog", { name: "Parar a atividade?" });
@@ -103,6 +137,11 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
 
   await page.getByRole("main").getByRole("link", { name: "Expedições", exact: true }).click();
   await expect(page.getByText("Atividade interrompida", { exact: true })).toHaveCount(3);
+  const links = page.getByRole("link", { name: /^Ver dungeon de/ });
+  await expect(links).toHaveCount(3);
+  for (const link of await links.all()) {
+    await expect(link).toHaveAttribute("href", `/dungeons/${entered.id}`);
+  }
   await page.getByRole("button", { name: "Iniciar atividades livres" }).click();
   const renew = page.getByRole("dialog", { name: "Iniciar atividades livres" });
   await expectAdaptiveDialog(page, renew);
@@ -111,6 +150,22 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   await renew.getByRole("button", { name: "Renovar trio" }).click();
   expect(startTrioRequest.parse((await renewed).postDataJSON())).toEqual({ ...body, reserved: [] });
   await expect(renew).toBeHidden();
-  await expect(page.getByText("Na dungeon", { exact: true })).toHaveCount(3);
+  await expect(page).toHaveURL(/\/dungeons\/[^/]+#campo-de-batalha$/);
+  await expect(page).not.toHaveURL(`/dungeons/${entered.id}#campo-de-batalha`);
+  await expect(page.getByRole("region", { name: "Covil das Presas" })).toBeFocused();
   expect(new Set(state.activities.filter(({ finishedAt }) => finishedAt === null).map(({ id }) => id)).size).toBe(1);
+
+  await page.getByRole("button", { name: "Parar atividade" }).click();
+  await stop.getByRole("button", { name: "Parar atividade" }).click();
+  await expect(stop).toBeHidden();
+  await page.getByRole("button", { name: "Repetir dungeon" }).click();
+  await expect(front).toHaveAccessibleName("Mover Dara do Bosque, Linha frontal");
+  await expect(potion).toHaveValue("");
+  await dialog.getByRole("button", { name: "Entrar na dungeon" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("region", { name: "Covil das Presas" })).toBeFocused();
+
+  await page.goto(`/dungeons/${entered.id}`);
+  await expect(page.getByRole("heading", { name: "Covil das Presas", level: 2 })).toBeVisible();
+  await expect(page.getByText("Atividade interrompida", { exact: true })).toBeVisible();
 });

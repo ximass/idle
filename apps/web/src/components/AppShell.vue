@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { characterSlots } from "@medieval-rpg/contracts";
-import { computed, onMounted, onUnmounted, ref, watchEffect } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { describeError } from "../api/client";
 import { connectPresence } from "../api/presence";
-import { classPresentation, isDungeon } from "../content/labels";
+import { classPresentation } from "../content/labels";
 import RecruitDialog from "../dialogs/RecruitDialog.vue";
 import RenewDialog from "../dialogs/RenewDialog.vue";
 import ReportDialog from "../dialogs/ReportDialog.vue";
@@ -30,7 +30,7 @@ const teamOpen = ref(false);
 const failure = ref<string | null>(null);
 
 interface NavItem {
-  readonly name: "home" | "expeditions" | "arena" | "team" | "inventory";
+  readonly name: "home" | "expeditions" | "arena" | "team" | "inventory" | "guide";
   readonly label: string;
   readonly icon: IconName;
   /** Abaixo de 48rem, itens fora da barra inferior ficam no menu Mais. */
@@ -43,28 +43,19 @@ const navItems: readonly NavItem[] = [
   { name: "arena", label: "Arena", icon: "target", tab: false },
   { name: "team", label: "Equipe", icon: "party", tab: true },
   { name: "inventory", label: "Inventário", icon: "bag", tab: true },
+  { name: "guide", label: "Guia", icon: "book", tab: false },
 ];
 const tabItems = navItems.filter(({ tab }) => tab);
 const moreItems = navItems.filter(({ tab }) => !tab);
 
 const section = computed(() => {
   if (route.name === "character") return "team";
-  if (route.name === "expedition" || route.name === "replay") return "expeditions";
-  if (route.name === "arena-replay") return "arena";
+  if (route.name === "expedition" || route.name === "dungeon" || route.name === "replay" || route.name === "dungeon-replay") return "expeditions";
+  if (route.name === "arena-replay" || route.name === "ranked-replay") return "arena";
+  if (route.name === "arena-ranking") return "arena";
   return route.name;
 });
 const moreActive = computed(() => moreItems.some(({ name }) => name === section.value));
-// D-290: o detalhe da atividade em trio é uma dungeon, não uma expedição.
-const title = computed(() => {
-  const { id } = route.params;
-  if (route.name === "expedition" && typeof id === "string" && isDungeon(activities.byCharacter.get(id)?.locationId ?? null)) {
-    return "Dungeon";
-  }
-  return route.meta.title ?? "";
-});
-watchEffect(() => {
-  document.title = title.value ? `${title.value} | RPG Idle Medieval` : "RPG Idle Medieval";
-});
 
 /** Intervalo moderado de polling enquanto a página está visível (REST antes de WebSocket). */
 const syncIntervalMs = 60_000;
@@ -155,7 +146,12 @@ onUnmounted(() => {
 
     <div class="flex min-w-0 flex-col">
       <header class="topbar">
-        <h1 class="min-w-0 truncate text-heading md:text-title">{{ title }}</h1>
+        <h1
+          class="min-w-0 text-heading md:text-title"
+          :class="route.name === 'arena-ranking' || route.name === 'guide' ? 'leading-none' : 'truncate'"
+        >
+          {{ route.meta.title }}
+        </h1>
         <div class="flex items-center gap-3">
           <GoldAmount :amount="inventory.inventory?.gold ?? null" />
           <button

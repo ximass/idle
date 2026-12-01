@@ -2,7 +2,7 @@ import type { LiveActivityScene, LocationEncounter, ReplayBarrier, ReplayCast, R
 import {
   expeditionActivityRules, fangDen, fangDenGear, greenFields, greenFieldsGear, greenFieldsParty, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaPartyRules, mvpAlphaRules,
   mvpCombatActivityRules, mvpCombatContent, mvpCombatRules,
-  mvpDungeonActivityRules, mvpDungeonContent, mvpDungeonPacingRules, mvpDungeonRecoveryRules, mvpDungeonRules, mvpDungeonRunResetRules,
+  mvpDungeonActivityRules, mvpDungeonContent, mvpDungeonEntryRules, mvpDungeonPacingRules, mvpDungeonRecoveryRules, mvpDungeonRules, mvpDungeonRunResetRules,
   mvpExpeditionActivityRules, mvpExpeditionContent, mvpExpeditionPacingRules, mvpExpeditionRules,
   mvpGearActivityRules, mvpGearContent, mvpGearDungeonActivityRules, mvpGearRules, mvpSkillCatalog,
   soloReferenceActivityRules, soloReferenceContent, soloReferenceRules,
@@ -299,6 +299,11 @@ export const fangDenRecoveryRunner = createPartyRunner({
   rules: mvpDungeonRecoveryRules, location: fangDenGear, combatRules: mvpGearRules, content: mvpGearContent,
 });
 
-export const fangDenRunResetRunner = createPartyRunner({
-  rules: mvpDungeonRunResetRules, location: fangDenGear, combatRules: mvpGearRules, content: mvpGearContent,
+export const fangDenRunResetRunner: PartyActivityRunner = {
+  ...createPartyRunner({ rules: mvpDungeonRunResetRules, location: fangDenGear, combatRules: mvpGearRules, content: mvpGearContent }),
+  retired: true,
+};
+
+export const fangDenEntryRunner = createPartyRunner({
+  rules: mvpDungeonEntryRules, location: fangDenGear, combatRules: mvpGearRules, content: mvpGearContent,
 });

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { Character } from "@medieval-rpg/contracts";
-import { computed, nextTick, ref } from "vue";
-import { activityEndLabels, positionLabels, savedFormation } from "../activity";
+import type { Activity, Character } from "@medieval-rpg/contracts";
+import { computed, nextTick, ref, watch } from "vue";
+import { useRoute } from "vue-router";
+import { activityEndLabels, battlefieldHash, positionLabels, savedFormation } from "../activity";
 import { describeError } from "../api/client";
 import { isDungeon, locationName } from "../content/labels";
-import TrioExpeditionDialog from "../dialogs/TrioExpeditionDialog.vue";
+import LocationDialog from "../dialogs/LocationDialog.vue";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
 import ActivityResultList from "./ActivityResultList.vue";
@@ -12,15 +13,18 @@ import ActivityStartForm from "./ActivityStartForm.vue";
 import AdaptiveDialog from "./AdaptiveDialog.vue";
 import LiveCombat from "./LiveCombat.vue";
 
-const props = defineProps<{ character: Character }>();
+const props = defineProps<{ current: Activity | null; character?: Character }>();
+const route = useRoute();
 const activities = useActivitiesStore();
 const roster = useRosterStore();
 
-const current = computed(() => activities.byCharacter.get(props.character.id) ?? null);
-const party = computed(() => current.value?.party);
+const party = computed(() => props.current?.party);
 const previous = computed(() => savedFormation(party.value));
-const dungeon = computed(() => isDungeon(current.value?.locationId ?? null));
+const dungeon = computed(() => isDungeon(props.current?.locationId ?? null));
 const activeLabel = computed(() => dungeon.value ? "Na dungeon" : "Em expedição");
+const replayRoute = computed(() => dungeon.value
+  ? { name: "dungeon-replay", params: { activityId: props.current?.id } }
+  : { name: "replay", params: { id: props.character?.id, activityId: props.current?.id } });
 const trioOpen = ref(false);
 const trioAvailable = computed(() => roster.characters?.length === 3 && roster.characters.every(({ id }) => !activities.isActive(id)));
 
@@ -36,16 +40,25 @@ async function focusBattlefield(): Promise<void> {
   }
 }
 
+watch([battlefield, () => route.hash, trioOpen], async ([field, hash, dialogOpen]) => {
+  if (!field || hash !== battlefieldHash || dialogOpen) return;
+  await nextTick();
+  if (field !== battlefield.value || route.hash !== battlefieldHash) return;
+  if (dungeon.value) await focusBattlefield();
+  else field.scrollIntoView({ block: "start" });
+  field.focus({ preventScroll: true });
+}, { flush: "post" });
+
 const stopOpen = ref(false);
 const stopping = ref(false);
 const stopFailure = ref<string | null>(null);
 
 async function stop(): Promise<void> {
-  if (current.value === null) return;
+  if (props.current === null) return;
   stopping.value = true;
   stopFailure.value = null;
   try {
-    await activities.stop(current.value.id);
+    await activities.stop(props.current.id);
     stopOpen.value = false;
   } catch (error) {
     stopFailure.value = describeError(error);
@@ -69,15 +82,19 @@ function clock(iso: string): string {
 
 <template>
   <div class="grid gap-6">
-    <section v-if="!starting && current && current.finishedAt === null" ref="battlefield" aria-labelledby="activity-current">
+    <section v-if="!starting && current && current.finishedAt === null" id="campo-de-batalha" ref="battlefield" tabindex="-1"
+      class="scroll-mt-16 md:scroll-mt-20" :class="{ 'dungeon-battlefield': dungeon }" aria-labelledby="activity-current">
       <div class="flex flex-wrap items-baseline justify-between gap-x-4">
-        <h3 id="activity-current" class="text-heading">{{ locationName(current.locationId) }}</h3>
+        <component :is="dungeon ? 'h2' : 'h3'" id="activity-current" :class="dungeon ? 'text-title' : 'text-heading'">
+          {{ locationName(current.locationId) }}
+        </component>
         <p class="text-ash">{{ current.stopMs === null ? activeLabel : "Encerrando atividade" }}</p>
       </div>
-      <ul v-if="party" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Formação do trio">
+      <ul v-if="party" :class="dungeon ? 'dungeon-formation mt-3 border-y border-iron py-2.5' : 'mt-2 flex flex-wrap gap-x-4 gap-y-1'"
+        class="text-sm" aria-label="Formação do trio">
         <li v-for="{ characterId, position } in party" :key="characterId" class="wrap-anywhere">
           <span class="text-ash">{{ positionLabels[position] }}</span>
-          <strong class="ml-1">{{ roster.find(characterId)?.name ?? "Personagem" }}</strong>
+          <strong :class="dungeon ? 'text-parchment' : 'ml-1'">{{ roster.find(characterId)?.name ?? "Personagem" }}</strong>
         </li>
       </ul>
       <LiveCombat v-if="current.stopMs === null" :key="current.id"
@@ -88,16 +105,16 @@ function clock(iso: string): string {
       </p>
 
       <p v-if="failure" role="alert" class="mt-3 text-ember">{{ failure }}</p>
-      <h4 class="mt-5 font-bold text-ash">{{ party ? "Resultado do trio" : "Resultado confirmado até agora" }}</h4>
+      <component :is="dungeon ? 'h3' : 'h4'" class="mt-5 font-bold text-ash">{{ party ? "Resultado do trio" : "Resultado confirmado até agora" }}</component>
       <div class="mt-2">
         <p v-if="dungeon" class="mb-2 text-sm text-ash">Ouro e itens vão para a conta. A dungeon não concede experiência.</p>
-        <p v-else-if="party" class="mb-2 text-sm text-ash">Ouro e itens são compartilhados. A experiência exibida é de {{ character.name }}.</p>
+        <p v-else-if="party && character" class="mb-2 text-sm text-ash">Ouro e itens são compartilhados. A experiência exibida é de {{ character.name }}.</p>
         <ActivityResultList :result="current.result" :dungeon="dungeon" />
       </div>
 
       <div class="mt-5 flex flex-wrap gap-3">
         <RouterLink
-          :to="{ name: 'replay', params: { id: props.character.id, activityId: current.id } }"
+          :to="replayRoute"
           class="btn btn-secondary pixel-frame"
         >
           Ver último combate
@@ -114,14 +131,16 @@ function clock(iso: string): string {
 
     <template v-else>
       <section v-if="current?.finishedAt" aria-labelledby="activity-last">
-        <h3 id="activity-last" class="text-heading">Última atividade</h3>
-        <p class="mt-1 text-ash">{{ locationName(current.locationId) }}, encerrada em {{ clock(new Date(Date.parse(current.startedAt) + current.processedMs).toISOString()) }}.</p>
+        <component :is="dungeon ? 'h2' : 'h3'" id="activity-last" :class="dungeon ? 'text-title' : 'text-heading'">
+          {{ dungeon ? locationName(current.locationId) : "Última atividade" }}
+        </component>
+        <p class="mt-1 text-ash"><template v-if="!dungeon">{{ locationName(current.locationId) }}, </template>{{ dungeon ? "Encerrada" : "encerrada" }} em {{ clock(new Date(Date.parse(current.startedAt) + current.processedMs).toISOString()) }}.</p>
         <p v-if="current.endReason" class="mt-1 font-bold text-bone">{{ activityEndLabels[current.endReason] }}</p>
         <div class="mt-3">
           <ActivityResultList :result="current.result" :dungeon="dungeon" />
         </div>
         <RouterLink
-          :to="{ name: 'replay', params: { id: props.character.id, activityId: current.id } }"
+          :to="replayRoute"
           class="mt-3 inline-block text-sm font-bold text-gold underline underline-offset-4"
         >
           Ver último combate
@@ -131,18 +150,19 @@ function clock(iso: string): string {
       <button v-if="party && trioAvailable" class="btn btn-secondary pixel-frame justify-self-start" type="button"
         aria-haspopup="dialog" @click="trioOpen = true">{{ dungeon ? "Repetir dungeon" : "Entrar na dungeon" }}</button>
 
-      <section aria-labelledby="activity-start">
+      <section v-if="character" aria-labelledby="activity-start">
         <h3 id="activity-start" class="text-heading">{{ party ? "Expedição solo" : current?.finishedAt ? "Reiniciar atividade" : "Iniciar atividade" }}</h3>
         <ActivityStartForm
           v-model:starting="starting"
-          :character="props.character"
+          :character="character"
           :restart="Boolean(current?.finishedAt && !party)"
           @started="focusBattlefield"
         />
       </section>
     </template>
 
-    <TrioExpeditionDialog v-model:open="trioOpen" :previous="previous" @started="focusBattlefield" />
+    <LocationDialog v-model:open="trioOpen" :location-id="dungeon ? current?.locationId ?? null : null"
+      default-dungeon :previous="previous" />
     <AdaptiveDialog
       v-model:open="stopOpen"
       title="Parar a atividade?"
@@ -163,3 +183,14 @@ function clock(iso: string): string {
     </AdaptiveDialog>
   </div>
 </template>
+
+<style scoped>
+.dungeon-battlefield { container-type: inline-size; }
+.dungeon-formation { display: grid; gap: .375rem 1rem; }
+.dungeon-formation li { display: grid; grid-template-columns: 8rem minmax(0, 1fr); column-gap: .5rem; }
+
+@container (min-width: 27rem) {
+  .dungeon-formation { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dungeon-formation li { grid-template-columns: minmax(0, 1fr); }
+}
+</style>

@@ -16,10 +16,16 @@ import {
   validateResidue,
   validateSaturation,
 } from "./numeric.js";
+import { rankedArenaEngineVersion } from "./combat-versions.js";
 
 // Quatro fatores em BPS. O dano é truncado depois de aplicar todos.
 export const DAMAGE_RESIDUE_SCALE = bpsScale ** 4n;
 export const ADJUSTED_DAMAGE_RESIDUE_SCALE = DAMAGE_RESIDUE_SCALE * bpsScale ** 2n;
+
+export function damageResidueScale(rules: GameRules, adjusted: boolean): bigint {
+  const scale = adjusted ? ADJUSTED_DAMAGE_RESIDUE_SCALE : DAMAGE_RESIDUE_SCALE;
+  return rules.damageDealtBps === undefined ? scale : scale * bpsScale;
+}
 
 export type DamagePower = Omit<Extract<EffectDefinition, { readonly kind: "damage" }>, "kind">;
 
@@ -39,6 +45,10 @@ export interface DamageResult {
 }
 
 export function validateDamageRules(rules: GameRules): void {
+  if (rules.damageDealtBps !== undefined) {
+    requireValue(rules.versions.engineVersion === rankedArenaEngineVersion, "rules.damageDealtBps", "versão incompatível");
+    integer(rules.damageDealtBps, "rules.damageDealtBps", 1, BPS_SCALE);
+  }
   chance(rules.hit.baseChanceBps, "rules.hit.baseChanceBps");
   chance(rules.hit.minChanceBps, "rules.hit.minChanceBps");
   chance(rules.hit.maxChanceBps, "rules.hit.maxChanceBps");
@@ -93,16 +103,17 @@ export function resolveDamage(
   const { damageType, flatDamage, powerMultiplierBps, bypassEvasionBps, defensePenetrationBps } = power;
   integer(flatDamage, "flatDamage");
   integer(powerMultiplierBps, "powerMultiplierBps");
-  const scale = adjustment === undefined ? DAMAGE_RESIDUE_SCALE : ADJUSTED_DAMAGE_RESIDUE_SCALE;
+  if (damageType !== "true" || rules.damageDealtBps !== undefined) validateDamageRules(rules);
+  const scale = damageResidueScale(rules, adjustment !== undefined);
   validateResidue(residue, scale, "damageResidue");
   const factor = adjustment === undefined ? 1n :
     (bpsScale + BigInt(integer(adjustment.bonusBps, "damageBonusBps"))) *
     (bpsScale - BigInt(chance(adjustment.reductionBps, "damageReductionBps")));
+  const damageFactor = BigInt(rules.damageDealtBps ?? 1);
 
   // Política experimental. Dano verdadeiro usa o valor fixo e acerta sem crítico ou bloqueio.
   if (damageType === "true") {
-    const total = adjustment === undefined ? BigInt(flatDamage) * scale + residue :
-      BigInt(flatDamage) * DAMAGE_RESIDUE_SCALE * factor + residue;
+    const total = BigInt(flatDamage) * DAMAGE_RESIDUE_SCALE * factor * damageFactor + residue;
     return {
       amount: safeNumber(total / scale, "damage"),
       residue: total % scale,
@@ -113,7 +124,6 @@ export function resolveDamage(
     };
   }
   requireValue(damageType === "physical" || damageType === "magic", "damageType", "tipo inválido");
-  validateDamageRules(rules);
   integer(rolls.hit, "rolls.hit", 0, BPS_SCALE - 1);
   integer(rolls.critical, "rolls.critical", 0, BPS_SCALE - 1);
   integer(rolls.block, "rolls.block", 0, BPS_SCALE - 1);
@@ -145,7 +155,7 @@ export function resolveDamage(
   const blockFactor = blocked ? bpsScale - BigInt(rules.block.reductionBps) : bpsScale;
   const mitigation = saturatingBps(effectiveDefense, rules.mitigation, "floor");
   const base = BigInt(flatDamage) * bpsScale + BigInt(attack) * BigInt(powerMultiplierBps);
-  const total = base * criticalFactor * (bpsScale - mitigation) * blockFactor * factor + residue;
+  const total = base * criticalFactor * (bpsScale - mitigation) * blockFactor * factor * damageFactor + residue;
 
   return {
     amount: safeNumber(total / scale, "damage"),

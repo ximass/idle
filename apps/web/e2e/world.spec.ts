@@ -52,12 +52,12 @@ test("mapa: localidades, encontros e envio de personagem", async ({ page }) => {
   await expect(dungeon.getByText("Ouro e itens, sem XP")).toBeVisible();
   await expect(dungeon.getByText("Chefe", { exact: true })).toBeVisible();
   await expect(dungeon.getByRole("row", { name: /Fragmento de presa ancestral ×2.*Garantido/ })).toBeVisible();
-  await expect(dungeon.getByRole("button", { name: "Montar trio" })).toBeDisabled();
+  await expect(dungeon.getByRole("button", { name: "Entrar na dungeon" })).toBeDisabled();
   await expect(dungeon.getByText(/Prontos: 0 de 3/)).toBeVisible();
   await capture(page, "43-dungeon");
 });
 
-test("mapa: dungeon abre a formação do trio", async ({ page }) => {
+test("mapa: troca a formação por teclado no painel da dungeon", async ({ page }) => {
   const state = populatedState();
   state.trioLocation = true;
   const [warrior] = state.characters;
@@ -68,8 +68,18 @@ test("mapa: dungeon abre a formação do trio", async ({ page }) => {
   await page.goto("/expedicoes");
   await page.getByRole("button", { name: /^Covil das Presas/ }).click();
   const dungeon = page.getByRole("dialog", { name: "Covil das Presas" });
-  await expect(dungeon.getByText("Três personagens prontos para formar o trio.")).toBeVisible();
-  await dungeon.getByRole("button", { name: "Montar trio" }).click();
-  await expect(dungeon).toBeHidden();
-  await expectAdaptiveDialog(page, page.getByRole("dialog", { name: "Dungeon em trio" }));
+  await expectAdaptiveDialog(page, dungeon);
+  const front = dungeon.getByRole("button", { name: /Mover .*Linha frontal/ });
+  const rear = dungeon.getByRole("button", { name: /Mover .*Retaguarda/ });
+  await front.press("Space");
+  await expect(front).toHaveAttribute("aria-pressed", "true");
+  await rear.press("Enter");
+  await expect(front).toHaveAccessibleName("Mover Irmã Ione, Linha frontal");
+  await expect(rear).toHaveAccessibleName("Mover Aldric Pedraferro, Retaguarda");
+  await expect(dungeon.getByLabel("Reservar Poção de vida menor")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expectNoHorizontalOverflow(page);
+  await dungeon.getByRole("button", { name: "Fechar" }).click();
+  await page.getByRole("button", { name: /^Covil das Presas/ }).click();
+  await expect(front).toHaveAccessibleName("Mover Aldric Pedraferro, Linha frontal");
 });

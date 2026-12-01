@@ -58,4 +58,7 @@ export {
   validatePveActivityDefinition,
 } from "./pve-activity.js";
 export { createPvpTrioInput, simulatePvpMatch, validatePvpMatchDefinition } from "./pvp-match.js";
+export {
+  powersWithinRankedRange, rankedEloDelta, rankedTeamPower, regenerateRankedAttempts, spendRankedAttempt, type RankedAttempts,
+} from "./ranked-arena.js";
 export { equipmentModifiers, type RarityBonuses, validateRarityBonuses } from "./equipment-rarity.js";

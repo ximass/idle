@@ -40,6 +40,7 @@ export const arenaOverview = z.object({
   }),
   /** Espera restante, pelo relógio do servidor, até o próximo treino; zero quando já liberado. */
   trainingAvailableInMs: z.int().nonnegative(),
+  rankedEnabled: z.boolean().optional(),
 });
 
 const matchOutcome = z.enum(["victory", "defeat", "draw"]);
@@ -70,3 +71,46 @@ export type TrainingOpponent = z.infer<typeof trainingOpponent>;
 export type StartTrainingRequest = z.input<typeof startTrainingRequest>;
 export type TrainingMatch = z.infer<typeof trainingMatch>;
 export type TrainingReplay = z.infer<typeof trainingReplay>;
+
+export const startRankedRequest = z.strictObject({});
+
+export const rankedArenaOverview = z.object({
+  rating: z.int().nonnegative(),
+  peakRating: z.int().nonnegative(),
+  wins: z.int().nonnegative(),
+  losses: z.int().nonnegative(),
+  draws: z.int().nonnegative(),
+  remainingAttempts: z.int().nonnegative(),
+  maxAttempts: z.int().positive(),
+  nextAttemptInMs: z.int().nonnegative().nullable(),
+  pendingMatchId: z.uuidv7().nullable(),
+});
+
+const rankedMatchBase = z.object({
+  id: z.uuidv7(),
+  side: z.enum(["offense", "defense"]),
+  createdAt: z.iso.datetime(),
+});
+const rankedCompletedMatch = rankedMatchBase.extend({
+  status: z.literal("completed"),
+  rulesVersion: z.string(),
+  outcome: matchOutcome,
+  durationMs: z.int().nonnegative(),
+  ratingBefore: z.int().nonnegative(),
+  ratingAfter: z.int().nonnegative(),
+  opponent: referenceComposition,
+});
+export const rankedMatch = z.discriminatedUnion("status", [
+  rankedMatchBase.extend({ status: z.literal("pending") }),
+  rankedMatchBase.extend({ status: z.literal("failed") }),
+  rankedCompletedMatch,
+]);
+export const rankedMatchList = z.array(rankedMatch);
+
+export const rankedReplay = rankedCompletedMatch.extend(trainingReplay.pick({
+  combatants: true, events: true, casts: true, barriers: true,
+}).shape);
+
+export type RankedArenaOverview = z.infer<typeof rankedArenaOverview>;
+export type RankedMatch = z.infer<typeof rankedMatch>;
+export type RankedReplay = z.infer<typeof rankedReplay>;

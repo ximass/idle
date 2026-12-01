@@ -476,6 +476,8 @@ Os empates foram por eliminação mútua. O espelho manteve p95 semelhante e ret
 
 ### M3.02 — Catálogo executável e progressão de habilidades
 
+**Identificação visual das habilidades.** Os cartões exibem etiquetas Ativa, Passiva e Suprema separadas do nível e rank. O Guia do jogo descreve as etiquetas. O teste `apps/web/e2e/skills.spec.ts` verifica os três tipos nas cinco larguras de referência. As capturas foram revisadas e os 195 testes da suíte web passaram.
+
 **Primeiro incremento em 29/11/2026.** `mvp-skills-1` registra as 60 identidades aprovadas com IDs estáveis, classe, caminho e tipo. O conteúdo de combate `0.1.0-experimental.5`, com o motor `0.1.0-experimental.4` e schema 1, executa 12 habilidades de Guerreiro, Mago e Clérigo. Sete são reutilizadas das versões de calibração. Golpe Brutal, Quebra de Guarda, Lança de Gelo, Julgamento Sagrado e Chama Divina têm definições novas com cinco ranks. Neste incremento, o dano sagrado usa o tipo mágico e o nível mínimo, os custos e os coeficientes são experimentais. O cenário `pve-mvp-trio` seleciona esse conteúdo para calibração no simulador.
 
 ```sh
@@ -637,7 +639,13 @@ O ajuste passou por typecheck, lint, build, 325 testes do workspace, 12 integra�
 
 **Restauração ao final da run (D-301).** Novas atividades do Covil das Presas usam `pve-dungeon-0.1.0-experimental.5`. Derrotar o chefe ou fracassar a run restaura o HP e o MP máximos dos três integrantes antes da busca seguinte ou da liquidação do limite de falhas. A restauração não gasta poções. Entre ondas da mesma run, vale D-300. `test/gear-content.test.ts` cobre a restauração após vitória, após derrota e no limite de falhas, além de verificar o carregamento de recursos entre ondas.
 
+**Preparação no mapa.** O diálogo do Covil das Presas reúne os requisitos, a formação, a reserva de poções e as etapas. As posições são trocadas por arraste ou pela seleção de duas posições. Ao entrar ou renovar o trio, a interface abre o combate ao vivo pelo personagem da linha frontal. A renovação coletiva mantém a formação anterior sem reservar poções. `apps/web/e2e/world.spec.ts` e `apps/web/e2e/trio.spec.ts` cobrem a navegação pelo mapa, a troca por teclado, mouse e toque, a validação da reserva e o foco no combate após o início e a repetição.
+
 A mudança passou por typecheck, lint, build, 327 testes do workspace, 12 integrações PvE com PostgreSQL e dois fluxos de dungeon com a API real em 320 e 1280 px.
+
+**Entrada e tela própria (D-304).** Novos inícios e repetições do Covil das Presas usam `pve-dungeon-0.1.0-experimental.6`. O checkpoint nasce com HP e MP máximos para todo o trio e segue para a busca de 1 s da primeira onda, sem recuperação ou gasto de poções na entrada. Atividades em andamento continuam pelo executor original. `DungeonView.vue` usa `/dungeons/:activityId` e concentra a formação, o combate e os resultados do trio. O mapa e a lista de Expedições continuam sendo o ponto de acesso. Links anteriores por personagem encaminham para a dungeon quando ela é a última atividade dele.
+
+Typecheck, lint, build, 338 testes do workspace e 12 integrações PvE com PostgreSQL passaram. A suíte Playwright com API simulada passou com 195 testes. Após o ajuste visual da formação, os 15 cenários de mapa e dungeon passaram novamente, com capturas revisadas em 320, 390, 768, 1280 e 1440 px. O fluxo de dungeon com API real passou em 320 e 1280 px. `test/gear-content.test.ts` cobre a entrada com recursos gastos e integrante nocauteado, a ausência de consumo da reserva e a preservação do comportamento no executor anterior.
 
 ### M3.05 — Arena de treinamento
 
@@ -663,10 +671,13 @@ O servidor captura o trio sob o lock da conta, simula fora da transação e grav
 - **Estratégia (D-220, D-221).** A aba Habilidades agrupa o catálogo nos três caminhos da classe, em três colunas quando o painel tem ao menos 42rem e empilhado abaixo disso. Cada habilidade mostra tipo, nível exigido, rank em texto e em marcadores e em quais configurações está equipada. A configuração de combate mostra a ordem de ações com condições, os contadores 3/1 de ativas e suprema e os dois espaços de passivas.
 - **Equipamento (D-218).** Inventário em grade e comparação já existiam; os blocos de equipamento passam a listar os modificadores.
 - **Tutorial inicial.** A tela Início traz o guia Primeiros passos (recrutar, expedição, atributos, habilidade, trio, dungeon, arena) e o estado da equipe. Cada passo é concluído pelo estado confirmado da conta, sem regra nova nem recompensa (`apps/web/src/tutorial.ts`). O navegador guarda só os passos já concluídos e a preferência de ocultar o guia; sem armazenamento, o progresso é recalculado.
+- **Guia do jogo.** A rota autenticada `/guia` reúne as funcionalidades implementadas em seções com links diretos. O índice filtra por título, texto e palavras-chave sem exigir acentos. A navegação lateral e o menu Mais no celular dão acesso ao guia. A seção da arena ranqueada explica que a modalidade depende de ativação.
 
 **Hipóteses experimentais.** Geografia, posições e terreno do mapa são ilustrativos e sem significado mecânico. A ordem e os textos dos passos do tutorial, o truncamento da parcela dos encontros e o limite de 42rem para as colunas são escolhas de interface a validar com usuários. Raridades não existem no catálogo e não foram exibidas.
 
 **Verificação em 30/11/2026.** Passaram typecheck, lint, build, `db:check`, 296 testes do workspace (incluindo `apps/web/src/tutorial.test.ts`), 155 testes Playwright com API simulada nas cinco larguras (`e2e/world.spec.ts`, `e2e/home.spec.ts` e `e2e/skills.spec.ts` novos ou ampliados) e oito fluxos com API real em 320 e 1280 px. As capturas do mapa, dos diálogos de localidade e dungeon, do tutorial, das habilidades e do inventário foram revisadas em 320, 390, 768 e 1280 px. Com PostgreSQL, 43 de 44 testes passaram; `apps/api/test/pve-activity.integration.ts` e `vertical-slice-flow.integration.ts` cobrem a nova projeção das localidades. O teste da arena `treino usa snapshots reais…` falha só na suíte completa, porque compara `game.character_resources` de todas as contas enquanto outros arquivos rodam em paralelo; isolado, o arquivo passa.
+
+**Verificação do Guia do jogo em 01/12/2026.** Passaram typecheck web, lint, 337 testes do Vitest, os três testes do harness e os 195 testes do Playwright com API simulada, com build Vite antes da suíte. `apps/web/e2e/guide.spec.ts` verifica menu, links diretos, foco, busca e ausência de rolagem horizontal. As capturas do índice e da busca foram revisadas em 320, 390, 768, 1280 e 1440 px. A validação com jogadores continua pendente na M3.06.
 
 ### M3.07 — Simulações com seis classes
 
@@ -820,6 +831,54 @@ D-298 e D-299 fecharam a mão secundária do Ladino e a raridade experimental.
 
 **Porta M4:** economia íntegra sob concorrência, PvP sem bots disfarçados, regras e parâmetros aprovados, conteúdo completo. Nenhuma temporada, monetização ou sistema social avançado. Redis/BullMQ/Piscina/Socket.IO somente se evidências de carga, filas ou UX justificarem; R2/CDN conforme necessidades de assets.
 
+### M4.04 — Arena ranqueada
+
+**Estado em 01/12/2026.** API, persistência, interface, replay e calibração experimental implementados. A ativação continua pendente pela duração no nível 30 e pela concentração de vitórias. A API inicia com `RANKED_ARENA_ENABLED=false`. O valor `true` expõe o perfil em um ambiente de teste controlado.
+
+**Perfil experimental.** As contas começam com Elo 1.500 e 12 tentativas. Elo usa K 32, escala 400, arredondamento simétrico e piso zero com transferência de soma zero. O matchmaking prioriza a menor diferença de Elo dentro de ±200 e favorece a menor exposição defensiva em caso de empate. O poder é a soma, por personagem, da raiz do produto entre o DPS do ataque básico e a vida efetiva contra a média das mitigações física e mágica. A razão do maior para o menor poder pode chegar a 1,50. A estimativa usa equipamento e atributos atuais. Sinergias, cura, controle e DPS de habilidades ficam para calibração posterior. O teto é de 24 defesas numa janela móvel de 24 h, com intervalo de 2 h entre as mesmas contas nos dois sentidos. Uma tentativa volta a cada 2 h, até 12.
+
+**Implementação.** A migração `0012_arena_ranked` registra contas, partidas e reservas. A API captura os dois trios sob locks de conta ordenados e reserva os dois participantes antes de chamar o motor fora da transação. Uma reserva por conta cobre ataque e defesa. A tentativa fica vinculada à reserva e só é debitada na transação que confirma o resultado e atualiza os dois Elos. A chave idempotente repete a mesma partida. Falha técnica liquida como interrompida e libera as contas. Um processo periódico retoma reservas com mais de 30 s pelo snapshot e semente gravados. A arena mostra as 20 partidas mais recentes, com replays exclusivos para os participantes. Os registros permanecem disponíveis para auditoria e repetição idempotente.
+
+**Experimento de combate.** `pvp-ranked-0.1.0-experimental.1` usa o motor `0.1.0-experimental.7`, o conteúdo `0.1.0-experimental.11`, prazo de 180 s e fator de 25% de dano após as demais reduções. Os atributos originais de ambos os trios constam dos snapshots. O simulador executou os mesmos oito cenários e sementes da M3.07, em 50 lutas por par ordenado, totalizando 160.000 partidas. Todas foram concluídas pelo motor. Para reproduzir, acrescente `--ranked` aos comandos `--activity pvp-matrix` da M3.07.
+
+| Configuração | p50 / p95 (s) | Composições acima de 65% |
+| --- | ---: | ---: |
+| Referência, nível 10 | 41,5 / 90,9 | 6 |
+| Referência, nível 30 | 24,3 / 79,0 | 6 |
+| Planejada v1, nível 10 | 40,7 / 87,7 | 7 |
+| Planejada v1, nível 10, validação | 40,6 / 87,7 | 7 |
+| Planejada v2, nível 10 | 33,8 / 71,1 | 6 |
+| Planejada v3, nível 10 | 34,3 / 75,1 | 7 |
+| Planejada v1, nível 30 | 20,6 / 87,1 | 7 |
+| Equipada v1, nível 10 | 55,7 / 113,8 | 5 |
+
+Os empates ficaram entre 0,31% e 0,94%, todos por eliminação mútua. Uma variante temporária com fator de 18% de dano foi medida em 60.000 partidas. A mediana no nível 30 atingiu 34,3 s para a referência e 28,5 s para a planejada v1. Na planejada v1 do nível 10, a mediana subiu para 56,3 s. Entre cinco e sete composições continuaram acima de 65%. Para reproduzir esta variante, passe a `simulatePvpMatrix` uma cópia de `mvpRankedArena` com `combatRules.damageDealtBps: 1_800`. Use `m3.07-pvp` no nível 30 e `m3.07-pvp-validacao` no nível 10. O próximo experimento proposto é calibrar supremas e passivas por classe nas regras da ranqueada e repetir as duas sementes antes de ativar.
+
+**Experimento de matchmaking.** `--activity ranked-population --seed m4.04-population` e `m4.04-population-validacao` simulam um dia com 12 pedidos por conta usando o motor, o Elo e os limites do perfil. Os trios mantêm a mesma build ao longo de cada cenário. O modelo resolve os pedidos em sequência e mede oferta de adversários. Concorrência, recuperação e saturação em banco têm cobertura de integração própria.
+
+| População | Desafios atendidos por semente | Maior exposição defensiva |
+| --- | ---: | ---: |
+| 32 contas de nível 10, pedidos a cada 2 h | 384/384 e 384/384 | 18 |
+| 64 contas com níveis e Elo dispersos, pedidos a cada 2 h | 768/768 e 768/768 | 23 |
+| 12 contas com níveis e Elo dispersos, pedidos a cada 2 h | 140/144 e 128/144 | 20 |
+| 32 contas de nível 10, todas usando o saldo inicial no mesmo bloco | 375/384 e 383/384 | 19 |
+
+As recusas vieram do intervalo de revanche ou do filtro de poder. O teto defensivo comportou a demanda nessas amostras e o Elo total foi conservado. A população dispersa varia de nível 4 a 30, com Elo inicial sintético de 1.250 a 1.750. A disponibilidade na Beta dependerá da distribuição de trios elegíveis.
+
+**Verificação em 01/12/2026.** Passaram typecheck, lint, build, `db:check`, 337 testes do workspace, 57 integrações com PostgreSQL e 185 testes Playwright com API simulada. A suíte da ranqueada passou novamente nas cinco larguras após a revisão do título do replay. As capturas da ranqueada e do replay foram revisadas de 320 a 1440 px. Os dois fluxos de treino com API real passaram em 320 e 1280 px. `test/ranked-arena.test.ts` cobre Elo, recarga, poder, simetria e retomada do motor. `apps/api/test/ranked-arena.integration.ts` cobre matchmaking, snapshots atuais e congelados, exclusividade, idempotência, privacidade, retomada, falha técnica, revanche e a 25ª defesa.
+
+### M4.05 — Rankings, títulos e emblemas competitivos
+
+**D-303 em 01/12/2026.** Ranking contínuo por Elo atual da conta, com posição compartilhada em empates. Cada integrante do trio exibe ícone e nome da classe e nível atual. Cinco partidas ranqueadas concluídas como desafiante qualificam a conta. Bronze é a divisão inicial. Com o Elo inicial de 1.500 da M4.04, as demais divisões começam em 1.550, 1.650, 1.750, 1.850, 1.950 e 2.050. Cada divisão alcançada a partir da qualificação concede seu título e emblema permanentes, inclusive em defesa. A tela destaca a maior conquista. Rankings secundários ficam para depois.
+
+**Implementação.** A migração 0013 recupera a qualificação e as conquistas pelo histórico concluído. A liquidação ranqueada salva o progresso na mesma transação do Elo. A API autenticada `GET /arena/ranked/ranking` devolve até 20 trios por página e a posição da conta que consulta, mesmo fora da página. A formação pública contém somente as classes e os níveis. Se o trio estiver incompleto, a conta mantém o Elo e a posição e a tela mostra a formação como indisponível. O cliente abre a classificação em `/arena/ranking`.
+
+**Verificação em 01/12/2026.** Passaram build, typecheck, lint, `db:check`, 337 testes do workspace, 57 integrações com PostgreSQL e 185 testes do Playwright com API simulada. A cobertura da M4.05 verifica os limites de divisão, a quinta ofensiva, a repetição idempotente, a posição compartilhada, a queda de Elo, a projeção de classes e níveis, o trio indisponível e a migração do histórico. O Playwright cobre qualificação, recuperação de falha, conquista e paginação. As capturas com ícones, classes e níveis foram revisadas a 320, 390, 768, 1.280 e 1.440 px.
+
+**Regressão com API real.** Seis dos oito fluxos passaram na primeira execução. Os dois casos do primeiro ciclo jogável passaram na repetição isolada após erros de artefatos compartilhados do Playwright e um timeout na espera pela presença na execução conjunta.
+
+**Ativação.** A implementação está validada no checkout integrado. A tela acompanha `RANKED_ARENA_ENABLED` da M4.04. A liberação para a Beta competitiva segue pendente pela triagem de composições dominantes da M3.07. Se uma instância já aceita partidas da M4.04, pause a arena ranqueada enquanto aplica a 0013 e substitui a API para que novas liquidações atualizem o progresso.
+
 ## 7. Marco 5 — MVP público
 
 | ID / estado | Entrega | Critério de aceite |
@@ -865,6 +924,7 @@ Os números abaixo são referências experimentais do planejamento, não condiç
 - [ ] Escopo e dependências atendidos, sem funcionalidades postergadas introduzidas incidentalmente.
 - [ ] Testes pertinentes aprovados e comandos/resultados registrados; erros e limitações informados.
 - [ ] Contratos, versões e documentação atualizados quando aplicável; decisões novas aprovadas antes de alterar o documento principal.
+- [ ] Guia do jogo atualizado na mesma entrega que criar ou alterar uma funcionalidade relevante para o jogador.
 - [ ] Dados e cálculos validados, sem dependências circulares ou violações das fronteiras de pacotes.
 - [ ] Nenhum segredo, artefato gerado desnecessário ou mudança destrutiva incluído.
 

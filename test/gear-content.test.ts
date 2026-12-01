@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import {
-  fangDenGearRunner, fangDenNormalRunner, fangDenRecoveryRunner, fangDenRunResetRunner, greenFieldsGearRunner, greenFieldsSoloRunner,
+  fangDenEntryRunner, fangDenGearRunner, fangDenNormalRunner, fangDenRecoveryRunner, fangDenRunResetRunner, greenFieldsGearRunner, greenFieldsSoloRunner,
 } from "../apps/api/src/activities/pve-runner.js";
 import {
   currentInventoryContent, dungeonInventoryContent, experimentalInventoryCatalogs, fangDen, fangDenGear, greenFields,
@@ -95,6 +95,32 @@ const dungeonParty = [
   { ...character("mage", 6, soloReferenceBuilds.mage.weaponId), position: "middle" },
   { ...character("cleric", 6, soloReferenceBuilds.cleric.weaponId), position: "rear" },
 ] as const;
+
+test("o trio entra na dungeon com HP e MP máximos sem descansar ou gastar poções", () => {
+  const party: [PvePartyCharacter, PvePartyCharacter, PvePartyCharacter] = [
+    { ...dungeonParty[0], resources: { hp: 1, mp: 0 } },
+    { ...dungeonParty[1], resources: { hp: 0, mp: 0 } },
+    { ...dungeonParty[2], resources: { hp: 5, mp: 1 } },
+  ];
+  const reserved = [{ itemId: "minor-health-potion", quantity: 3n }];
+  const seed = "fang-den-entry";
+  const checkpoint = fangDenEntryRunner.start({ party, seed, reserved });
+  const legacy = fangDenRunResetRunner.start({ party, seed, reserved });
+  const { observe } = fangDenEntryRunner;
+  const observeLegacy = fangDenRunResetRunner.observe;
+  if (!observe || !observeLegacy) throw new Error("Dungeon sem projeção da cena.");
+  expect(observeLegacy(legacy, 1, reserved).phase).toBe("recovering");
+  expect(observe(checkpoint, 1, reserved)).toMatchObject({ phase: "searching", remainingMs: 999 });
+  const first = observe(checkpoint, 1_001, reserved);
+  expect(first).toMatchObject({ phase: "combat", encounter: { encounterIndex: 0, startedAtMs: 1_000 } });
+  if (first.phase !== "combat") throw new Error("Primeira onda ausente.");
+  const players = first.encounter.combatants.filter(({ side }) => side === "player");
+  expect(players.map(({ id }) => id)).toEqual(party.map(({ id }) => id));
+  for (const { hp, maxHp, mp, maxMp } of players) expect({ hp, mp }).toEqual({ hp: maxHp, mp: maxMp });
+  const batch = fangDenEntryRunner.advance({ checkpoint, seed, reserved, closing: false, fromMs: 0, toMs: 1_001 });
+  expect(batch.consumed).toEqual([]);
+  expect(party.map(({ resources }) => resources)).toEqual([{ hp: 1, mp: 0 }, { hp: 0, mp: 0 }, { hp: 5, mp: 1 }]);
+});
 
 test("a segunda onda mantém HP e MP do trio e só aplica a poção reservada", () => {
   const runner = fangDenRunResetRunner;

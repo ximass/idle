@@ -61,6 +61,12 @@ test("habilidades: catálogo, aprendizado e prioridade da configuração", async
   await page.getByRole("tab", { name: "Habilidades" }).click();
   await expect(page).toHaveURL(/\?aba=habilidades$/);
   const panel = page.getByRole("tabpanel");
+  const catalog = panel.getByRole("region", { name: "Habilidades da classe" });
+  for (const [kind, count] of [["Ativa", 2], ["Passiva", 3], ["Suprema", 2]] as const) {
+    const labels = catalog.getByText(kind, { exact: true });
+    await expect(labels).toHaveCount(count);
+    await expect(labels.first()).toBeVisible();
+  }
   const fireball = panel.getByRole("listitem").filter({ has: page.getByText("Bola de Fogo", { exact: true }) });
   await expect(fireball.getByText("Usa cajados")).toBeVisible();
   await expect(fireball.getByText(/causa dano mágico e queima o alvo/)).toBeVisible();

@@ -20,12 +20,17 @@ import { HealthController } from "./health.controller.js";
 })
 class AppModule {}
 
-export async function createApp(databaseUrl: string, runtime: ActivityRuntime = { runners: [] }) {
+export async function createApp(
+  databaseUrl: string, runtime: ActivityRuntime = { runners: [] }, options: { rankedArenaEnabled?: boolean } = {},
+) {
   const adapter = new FastifyAdapter();
   const app = await NestFactory.create<NestFastifyApplication>(
     {
       module: AppModule,
-      imports: [connectDatabase(databaseUrl), connectPresence(runtime.now ?? Date.now), connectActivities(runtime), connectArena(runtime.now ?? Date.now)],
+      imports: [
+        connectDatabase(databaseUrl), connectPresence(runtime.now ?? Date.now), connectActivities(runtime),
+        connectArena(runtime.now ?? Date.now, options.rankedArenaEnabled ?? false),
+      ],
     },
     adapter,
     { abortOnError: false },

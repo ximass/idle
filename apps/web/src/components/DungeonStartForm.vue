@@ -1,0 +1,239 @@
+<script setup lang="ts">
+import { combatPosition, type Character, type CombatPosition, type Location, type TrioFormation } from "@medieval-rpg/contracts";
+import { computed, ref, watch } from "vue";
+import { positionLabels } from "../activity";
+import { describeError } from "../api/client";
+import { classPresentation, itemPresentation } from "../content/labels";
+import { createIntentKeys } from "../equipment";
+import { formatDecimal } from "../format";
+import { useActivitiesStore } from "../stores/activities";
+import { useInventoryStore } from "../stores/inventory";
+import ClassSigil from "./ClassSigil.vue";
+import PixelIcon from "./PixelIcon.vue";
+
+const props = defineProps<{
+  open: boolean;
+  formId: string;
+  location: Location;
+  ready: Character[];
+  previous?: TrioFormation | undefined;
+}>();
+const emit = defineEmits<{ started: [activityId: string] }>();
+const activities = useActivitiesStore();
+const inventory = useInventoryStore();
+const intents = createIntentKeys();
+const draft = ref<TrioFormation>();
+const quantities = ref<Record<string, string>>({});
+const pending = defineModel<boolean>("pending", { required: true });
+const failure = ref("");
+const feedback = ref<HTMLElement | null>(null);
+const selected = ref<CombatPosition>();
+const dropTarget = ref<CombatPosition>();
+const list = ref<HTMLElement | null>(null);
+
+const formation = computed(() => {
+  const [front, middle, rear] = props.ready;
+  if (!front || !middle || !rear) return;
+  const preferred = draft.value ?? props.previous;
+  return preferred && Object.values(preferred).every((id) => props.ready.some((character) => character.id === id))
+    ? preferred
+    : { front: front.id, middle: middle.id, rear: rear.id };
+});
+
+const rows = computed(() => {
+  const members = formation.value;
+  if (!members) return [];
+  return combatPosition.options.flatMap((position) => {
+    const character = props.ready.find(({ id }) => id === members[position]);
+    return character ? [{ position, character }] : [];
+  });
+});
+
+const supplies = computed(() => props.location.reservableItems.map((itemId) => ({
+  itemId, name: itemPresentation(itemId).name, icon: itemPresentation(itemId).icon,
+  stock: inventory.inventory?.stacks.find((entry) => entry.itemId === itemId)?.quantity ?? "0",
+})));
+
+let pointer: { id: number; position: CombatPosition; x: number; y: number } | undefined;
+let dragged = false;
+
+watch(() => props.open, (open) => {
+  if (open) {
+    draft.value = undefined;
+    quantities.value = {};
+    failure.value = "";
+    selected.value = undefined;
+  }
+});
+
+watch(failure, (message) => {
+  if (message && props.open) feedback.value?.scrollIntoView({ block: "nearest" });
+}, { flush: "post" });
+
+function swap(from: CombatPosition, to: CombatPosition): void {
+  const members = formation.value;
+  if (members && from !== to) draft.value = { ...members, [from]: members[to], [to]: members[from] };
+  selected.value = undefined;
+}
+
+function select(position: CombatPosition, event: MouseEvent): void {
+  if (event.detail !== 0 && dragged) return;
+  if (selected.value) swap(selected.value, position);
+  else selected.value = position;
+}
+
+function beginDrag(position: CombatPosition, event: PointerEvent): void {
+  if (!event.isPrimary || event.button !== 0 || !(event.currentTarget instanceof HTMLElement)) return;
+  pointer = { id: event.pointerId, position, x: event.clientX, y: event.clientY };
+  dragged = false;
+  event.currentTarget.setPointerCapture(event.pointerId);
+}
+
+function positionAt(event: PointerEvent): CombatPosition | undefined {
+  const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-dungeon-position]");
+  if (row && list.value?.contains(row)) {
+    return combatPosition.options.find((position) => position === row.dataset.dungeonPosition);
+  }
+}
+
+function moveDrag(event: PointerEvent): void {
+  if (!pointer || pointer.id !== event.pointerId) return;
+  if (!dragged && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < 8) return;
+  dragged = true;
+  selected.value = pointer.position;
+  dropTarget.value = positionAt(event);
+}
+
+function clearDrag(): void {
+  if (dragged) selected.value = undefined;
+  pointer = undefined;
+  dropTarget.value = undefined;
+}
+
+function endDrag(event: PointerEvent): void {
+  if (!pointer || pointer.id !== event.pointerId) return;
+  const target = dragged ? positionAt(event) : undefined;
+  if (target) swap(pointer.position, target);
+  clearDrag();
+}
+
+async function start(): Promise<void> {
+  const members = formation.value;
+  if (!members || pending.value) return;
+  failure.value = "";
+  const reserved = [];
+  for (const { itemId, stock } of supplies.value) {
+    const quantity = quantities.value[itemId]?.trim() || "0";
+    if (!/^[0-9]{1,19}$/.test(quantity) || BigInt(quantity) > BigInt(stock)) {
+      failure.value = "Informe uma quantidade de poções dentro do estoque disponível.";
+      return;
+    }
+    if (BigInt(quantity) > 0n) reserved.push({ itemId, quantity: BigInt(quantity).toString() });
+  }
+  const target = props.location.id;
+  const intent = JSON.stringify([target, members, reserved]);
+  pending.value = true;
+  try {
+    const entered = await activities.startTrio(members, target, reserved, intents.get(intent));
+    intents.settle(intent);
+    emit("started", entered.id);
+  } catch (error) {
+    failure.value = describeError(error);
+  } finally {
+    pending.value = false;
+  }
+}
+</script>
+
+<template>
+  <form :id="props.formId" class="grid min-w-0 gap-4" @submit.prevent="start">
+    <template v-if="formation">
+      <div>
+        <h3 class="font-sans text-base font-bold text-ash">Formação do trio</h3>
+        <p class="mt-1 text-sm text-ash">Arraste pela alça ou selecione duas posições para trocar. Ataques comuns miram primeiro a linha frontal.</p>
+        <ol ref="list" class="mt-2 grid gap-1.5" aria-label="Posições do trio">
+          <li v-for="{ position, character } in rows" :key="position"
+            :data-dungeon-position="position" class="formation-row"
+            :class="{ selected: selected === position, target: dropTarget === position && selected !== position }">
+            <ClassSigil :class-id="character.classId" size="xs" />
+            <div class="min-w-0 wrap-anywhere">
+              <span class="block text-sm text-ash">{{ positionLabels[position] }}</span>
+              <strong class="block leading-tight text-parchment">{{ character.name }}</strong>
+              <span class="text-sm text-ash">{{ classPresentation[character.classId].name }}, nível {{ character.level }}</span>
+            </div>
+            <button type="button" class="grip" :disabled="pending"
+              :aria-label="`Mover ${character.name}, ${positionLabels[position]}`" :aria-pressed="selected === position"
+              @click="select(position, $event)"
+              @pointerdown="beginDrag(position, $event)" @pointermove="moveDrag" @pointerup="endDrag"
+              @pointercancel="clearDrag" @lostpointercapture="clearDrag">
+              <span aria-hidden="true">⠿</span>
+            </button>
+          </li>
+        </ol>
+      </div>
+      <fieldset v-if="supplies.length" :disabled="pending" class="grid min-w-0 gap-2">
+        <legend class="mb-1 font-bold text-ash">Reserva de poções</legend>
+        <label v-for="{ itemId, name, icon, stock } in supplies" :key="itemId" class="supply-row">
+          <PixelIcon :name="icon" :size="24" class="text-gold" />
+          <span class="min-w-0 wrap-anywhere">
+            <span class="block font-bold">{{ name }}</span>
+            <span class="text-sm text-ash">{{ formatDecimal(stock) }} na conta</span>
+          </span>
+          <input v-model="quantities[itemId]" :disabled="stock === '0'" class="quantity"
+            type="text" inputmode="numeric" maxlength="19" placeholder="0" :aria-label="`Reservar ${name}`" @input="failure = ''">
+        </label>
+      </fieldset>
+    </template>
+    <p v-if="failure" ref="feedback" role="alert" class="text-ember">{{ failure }}</p>
+  </form>
+</template>
+
+<style scoped>
+.formation-row,
+.supply-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.5rem;
+}
+
+.formation-row {
+  border: 1px solid var(--color-iron);
+  background: var(--color-ink);
+}
+
+.formation-row.selected {
+  border-color: var(--color-gold);
+}
+
+.formation-row.target {
+  border-color: var(--color-gold-bright);
+  background: var(--color-iron);
+}
+
+.grip {
+  display: grid;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  place-items: center;
+  color: var(--color-gold);
+  font-size: 1.5rem;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.grip:active {
+  cursor: grabbing;
+}
+
+.quantity {
+  width: clamp(4rem, 15vw, 6rem);
+  min-height: 2.75rem;
+  border: 1px solid var(--color-iron-strong);
+  padding-inline: 0.5rem;
+  background: var(--color-ink);
+  color: var(--color-bone);
+}
+</style>

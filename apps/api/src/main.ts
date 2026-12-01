@@ -1,5 +1,5 @@
 import {
-  fangDenGearRunner, fangDenNormalRunner, fangDenRecoveryRunner, fangDenRunResetRunner, fangDenRunner, greenFieldsExpeditionRunner, greenFieldsGearRunner,
+  fangDenEntryRunner, fangDenGearRunner, fangDenNormalRunner, fangDenRecoveryRunner, fangDenRunResetRunner, fangDenRunner, greenFieldsExpeditionRunner, greenFieldsGearRunner,
   greenFieldsMvpAlphaRunner, greenFieldsMvpCombatRunner, greenFieldsPartyRunner, greenFieldsRunner,
   greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsSoloRunner,
 } from "./activities/pve-runner.js";
@@ -11,9 +11,9 @@ const app = await createApp(readDatabaseUrl(process.env.DATABASE_URL), {
   runners: [
     greenFieldsRunner, greenFieldsExpeditionRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner,
     greenFieldsMvpCombatRunner, greenFieldsMvpAlphaRunner, greenFieldsPartyRunner, fangDenRunner, greenFieldsGearRunner,
-    fangDenGearRunner, greenFieldsSoloRunner, fangDenNormalRunner, fangDenRecoveryRunner, fangDenRunResetRunner,
+    fangDenGearRunner, greenFieldsSoloRunner, fangDenNormalRunner, fangDenRecoveryRunner, fangDenRunResetRunner, fangDenEntryRunner,
   ],
-});
+}, { rankedArenaEnabled: process.env.RANKED_ARENA_ENABLED === "true" });
 
 try {
   app.enableShutdownHooks();

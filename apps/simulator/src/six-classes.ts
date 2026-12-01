@@ -4,7 +4,7 @@ import {
 } from "@medieval-rpg/game-engine";
 import {
   type ClassId, type CombatantMetrics, type CombatPosition, type CombatResources, classIds, type PveSoloInput,
-  type PvpTeam,
+  type PvpMatchDefinition, type PvpTeam,
 } from "@medieval-rpg/game-types";
 import { deriveActivitySeed, soloExpedition, trioCompositions } from "./activity.js";
 import { type BuildOptions, simulatedBuild } from "./builds.js";
@@ -210,10 +210,10 @@ export interface PvpMatrixOptions extends BuildOptions {
 
 type Composition = readonly [ClassId, ClassId, ClassId];
 
-function team(composition: Composition, side: string, { level, ...options }: PvpMatrixOptions): PvpTeam {
+function team(composition: Composition, side: string, { level, ...options }: PvpMatrixOptions, definition: PvpMatchDefinition): PvpTeam {
   return composition.map((classId, index) => {
     const position = positions[index] ?? "rear";
-    const build = simulatedBuild(classId, level, options, mvpArenaTraining.content);
+    const build = simulatedBuild(classId, level, options, definition.content);
     return {
       id: `${side}-${position}`, classId, level, position, weaponId: build.weaponId, allocated: build.allocated,
       modifiers: build.modifiers, skillLoadout: build.skillLoadout,
@@ -255,12 +255,12 @@ function addMetrics(totals: ClassTotals, metrics: CombatantMetrics, durationMs: 
  * posição na ordem das classes). Cada composição joga como atacante e como defensora contra todas,
  * incluindo o espelho, com sementes independentes por par e partida.
  */
-export function simulatePvpMatrix(options: PvpMatrixOptions) {
+export function simulatePvpMatrix(options: PvpMatrixOptions, definition = mvpArenaTraining) {
   const compositions = trioCompositions();
   const keys = compositions.map((composition) => composition.join("/"));
   const entries = compositions.map((composition) => ({
     composition, key: composition.join("/"),
-    attackers: team(composition, "a", options), defenders: team(composition, "d", options),
+    attackers: team(composition, "a", options, definition), defenders: team(composition, "d", options, definition),
   }));
   const byComposition = new Map(keys.map((key) => [key, {
     wins: 0, draws: 0, losses: 0, attackerWins: 0, attackerDraws: 0, attackerRuns: 0,
@@ -279,15 +279,15 @@ export function simulatePvpMatrix(options: PvpMatrixOptions) {
       for (let run = 0; run < options.runs; run += 1) {
         const seed = deriveActivitySeed(options.baseSeed, "pvp-matrix",
           `${options.level}:${options.profile}:${options.variant}:${attackerKey}|${defenderKey}:${run}`);
-        const input = createPvpTrioInput({ attackers, defenders, seed }, mvpArenaTraining);
-        const result = simulatePvpMatch(input, mvpArenaTraining, { measureControl: true });
+        const input = createPvpTrioInput({ attackers, defenders, seed }, definition);
+        const result = simulatePvpMatch(input, definition, { measureControl: true });
         if (result.status !== "completed") throw new Error(`Falha técnica em ${attackerKey} × ${defenderKey}: ${result.message}`);
         durations.push(result.durationMs);
         cellDurations.push(result.durationMs);
         totalDurationMs += BigInt(result.durationMs);
         const winner = result.outcome.kind === "victory" ? result.outcome.winner : null;
         if (winner === null) {
-          if (result.durationMs >= mvpArenaTraining.rules.maxDurationMs) timeoutDraws += 1;
+          if (result.durationMs >= definition.rules.maxDurationMs) timeoutDraws += 1;
           else mutualDraws += 1;
         }
         cellScore += winner === "attackers" ? 1 : winner === null ? 0.5 : 0;
@@ -347,8 +347,8 @@ export function simulatePvpMatrix(options: PvpMatrixOptions) {
       kind: "pvp-matrix", seedDerivation: "simulator-activity-seed-v1", baseSeed: options.baseSeed, level: options.level,
       runsPerOrderedPair: options.runs, profile: options.profile, variant: options.variant,
       formation: "classes na ordem do catálogo, da frente para a retaguarda",
-      rulesVersion: mvpArenaTraining.rules.version, versions: mvpArenaTraining.combatRules.versions,
-      maxDurationMs: mvpArenaTraining.rules.maxDurationMs,
+      rulesVersion: definition.rules.version, versions: definition.combatRules.versions,
+      maxDurationMs: definition.rules.maxDurationMs,
     },
     summary: {
       matches,

@@ -118,6 +118,12 @@ export const mvpDungeonRunResetRules = freezeFixture<PveActivityRules>({
   restoreDungeonResourcesAfterRun: true,
 });
 
+export const mvpDungeonEntryRules = freezeFixture<PveActivityRules>({
+  ...mvpDungeonRunResetRules,
+  version: "pve-dungeon-0.1.0-experimental.6",
+  restoreDungeonResourcesOnEntry: true,
+});
+
 /** Pesos experimentais de raridade (Comum, Incomum, Raro, Épico, Lendário), por fonte. */
 const expeditionRarity: RarityWeights = [8_500, 1_300, 200, 0, 0];
 const dungeonStageRarity: RarityWeights = [7_500, 2_000, 500, 0, 0];

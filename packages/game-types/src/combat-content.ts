@@ -220,6 +220,8 @@ export interface SkillCombatRules {
 
 export interface GameRules {
   readonly versions: VersionRef;
+  /** Fator aplicado ao dano final nas regras experimentais da arena ranqueada. */
+  readonly damageDealtBps?: Bps;
   readonly attributes: SecondaryStatFormulas;
   readonly mitigation: SaturatingBpsFormula;
   readonly minBasicAttackIntervalMs: Milliseconds;

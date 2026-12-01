@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import type { LocationEncounter } from "@medieval-rpg/contracts";
-import { computed, ref, watch } from "vue";
+import type { LocationEncounter, TrioFormation } from "@medieval-rpg/contracts";
+import { computed, ref, useId, watch } from "vue";
+import { useRouter } from "vue-router";
+import { battlefieldHash, dungeonRoute } from "../activity";
+import { describeError } from "../api/client";
 import ActivityStartForm from "../components/ActivityStartForm.vue";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import ClassSigil from "../components/ClassSigil.vue";
+import DungeonStartForm from "../components/DungeonStartForm.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import {
   classPresentation, isDungeon, itemPresentation, locationName, locationPresentation, monsterNames,
@@ -15,9 +19,10 @@ import { useRosterStore } from "../stores/roster";
 import { useUiStore } from "../stores/ui";
 
 const open = defineModel<boolean>("open", { required: true });
-const props = defineProps<{ locationId: string | null }>();
-const emit = defineEmits<{ enterDungeon: []; started: [characterId: string] }>();
+const props = defineProps<{ locationId: string | null; defaultDungeon?: boolean; previous?: TrioFormation | undefined }>();
+const emit = defineEmits<{ started: [characterId: string] }>();
 
+const router = useRouter();
 const activities = useActivitiesStore();
 const roster = useRosterStore();
 const inventory = useInventoryStore();
@@ -25,13 +30,29 @@ const ui = useUiStore();
 /** Segundo passo das expedições solo: o personagem escolhido para partir. */
 const chosenId = ref<string | null>(null);
 const starting = ref(false);
+const dungeonPending = ref(false);
+const dungeonFormId = useId();
+
+const locationFailure = ref("");
+async function loadLocations(): Promise<void> {
+  locationFailure.value = "";
+  try {
+    await activities.loadLocations();
+  } catch (error) {
+    locationFailure.value = describeError(error);
+  }
+}
 
 watch(open, (value) => {
-  if (value) chosenId.value = null;
+  if (!value) return;
+  chosenId.value = null;
+  if (activities.locations === null) void loadLocations();
 });
 
-const location = computed(() => (activities.locations ?? []).find(({ id }) => id === props.locationId));
-const dungeon = computed(() => isDungeon(props.locationId));
+const location = computed(() => activities.locations?.find(({ id }) => id === props.locationId)
+  ?? (props.defaultDungeon ? activities.locations?.find(({ mode }) => mode === "trio") : undefined));
+const dungeon = computed(() => location.value?.mode === "trio");
+const title = computed(() => location.value ? locationName(location.value.id) : props.defaultDungeon ? "Dungeon" : "Localidade");
 const chosen = computed(() => chosenId.value === null ? undefined : roster.find(chosenId.value));
 
 const members = computed(() => (roster.characters ?? []).map((character) => {
@@ -76,6 +97,11 @@ function recruit(): void {
   ui.openRecruit();
 }
 
+async function onDungeonStarted(activityId: string): Promise<void> {
+  open.value = false;
+  await router.push(dungeonRoute(activityId, battlefieldHash));
+}
+
 function onStarted(): void {
   const id = chosenId.value;
   open.value = false;
@@ -86,10 +112,15 @@ function onStarted(): void {
 <template>
   <AdaptiveDialog
     v-model:open="open"
-    :title="props.locationId ? locationName(props.locationId) : 'Localidade'"
-    :description="props.locationId ? locationPresentation[props.locationId]?.summary ?? '' : ''"
+    :title="title"
+    :description="location ? locationPresentation[location.id]?.summary ?? '' : ''"
   >
-    <p v-if="location === undefined" class="text-ash">Esta localidade não está disponível agora.</p>
+    <div v-if="activities.locations === null && locationFailure">
+      <p role="alert" class="text-ember">{{ locationFailure }}</p>
+      <button type="button" class="btn btn-secondary pixel-frame mt-2" @click="loadLocations">Tentar de novo</button>
+    </div>
+    <p v-else-if="activities.locations === null" role="status" class="text-ash">Carregando localidades…</p>
+    <p v-else-if="location === undefined" class="text-ash">Esta localidade não está disponível agora.</p>
 
     <div v-else-if="chosen" class="grid grid-cols-[minmax(0,1fr)] gap-3">
       <button
@@ -138,7 +169,7 @@ function onStarted(): void {
         </div>
       </dl>
 
-      <section aria-labelledby="location-party">
+      <section v-if="!dungeon || ready.length < 3" aria-labelledby="location-party">
         <h3 id="location-party" class="font-sans text-base font-bold text-ash">
           {{ dungeon ? "Trio" : "Enviar personagem" }}
         </h3>
@@ -165,35 +196,32 @@ function onStarted(): void {
               >Enviar</button>
             </li>
           </ul>
-          <template v-if="dungeon">
-            <p class="mt-3 text-sm" :class="ready.length >= 3 ? 'text-moss' : 'text-ash'">
-              {{ ready.length >= 3
-                ? "Três personagens prontos para formar o trio."
-                : `A dungeon exige três personagens livres de nível ${location.minimumLevel}+. Prontos: ${ready.length} de 3.` }}
-            </p>
-            <button
-              type="button"
-              class="btn btn-primary pixel-frame mt-3"
-              :disabled="ready.length < 3"
-              aria-haspopup="dialog"
-              @click="emit('enterDungeon')"
-            >
-              <PixelIcon name="party" />
-              Montar trio
-            </button>
-          </template>
+          <p v-if="dungeon" class="mt-3 text-sm text-ash">
+            A dungeon exige três personagens livres de nível {{ location.minimumLevel }}+. Prontos: {{ ready.length }} de 3.
+          </p>
           <p v-else-if="ready.length === 0" class="mt-3 text-sm text-ash">
             Nenhum personagem livre agora. Encerre uma atividade ou aguarde o fim de uma expedição.
           </p>
         </template>
       </section>
+      <DungeonStartForm
+        v-if="dungeon"
+        :key="location.id"
+        v-model:pending="dungeonPending"
+        :form-id="dungeonFormId"
+        :open="open"
+        :location="location"
+        :ready="ready.map(({ character }) => character)"
+        :previous="props.previous"
+        @started="onDungeonStarted"
+      />
       <section aria-labelledby="location-encounters">
         <h3 id="location-encounters" class="font-sans text-base font-bold text-ash">
           {{ dungeon ? `Etapas da run (${location.encounters.length})` : "Encontros" }}
         </h3>
         <p class="mt-1 text-sm text-ash">
           {{ dungeon
-            ? "As etapas seguem sempre esta ordem. Cada etapa vencida sorteia ouro e itens; vencer o chefe conclui a run."
+            ? "Cada etapa vencida sorteia ouro e itens. Vencer o chefe conclui a run. A atividade termina após três runs fracassadas seguidas."
             : "Cada encontro é sorteado ao fim da busca. Cada vitória sorteia o ouro e cada item de forma independente." }}
         </p>
         <ol class="mt-3 grid gap-3">
@@ -239,7 +267,7 @@ function onStarted(): void {
         </ol>
       </section>
 
-      <section v-if="location.reservableItems.length" aria-labelledby="location-supplies">
+      <section v-if="!dungeon && location.reservableItems.length" aria-labelledby="location-supplies">
         <h3 id="location-supplies" class="font-sans text-base font-bold text-ash">Reserva de consumíveis</h3>
         <p class="mt-1 text-sm">
           <template v-for="(itemId, index) in location.reservableItems" :key="itemId">
@@ -250,6 +278,12 @@ function onStarted(): void {
       </section>
 
     </div>
+    <template v-if="dungeon" #footer>
+      <button type="submit" :form="dungeonFormId" class="btn btn-primary pixel-frame" :disabled="dungeonPending || ready.length < 3">
+        <PixelIcon name="party" />
+        {{ dungeonPending ? "Iniciando…" : "Entrar na dungeon" }}
+      </button>
+    </template>
   </AdaptiveDialog>
 </template>
 

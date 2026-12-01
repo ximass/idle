@@ -1,24 +1,21 @@
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
-  type ArenaConfigurationRequest, arenaConfigurationRequest, combatPosition, equipmentAppearance, type TrainingOpponent,
+  type ArenaConfigurationRequest, arenaConfigurationRequest, combatPosition, type TrainingOpponent,
   trainingOpponent,
 } from "@medieval-rpg/contracts";
 import { arenaReferenceLevels, arenaReferenceMember, mvpArenaTraining, mvpGearArenaTraining } from "@medieval-rpg/game-content";
-import { createPvpTrioInput, rankSkillLoadout, simulatePvpMatch } from "@medieval-rpg/game-engine";
-import type { PvpMatchDefinition, PvpTeam, PvpTeamMember, PvpTrioInput, SimulationResult } from "@medieval-rpg/game-types";
+import { createPvpTrioInput, simulatePvpMatch } from "@medieval-rpg/game-engine";
+import type { PvpMatchDefinition, PvpTeam, PvpTrioInput, SimulationResult } from "@medieval-rpg/game-types";
 import {
   BadRequestException, ConflictException, HttpException, HttpStatus, NotFoundException, ServiceUnavailableException,
 } from "@nestjs/common";
 import { and, desc, eq, inArray, isNull, notInArray } from "drizzle-orm";
-import { z } from "zod";
-import { characterSnapshotInput, versionsInput } from "../activities/pve-encounter-input.js";
 import { publicTrace } from "../activities/pve-runner.js";
-import { readBuild, readLearnedSkills, readLoadout } from "../characters/character-skill-loadout.js";
-import { allocatedPoints, readCombatProfiles } from "../characters/combat-profile.js";
 import type { DatabaseService, DatabaseTransaction } from "../db/database.service.js";
 import { arenaConfigurations, arenaTrainingMatches, characters } from "../db/schema.js";
 import { lockEconomyAccount } from "../economy/economy-operation.js";
+import { challengerOutcome, formationOf, readArenaTeam, replayCombatants, storedArenaAppearance, storedArenaInput } from "./arena-snapshot.js";
 
 /** Parâmetros experimentais da M3.05. */
 export const trainingIntervalMs = 10_000;
@@ -31,35 +28,14 @@ const trainingDefinitions: ReadonlyMap<string, PvpMatchDefinition> = new Map([
 ]);
 const currentTraining = mvpGearArenaTraining;
 
-const storedInput: z.ZodType<PvpTrioInput, unknown> = z.strictObject({
-  mode: z.literal("pvp-trio"),
-  versions: versionsInput,
-  seed: z.string().min(1),
-  maxDurationMs: z.int().positive(),
-  attackers: z.tuple([characterSnapshotInput, characterSnapshotInput, characterSnapshotInput]),
-  defenders: z.tuple([characterSnapshotInput, characterSnapshotInput, characterSnapshotInput]),
-});
-const storedAppearance = z.record(z.string(), equipmentAppearance);
-
 type MatchRow = typeof arenaTrainingMatches.$inferSelect;
-type ConfigurationRow = typeof arenaConfigurations.$inferSelect;
-type CompletedResult = Extract<SimulationResult, { status: "completed" }>;
 
 function technicalFailure() {
   return new ServiceUnavailableException("Não foi possível processar o treino. Tente novamente.");
 }
 
-function formationOf({ frontCharacterId: front, middleCharacterId: middle, rearCharacterId: rear }: ConfigurationRow) {
-  return { front, middle, rear };
-}
-
-function outcomeOf(result: CompletedResult): MatchRow["outcome"] {
-  if (result.outcome.kind === "draw") return "draw";
-  return result.outcome.winner === "attackers" ? "victory" : "defeat";
-}
-
 function readStoredInput(row: MatchRow): PvpTrioInput {
-  const parsed = storedInput.safeParse(row.input);
+  const parsed = storedArenaInput.safeParse(row.input);
   if (!parsed.success) throw technicalFailure();
   return parsed.data;
 }
@@ -154,30 +130,6 @@ export class ArenaService {
     });
   }
 
-  /** Personagens reais da formação com a build PvP e o equipamento atuais. */
-  private async readTeam(tx: DatabaseTransaction, accountId: string, configuration: ConfigurationRow) {
-    const formation = formationOf(configuration);
-    const rows = await tx.select().from(characters).where(and(
-      eq(characters.accountId, accountId), inArray(characters.id, Object.values(formation)), isNull(characters.deletedAt),
-    ));
-    if (rows.length !== 3) throw new ConflictException("Um personagem da formação não está mais disponível. Atualize a formação.");
-    const profiles = await readCombatProfiles(tx, rows);
-    const appearance: Record<string, unknown> = {};
-    const members: PvpTeamMember[] = [];
-    for (const position of combatPosition.options) {
-      const character = rows.find(({ id }) => id === formation[position]);
-      const profile = character && profiles.get(character.id);
-      if (character === undefined || profile === undefined) throw technicalFailure();
-      const skillLoadout = rankSkillLoadout(readLoadout(await readBuild(tx, character.id, "pvp")), await readLearnedSkills(tx, character.id));
-      appearance[character.id] = profile.equipmentAppearance;
-      members.push({
-        id: character.id, classId: character.classId, level: character.level, position,
-        allocated: allocatedPoints(character), modifiers: profile.modifiers, weaponId: profile.weaponId, skillLoadout,
-      });
-    }
-    return { team: members as unknown as PvpTeam, appearance };
-  }
-
   async startTraining(accountId: string, operationKey: string, request: TrainingOpponent) {
     const opponent = trainingOpponent.safeParse(request);
     if (!opponent.success || opponent.data.level < arenaReferenceLevels.min || opponent.data.level > arenaReferenceLevels.max) {
@@ -196,7 +148,9 @@ export class ArenaService {
       const [existing] = await findByKey(tx, accountId, operationKey);
       if (existing !== undefined) return { existing };
       await this.requireInterval(tx, accountId);
-      return { snapshot: await this.readTeam(tx, accountId, configuration) };
+      const snapshot = await readArenaTeam(tx, accountId, configuration);
+      if (snapshot === null) throw new ConflictException("Um personagem da formação não está mais disponível. Atualize a formação.");
+      return { snapshot };
     });
     if (prepared.existing !== undefined) return repeated(prepared.existing);
 
@@ -225,7 +179,7 @@ export class ArenaService {
       const [row] = await tx.insert(arenaTrainingMatches).values({
         accountId, operationKey, rulesVersion: currentTraining.rules.version, engineVersion, contentVersion, schemaVersion,
         opponent: opponent.data, input, equipmentAppearance: prepared.snapshot.appearance,
-        outcome: outcomeOf(result), durationMs: result.durationMs, createdAt: new Date(this.now()),
+        outcome: challengerOutcome(result), durationMs: result.durationMs, createdAt: new Date(this.now()),
       }).returning();
       if (row === undefined) throw technicalFailure();
       const kept = tx.select({ id: arenaTrainingMatches.id }).from(arenaTrainingMatches)
@@ -250,7 +204,7 @@ export class ArenaService {
       .where(and(eq(arenaTrainingMatches.accountId, accountId), eq(arenaTrainingMatches.id, matchId)));
     if (row === undefined) throw new NotFoundException("Treino indisponível.");
     const definition = trainingDefinitions.get(row.rulesVersion);
-    const appearance = storedAppearance.safeParse(row.equipmentAppearance);
+    const appearance = storedArenaAppearance.safeParse(row.equipmentAppearance);
     if (definition === undefined || !appearance.success) throw technicalFailure();
     const input = readStoredInput(row);
     let result: SimulationResult;
@@ -259,20 +213,12 @@ export class ArenaService {
     } catch {
       throw technicalFailure();
     }
-    if (result.status !== "completed" || result.durationMs !== row.durationMs || outcomeOf(result) !== row.outcome) {
+    if (result.status !== "completed" || result.durationMs !== row.durationMs || challengerOutcome(result) !== row.outcome) {
       throw technicalFailure();
     }
-    const combatant = (side: "player" | "enemy") => (snapshot: PvpTrioInput["attackers"][number]) => {
-      const equipment = side === "player" ? appearance.data[snapshot.id] : undefined;
-      return {
-        id: snapshot.id, side, position: snapshot.position, classId: snapshot.classId, monsterId: null, level: snapshot.level,
-        maxHp: snapshot.secondaryStats.maxHp, maxMp: snapshot.secondaryStats.maxMp, hp: snapshot.resources.hp, mp: snapshot.resources.mp,
-        ...(equipment === undefined ? {} : { equipmentAppearance: equipment }),
-      };
-    };
     return {
       ...this.projectMatch(row),
-      combatants: [...input.attackers.map(combatant("player")), ...input.defenders.map(combatant("enemy"))],
+      combatants: replayCombatants(input.attackers, input.defenders, appearance.data),
       ...publicTrace(result.trace),
     };
   }

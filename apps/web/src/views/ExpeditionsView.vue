@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Character } from "@medieval-rpg/contracts";
 import { computed, nextTick, onMounted, ref } from "vue";
-import { activityEndLabels, savedFormation } from "../activity";
+import { activityDetailRoute, activityEndLabels, savedFormation } from "../activity";
 import { describeError } from "../api/client";
 import ActivityStartForm from "../components/ActivityStartForm.vue";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
@@ -10,7 +10,6 @@ import PixelIcon from "../components/PixelIcon.vue";
 import WorldMap from "../components/WorldMap.vue";
 import { isDungeon, locationName } from "../content/labels";
 import LocationDialog from "../dialogs/LocationDialog.vue";
-import TrioExpeditionDialog from "../dialogs/TrioExpeditionDialog.vue";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
 import { useUiStore } from "../stores/ui";
@@ -19,7 +18,6 @@ const roster = useRosterStore();
 const activities = useActivitiesStore();
 const ui = useUiStore();
 const startOpen = ref(false);
-const trioOpen = ref(false);
 const selectedId = ref<string | null>(null);
 const selected = computed(() => selectedId.value === null ? undefined : roster.find(selectedId.value));
 const restart = computed(() => selectedId.value !== null && Boolean(activities.byCharacter.get(selectedId.value)?.finishedAt));
@@ -75,15 +73,9 @@ async function loadLocations(): Promise<void> {
 
 onMounted(loadLocations);
 
-function openPlace(id: string): void {
+function openPlace(id: string | null): void {
   placeId.value = id;
   placeOpen.value = true;
-}
-
-async function enterDungeon(): Promise<void> {
-  placeOpen.value = false;
-  await nextTick();
-  trioOpen.value = true;
 }
 </script>
 
@@ -122,7 +114,7 @@ async function enterDungeon(): Promise<void> {
       <template v-else>
         <div v-if="expeditions.length === 3" class="flex flex-wrap items-center gap-2 border-b border-iron py-3">
           <button type="button" class="btn btn-secondary pixel-frame"
-            :disabled="idleCount < 3" aria-haspopup="dialog" @click="trioOpen = true">
+            :disabled="idleCount < 3" aria-haspopup="dialog" @click="openPlace(repeatDungeon ? lastParty?.locationId ?? null : null)">
             <PixelIcon name="party" />
             {{ repeatDungeon ? "Repetir dungeon" : "Entrar na dungeon" }}
           </button>
@@ -159,7 +151,7 @@ async function enterDungeon(): Promise<void> {
               <RouterLink
                 v-if="activity"
                 :id="active ? `expedition-${character.id}` : undefined"
-                :to="{ name: 'expedition', params: { id: character.id } }"
+                :to="activityDetailRoute(character.id, activity)"
                 class="expedition-action"
                 :class="active ? 'btn btn-secondary pixel-frame' : 'inline-flex min-h-11 items-center justify-center font-bold text-gold underline underline-offset-4 hover:text-gold-bright'"
                 :aria-label="`Ver ${isDungeon(activity.locationId) ? 'dungeon' : 'expedição'} de ${character.name}`"
@@ -196,8 +188,8 @@ async function enterDungeon(): Promise<void> {
         @started="onStarted"
       />
     </AdaptiveDialog>
-    <TrioExpeditionDialog v-model:open="trioOpen" :previous="previous" />
-    <LocationDialog v-model:open="placeOpen" :location-id="placeId" @enter-dungeon="enterDungeon" @started="focusExpedition" />
+    <LocationDialog v-model:open="placeOpen" :location-id="placeId" :default-dungeon="placeId === null"
+      :previous="previous" @started="focusExpedition" />
   </div>
 </template>
 

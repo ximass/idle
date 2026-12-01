@@ -75,3 +75,4 @@ Não realizar commits, pushes, deploys, resets de banco ou mudanças destrutivas
 
 - Consulte [a memória do projeto](harness/memories/project.md) ao retomar trabalho. Registre nela aprendizados duráveis com referência à evidência. Registre o estado das tarefas e os bloqueios no plano.
 - Consulte [o guia da harness](harness/README.md) para configurar e verificar a integração com o agente em uso.
+- Ao criar ou alterar uma funcionalidade relevante para o jogador, adicione ou atualize a seção correspondente no [Guia do jogo](apps/web/src/content/guide.ts) na mesma entrega. Documente como acessar e usar a funcionalidade e seus requisitos, limites, consequências e recompensas quando aplicáveis. Use os nomes exibidos na interface e inclua termos de busca úteis.

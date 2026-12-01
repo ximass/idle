@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { type EncounterReplay, encounterReplay } from "@medieval-rpg/contracts";
-import { computed, onMounted, ref } from "vue";
+import { computed, ref, watch } from "vue";
+import { dungeonRoute } from "../activity";
 import { ApiRequestError, describeError, request } from "../api/client";
 import PixelIcon from "../components/PixelIcon.vue";
 import ReplayPlayer from "../components/ReplayPlayer.vue";
@@ -10,7 +11,7 @@ import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
 import { useSessionStore } from "../stores/session";
 
-const props = defineProps<{ id: string; activityId: string }>();
+const props = defineProps<{ id?: string; activityId: string; dungeon?: boolean }>();
 const session = useSessionStore();
 const roster = useRosterStore();
 
@@ -18,18 +19,25 @@ const replay = ref<EncounterReplay | null>(null);
 const failure = ref<string | null>(null);
 const empty = ref(false);
 
-onMounted(async () => {
+watch(() => props.activityId, async (id, _previous, onCleanup) => {
+  replay.value = null;
+  failure.value = null;
+  empty.value = false;
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
   try {
-    replay.value = await request(`/activities/${props.activityId}/replay`, encounterReplay, { token: session.token });
+    replay.value = await request(`/activities/${encodeURIComponent(id)}/replay`, encounterReplay, { token: session.token, signal: controller.signal });
   } catch (error) {
+    if (controller.signal.aborted) return;
     if (error instanceof ApiRequestError && error.status === 404) empty.value = true;
     else failure.value = describeError(error);
   }
-});
+}, { immediate: true });
 
-const character = computed(() => roster.find(props.id));
+const character = computed(() => props.id === undefined ? undefined : roster.find(props.id));
 const activities = useActivitiesStore();
-const inDungeon = computed(() => isDungeon(activities.byCharacter.get(props.id)?.locationId ?? null));
+const inDungeon = computed(() => props.dungeon || [...activities.byCharacter.values()].some((entry) =>
+  entry.id === props.activityId && isDungeon(entry.locationId)));
 const trio = computed(() => replay.value?.combatants.filter(({ side }) => side === "player").length === 3);
 const outcomeText = computed(() => {
   const outcome = replay.value?.outcome;
@@ -50,7 +58,7 @@ function nameOf(id: string): string {
 <template>
   <div class="mx-auto max-w-3xl">
     <RouterLink
-      :to="{ name: 'expedition', params: { id: props.id } }"
+      :to="inDungeon ? dungeonRoute(activityId) : { name: 'expedition', params: { id } }"
       class="inline-flex min-h-11 items-center gap-1 font-bold text-ash hover:text-bone"
     >
       <PixelIcon name="back" />

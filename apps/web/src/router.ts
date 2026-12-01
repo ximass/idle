@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from "vue-router";
+import { battlefieldHash } from "./activity";
 import { useSessionStore } from "./stores/session";
 
 declare module "vue-router" {
@@ -11,7 +12,16 @@ declare module "vue-router" {
 export const router = createRouter({
   history: createWebHistory(),
   scrollBehavior(to, from, savedPosition) {
-    return savedPosition ?? (to.path === from.path ? undefined : { top: 0 });
+    if (savedPosition) return savedPosition;
+    if ((to.name === "expedition" || to.name === "dungeon") && to.hash === battlefieldHash) return;
+    if (to.name === "guide" && to.hash) {
+      const topic = document.getElementById(to.hash.slice(1));
+      if (topic) {
+        if (to.name === from.name) topic.focus({ preventScroll: true });
+        return { el: topic, top: 84 };
+      }
+    }
+    return to.path === from.path ? undefined : { top: 0 };
   },
   routes: [
     {
@@ -38,6 +48,13 @@ export const router = createRouter({
           props: true,
           meta: { title: "Expedição" },
         },
+        {
+          path: "dungeons/:activityId",
+          name: "dungeon",
+          component: () => import("./views/DungeonView.vue"),
+          props: true,
+          meta: { title: "Dungeon" },
+        },
         { path: "equipe", name: "team", component: () => import("./views/TeamView.vue"), meta: { title: "Equipe" } },
         {
           path: "equipe/:id",
@@ -54,7 +71,20 @@ export const router = createRouter({
           props: true,
           meta: { title: "Último combate" },
         },
+        {
+          path: "dungeons/:activityId/combate",
+          name: "dungeon-replay",
+          component: () => import("./views/ReplayView.vue"),
+          props: (route) => ({ activityId: route.params.activityId, dungeon: true }),
+          meta: { title: "Último combate" },
+        },
         { path: "arena", name: "arena", component: () => import("./views/ArenaView.vue"), meta: { title: "Arena" } },
+        {
+          path: "arena/ranking",
+          name: "arena-ranking",
+          component: () => import("./views/ArenaRankingView.vue"),
+          meta: { title: "Ranking da arena" },
+        },
         {
           path: "arena/treinos/:matchId",
           name: "arena-replay",
@@ -63,10 +93,23 @@ export const router = createRouter({
           meta: { title: "Treino" },
         },
         {
+          path: "arena/ranqueada/:matchId",
+          name: "ranked-replay",
+          component: () => import("./views/ArenaReplayView.vue"),
+          props: (route) => ({ matchId: route.params.matchId, ranked: true }),
+          meta: { title: "Replay" },
+        },
+        {
           path: "inventario",
           name: "inventory",
           component: () => import("./views/InventoryView.vue"),
           meta: { title: "Inventário" },
+        },
+        {
+          path: "guia",
+          name: "guide",
+          component: () => import("./views/GuideView.vue"),
+          meta: { title: "Guia do jogo" },
         },
       ],
     },
