@@ -27,6 +27,9 @@ const log = computed(() => props.replay.events.map((event, index) => {
   else if (event.kind === "heal") text = `${props.nameOf(event.sourceId)} curou ${event.amount} de vida.`;
   else if (!event.hit) text = `${props.nameOf(event.sourceId)} errou o ataque.`;
   else text = `${props.nameOf(event.sourceId)} causou ${event.damage} de dano${event.critical ? " crítico" : ""}${event.blocked ? ", com bloqueio" : ""}.`;
+  if (event.kind === "attack" && event.absorbedDamage) {
+    text += ` A barreira de ${props.nameOf(event.targetId)} absorveu ${event.absorbedDamage} de dano.`;
+  }
   return { key: index, time, text };
 }));
 
@@ -75,6 +78,7 @@ function onEnd(): void {
     <ReplayStage
       ref="stage"
       :replay="replay"
+      :name-of="nameOf"
       :speed="speed"
       :playing="playing"
       @progress="atMs = $event"

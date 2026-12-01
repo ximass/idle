@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { combatPosition, replayCast, replayCombatant, replayEvent, trioFormation } from "./activities.js";
+import { combatPosition, replayBarrier, replayCast, replayCombatant, replayEvent, trioFormation } from "./activities.js";
 import { classId } from "./characters.js";
 
 /** Formação única de arena da conta; as habilidades vêm da build PvP de cada personagem. */
@@ -61,6 +61,7 @@ export const trainingReplay = trainingMatch.extend({
   combatants: z.array(replayCombatant.extend({ position: combatPosition })),
   events: z.array(replayEvent),
   casts: z.array(replayCast).optional(),
+  barriers: z.array(replayBarrier).optional(),
 });
 
 export type ArenaConfigurationRequest = z.input<typeof arenaConfigurationRequest>;

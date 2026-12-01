@@ -1,4 +1,4 @@
-import type { LiveActivityScene, LocationEncounter, ReplayCast, ReplayEvent } from "@medieval-rpg/contracts";
+import type { LiveActivityScene, LocationEncounter, ReplayBarrier, ReplayCast, ReplayEvent } from "@medieval-rpg/contracts";
 import {
   expeditionActivityRules, fangDen, fangDenGear, greenFields, greenFieldsGear, greenFieldsParty, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaPartyRules, mvpAlphaRules,
   mvpCombatActivityRules, mvpCombatContent, mvpCombatRules,
@@ -25,6 +25,7 @@ const completedEncounterWindowMs = 800;
 export function publicTrace(trace: readonly CombatTraceEvent[] = []) {
   const events: ReplayEvent[] = [];
   const casts: ReplayCast[] = [];
+  const barriers: ReplayBarrier[] = [];
   for (const event of trace) {
     switch (event.kind) {
       case "basic-attack":
@@ -32,6 +33,7 @@ export function publicTrace(trace: readonly CombatTraceEvent[] = []) {
         events.push({
           kind: "attack", atMs: event.atMs, sourceId: event.attackerId, targetId: event.targetId,
           hit: event.hit, critical: event.critical, blocked: event.blocked, damage: event.effectiveDamage,
+          ...(event.absorbedDamage ? { absorbedDamage: event.absorbedDamage } : {}),
           ...(event.kind === "skill-damage" ? { skillId: event.skillId } : {}),
         });
         break;
@@ -44,6 +46,12 @@ export function publicTrace(trace: readonly CombatTraceEvent[] = []) {
           });
         }
         break;
+      case "status":
+        if (event.effect === "barrier" && event.change !== "resisted") {
+          const { atMs, sourceId, targetId, skillId, change } = event;
+          barriers.push({ atMs, sourceId, targetId, skillId, change });
+        }
+        break;
       case "heal":
         events.push({ kind: "heal", atMs: event.atMs, sourceId: event.sourceId, targetId: event.targetId, amount: event.effectiveHealing });
         break;
@@ -52,7 +60,7 @@ export function publicTrace(trace: readonly CombatTraceEvent[] = []) {
         break;
     }
   }
-  return { events, ...(casts.length > 0 ? { casts } : {}) };
+  return { events, ...(casts.length > 0 ? { casts } : {}), ...(barriers.length > 0 ? { barriers } : {}) };
 }
 
 /** Reproduz o encontro gravado e confere duração e desfecho antes de expor os eventos. */

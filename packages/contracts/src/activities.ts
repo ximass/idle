@@ -148,12 +148,21 @@ export const replayEvent = z.discriminatedUnion("kind", [
     hit: z.boolean(),
     critical: z.boolean(),
     blocked: z.boolean(),
+    absorbedDamage: count.optional(),
     damage: count,
     skillId: z.string().min(1).optional(),
   }),
   z.object({ kind: z.literal("heal"), atMs: count, sourceId: z.string(), targetId: z.string(), amount: count }),
   z.object({ kind: z.literal("knockout"), atMs: count, combatantId: z.string() }),
 ]);
+
+export const replayBarrier = z.object({
+  atMs: count,
+  sourceId: z.string(),
+  targetId: z.string(),
+  skillId: z.string(),
+  change: z.enum(["applied", "expired", "dispelled", "replaced", "depleted"]),
+});
 
 export const replayCast = z.object({
   atMs: count,
@@ -173,6 +182,7 @@ export const encounterScene = z.object({
   combatants: z.array(replayCombatant),
   events: z.array(replayEvent),
   casts: z.array(replayCast).optional(),
+  barriers: z.array(replayBarrier).optional(),
   completed: z.literal(true).optional(),
 });
 
@@ -204,5 +214,6 @@ export type Activity = z.infer<typeof activity>;
 export type OfflineReport = z.infer<typeof offlineReport>;
 export type ReplayCombatant = z.infer<typeof replayCombatant>;
 export type ReplayEvent = z.infer<typeof replayEvent>;
+export type ReplayBarrier = z.infer<typeof replayBarrier>;
 export type ReplayCast = z.infer<typeof replayCast>;
 export type EncounterReplay = z.infer<typeof encounterReplay>;

@@ -374,3 +374,92 @@ test("replay do Mago distingue preparação, impacto e dano confirmado", async (
   await expect(page.getByText("Lyra causou 60 de dano crítico.")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("trio mostra as proteções confirmadas, o gelo e os autores fora do campo", async ({ page }, info) => {
+  const state = populatedState();
+  const current = runningActivity(ids.mage, hourMs, sampleResult);
+  state.activities = [current];
+  const example = sampleReplay(current.id, ids.mage);
+  const [hero, wolf] = example.combatants;
+  if (!hero || !wolf) throw new Error("Formação de referência ausente.");
+  const lance = { sourceId: ids.mage, targetId: wolf.id, skillId: "ice-lance", name: "Lança de Gelo" };
+  const shield = { sourceId: ids.warrior, targetId: ids.mage, skillId: "holy-shield", name: "Escudo Sagrado" };
+  const bastion = { sourceId: ids.warrior, targetId: ids.warrior, skillId: "holy-bastion", name: "Bastião Sagrado" };
+  state.replay = {
+    ...example, durationMs: 1250,
+    combatants: [
+      { ...hero, id: ids.warrior, classId: "paladin", position: "front" },
+      { ...hero, classId: "mage", position: "middle",
+        equipmentAppearance: [{ slot: "main-hand", definitionId: "apprentice-staff", definitionVersion: "1" }] },
+      { ...hero, id: "cleric", classId: "cleric", position: "rear" },
+      { ...wolf, position: "front" },
+    ],
+    casts: [
+      { ...shield, atMs: 180, stage: "complete" },
+      { ...bastion, atMs: 980, stage: "complete" },
+      { ...lance, atMs: 1180, stage: "complete" },
+      { sourceId: wolf.id, targetId: ids.warrior, skillId: "bristleback-gore", atMs: 1180, stage: "complete" },
+    ],
+    barriers: [
+      { ...shield, atMs: 180, change: "applied" },
+      ...[ids.warrior, ids.mage, "cleric"].map((targetId) => ({ ...bastion, targetId, atMs: 980, change: "applied" as const })),
+    ],
+    events: [
+      { ...lance, kind: "attack", atMs: 1180, hit: true, critical: true, blocked: false, damage: 60 },
+      { kind: "attack", atMs: 1180, sourceId: wolf.id, targetId: ids.warrior, hit: true, critical: false,
+        blocked: false, damage: 0, absorbedDamage: 9 },
+      { kind: "knockout", atMs: 1180, combatantId: wolf.id },
+    ],
+  };
+  await page.clock.install({ time: new Date("2026-11-30T12:00:00Z") });
+  await mockApi(page, state);
+  await page.goto(`/expedicoes/${ids.mage}/combate/${current.id}`);
+  const stage = page.locator("[data-render-state]");
+  await expect(stage).toHaveAttribute("data-render-state", "running");
+  await page.clock.pauseAt(new Date("2026-11-30T12:01:00Z"));
+  await page.getByRole("button", { name: "Reproduzir" }).click();
+  await page.clock.runFor(1610);
+  await expect(stage).toContainText("Escudo Sagrado");
+  await expect(stage).not.toContainText("Bastião Sagrado");
+  const lancePixels = await stage.locator("canvas").evaluate((el: HTMLCanvasElement) => {
+    const context = el.getContext("2d");
+    if (!context) throw new Error("Canvas de combate sem contexto.");
+    const { data } = context.getImageData(0, 0, el.width, el.height);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] === 237 && data[i + 1] === 255 && data[i + 2] === 255) count++;
+    }
+    return count;
+  });
+  expect(lancePixels).toBeGreaterThan(3);
+  await stage.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await stage.screenshot({ path: `test-results/screens/${info.project.name}/trio-lanca-escudo.png` });
+  await page.getByRole("button", { name: "Ir ao resultado" }).click();
+  await page.clock.runFor(50);
+  const skills = stage.getByRole("list", { name: "Habilidades recentes" });
+  await expect(skills).toContainText("Lyra · Lança de Gelo");
+  await expect(skills).toContainText("Bastião Sagrado");
+  await expect(skills).toContainText("Lobo Selvagem · Investida de Presas");
+  const canvas = stage.locator("canvas");
+  const field = await canvas.boundingBox();
+  const list = await skills.boundingBox();
+  if (!field || !list) throw new Error("Campo ou histórico oculto.");
+  expect(list.y).toBeGreaterThanOrEqual(field.y + field.height - 1);
+  await expectNoHorizontalOverflow(page);
+  // A cruz clara no centro de cada escudo aparece nas três pistas da formação.
+  await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => {
+    const context = el.getContext("2d");
+    if (!context) throw new Error("Canvas de combate sem contexto.");
+    const pixels = context.getImageData(0, 0, el.width, el.height).data;
+    const columns = new Set<number>();
+    for (let y = 90; y < 230; y++) for (let x = 80; x < 265; x++) {
+      const offset = (y * el.width + x) * 4;
+      if (pixels[offset] === 255 && pixels[offset + 1] === 237 && pixels[offset + 2] === 189) columns.add(Math.floor(x / 40));
+    }
+    return columns.size;
+  })).toBeGreaterThanOrEqual(3);
+  await stage.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await stage.screenshot({ path: `test-results/screens/${info.project.name}/trio-escudos-gelo.png` });
+  await page.getByLabel("Modo simplificado").check();
+  await expect(page.getByText(/absorveu 9 de dano/)).toBeVisible();
+});

@@ -76,3 +76,23 @@ export function attackMotion(source: ActorMotion, target: Point, age: number, ra
     stride: source.stride,
   };
 }
+
+export interface BattleBounds extends Point {
+  width: number;
+  height: number;
+}
+
+/** Começa sobre o alvo e procura a posição livre mais próxima, dentro do campo. */
+export function placeBattleLabel(anchor: Point, width: number, height: number, occupied: readonly BattleBounds[]): BattleBounds | undefined {
+  const center = Math.max(0, Math.min(512 - width, Math.round(anchor.x - width / 2)));
+  const top = Math.max(0, Math.round(anchor.y - height));
+  for (const shift of [0, -width - 4, width + 4]) {
+    const x = Math.max(0, Math.min(512 - width, center + shift));
+    for (let y = top; y >= 0; y = Math.max(0, y - height - 2)) {
+      if (occupied.every((box) => x + width + 2 <= box.x || x >= box.x + box.width + 2
+        || y + height + 2 <= box.y || y >= box.y + box.height + 2)) return { x, y, width, height };
+      if (y === 0) break;
+    }
+  }
+  return undefined;
+}

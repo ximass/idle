@@ -5,11 +5,12 @@ import paladinMotion from "../assets/combat/paladin-motion.png";
 import wolfMotion from "../assets/combat/wolf-motion.png";
 import { characterLayers, characterTextures, spriteFrame } from "../content/character-sprite";
 import { skillPresentation } from "../content/skills";
-import { type ActorMotion, attackLeadMs, attackMotion, attackRecoveryMs, type Formation, formationFor, motionAt, type Point, type Stance } from "./choreography";
+import { type ActorMotion, type BattleBounds, placeBattleLabel, attackLeadMs, attackMotion, attackRecoveryMs, type Formation, formationFor, motionAt, type Point, type Stance } from "./choreography";
 import type { createMage, poseMage } from "./mage-rig";
+import { iceFragments, iceLance, sacredEmission, sacredShield } from "./skill-effects";
 import { paladinEquipmentPose, paladinFrame, spriteMotionFrame, wolfFrame } from "./sprite-motion";
 import { battlefieldTextures, monsterTextureAliases } from "./sprites";
-import { aftermathMs, type BattleTimeline, entranceMs, frameAt, liveAftermathMs, liveEntranceMs, type ReplaySpeed, skillName, startingTime } from "./timeline";
+import { aftermathMs, type BattleTimeline, entranceMs, frameAt, liveAftermathMs, liveEntranceMs, type ReplaySpeed, sacredBarriersAt, startingTime } from "./timeline";
 
 const width = 512;
 const height = 288;
@@ -46,7 +47,6 @@ interface Actor {
   pose: MagePose;
 }
 
-const skillLabelMs = 1_120;
 type Attack = Extract<ReplayEvent, { kind: "attack" }>;
 
 function monsterTexture(fighter: ReplayCombatant): string | null {
@@ -67,7 +67,6 @@ class BattleScene extends Phaser.Scene {
   private readonly actors = new Map<string, Actor>();
   private readonly labels: Phaser.GameObjects.Text[] = [];
   private readonly impacts: Phaser.GameObjects.Image[] = [];
-  private readonly skills = new Map<string, Phaser.GameObjects.Text>();
   private ink!: Phaser.GameObjects.Graphics;
   private atMs = 0;
   private motionMs = 0;
@@ -140,8 +139,6 @@ class BattleScene extends Phaser.Scene {
       actor.mage?.destroy();
     }
     this.actors.clear();
-    for (const label of this.skills.values()) label.destroy();
-    this.skills.clear();
     const { timeline, stance, live } = this.feed;
     const nextIndex = { player: 0, enemy: 0 };
     for (const fighter of timeline.combatants) {
@@ -247,6 +244,11 @@ class BattleScene extends Phaser.Scene {
   private drawProjectile(source: Actor, target: Actor, event: Attack, age: number): void {
     const progress = 1 + age / attackLeadMs;
     const direction = target.sprite.x >= source.sprite.x ? 1 : -1;
+    if (event.skillId === "ice-lance") {
+      iceLance(this.ink, { x: source.sprite.x + direction * 24, y: source.sprite.y - 48 },
+        { x: target.sprite.x, y: target.sprite.y - 26 }, progress);
+      return;
+    }
     const x = Phaser.Math.Linear(source.sprite.x + 14 * direction, target.sprite.x, progress);
     const y = Phaser.Math.Linear(source.sprite.y - 32, target.sprite.y - 23, progress) - Math.sin(progress * Math.PI) * 15;
     const color = event.skillId ? skillColor(event.skillId) : 0x94e2ff;
@@ -266,25 +268,20 @@ class BattleScene extends Phaser.Scene {
     const target = this.actors.get(cast.targetId) ?? source;
     if (!source || !target) return;
     const charging = cast.stage === "start";
-    const cancelled = cast.stage === "interrupted" || cast.stage === "fizzle";
-    if (!charging && age >= skillLabelMs) return;
-
-    let label = this.skills.get(cast.sourceId);
-    if (!label) {
-      label = this.add.text(0, 0, "", { fontFamily: "sans-serif", fontSize: "15px", fontStyle: "bold",
-        stroke: "#171918", strokeThickness: 5 }).setOrigin(0.5, 1).setDepth(height + 4);
-      this.skills.set(cast.sourceId, label);
+    if (cast.stage === "fizzle" || cast.stage === "interrupted" || (!charging && age > 720)) return;
+    if (cast.skillId === "ice-lance") return;
+    if (cast.skillId === "holy-shield" || cast.skillId === "holy-bastion") {
+      if (!charging) {
+        sacredEmission(this.ink, source.sprite, source.motion.facing, age, cast.skillId === "holy-bastion");
+        // Nos replays antigos só há confirmação do alvo inicial, sem o ciclo da barreira.
+        if (!this.feed.timeline.barriers && cast.skillId === "holy-shield" && age < 420) {
+          sacredShield(this.ink, target.sprite, target.home.direction, age);
+        }
+      }
+      return;
     }
-    const color = cancelled ? 0xffbbbb : skillColor(cast.skillId);
+    const color = skillColor(cast.skillId);
     const icon = skillPresentation[cast.skillId]?.icon;
-    const alpha = charging ? 0.88 : Math.min(1, (skillLabelMs - age) / 280);
-    const badgeY = Math.max(24, source.sprite.y - source.sprite.height - 18);
-    const name = skillName(cast);
-    const text = cast.stage === "interrupted" ? `${name} · interrompida` : cast.stage === "fizzle" ? `${name} · falhou` : name;
-    label.setVisible(true).setText(text).setColor(Phaser.Display.Color.IntegerToColor(color).rgba)
-      .setAlpha(alpha).setPosition(Phaser.Math.Clamp(source.sprite.x, 12 + label.width / 2, width - 12 - label.width / 2), badgeY);
-    if (cancelled || (!charging && age > 720)) return;
-
     const anchor = charging ? source.sprite : target.sprite;
     const { x, y } = anchor;
     const progress = charging ? (1 + Math.sin(age / 95)) / 2 : age / 720;
@@ -304,7 +301,7 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
-  private drawEvent(event: Exclude<ReplayEvent, { kind: "knockout" }>, age: number, slot: number, direct: boolean): number {
+  private drawEvent(event: Exclude<ReplayEvent, { kind: "knockout" }>, age: number, slot: number, direct: boolean, occupied: BattleBounds[]): number {
     const source = this.actors.get(event.sourceId);
     const target = this.actors.get(event.targetId);
     if (!target || !source) return slot;
@@ -314,7 +311,14 @@ class BattleScene extends Phaser.Scene {
       }
       return slot;
     }
-    if (event.kind === "attack" && event.hit && event.damage > 0 && age < effectFrameMs * effectFrames) {
+    if (event.kind === "attack" && event.absorbedDamage && age < 240) {
+      const x = target.sprite.x + target.home.direction * 17;
+      const y = target.sprite.y - 29;
+      this.ink.lineStyle(3, 0xffefb6, 1 - age / 240).strokeEllipse(x, y, 14 + age / 14, 27 + age / 14);
+    }
+    if (event.kind === "attack" && event.hit && event.skillId === "ice-lance" && age < 300) {
+      iceFragments(this.ink, target.sprite, target.sprite.x >= source.sprite.x ? 1 : -1, age / 300);
+    } else if (event.kind === "attack" && event.hit && event.damage > 0 && age < effectFrameMs * effectFrames) {
       const row = event.skillId === "fireball" || event.skillId === "meteor" ? 1
         : skillPresentation[event.skillId ?? ""]?.tone === "text-lapis" || source.home.ranged ? 2 : 0;
       const frame = row * effectFrames + Math.floor(age / effectFrameMs);
@@ -327,16 +331,24 @@ class BattleScene extends Phaser.Scene {
         .setPosition(target.sprite.x, target.sprite.y - 23).setScale(event.skillId || event.critical ? 2.1 : 1.4);
     }
     const msg = event.kind === "heal" ? `+${event.amount}` : !event.hit ? "Esquiva"
-      : event.damage === 0 ? (event.blocked ? "Bloqueio" : "Sem dano") : `−${event.damage}`;
+      : event.damage === 0 ? (event.absorbedDamage ? "Absorvido" : event.blocked ? "Bloqueio" : "Sem dano") : `−${event.damage}`;
     const color = event.kind === "heal" ? "#9bffa4" : event.hit && event.critical ? "#ffdb58" : "#ffffff";
     let label = this.labels[slot];
     if (!label) {
-      label = this.add.text(0, 0, "", { fontFamily: "monospace", fontSize: "16px", fontStyle: "bold",
-        stroke: "#211c22", strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(height + 3);
+      label = this.add.text(0, 0, "", { fontFamily: "monospace", fontSize: "13px", fontStyle: "bold",
+        stroke: "#211c22", strokeThickness: 3 }).setOrigin(0).setDepth(height + 3);
       this.labels.push(label);
     }
-    label.setVisible(true).setText(msg).setColor(color).setAlpha(Math.min(1, (780 - age) / 210))
-      .setPosition(target.sprite.x + (slot % 3 - 1) * 15, Math.round(target.sprite.y - 20 - age / 23));
+    const fontSize = this.game.canvas.clientWidth < 400 ? "19px" : "14px";
+    if (label.style.fontSize !== fontSize) label.setFontSize(fontSize);
+    label.setText(msg).setColor(color).setAlpha(Math.min(1, (780 - age) / 210));
+    const anchor = { x: target.sprite.x, y: target.sprite.y - target.sprite.height - 16 - age / 55 };
+    const box = placeBattleLabel(anchor, label.width, label.height, occupied);
+    label.setVisible(!!box);
+    if (box) {
+      label.setPosition(box.x, box.y);
+      occupied.push(box);
+    }
     return slot + 1;
   }
 
@@ -366,7 +378,7 @@ class BattleScene extends Phaser.Scene {
         continue;
       }
       if (age >= 780) continue;
-      const direct = event.kind === "attack" && (event.skillId === undefined || completed.has(actionKey(event.sourceId, event.skillId, event.atMs)));
+      const direct = event.kind === "attack" && (event.skillId === undefined || event.skillId === "ice-lance" || completed.has(actionKey(event.sourceId, event.skillId, event.atMs)));
       effects.push({ event, age, direct });
       if (event.kind === "attack" && event.hit && event.damage > 0 && age >= 0 && age < 260) liveHits.set(event.targetId, age);
       if (event.kind === "attack" && direct && age < attackRecoveryMs) {
@@ -377,7 +389,6 @@ class BattleScene extends Phaser.Scene {
 
     this.ink.clear();
     for (const impact of this.impacts) impact?.setVisible(false);
-    for (const label of this.skills.values()) label.setVisible(false);
 
     const ambient = live ? this.motionMs : this.atMs;
     const positions = new Map<string, ActorMotion>();
@@ -402,7 +413,10 @@ class BattleScene extends Phaser.Scene {
         const walkMs = moving && !down
           ? Math.max(0, stance === "combat" ? this.atMs + (live ? liveEntranceMs : entranceMs) : ambient)
           : null;
-        this.drawSpriteFrame(actor, spriteMotionFrame(walkMs, target && !down ? age : null));
+        const raisingShield = actor.animation === "paladin" && !down && !target && cast?.stage === "complete"
+          && (cast.skillId === "holy-shield" || cast.skillId === "holy-bastion") && castAge < 360;
+        const frame = raisingShield ? (castAge < 240 ? 10 : 9) : spriteMotionFrame(walkMs, target && !down ? age : null);
+        this.drawSpriteFrame(actor, frame);
       }
       actor.pose = target && !down ? { name: "release", elapsedMs: age + attackLeadMs }
         : cast?.stage === "start" && !down ? { name: "prepare", elapsedMs: castAge }
@@ -412,8 +426,18 @@ class BattleScene extends Phaser.Scene {
       const fall = down ? Phaser.Math.Clamp((this.atMs - (knockedOut.get(id) ?? -300)) / 240, 0, 1) : 0;
       this.drawActor(actor, fall, hit);
     }
+    for (const [id, barrier] of sacredBarriersAt(timeline.barriers ?? [], this.atMs)) {
+      const actor = this.actors.get(id);
+      if (actor && !combatants.get(id)?.knockedOut) {
+        sacredShield(this.ink, actor.sprite, actor.home.direction, this.atMs - barrier.atMs);
+      }
+    }
+    const occupied: BattleBounds[] = [];
+    for (const { sprite } of this.actors.values()) {
+      occupied.push({ x: sprite.x - 23, y: sprite.y - sprite.height - 12, width: 46, height: sprite.height + 12 });
+    }
     let slot = 0;
-    for (const { event, age, direct } of effects) slot = this.drawEvent(event, age, slot, direct);
+    for (const { event, age, direct } of effects) slot = this.drawEvent(event, age, slot, direct, occupied);
     for (const cast of casts.values()) {
       if (cast.stage !== "start" || !combatants.get(cast.sourceId)?.knockedOut) this.drawSkill(cast, this.atMs - cast.atMs);
     }

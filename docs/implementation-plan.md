@@ -383,6 +383,8 @@ A primeira cena do replay usava resolução lógica de 256×144 e sprites provis
 
 Após o ajuste dos tempos ao vivo, passaram os 70 cenários de expedição, dungeon e arena nas cinco larguras, com build e servidor isolados.
 
+**Primeiros efeitos próprios de habilidade.** A Lança de Gelo forma um cristal, percorre a distância até o alvo e se fragmenta ao acertar. Escudo Sagrado e Bastião Sagrado desenham uma placa por beneficiário confirmado. A projeção do trace publica alterações de barreira e dano absorvido em campos opcionais para PvE e arena. O histórico de ações identifica o autor abaixo do campo. Os números de combate procuram espaço acima do alvo. A regressão em `test/replay-barriers.test.ts` cobre sobreposição, reposição, dissipação e esgotamento de barreiras. Passaram typecheck, lint, build, 331 testes do workspace e 165 casos de navegador com API simulada. Outros dez casos passaram com o rig Spine habilitado. A revisão visual comparou o escudo individual e o Bastião nas cinco larguras de referência.
+
 ### M2.08 — Fluxo completo e testes de integração
 
 `vertical-slice-flow.integration.ts` percorre pela API, com relógio controlado, cadastro, login, personagem, início com reserva, retorno após duas horas, relatório, replay, recompensa, equipamento obtido com encerramento da atividade e devolução das poções, e reinício. `e2e-flow/vertical-slice.spec.ts` percorre o mesmo ciclo pela interface em 320 e 1280 px, com a API compilada e PostgreSQL. `apps/api/test/e2e-server.mjs` só existe para esse teste: aplica as migrations, registra uma variante de Campos Verdes com botas garantidas e permite avançar o relógio.

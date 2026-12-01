@@ -1,6 +1,6 @@
-import type { EncounterScene, ReplayEvent } from "@medieval-rpg/contracts";
+import type { EncounterScene, ReplayBarrier, ReplayEvent } from "@medieval-rpg/contracts";
 
-export type BattleTimeline = Pick<EncounterScene, "combatants" | "durationMs" | "events" | "casts" | "completed">;
+export type BattleTimeline = Pick<EncounterScene, "combatants" | "durationMs" | "events" | "casts" | "barriers" | "completed">;
 
 export const entranceMs = 680;
 export const aftermathMs = 1_150;
@@ -17,7 +17,23 @@ export function startingTime(timeline: BattleTimeline, live: boolean): number {
 }
 
 export function skillName(cast: Pick<NonNullable<BattleTimeline["casts"]>[number], "name" | "skillId">): string {
+  if (cast.skillId === "bristleback-gore" && !cast.name) return "Investida de Presas";
   return cast.name ?? cast.skillId.replaceAll("-", " ").replace(/^./, (letter) => letter.toUpperCase());
+}
+
+/** Uma placa por alvo, mesmo com proteções de mais de um conjurador. */
+export function sacredBarriersAt(events: readonly ReplayBarrier[], atMs: number): Map<string, ReplayBarrier> {
+  const active = new Map<string, ReplayBarrier>();
+  for (const event of events) {
+    if (event.atMs > atMs) break;
+    if (event.skillId !== "holy-shield" && event.skillId !== "holy-bastion") continue;
+    const key = JSON.stringify([event.targetId, event.sourceId, event.skillId]);
+    if (event.change === "applied") {
+      active.delete(key);
+      active.set(key, event);
+    } else active.delete(key);
+  }
+  return new Map(Array.from(active.values(), (event) => [event.targetId, event]));
 }
 
 export interface CombatantFrame {

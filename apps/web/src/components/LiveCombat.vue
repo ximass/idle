@@ -136,6 +136,11 @@ const timeline = computed<BattleTimeline>(() => {
 });
 const frame = computed(() => frameAt(timeline.value, simplified.value ? timeline.value.durationMs : playbackMs.value));
 
+function nameOf(id: string): string {
+  const fighter = timeline.value.combatants.find((entry) => entry.id === id);
+  return fighter ? fighterName(fighter) : id;
+}
+
 function fighterName(fighter: ReplayCombatant): string {
   if (fighter.monsterId) return monsterNames[fighter.monsterId] ?? fighter.monsterId;
   return roster.find(fighter.id)?.name ?? (fighter.classId ? classPresentation[fighter.classId].name : "Personagem");
@@ -154,7 +159,7 @@ function fighterName(fighter: ReplayCombatant): string {
         Modo simplificado
       </label>
     </div>
-    <ReplayStage v-if="!simplified" :replay="timeline" :speed="1" :playing="fresh && !error && stance !== 'waiting'"
+    <ReplayStage v-if="!simplified" :replay="timeline" :name-of="nameOf" :speed="1" :playing="fresh && !error && stance !== 'waiting'"
       :scene-key="encounter ? String(encounter.encounterIndex) : stance" :stance="stance"
       @progress="playbackMs = $event" @end="afterEncounter" />
     <figcaption v-if="encounter" class="battle-stats">

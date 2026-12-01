@@ -1,6 +1,6 @@
 import type { ReplayCombatant } from "@medieval-rpg/contracts";
 import { expect, test } from "vitest";
-import { attackLeadMs, attackMotion, attackRecoveryMs, formationFor, motionAt } from "./choreography";
+import { attackLeadMs, attackMotion, attackRecoveryMs, formationFor, motionAt, placeBattleLabel } from "./choreography";
 import { type BattleTimeline, entranceMs, liveBufferMs, liveEntranceMs, startingTime } from "./timeline";
 
 const fighter: ReplayCombatant = {
@@ -49,4 +49,18 @@ test("a entrada ao vivo é mais curta e um encontro já concluído exibe o desfe
   expect(startingTime(completed, true)).toBe(completed.durationMs - liveBufferMs);
   expect(startingTime({ ...completed, durationMs: 200 }, true)).toBe(-liveEntranceMs);
   expect(startingTime(completed, false)).toBe(-entranceMs);
+});
+
+test("impactos simultâneos no canto ficam separados e dentro do campo", () => {
+  const occupied = [{ x: 0, y: 100, width: 46, height: 64 }];
+  for (let i = 0; i < 6; i++) {
+    const box = placeBattleLabel({ x: 6, y: 140 }, 66, 18, occupied);
+    expect(box).toBeDefined();
+    if (!box) throw new Error("Faltou espaço para o impacto.");
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(512);
+    expect(occupied.every((other) => other.x + other.width <= box.x || box.x + box.width <= other.x
+      || other.y + other.height <= box.y || box.y + box.height <= other.y)).toBe(true);
+    occupied.push(box);
+  }
 });

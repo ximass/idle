@@ -4,7 +4,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import type { BattleFeed, ReplayHandle, Stance } from "../replay/scene";
 import { type BattleTimeline, type ReplaySpeed, skillName } from "../replay/timeline";
 
-const props = defineProps<{ replay: BattleTimeline; speed: ReplaySpeed; playing: boolean; sceneKey?: string; stance?: Stance }>();
+const props = defineProps<{ replay: BattleTimeline; speed: ReplaySpeed; playing: boolean; nameOf: (id: string) => string; sceneKey?: string; stance?: Stance }>();
 const emit = defineEmits<{ progress: [atMs: number]; end: []; ready: [] }>();
 const feed = computed<BattleFeed>(() => ({
   timeline: props.replay, key: props.sceneKey ?? "replay", stance: props.stance ?? "combat", live: props.sceneKey !== undefined,
@@ -15,15 +15,27 @@ const failed = ref(false);
 const recentSkills = shallowRef<readonly ReplayCast[]>([]);
 let handle: ReplayHandle | null = null;
 
-function progress(atMs: number): void {
-  const casts = props.replay.casts ?? [];
-  const latest: ReplayCast[] = [];
-  for (let index = casts.length - 1; index >= 0 && latest.length < 3; index -= 1) {
-    const cast = casts[index];
-    if (!cast || cast.atMs > atMs) continue;
-    if (atMs - cast.atMs >= 1_500) break;
-    if (!latest.some(({ sourceId }) => sourceId === cast.sourceId)) latest.push(cast);
+const castHistory = computed(() => {
+  const entries: { cast: ReplayCast; until: number }[] = [];
+  const preparing = new Map<string, { until: number }>();
+  for (const cast of props.replay.casts ?? []) {
+    const previous = preparing.get(cast.sourceId);
+    if (previous) previous.until = cast.atMs;
+    preparing.delete(cast.sourceId);
+    const entry = { cast, until: cast.stage === "start" ? Infinity : cast.atMs + 1_500 };
+    entries.push(entry);
+    if (cast.stage === "start") preparing.set(cast.sourceId, entry);
   }
+  return entries;
+});
+
+function progress(atMs: number): void {
+  const latest: ReplayCast[] = [];
+  for (const { cast, until } of castHistory.value) {
+    if (cast.atMs > atMs) break;
+    if (atMs < until) latest.push(cast);
+  }
+  latest.reverse();
   if (latest.length !== recentSkills.value.length || latest.some((cast, index) => cast !== recentSkills.value[index])) {
     recentSkills.value = latest;
   }
@@ -77,8 +89,8 @@ defineExpose({ seek: (atMs: number) => handle?.seek(atMs) });
   <div class="stage" :data-render-state="renderState">
     <div ref="container" class="canvas-host" aria-hidden="true" />
     <ul v-if="recentSkills.length" class="skills" aria-label="Habilidades recentes">
-      <li v-for="skill in recentSkills" :key="skill.sourceId">
-        {{ skillName(skill) }}
+      <li v-for="skill in recentSkills" :key="`${skill.sourceId}:${skill.skillId}:${skill.atMs}:${skill.stage}`">
+        <span>{{ nameOf(skill.sourceId) }}</span> · {{ skillName(skill) }}
         <span v-if="skill.stage === 'start'"> · Preparando</span>
         <span v-else-if="skill.stage === 'interrupted'"> · Interrompida</span>
         <span v-else-if="skill.stage === 'fizzle'"> · Falhou</span>
@@ -96,20 +108,17 @@ defineExpose({ seek: (atMs: number) => handle?.seek(atMs) });
   background: var(--color-ink);
 }
 .skills {
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  column-gap: .75rem;
+  gap: .1rem 1rem;
   margin: 0;
   padding: .18rem .45rem .25rem;
   color: var(--color-parchment);
   text-align: center;
   font-size: .875rem;
   font-weight: 700;
-  background: rgb(19 23 21 / 88%);
+  background: var(--color-ink);
 }
 .skills li { min-width: 0; overflow-wrap: anywhere; }
 .skills span { color: var(--color-ash); }
