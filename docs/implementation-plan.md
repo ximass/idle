@@ -816,6 +816,10 @@ D-298 e D-299 fecharam a mão secundária do Ladino e a raridade experimental.
 
 **Verificação em 30/11/2026.** Passaram typecheck, lint (biome), build e 318 testes do workspace, entre eles `test/gear-content.test.ts` (sorteio determinístico, pesos inválidos, escala por raridade) e `test/mage-rig-assets.test.ts`. Os 49 testes com PostgreSQL passaram duas vezes seguidas, e `db:check` passou. A integração cobre uma concessão Rara com atributos ampliados no inventário e no personagem, a impressão digital legada das Comuns e a liquidação de uma atividade com drop Raro garantido. Também passaram 155 testes do Playwright com a API simulada e os oito fluxos com a API real. A captura do replay da arena mostra os corpos novos dos adversários de referência.
 
+**Exibição dos drops em 01/12/2026.** Os resultados de expedição e dungeon mostram o nome e a cor da raridade do equipamento e agrupam a quantidade por definição versionada e raridade. A API associa a liquidação à concessão registrada nos movimentos de inventário, inclusive para liquidações anteriores, e usa o catálogo versionado para publicar os atributos e requisitos. O diálogo adaptativo de cada drop também está disponível no relatório offline. Em registros sem concessão correspondente, a interface preserva a quantidade registrada e indica que a raridade está indisponível. A integração em `apps/api/test/pve-activity.integration.ts` confere o drop Raro no resultado, no inventário e no relatório offline. `apps/web/e2e/activity-loot.spec.ts` cobre as duas telas nas cinco larguras de referência.
+
+**Verificação da exibição.** Passaram typecheck, lint, build, 338 testes do workspace, 57 testes com PostgreSQL e 205 cenários Playwright com a API simulada. As capturas das duas telas foram revisadas de 320 a 1.440 px. Sete fluxos com a API real passaram na execução conjunta. O oitavo atingiu o limite de tentativas de login e passou em execução isolada.
+
 ## 6. Marco 4 — Beta fechada
 
 | ID / estado | Entrega | Critério de aceite |

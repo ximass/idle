@@ -11,11 +11,12 @@ import { readBuild, readLearnedSkills, readLoadout } from "../characters/charact
 import { allocatedPoints, readCombatProfile } from "../characters/combat-profile.js";
 import type { DatabaseService, DatabaseTransaction } from "../db/database.service.js";
 import {
-  accounts, activities, activityParticipants, activitySettlements, characterResources, characters, economyOperations, inventoryReservations,
+  accounts, activities, activityParticipants, activitySettlements, characterResources, characters, economyOperations,
+  equipmentInstances, inventoryMovements, inventoryReservations,
 } from "../db/schema.js";
 import { applyAssetChanges } from "../economy/asset-changes.js";
 import { claimEconomyOperation, lockEconomyAccount } from "../economy/economy-operation.js";
-import { forCharacter, ResultAccumulator, settlementSummary } from "./activity-results.js";
+import { forCharacter, ResultAccumulator, type SettlementSummary, settledEquipmentSchema, settlementSummary } from "./activity-results.js";
 import { type ActivityRunner, advanceRunner, replayRunner, simulationFailure, startRunner } from "./activity-runner.js";
 import { type ActivityRow, type ActivityState, readParticipants, readReservations, settleBatch } from "./activity-settlement.js";
 
@@ -26,6 +27,22 @@ const reportWindowMs = 30 * 24 * 60 * 60_000;
 
 /** Resumo sem o registro de replay, que carrega a entrada completa do encontro e só o replay consulta. */
 const summaryWithoutReplay = sql<unknown>`${activitySettlements.summary} - 'replay'`;
+
+/** O UUID da liquidação é a chave da operação que concedeu as instâncias na mesma transação. */
+const settledEquipment = sql<unknown>`(
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'definitionId', ${equipmentInstances.definitionId}, 'definitionVersion', ${equipmentInstances.definitionVersion},
+    'rarity', ${equipmentInstances.rarity}
+  )), '[]'::jsonb)
+  from ${economyOperations}
+  join ${inventoryMovements} on ${inventoryMovements.operationId} = ${economyOperations.id}
+    and ${inventoryMovements.kind} = 'grant'
+  join ${equipmentInstances} on ${equipmentInstances.id} = ${inventoryMovements.equipmentId}
+  where ${economyOperations.accountId} = ${activities.accountId}
+    and ${economyOperations.kind} = 'assets'
+    and ${economyOperations.reason} = 'activity-settlement'
+    and ${economyOperations.operationKey} = ${activitySettlements.id}
+)`;
 
 const reservedStacks = z.array(z.strictObject({
   itemId: z.string().min(1), quantity: z.bigint().positive().max(9_223_372_036_854_775_807n),
@@ -132,16 +149,17 @@ export class ActivitiesService {
     const ids = [...new Set(projections.map(({ id }) => id))];
     if (ids.length === 0) return [];
     const [rows, participants] = await Promise.all([
-      this.database.db.select({ activityId: activitySettlements.activityId, summary: summaryWithoutReplay })
-        .from(activitySettlements).where(inArray(activitySettlements.activityId, ids)),
+      this.database.db.select({ activityId: activitySettlements.activityId, summary: summaryWithoutReplay, drops: settledEquipment })
+        .from(activitySettlements).innerJoin(activities, eq(activities.id, activitySettlements.activityId))
+        .where(inArray(activitySettlements.activityId, ids)),
       this.database.db.select({
         activityId: activityParticipants.activityId, characterId: activityParticipants.characterId, position: activityParticipants.position,
       }).from(activityParticipants).where(inArray(activityParticipants.activityId, ids)),
     ]);
-    const byActivity = new Map<string, ReturnType<typeof settlementSummary.parse>[]>();
-    for (const { activityId, summary } of rows) {
+    const byActivity = new Map<string, SettlementSummary[]>();
+    for (const { activityId, summary, drops } of rows) {
       const summaries = byActivity.get(activityId) ?? [];
-      summaries.push(settlementSummary.parse(summary));
+      summaries.push({ ...settlementSummary.parse(summary), equipmentDrops: settledEquipmentSchema.parse(drops) });
       byActivity.set(activityId, summaries);
     }
     const results = (id: string, characterId: string) => {
@@ -227,7 +245,7 @@ export class ActivitiesService {
       const since = new Date(Math.max(requestedSince.getTime(), generatedAt.getTime() - reportWindowMs));
       const settlements = await tx.select({
         summary: summaryWithoutReplay, closing: activitySettlements.closing, characterId: activityParticipants.characterId,
-        position: activityParticipants.position, activityId: activities.id, runnerId: activities.runnerId,
+        position: activityParticipants.position, activityId: activities.id, runnerId: activities.runnerId, drops: settledEquipment,
       }).from(activitySettlements)
         .innerJoin(activities, eq(activities.id, activitySettlements.activityId))
         .innerJoin(activityParticipants, eq(activityParticipants.activityId, activities.id))
@@ -236,8 +254,8 @@ export class ActivitiesService {
         .orderBy(activitySettlements.createdAt);
       const characters = new Map<string, { result: ResultAccumulator; finishedActivities: number }>();
       const parties = new Map<string, { result: ResultAccumulator; locationId: string | null; finished: boolean }>();
-      for (const { summary, closing, characterId, position, activityId, runnerId } of settlements) {
-        const parsed = settlementSummary.parse(summary);
+      for (const { summary, closing, characterId, position, activityId, runnerId, drops } of settlements) {
+        const parsed = { ...settlementSummary.parse(summary), equipmentDrops: settledEquipmentSchema.parse(drops) };
         const entry = characters.get(characterId) ?? { result: new ResultAccumulator(), finishedActivities: 0 };
         entry.result.add(forCharacter(parsed, characterId, false));
         if (closing) entry.finishedActivities += 1;

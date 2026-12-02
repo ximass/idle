@@ -3,7 +3,7 @@ import {
   expeditionActivityRules, greenFields, greenFieldsGear, mvpGearActivityRules, mvpGearContent, mvpGearRules, starterWeapons,
   verticalSliceActivityRules, verticalSliceContent, verticalSliceRules,
 } from "@medieval-rpg/game-content";
-import { activity as activityDto, activityList, characterDetail, encounterReplay, liveActivityScene, locationList, offlineReport } from "@medieval-rpg/contracts";
+import { activity as activityDto, activityList, characterDetail, encounterReplay, equipmentInstance, liveActivityScene, locationList, offlineReport } from "@medieval-rpg/contracts";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
@@ -114,7 +114,7 @@ async function inventoryOf(owner: Owner) {
   const result = await api().inject({ method: "GET", url: "/inventory", headers: owner.headers });
   return z.object({
     gold: z.string(), stacks: z.array(z.object({ itemId: z.string(), quantity: z.string() })),
-    equipment: z.array(z.object({ id: z.uuidv7(), definitionId: z.string(), definitionVersion: z.string() })),
+    equipment: z.array(equipmentInstance),
   }).parse(result.json());
 }
 
@@ -630,10 +630,24 @@ test("a liquidação concede equipamentos com a raridade sorteada pelo executor"
   const started = activityDto.parse((await startActivity(owner, { characterId, locationId: rareRunner.locationId })).json());
   now += 600_000;
   const settled = await api().inject({ method: "GET", url: `/activities/${started.id}`, headers: owner.headers });
-  expect(activityDto.parse(settled.json()).processedMs).toBe(600_000);
+  const result = activityDto.parse(settled.json());
+  expect(result.processedMs).toBe(600_000);
   const rings = obtained((await inventoryOf(owner)).equipment);
   expect(rings.length).toBeGreaterThan(0);
   const stored = await pool.query<{ rarity: string }>("select rarity from game.equipment_instances where account_id = $1 and definition_id = 'copper-ring'", [owner.id]);
   expect(stored.rows.length).toBe(rings.length);
   expect(stored.rows.every(({ rarity }) => rarity === "rare")).toBe(true);
+  expect(result.result.equipmentDrops).toEqual([{
+    definitionId: "copper-ring",
+    definitionVersion: rings[0]?.definitionVersion,
+    rarity: "rare",
+    quantity: rings.length,
+    details: expect.objectContaining({ slot: rings[0]?.slot, modifiers: rings[0]?.modifiers }),
+  }]);
+
+  now += 1;
+  const response = await api().inject({
+    method: "GET", url: `/activities/report?since=${encodeURIComponent(started.startedAt)}`, headers: owner.headers,
+  });
+  expect(offlineReport.parse(response.json()).characters[0]?.equipmentDrops).toEqual(result.result.equipmentDrops);
 });

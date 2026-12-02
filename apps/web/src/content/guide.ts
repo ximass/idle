@@ -62,6 +62,7 @@ export const guideTopics: readonly GuideTopic[] = [
     icon: "sword",
     paragraphs: [
       "Cada expedição é solo e rende XP de combate, ouro e itens. Em Expedições, escolha Campos Verdes no mapa ou inicie a atividade pelo personagem. Abra a localidade para consultar inimigos, recompensas e chances de obtenção de itens.",
+      "No resultado da expedição, selecione um item obtido para ver os detalhes e a quantidade recebida. A lista mostra a raridade de cada equipamento. Equipamentos de raridades diferentes aparecem em entradas separadas.",
       "Você pode reservar poções antes de partir. O personagem usa a reserva automaticamente durante a atividade conforme a necessidade. As poções reservadas e não usadas voltam ao inventário quando a atividade termina.",
       "A expedição pode continuar enquanto a conta está conectada e por até 12 horas por ausência. Uma derrota encerra a atividade, preservando o progresso e as recompensas já obtidas. Ao terminar, reinicie manualmente, pelo personagem ou pela renovação em grupo. Cada personagem só pode ter uma atividade PvE em andamento.",
     ],
@@ -75,6 +76,7 @@ export const guideTopics: readonly GuideTopic[] = [
     paragraphs: [
       "O Covil das Presas é uma dungeon Normal para três personagens livres, cada um a partir do nível 6. Em Expedições, abra o Covil no mapa ou selecione Entrar na dungeon. No painel do Covil, arraste pela alça ou selecione duas posições para trocar os personagens entre a linha frontal, a linha intermediária e a retaguarda. Reserve poções para o trio se quiser e selecione Entrar na dungeon. A tela da dungeon mostra a formação, o combate ao vivo e os resultados do trio. Para voltar a ela, selecione Ver dungeon em Expedições.",
       "Cada incursão tem três ondas e termina com a Presa Ancestral. Cada vitória rende ouro e pode render itens. A dungeon não concede XP.",
+      "Em Resultado do trio, a lista de itens mostra a raridade dos equipamentos. Selecione um item para ver a quantidade obtida pelo trio e, no caso de equipamentos, os atributos e requisitos de uso.",
       "Os três começam com vida e mana completas, sem descanso ou consumo de poções na entrada. O trio mantém os recursos restantes entre ondas da mesma incursão. Ao vencer o chefe ou fracassar, os três recuperam vida e mana por completo. A atividade dura até 12 horas a partir da entrada e termina antes se o trio fracassar três incursões seguidas. Para iniciar outra atividade no Covil, selecione Repetir dungeon.",
     ],
     keywords: "dungeon masmorra trio grupo formação posicionamento arrastar poções vida mana hp mp recuperação loot drop run boss pve",

@@ -1,4 +1,6 @@
+import { equipmentRarity, type ActivityResult } from "@medieval-rpg/contracts";
 import { z } from "zod";
+import { equipmentDefinition, instanceModifiers } from "../economy/equipment-definition.js";
 import { encounterRecord } from "./activity-runner.js";
 
 const decimal = z.string().regex(/^(0|[1-9][0-9]*)$/).transform(BigInt);
@@ -22,7 +24,16 @@ export const settlementSummary = z.object({
   replay: encounterRecord.optional(),
 });
 
-export type SettlementSummary = z.infer<typeof settlementSummary>;
+export const settledEquipmentSchema = z.array(z.object({
+  definitionId: z.string(),
+  definitionVersion: z.string(),
+  rarity: equipmentRarity,
+}));
+
+export type SettlementSummary = z.infer<typeof settlementSummary> & {
+  equipmentDrops?: z.infer<typeof settledEquipmentSchema>;
+};
+type EquipmentDrop = NonNullable<ActivityResult["equipmentDrops"]>[number];
 
 export function forCharacter(summary: SettlementSummary, characterId: string, includePartyAssets: boolean): SettlementSummary {
   if (summary.members === undefined) return summary;
@@ -39,6 +50,7 @@ export class ResultAccumulator {
   private gold = 0n;
   private readonly loot = new Map<string, bigint>();
   private readonly equipmentGrants: string[] = [];
+  private readonly equipmentDrops = new Map<string, EquipmentDrop>();
   private readonly consumed = new Map<string, bigint>();
   private readonly returned = new Map<string, bigint>();
   private readonly totals = { victories: 0, defeats: 0, draws: 0, interrupted: 0 };
@@ -54,7 +66,40 @@ export class ResultAccumulator {
     merge(this.loot, summary.loot);
     merge(this.consumed, summary.consumed);
     merge(this.returned, summary.returned);
-    this.equipmentGrants.push(...summary.equipmentGrants);
+    const remaining = new Map<string, number>();
+    for (const id of summary.equipmentGrants) {
+      this.equipmentGrants.push(id);
+      remaining.set(id, (remaining.get(id) ?? 0) + 1);
+    }
+    for (const drop of summary.equipmentDrops ?? []) {
+      const { definitionId, definitionVersion, rarity } = drop;
+      const quantity = remaining.get(definitionId) ?? 0;
+      if (quantity === 0) continue;
+      remaining.set(definitionId, quantity - 1);
+      const key = JSON.stringify([definitionId, definitionVersion, rarity]);
+      const existing = this.equipmentDrops.get(key);
+      if (existing !== undefined) {
+        existing.quantity += 1;
+        continue;
+      }
+      const definition = equipmentDefinition(drop);
+      this.equipmentDrops.set(key, {
+        definitionId, definitionVersion, rarity, quantity: 1,
+        details: definition === undefined ? null : {
+          slot: definition.slot, minimumLevel: definition.minimumLevel, classes: [...definition.classes],
+          modifiers: instanceModifiers(drop) ?? [],
+        },
+      });
+    }
+    for (const [definitionId, quantity] of remaining) {
+      if (quantity === 0) continue;
+      const key = JSON.stringify([definitionId]);
+      const existing = this.equipmentDrops.get(key);
+      if (existing === undefined) {
+        this.equipmentDrops.set(key, { definitionId, definitionVersion: null, rarity: null, quantity, details: null });
+      }
+      else existing.quantity += quantity;
+    }
     if (summary.totals !== undefined) {
       this.totals.victories += summary.totals.victories;
       this.totals.defeats += summary.totals.defeats;
@@ -74,6 +119,7 @@ export class ResultAccumulator {
       gold: this.gold.toString(),
       loot: serialize(this.loot),
       equipmentGrants: this.equipmentGrants.toSorted(),
+      equipmentDrops: [...this.equipmentDrops].toSorted(([a], [b]) => a.localeCompare(b, "en")).map(([, drop]) => ({ ...drop })),
       consumed: serialize(this.consumed),
       returned: serialize(this.returned),
       ...this.totals,

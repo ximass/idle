@@ -2,6 +2,7 @@ import { BPS_SCALE } from "@medieval-rpg/game-types";
 import { z } from "zod";
 import { classId, equipmentSlot } from "./characters.js";
 import { decimalString } from "./common.js";
+import { equipmentInstance } from "./inventory.js";
 
 /** Tempo elegível durante uma ausência contínua, em milissegundos. */
 export const offlineActivityLimitMs = 43_200_000;
@@ -65,12 +66,22 @@ export const locationList = z.array(location);
 
 const count = z.int().nonnegative();
 
+const activityEquipmentDetails = equipmentInstance.pick({ slot: true, classes: true, minimumLevel: true, modifiers: true });
+const activityEquipmentDrop = z.object({
+  definitionId: z.string(),
+  definitionVersion: z.string().nullable(),
+  rarity: equipmentInstance.shape.rarity.nullable(),
+  quantity: z.int().positive(),
+  details: activityEquipmentDetails.nullable(),
+});
+
 /** Resultado acumulado das liquidações confirmadas pelo servidor. */
 export const activityResult = z.object({
   experience: decimalString,
   gold: decimalString,
   loot: z.array(activityStack),
   equipmentGrants: z.array(z.string()),
+  equipmentDrops: z.array(activityEquipmentDrop).optional(),
   consumed: z.array(activityStack),
   returned: z.array(activityStack),
   victories: count,
