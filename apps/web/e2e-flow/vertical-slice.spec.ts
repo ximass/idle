@@ -16,6 +16,7 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await page.goto("/");
   await page.getByRole("tab", { name: "Criar conta" }).click();
   await page.getByLabel("E-mail").fill(email);
+  await page.getByLabel("Nome de usuário").fill(`u${randomUUID().replaceAll("-", "").slice(0, 12)}`);
   await page.getByLabel("Senha", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Criar conta" }).last().click();
   await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();

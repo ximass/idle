@@ -125,7 +125,7 @@ const secondaryOrder: readonly (keyof SecondaryStats)[] = [
         <button type="button" class="btn btn-secondary pixel-frame flex-[1_1_8rem] sm:flex-none" :disabled="pending" @click="clearDraft">
           Desfazer
         </button>
-        <p v-if="activities.isActive(props.character.id)" class="basis-full text-sm text-ash">
+        <p v-if="activities.isCombatActive(props.character.id)" class="basis-full text-sm text-ash">
           Aplicar encerra a atividade em andamento.
         </p>
       </div>

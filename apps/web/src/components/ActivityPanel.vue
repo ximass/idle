@@ -2,7 +2,7 @@
 import type { Activity, Character } from "@medieval-rpg/contracts";
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { activityEndLabels, battlefieldHash, positionLabels, savedFormation } from "../activity";
+import { activityEndLabels, activityPlace, battlefieldHash, isProfessionActivity, positionLabels, savedFormation } from "../activity";
 import { describeError } from "../api/client";
 import { isDungeon, locationName } from "../content/labels";
 import LocationDialog from "../dialogs/LocationDialog.vue";
@@ -12,6 +12,7 @@ import ActivityResultList from "./ActivityResultList.vue";
 import ActivityStartForm from "./ActivityStartForm.vue";
 import AdaptiveDialog from "./AdaptiveDialog.vue";
 import LiveCombat from "./LiveCombat.vue";
+import ProfessionActivityPanel from "./ProfessionActivityPanel.vue";
 
 const props = defineProps<{ current: Activity | null; character?: Character }>();
 const route = useRoute();
@@ -21,6 +22,7 @@ const roster = useRosterStore();
 const party = computed(() => props.current?.party);
 const previous = computed(() => savedFormation(party.value));
 const dungeon = computed(() => isDungeon(props.current?.locationId ?? null));
+const profession = computed(() => isProfessionActivity(props.current));
 const activeLabel = computed(() => dungeon.value ? "Na dungeon" : "Em expedição");
 const replayRoute = computed(() => dungeon.value
   ? { name: "dungeon-replay", params: { activityId: props.current?.id } }
@@ -82,7 +84,9 @@ function clock(iso: string): string {
 
 <template>
   <div class="grid gap-6">
-    <section v-if="!starting && current && current.finishedAt === null" id="campo-de-batalha" ref="battlefield" tabindex="-1"
+    <ProfessionActivityPanel v-if="profession && character && current && current.finishedAt === null" :character="character" />
+
+    <section v-else-if="!starting && current && current.finishedAt === null" id="campo-de-batalha" ref="battlefield" tabindex="-1"
       class="scroll-mt-16 md:scroll-mt-20" :class="{ 'dungeon-battlefield': dungeon }" aria-labelledby="activity-current">
       <div class="flex flex-wrap items-baseline justify-between gap-x-4">
         <component :is="dungeon ? 'h2' : 'h3'" id="activity-current" :class="dungeon ? 'text-title' : 'text-heading'">
@@ -134,16 +138,24 @@ function clock(iso: string): string {
         <component :is="dungeon ? 'h2' : 'h3'" id="activity-last" :class="dungeon ? 'text-title' : 'text-heading'">
           {{ dungeon ? locationName(current.locationId) : "Última atividade" }}
         </component>
-        <p class="mt-1 text-ash"><template v-if="!dungeon">{{ locationName(current.locationId) }}, </template>{{ dungeon ? "Encerrada" : "encerrada" }} em {{ clock(new Date(Date.parse(current.startedAt) + current.processedMs).toISOString()) }}.</p>
+        <p class="mt-1 text-ash"><template v-if="!dungeon">{{ activityPlace(current) }}, </template>{{ dungeon ? "Encerrada" : "encerrada" }} em {{ clock(new Date(Date.parse(current.startedAt) + current.processedMs).toISOString()) }}.</p>
         <p v-if="current.endReason" class="mt-1 font-bold text-bone">{{ activityEndLabels[current.endReason] }}</p>
         <div class="mt-3">
           <ActivityResultList :result="current.result" :dungeon="dungeon" />
         </div>
         <RouterLink
+          v-if="!profession"
           :to="replayRoute"
           class="mt-3 inline-block text-sm font-bold text-gold underline underline-offset-4"
         >
           Ver último combate
+        </RouterLink>
+        <RouterLink
+          v-else
+          :to="{ name: 'professions', query: { personagem: current.characterId } }"
+          class="mt-3 inline-block text-sm font-bold text-gold underline underline-offset-4"
+        >
+          Abrir profissões
         </RouterLink>
       </section>
 
@@ -151,11 +163,11 @@ function clock(iso: string): string {
         aria-haspopup="dialog" @click="trioOpen = true">{{ dungeon ? "Repetir dungeon" : "Entrar na dungeon" }}</button>
 
       <section v-if="character" aria-labelledby="activity-start">
-        <h3 id="activity-start" class="text-heading">{{ party ? "Expedição solo" : current?.finishedAt ? "Reiniciar atividade" : "Iniciar atividade" }}</h3>
+        <h3 id="activity-start" class="text-heading">{{ party ? "Expedição solo" : current?.finishedAt && !profession ? "Reiniciar atividade" : "Iniciar atividade" }}</h3>
         <ActivityStartForm
           v-model:starting="starting"
           :character="character"
-          :restart="Boolean(current?.finishedAt && !party)"
+          :restart="Boolean(current?.finishedAt && !party && !profession)"
           @started="focusBattlefield"
         />
       </section>

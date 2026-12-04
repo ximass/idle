@@ -1,9 +1,10 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { currentInventoryContent, starterWeapons } from "@medieval-rpg/game-content";
+import { currentInventoryContent, gearInventoryContent, starterWeapons } from "@medieval-rpg/game-content";
 import { Pool } from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { z } from "zod";
+import { loginCredentials, uniqueUsername } from "./username.js";
 import { createApp } from "../src/app.js";
 import { DatabaseService } from "../src/db/database.service.js";
 import { applyAssetChanges } from "../src/economy/asset-changes.js";
@@ -30,11 +31,11 @@ function api() {
 }
 
 async function createAccount() {
-  const payload = { email: `${randomUUID()}@example.test`, password: randomBytes(18).toString("base64url") };
+  const payload = { email: `${randomUUID()}@example.test`, username: uniqueUsername(), password: randomBytes(18).toString("base64url") };
   const register = await api().inject({ method: "POST", url: "/auth/register", payload });
   expect(register.statusCode).toBe(201);
   const { id } = identity.parse(register.json());
-  const login = await api().inject({ method: "POST", url: "/auth/login", payload });
+  const login = await api().inject({ method: "POST", url: "/auth/login", payload: loginCredentials(payload) });
   expect(login.statusCode).toBe(200);
   const { accessToken } = z.object({ accessToken: z.string() }).parse(login.json());
   return { id, headers: { authorization: `Bearer ${accessToken}` } };
@@ -280,6 +281,12 @@ test("a criação concede e equipa a arma inicial de cada classe, e a exclusão 
   const deleted = await api().inject({ method: "DELETE", url: `/characters/${first?.equipped?.characterId}`, headers: owner.headers });
   expect(deleted.statusCode).toBe(204);
   expect((await readInventory(owner)).equipment.find(({ id }) => id === first?.id)).toMatchObject({ equipped: null });
+  // D-328: recriar a classe excluída não concede outra arma (cobertura completa em starter-weapon-grant.integration.ts).
+  const freed = await pool.query<{ class_id: string; slot: number }>("select class_id, slot from game.characters where id = $1", [first?.equipped?.characterId]);
+  const [former] = freed.rows;
+  const recreated = await createCharacter(owner, former?.class_id ?? "", former?.slot ?? 0);
+  expect((await readInventory(owner)).equipment).toHaveLength(3);
+  expect((await readInventory(owner)).equipment.filter(({ equipped }) => equipped?.characterId === recreated)).toEqual([]);
 });
 
 test("a migração equipa a arma inicial em personagens ativos sem arma, com a mesma operação da criação", async () => {
@@ -288,11 +295,16 @@ test("a migração equipa a arma inicial em personagens ativos sem arma, com a m
   const paladin = await createCharacter(owner, "paladin", 2);
   await pool.query("delete from game.character_equipment where character_id = any($1)", [[archer, paladin]]);
   await pool.query("delete from game.inventory_movements where character_id = any($1) or equipment_id in (select id from game.equipment_instances where account_id = $2)", [[archer, paladin], owner.id]);
+  await pool.query("delete from game.account_starter_weapon_grants where account_id = $1", [owner.id]);
   await pool.query("delete from game.economy_operations where account_id = $1", [owner.id]);
   await pool.query("delete from game.equipment_instances where account_id = $1", [owner.id]);
   await pool.query("update game.characters set deleted_at = now() where id = $1", [paladin]);
 
-  const migration = await readFile(new URL("../drizzle/0010_starter_weapons.sql", import.meta.url), "utf8");
+  // Os arquivos de integração rodam em paralelo no mesmo banco, que guarda personagens sem arma de outras execuções (o fluxo
+  // E2E da web, por exemplo) já com a operação de concessão; a migração roda restrita à conta deste teste, como a 0016.
+  const migration = (await readFile(new URL("../drizzle/0010_starter_weapons.sql", import.meta.url), "utf8"))
+    .replace('WHERE c."deleted_at" IS NULL', `WHERE c."deleted_at" IS NULL AND c."account_id" = '${owner.id}'`);
+  expect(migration).toContain(owner.id);
   const client = await pool.connect();
   try {
     for (const statement of migration.split("--> statement-breakpoint")) await client.query(statement);
@@ -300,9 +312,9 @@ test("a migração equipa a arma inicial em personagens ativos sem arma, com a m
     client.release();
   }
 
-  // O personagem excluído não recebe a arma.
+  // O personagem excluído não recebe a arma. A migração 0010 fixa o catálogo da época (.4), não o atual.
   expect((await readInventory(owner)).equipment).toEqual([expect.objectContaining({
-    definitionId: starterWeapons.archer, definitionVersion: currentInventoryContent.version,
+    definitionId: starterWeapons.archer, definitionVersion: gearInventoryContent.version,
     equipped: { characterId: archer, slot: "main-hand" },
   })]);
   const operation = await pool.query("select kind, reason, fingerprint from game.economy_operations where account_id = $1 and operation_key = $2",
@@ -328,7 +340,7 @@ test("arma nova da família mantém as habilidades restritas por família e a bu
   expect(progress.statusCode).toBe(200);
   const preciseShot = z.object({ skills: z.array(z.object({ id: z.string() }).passthrough()) }).parse(progress.json())
     .skills.find(({ id }) => id === "precise-shot");
-  expect(preciseShot).toMatchObject({ allowedWeaponFamilies: ["bow"], allowedWeaponIds: ["training-bow", "hunter-bow"] });
+  expect(preciseShot).toMatchObject({ allowedWeaponFamilies: ["bow"], allowedWeaponIds: ["training-bow", "hunter-bow", "oakheart-longbow"] });
 
   expect((await api().inject({ method: "PUT", url: `${url}/skills/precise-shot`, headers: owner.headers, payload: { rank: 1 } })).statusCode)
     .toBe(200);
@@ -360,14 +372,15 @@ test("concessões gravam a raridade, ampliam os atributos da instância e mantê
   const response = await api().inject({ method: "GET", url: "/inventory", headers: owner.headers });
   const modifiers = new Map(z.object({ equipment: z.array(z.object({ rarity: z.string(), definitionId: z.string(), modifiers: z.array(z.unknown()) })) })
     .parse(response.json()).equipment.filter(({ definitionId }) => definitionId === "iron-axe").map((item) => [item.rarity, item.modifiers]));
-  expect(modifiers.get("common")).toEqual([{ kind: "flat", stat: "physicalAttack", amount: 3 }, { kind: "flat", stat: "criticalChanceBps", amount: 100 }]);
-  expect(modifiers.get("rare")).toEqual([{ kind: "flat", stat: "physicalAttack", amount: 3 }, { kind: "flat", stat: "criticalChanceBps", amount: 130 }]);
+  // Catálogo atual (M4.06): Machado de ferro revisado e bônus arredondado ao inteiro mais próximo (4 × 1,3 = 5,2).
+  expect(modifiers.get("common")).toEqual([{ kind: "flat", stat: "physicalAttack", amount: 4 }, { kind: "flat", stat: "criticalChanceBps", amount: 300 }]);
+  expect(modifiers.get("rare")).toEqual([{ kind: "flat", stat: "physicalAttack", amount: 5 }, { kind: "flat", stat: "criticalChanceBps", amount: 390 }]);
 
   const stats = async () => z.object({ attributes: z.object({ secondaryStats: z.object({ criticalChanceBps: z.int() }) }) })
     .parse((await api().inject({ method: "GET", url: `/characters/${warrior}`, headers: owner.headers })).json()).attributes.secondaryStats.criticalChanceBps;
   const base = await stats();
   expect((await equip(owner, warrior, "main-hand", byRarity.get("common")?.id ?? null)).statusCode).toBe(204);
-  expect(await stats()).toBe(base + 100);
+  expect(await stats()).toBe(base + 300);
   expect((await equip(owner, warrior, "main-hand", byRarity.get("rare")?.id ?? null)).statusCode).toBe(204);
-  expect(await stats()).toBe(base + 130);
+  expect(await stats()).toBe(base + 390);
 });

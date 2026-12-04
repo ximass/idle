@@ -7,6 +7,7 @@ import AttributesPanel from "../components/AttributesPanel.vue";
 import CharacterOverview from "../components/CharacterOverview.vue";
 import EquipmentPanel from "../components/EquipmentPanel.vue";
 import PixelIcon from "../components/PixelIcon.vue";
+import ProfessionsPanel from "../components/ProfessionsPanel.vue";
 import SkillsPanel from "../components/SkillsPanel.vue";
 import { useRosterStore } from "../stores/roster";
 
@@ -19,6 +20,7 @@ const tabs = [
   { id: "atributos", label: "Atributos" },
   { id: "equipamento", label: "Equipamento" },
   { id: "habilidades", label: "Habilidades" },
+  { id: "profissoes", label: "Profissões" },
 ] as const;
 type TabId = (typeof tabs)[number]["id"];
 
@@ -103,7 +105,8 @@ async function dismiss(): Promise<void> {
       <section :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="pt-5">
         <AttributesPanel v-if="tab === 'atributos'" :character="character" />
         <EquipmentPanel v-else-if="tab === 'equipamento'" :character="character" />
-        <SkillsPanel v-else :key="character.id" :character="character" />
+        <SkillsPanel v-else-if="tab === 'habilidades'" :key="character.id" :character="character" />
+        <ProfessionsPanel v-else :key="character.id" :character="character" />
       </section>
 
       <section class="mt-12 border-t border-iron pt-5" aria-labelledby="dismiss-title">
@@ -124,7 +127,8 @@ async function dismiss(): Promise<void> {
         <ul class="grid list-disc gap-1.5 pl-5">
           <li>O nível e a experiência de {{ character.name }} não poderão ser recuperados.</li>
           <li>Os equipamentos voltam ao inventário da conta.</li>
-          <li>Uma atividade em andamento é encerrada antes, com as recompensas já obtidas.</li>
+          <li>Uma expedição, dungeon ou fabricação em andamento é encerrada antes, com as recompensas já obtidas.</li>
+          <li>Uma coleta em andamento precisa ser encerrada antes: só depois do fim do ciclo atual é possível dispensar.</li>
         </ul>
         <p v-if="dismissFailure" role="alert" class="mt-4 text-ember">{{ dismissFailure }}</p>
         <template #footer>

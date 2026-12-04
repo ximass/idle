@@ -3,6 +3,7 @@ import { z } from "zod";
 import { classId, equipmentSlot } from "./characters.js";
 import { decimalString } from "./common.js";
 import { equipmentInstance } from "./inventory.js";
+import { professionActivityInfo, professionResult } from "./professions.js";
 
 /** Tempo elegível durante uma ausência contínua, em milissegundos. */
 export const offlineActivityLimitMs = 43_200_000;
@@ -92,23 +93,39 @@ export const activityResult = z.object({
   clears: count.optional(),
   /** Maior nível alcançado no período; `null` quando nenhum lote informou nível. */
   level: z.int().positive().nullable(),
+  /** Coleta e fabricação: ciclos, unidades, XP profissional e ouro; ausente em atividades de combate. */
+  profession: professionResult.optional(),
 });
 
-export const activityEndReason = z.enum(["death", "supplies", "offline-limit", "stopped", "time-limit", "defeat-limit"]);
+export const activityEndReason = z.enum(["death", "supplies", "offline-limit", "stopped", "time-limit", "defeat-limit", "completed"]);
 export type ActivityEndReason = z.infer<typeof activityEndReason>;
+
+/** Tipo da atividade produtiva: expedição solo, dungeon em trio, coleta ou fabricação. */
+export const activityKind = z.enum(["expedition", "dungeon", "gathering", "crafting"]);
+export type ActivityKind = z.infer<typeof activityKind>;
 
 export const activity = z.object({
   id: z.uuidv7(),
   characterId: z.uuidv7(),
   runnerId: z.string(),
+  /** O servidor sempre informa; ausente apenas em respostas anteriores à M4.01. */
+  kind: activityKind.optional(),
+  /** Localidade de combate; nulo em coleta e fabricação. */
   locationId: z.string().nullable(),
   startedAt: z.iso.datetime(),
   expiresAt: z.iso.datetime().nullable(),
   processedMs: count,
+  /**
+   * Instante da parada, em ms desde `startedAt`; nulo enquanto nenhuma foi pedida. Com `finishedAt` nulo, é o
+   * encerramento agendado (`startedAt` + `stopMs`): a coleta nunca interrompe um ciclo iniciado e segue aberta,
+   * "encerrando", até o fim do ciclo atual (ou o prazo de 12 h). A parada das demais atividades é imediata.
+   */
   stopMs: count.nullable(),
   finishedAt: z.iso.datetime().nullable(),
   endReason: activityEndReason.nullable().default(null),
   result: activityResult,
+  /** Alvo da coleta ou fila de fabricação; presente só em atividades de profissão. */
+  profession: professionActivityInfo.optional(),
   party: z.array(z.object({ characterId: z.uuidv7(), position: combatPosition, result: activityResult })).length(3).optional(),
 });
 

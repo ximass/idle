@@ -14,3 +14,9 @@ test("o ataque tem prioridade durante sua janela e muda para contato no instante
   expect(spriteMotionFrame(null, attackRecoveryMs)).toBe(0);
   expect(paladinEquipmentPose(spriteMotionFrame(null, 0))).toMatchObject({ hand: [75, 29], weaponAngle: 67 });
 });
+
+test("cabeça e peito acompanham o tronco do Paladino em cada quadro", () => {
+  expect(paladinEquipmentPose(0)).toMatchObject({ frame: 0, armor: { head: [29, 8], chest: [29, 8] } });
+  expect(paladinEquipmentPose(12)).toMatchObject({ frame: 12, armor: { head: [36, 9], chest: [36, 9] } });
+  expect(paladinEquipmentPose(99)).toMatchObject({ frame: 0, armor: { head: [29, 8] } });
+});

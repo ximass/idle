@@ -1,13 +1,29 @@
+export {
+  classGearArenaTraining,
+  classGearArenaTrainingRules,
+  classGearContent,
+  classGearDungeonRules,
+  classGearExpeditionRules,
+  classGearRules,
+  fangDenClassGear,
+} from "./class-gear.js";
 export { classGrowthPerLevel } from "./class-growth.js";
 export { experimentalBalancedContent, experimentalBalancedRules } from "./experimental-balance.js";
 export {
+  classArmorIds,
+  classGearInventoryContent,
+  classWeaponIds,
   currentInventoryContent,
   dungeonInventoryContent,
+  eligibleEquipmentClasses,
+  enhancementInventoryContent,
   type EquipmentDefinition,
   experimentalInventoryCatalogs,
   experimentalInventoryContent,
   gearInventoryContent,
   type InventoryCatalog,
+  professionsInventoryContent,
+  sharedEquipmentClasses,
   starterWeapons,
 } from "./experimental-inventory.js";
 export { experimentalMvpSkillContent, experimentalMvpSkillRules } from "./experimental-mvp-skills.js";
@@ -49,3 +65,7 @@ export {
   mvpGearDungeonActivityRules,
   mvpGearRules,
 } from "./mvp-gear.js";
+export { classGearProfessionsContent, npcProfessionsContent, professionsContent } from "./professions.js";
+export { enhancementDustItemId, enhancementRules, enhancementRulesCatalogs, equipmentTierMinimumLevels, recyclingRules } from "./enhancement.js";
+export { npcCatalog } from "./npc.js";
+export { marketRules } from "./market.js";

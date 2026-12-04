@@ -6,6 +6,7 @@ import SlotDialog from "../dialogs/SlotDialog.vue";
 import { equippedBy } from "../equipment";
 import { useInventoryStore } from "../stores/inventory";
 import CharacterSprite from "./CharacterSprite.vue";
+import EnhancementTag from "./EnhancementTag.vue";
 import PixelIcon from "./PixelIcon.vue";
 
 const props = defineProps<{ character: Character }>();
@@ -20,9 +21,12 @@ function unavailableIn(slot: EquipmentSlot): boolean {
 
 const slots = computed(() => equipmentSlot.options.map((slot) => {
   const item = equipped.value.get(slot);
-  if (item === undefined && unavailableIn(slot)) return { slot, itemName: "Item indisponível", icon: slotPresentation[slot].icon };
+  if (item === undefined && unavailableIn(slot)) return { slot, itemName: "Item indisponível", icon: slotPresentation[slot].icon, enhancement: 0 };
   const presentation = item === undefined ? null : itemPresentation(item.definitionId);
-  return { slot, itemName: presentation?.name ?? null, icon: presentation?.icon ?? slotPresentation[slot].icon };
+  return {
+    slot, itemName: presentation?.name ?? null, icon: presentation?.icon ?? slotPresentation[slot].icon,
+    enhancement: item?.enhancementLevel ?? 0,
+  };
 }));
 const selected = ref<EquipmentSlot | null>(null);
 const dialogOpen = ref(false);
@@ -53,7 +57,10 @@ function openSlot(slot: EquipmentSlot): void {
             </span>
             <span class="min-w-0 flex-1">
               <span class="block text-sm text-ash">{{ slotPresentation[entry.slot].name }}</span>
-              <span v-if="entry.itemName" class="block truncate font-bold text-parchment">{{ entry.itemName }}</span>
+              <span v-if="entry.itemName" class="flex items-baseline gap-1.5 font-bold text-parchment">
+                <span class="min-w-0 truncate">{{ entry.itemName }}</span>
+                <EnhancementTag :level="entry.enhancement" class="shrink-0" />
+              </span>
               <span v-else class="block text-ash">Vazio</span>
             </span>
           </button>

@@ -23,10 +23,10 @@ export const useRosterStore = defineStore("roster", () => {
     return characters.value?.find((entry) => entry.id === id);
   }
 
-  /** Mudanças de build encerram a atividade no servidor (D-286); a interface busca o novo estado. */
+  /** Mudanças de build encerram expedições e dungeons no servidor (D-286), não coleta nem fabricação (D-309); a interface busca o novo estado. */
   async function refreshActivity(id: string): Promise<void> {
     const activities = useActivitiesStore();
-    if (activities.byCharacter.get(id)?.finishedAt === null) await activities.sync();
+    if (activities.isCombatActive(id)) await activities.sync();
   }
 
   async function load(): Promise<void> {

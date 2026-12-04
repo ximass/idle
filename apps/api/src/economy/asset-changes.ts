@@ -40,14 +40,34 @@ export async function readGoldBalance(tx: DatabaseTransaction, accountId: string
   return wallet?.balance ?? 0n;
 }
 
-/** Registra o movimento na mesma transação que reservou a operação e bloqueou a conta. */
+/** Registra o movimento na mesma transação que reservou a operação e bloqueou a conta; devolve o saldo resultante. */
 export async function applyWalletDelta(
   tx: DatabaseTransaction, accountId: string, operationId: string, amount: bigint,
-): Promise<void> {
+): Promise<bigint> {
   const balanceAfter = updatedQuantity(await readGoldBalance(tx, accountId), amount);
   await tx.insert(accountWallets).values({ accountId, goldBalance: balanceAfter })
     .onConflictDoUpdate({ target: accountWallets.accountId, set: { goldBalance: balanceAfter } });
   await tx.insert(walletTransactions).values({ operationId, amount, balanceAfter });
+  return balanceAfter;
+}
+
+export async function readStackQuantity(tx: DatabaseTransaction, accountId: string, itemId: string): Promise<bigint> {
+  const [stack] = await tx.select({ quantity: inventoryStacks.quantity }).from(inventoryStacks).where(and(
+    eq(inventoryStacks.accountId, accountId), eq(inventoryStacks.itemId, itemId),
+  ));
+  return stack?.quantity ?? 0n;
+}
+
+/** Aplica a variação de uma pilha e registra o movimento; o chamador mantém o lock da conta e a operação reservada. */
+export async function applyStackDelta(
+  tx: DatabaseTransaction, accountId: string, operationId: string, itemId: string, quantity: bigint,
+): Promise<bigint> {
+  const quantityAfter = updatedQuantity(await readStackQuantity(tx, accountId, itemId), quantity);
+  await tx.insert(inventoryStacks).values({ accountId, itemId, quantity: quantityAfter }).onConflictDoUpdate({
+    target: [inventoryStacks.accountId, inventoryStacks.itemId], set: { quantity: quantityAfter },
+  });
+  await tx.insert(inventoryMovements).values({ operationId, kind: "stack", itemId, quantity, quantityAfter });
+  return quantityAfter;
 }
 
 // O chamador pode gravar a liquidação na mesma transação, mantendo a chave estável entre tentativas.
@@ -74,16 +94,7 @@ export function applyAssetChanges(tx: DatabaseTransaction, accountId: string, in
     }
 
     for (const { itemId, quantity } of orderedStacks) {
-      const [stack] = await savepoint.select().from(inventoryStacks).where(and(
-        eq(inventoryStacks.accountId, accountId), eq(inventoryStacks.itemId, itemId),
-      ));
-      const quantityAfter = updatedQuantity(stack?.quantity ?? 0n, quantity);
-      await savepoint.insert(inventoryStacks).values({ accountId, itemId, quantity: quantityAfter }).onConflictDoUpdate({
-        target: [inventoryStacks.accountId, inventoryStacks.itemId], set: { quantity: quantityAfter },
-      });
-      await savepoint.insert(inventoryMovements).values({
-        operationId: operation.id, kind: "stack", itemId, quantity, quantityAfter,
-      });
+      await applyStackDelta(savepoint, accountId, operation.id, itemId, quantity);
     }
 
     if (orderedEquipment.length > 0) {

@@ -1,0 +1,240 @@
+<script setup lang="ts">
+import type { CraftingQueueEntry } from "@medieval-rpg/contracts";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { activityCategory, activityPlace, isProfessionActivity, runningLabel } from "../activity";
+import { describeError } from "../api/client";
+import ClassSigil from "../components/ClassSigil.vue";
+import CraftingSection from "../components/CraftingSection.vue";
+import FilterChips from "../components/FilterChips.vue";
+import GatheringSection from "../components/GatheringSection.vue";
+import PixelIcon from "../components/PixelIcon.vue";
+import ProfessionActivityPanel from "../components/ProfessionActivityPanel.vue";
+import ProfessionLevels from "../components/ProfessionLevels.vue";
+import { classPresentation } from "../content/labels";
+import { useActivitiesStore } from "../stores/activities";
+import { useProfessionsStore } from "../stores/professions";
+import { useRosterStore } from "../stores/roster";
+import { useUiStore } from "../stores/ui";
+
+const roster = useRosterStore();
+const activities = useActivitiesStore();
+const professions = useProfessionsStore();
+const ui = useUiStore();
+const route = useRoute();
+const router = useRouter();
+
+const tabs = [
+  { id: "coleta", label: "Coleta" },
+  { id: "fabricacao", label: "Fabricação" },
+] as const;
+type TabId = (typeof tabs)[number]["id"];
+
+const characters = computed(() => roster.characters ?? []);
+const selectedId = computed(() => {
+  const requested = typeof route.query.personagem === "string" ? route.query.personagem : undefined;
+  return characters.value.find(({ id }) => id === requested)?.id ?? characters.value[0]?.id ?? null;
+});
+const selected = computed(() => selectedId.value === null ? undefined : roster.find(selectedId.value));
+const chosen = computed({
+  get: () => selectedId.value ?? "",
+  set: (id: string) => void router.replace({ query: { ...route.query, personagem: id } }),
+});
+const chooserOptions = computed(() => characters.value.map(({ id, name }) => ({ id, label: name })));
+
+const tab = computed<TabId>(() => tabs.find(({ id }) => id === route.query.aba)?.id ?? "coleta");
+function selectTab(next: TabId): void {
+  void router.replace({ query: { ...route.query, aba: next === "coleta" ? undefined : next } });
+}
+
+// Setas trocam de aba, conforme o padrão de tablist da WAI-ARIA.
+function onTabKey(event: KeyboardEvent): void {
+  if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+  const index = tabs.findIndex((entry) => entry.id === tab.value);
+  const next = tabs[(index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+  if (next === undefined) return;
+  selectTab(next.id);
+  document.getElementById(`tab-${next.id}`)?.focus();
+}
+
+const current = computed(() => selectedId.value === null ? null : activities.byCharacter.get(selectedId.value) ?? null);
+const busy = computed(() => current.value !== null && current.value.finishedAt === null);
+const busyWithProfession = computed(() => busy.value && isProfessionActivity(current.value));
+const lastWasProfession = computed(() => current.value !== null && current.value.finishedAt !== null && isProfessionActivity(current.value));
+const statusText = computed(() => {
+  const activity = current.value;
+  if (activity === null || activity.finishedAt !== null) return "Livre";
+  return `${runningLabel(activity)}: ${activityPlace(activity)}`;
+});
+const busyCategory = computed(() => current.value === null ? null : activityCategory(current.value));
+
+// A fila é do personagem escolhido; trocar de personagem descarta o rascunho.
+const queue = ref<CraftingQueueEntry[]>([]);
+watch(selectedId, () => {
+  queue.value = [];
+});
+
+const catalogFailure = ref<string | null>(null);
+async function loadCatalog(): Promise<void> {
+  catalogFailure.value = null;
+  try {
+    await professions.loadCatalog();
+  } catch (error) {
+    catalogFailure.value = describeError(error);
+  }
+}
+onMounted(loadCatalog);
+// Receitas aprendidas chegam nas liquidações; o catálogo é relido quando uma atividade informa novas receitas.
+const learnedStamp = computed(() => [...activities.byCharacter.values()]
+  .map(({ id, result }) => `${id}:${result.profession?.learnedRecipes.length ?? 0}`).join());
+watch(learnedStamp, loadCatalog);
+
+async function focusActivity(): Promise<void> {
+  await nextTick();
+  document.getElementById("profession-activity")?.focus();
+}
+
+// Iniciar uma coleta ou fila troca as seções pelo painel da atividade: o componente que emitiria o evento já foi
+// desmontado, então a vista observa a nova atividade confirmada e leva o foco ao seu título.
+watch(
+  () => [selectedId.value, current.value?.id, busyWithProfession.value, activities.loaded] as const,
+  ([id, activityId, open, loaded], [previousId, previousActivityId, , previousLoaded]) => {
+    if (open && loaded && previousLoaded && id === previousId && activityId !== previousActivityId) void focusActivity();
+  },
+);
+</script>
+
+<template>
+  <div class="mx-auto max-w-3xl">
+    <p v-if="roster.characters === null" role="status" class="text-ash">Carregando a equipe…</p>
+
+    <section v-else-if="characters.length === 0" class="pt-4 md:pt-10" aria-labelledby="professions-welcome">
+      <p class="text-gold"><PixelIcon name="pickaxe" :size="48" /></p>
+      <h2 id="professions-welcome" class="mt-4 text-title md:text-[2.75rem]">Profissões esperam sua equipe</h2>
+      <p class="mt-3 max-w-[48ch] text-lg text-ash">Recrute um personagem para coletar materiais e fabricar equipamentos.</p>
+      <button type="button" class="btn btn-primary pixel-frame mt-6" @click="ui.openRecruit()">Recrutar personagem</button>
+    </section>
+
+    <template v-else>
+      <p class="max-w-[60ch] text-ash">
+        Coleta e fabricação ocupam o personagem como uma expedição: uma atividade produtiva por vez, por até 12 horas.
+        O nível de cada profissão é individual; as receitas aprendidas são da conta.
+      </p>
+
+      <div class="mt-4">
+        <FilterChips v-model="chosen" :options="chooserOptions" label="Personagem" />
+      </div>
+
+      <p v-if="catalogFailure" role="alert" class="mt-3 flex flex-wrap items-center gap-3 text-ember">
+        {{ catalogFailure }}
+        <button type="button" class="btn btn-secondary pixel-frame" @click="loadCatalog">Tentar de novo</button>
+      </p>
+      <p v-if="!activities.loaded" role="status" class="mt-4 text-ash">Carregando atividades…</p>
+
+      <template v-else-if="selected">
+        <header class="mt-5 flex items-center gap-3">
+          <ClassSigil :class-id="selected.classId" />
+          <div class="min-w-0">
+            <h2 class="text-heading wrap-anywhere">{{ selected.name }}</h2>
+            <p class="text-sm text-ash">{{ classPresentation[selected.classId].name }}, nível {{ selected.level }}</p>
+            <p class="text-sm font-bold" :class="busy ? 'text-moss' : 'text-ash'">{{ statusText }}</p>
+          </div>
+        </header>
+
+        <div v-if="busy && !busyWithProfession" class="notice mt-5">
+          <p class="font-bold text-parchment">
+            {{ selected.name }} está {{ busyCategory === "dungeon" ? "na dungeon" : "em expedição" }}.
+          </p>
+          <p class="mt-1 text-sm">Encerre a atividade atual para coletar ou fabricar: cada personagem tem uma atividade produtiva por vez.</p>
+          <RouterLink :to="{ name: 'expedition', params: { id: selected.id } }" class="mt-2 inline-flex min-h-11 items-center font-bold text-gold underline underline-offset-4 hover:text-gold-bright">
+            Ver a atividade de {{ selected.name }}
+          </RouterLink>
+        </div>
+
+        <div v-else-if="busyWithProfession" class="mt-5">
+          <ProfessionActivityPanel :key="`${selected.id}:${current?.id}`" :character="selected" />
+        </div>
+
+        <template v-else>
+          <div v-if="lastWasProfession" class="mt-5 border-b border-iron pb-5">
+            <ProfessionActivityPanel :key="`${selected.id}:${current?.id}`" :character="selected" />
+          </div>
+
+          <div role="tablist" aria-label="Tipo de atividade de profissão" class="tabs mt-6 flex" @keydown="onTabKey">
+            <button
+              v-for="entry in tabs"
+              :id="`tab-${entry.id}`"
+              :key="entry.id"
+              type="button"
+              role="tab"
+              class="tab-button"
+              :aria-selected="tab === entry.id"
+              :aria-controls="`panel-${entry.id}`"
+              :tabindex="tab === entry.id ? 0 : -1"
+              @click="selectTab(entry.id)"
+            >
+              <PixelIcon :name="entry.id === 'coleta' ? 'pickaxe' : 'anvil'" />
+              {{ entry.label }}
+            </button>
+          </div>
+
+          <section :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="pt-5">
+            <h3 class="text-heading">{{ tab === "coleta" ? "Níveis de coleta" : "Níveis de fabricação" }}</h3>
+            <div class="mt-2">
+              <ProfessionLevels :character-id="selected.id" :kind="tab === 'coleta' ? 'gathering' : 'crafting'" />
+            </div>
+            <div class="mt-6">
+              <GatheringSection v-if="tab === 'coleta'" :key="selected.id" :character="selected" />
+              <CraftingSection v-else :key="selected.id" v-model:queue="queue" :character="selected" />
+            </div>
+          </section>
+        </template>
+      </template>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.notice {
+  padding: 0.875rem;
+  border-left: 3px solid var(--color-gold);
+  background: var(--color-slate);
+  color: var(--color-bone);
+}
+
+.tabs {
+  border-bottom: 1px solid var(--color-iron);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab-button {
+  display: inline-flex;
+  min-height: 2.75rem;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-bottom: -1px;
+  padding: 0 0.875rem;
+  white-space: nowrap;
+  border-bottom: 3px solid transparent;
+  color: var(--color-ash);
+  font-weight: 700;
+}
+
+@media (width >= 48rem) {
+  .tab-button {
+    flex: 0 1 auto;
+  }
+}
+
+.tab-button:hover {
+  color: var(--color-bone);
+}
+
+.tab-button[aria-selected="true"] {
+  border-bottom-color: var(--color-gold);
+  color: var(--color-parchment);
+}
+</style>

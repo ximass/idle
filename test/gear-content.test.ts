@@ -3,7 +3,7 @@ import {
   fangDenEntryRunner, fangDenGearRunner, fangDenNormalRunner, fangDenRecoveryRunner, fangDenRunResetRunner, greenFieldsGearRunner, greenFieldsSoloRunner,
 } from "../apps/api/src/activities/pve-runner.js";
 import {
-  currentInventoryContent, dungeonInventoryContent, experimentalInventoryCatalogs, fangDen, fangDenGear, greenFields,
+  currentInventoryContent, dungeonInventoryContent, experimentalInventoryCatalogs, fangDen, gearInventoryContent, fangDenGear, greenFields,
   greenFieldsGear, mvpDungeonContent, mvpDungeonRunResetRules, mvpGearActivityRules, mvpGearArenaTraining, mvpGearContent, mvpGearDungeonActivityRules,
   mvpGearRules, soloReferenceBuilds, starterWeapons,
 } from "../packages/game-content/src/index.js";
@@ -23,7 +23,8 @@ const solo: PveActivityDefinition = {
 const dungeon: PveActivityDefinition = {
   location: fangDenGear, rules: mvpGearDungeonActivityRules, combatRules: mvpGearRules, content: mvpGearContent,
 };
-const catalog = currentInventoryContent.equipment;
+// Catálogo da M3.08; as versões seguintes têm testes próprios.
+const catalog = gearInventoryContent.equipment;
 const armorSlots = ["head", "chest", "legs", "feet"] as const;
 
 function equipmentDrops(drops: readonly ActivityDrop[]): string[] {
@@ -254,7 +255,8 @@ test("o catálogo atual preserva as definições anteriores e cada arma tem perf
   for (const previous of dungeonInventoryContent.equipment) {
     expect(catalog.find(({ id }) => id === previous.id)).toEqual(previous);
   }
-  expect(currentInventoryContent.stackIds).toEqual(dungeonInventoryContent.stackIds);
+  // As versões seguintes só acrescentam empilháveis (as profissões da M4.01 somam 12 matérias-primas e refinos).
+  expect(currentInventoryContent.stackIds.slice(0, dungeonInventoryContent.stackIds.length)).toEqual(dungeonInventoryContent.stackIds);
   expect(new Set(catalog.map(({ id }) => id)).size).toBe(catalog.length);
   expect(catalog.length - dungeonInventoryContent.equipment.length).toBe(28);
   for (const item of catalog) {
@@ -370,7 +372,7 @@ test("a interface tem nome e ícone próprios para cada equipamento do catálogo
     throw new Error("Rótulos da interface indisponíveis.");
   }
   const { itemPresentation } = labels;
-  for (const { id } of catalog) expect(itemPresentation(id), id).toMatchObject({ kind: "equipment" });
+  for (const { id } of currentInventoryContent.equipment) expect(itemPresentation(id), id).toMatchObject({ kind: "equipment" });
 });
 
 test("drops do patamar inicial sorteiam raridade por fonte e os atributos crescem 15% por nível", () => {

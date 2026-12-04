@@ -3,7 +3,7 @@ import Phaser from "phaser";
 import effects from "../assets/combat/combat-effects.png";
 import paladinMotion from "../assets/combat/paladin-motion.png";
 import wolfMotion from "../assets/combat/wolf-motion.png";
-import { characterLayers, characterTextures, spriteFrame } from "../content/character-sprite";
+import { armorMotionSheets, characterLayers, characterTextures, spriteFrame } from "../content/character-sprite";
 import { skillPresentation } from "../content/skills";
 import { type ActorMotion, type BattleBounds, placeBattleLabel, attackLeadMs, attackMotion, attackRecoveryMs, type Formation, formationFor, motionAt, type Point, type Stance } from "./choreography";
 import type { createMage, poseMage } from "./mage-rig";
@@ -84,6 +84,9 @@ class BattleScene extends Phaser.Scene {
     for (const [id, url] of Object.entries({ ...battlefieldTextures, ...characterTextures })) this.load.image(id, url);
     this.load.spritesheet("combat-effects", effects, { frameWidth: effectSize, frameHeight: effectSize });
     this.load.spritesheet("paladin-motion", paladinMotion, { frameWidth: paladinFrame.width, frameHeight: paladinFrame.height });
+    for (const [id, url] of Object.entries(armorMotionSheets)) {
+      this.load.spritesheet(id, url, { frameWidth: paladinFrame.width, frameHeight: paladinFrame.height });
+    }
     this.load.spritesheet("wolf-motion", wolfMotion, { frameWidth: wolfFrame.width, frameHeight: wolfFrame.height });
     this.rig?.preloadMage(this);
   }
@@ -123,7 +126,7 @@ class BattleScene extends Phaser.Scene {
         texture.drawFrame(layer.texture, undefined, layer.x - x, layer.y - y, false);
         texture.context.restore();
       } else {
-        texture.drawFrame(layer.texture, undefined, layer.x, layer.y, false);
+        texture.drawFrame(layer.texture, layer.frame, layer.x, layer.y, false);
       }
     }
     texture.update();

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { equipmentRarity, type EquipmentRarity } from "@medieval-rpg/contracts";
 import { computed, ref } from "vue";
+import EnhancementTag from "../components/EnhancementTag.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import { itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
 import ItemDialog, { type InventoryEntry } from "../dialogs/ItemDialog.vue";
@@ -61,14 +62,14 @@ function ownerName(characterId: string): string {
 function describe(entry: InventoryEntry) {
   if (entry.kind === "stack") {
     const presentation = itemPresentation(entry.stack.itemId);
-    return { ...presentation, detail: `${formatDecimal(entry.stack.quantity)} unidades`, equipped: false, modifiers: "", rarity: null };
+    return { ...presentation, detail: `${formatDecimal(entry.stack.quantity)} unidades`, equipped: false, modifiers: "", rarity: null, enhancement: 0 };
   }
   if (entry.kind === "unavailable") {
     const holder = entry.item.equipped;
     return {
       name: "Item indisponível", icon: "ingot" as const,
       detail: holder === null ? "Fora do catálogo atual" : `Com ${ownerName(holder.characterId)}`, equipped: holder !== null,
-      modifiers: "", rarity: rarityPresentation[entry.item.rarity],
+      modifiers: "", rarity: rarityPresentation[entry.item.rarity], enhancement: entry.item.enhancementLevel,
     };
   }
   const presentation = itemPresentation(entry.item.definitionId);
@@ -79,6 +80,7 @@ function describe(entry: InventoryEntry) {
     equipped: owner !== null,
     modifiers: entry.item.modifiers.map(formatModifier).join(", "),
     rarity: rarityPresentation[entry.item.rarity],
+    enhancement: entry.item.enhancementLevel,
   };
 }
 
@@ -136,7 +138,7 @@ function openEntry(entry: InventoryEntry): void {
             <span class="grid size-14 place-items-center bg-ink text-parchment" aria-hidden="true">
               <PixelIcon :name="describe(entry).icon" :size="36" />
             </span>
-            <span class="font-bold leading-tight text-parchment">{{ describe(entry).name }}</span>
+            <span class="font-bold leading-tight text-parchment">{{ describe(entry).name }} <EnhancementTag :level="describe(entry).enhancement" /></span>
             <span v-if="describe(entry).rarity" class="text-sm font-bold leading-tight" :class="describe(entry).rarity?.className">
               {{ describe(entry).rarity?.name }}
             </span>

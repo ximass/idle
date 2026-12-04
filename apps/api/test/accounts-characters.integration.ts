@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { z } from "zod";
+import { loginCredentials, uniqueUsername } from "./username.js";
 import { createApp } from "../src/app.js";
 import { migrateTestDatabase, testDatabaseUrl } from "./postgres.js";
 
@@ -16,7 +17,7 @@ const session = z.strictObject({
 });
 
 function credentials() {
-  return { email: `${randomUUID()}@example.test`, password: randomBytes(18).toString("base64url") };
+  return { email: `${randomUUID()}@example.test`, username: uniqueUsername(), password: randomBytes(18).toString("base64url") };
 }
 
 function authorization(token: string) {
@@ -29,7 +30,7 @@ function request(options: Parameters<NonNullable<typeof app>["inject"]>[0]) {
 }
 
 async function signIn(payload: ReturnType<typeof credentials>) {
-  const response = await request({ method: "POST", url: "/auth/login", payload });
+  const response = await request({ method: "POST", url: "/auth/login", payload: loginCredentials(payload) });
   expect(response.statusCode).toBe(200);
   return session.parse(response.json());
 }
@@ -61,18 +62,19 @@ test("cadastra e autentica por e-mail normalizado com credenciais protegidas e s
   const register = (email: string) => request({
     method: "POST", url: "/auth/register", payload: { ...login, email },
   });
+  expect(login.username).toMatch(/^[A-Za-z0-9_]{3,16}$/);
   const results = await Promise.all([register(login.email), register(` ${login.email.toUpperCase()} `)]);
   expect(results.map(({ statusCode }) => statusCode).sort()).toEqual([201, 409]);
   const account = results.find(({ statusCode }) => statusCode === 201)?.json();
   const { id } = identity.parse(account);
-  expect(account).toEqual({ id, email: login.email, createdAt: expect.any(String) });
+  expect(account).toEqual({ id, email: login.email, username: login.username, createdAt: expect.any(String) });
   const stored = await pool.query<{ password_hash: string }>("select password_hash from game.accounts where id = $1", [id]);
   expect(stored.rows[0]?.password_hash).toMatch(/^\$argon2id\$/);
   expect(stored.rows[0]?.password_hash).not.toContain(login.password);
 
   const failed = await Promise.all([
-    request({ method: "POST", url: "/auth/login", payload: { ...login, password: "outra senha" } }),
-    request({ method: "POST", url: "/auth/login", payload: { ...login, email: credentials().email } }),
+    request({ method: "POST", url: "/auth/login", payload: { ...loginCredentials(login), password: "outra senha" } }),
+    request({ method: "POST", url: "/auth/login", payload: { ...loginCredentials(login), email: credentials().email } }),
   ]);
   expect(failed.map(({ statusCode }) => statusCode)).toEqual([401, 401]);
   expect(failed[0]?.json()).toEqual(failed[1]?.json());
@@ -98,6 +100,90 @@ test("cadastra e autentica por e-mail normalizado com credenciais protegidas e s
     expires_at = now() - interval '1 hour' where account_id = $1 and revoked_at is null`, [id]);
   expect((await me(otherToken)).statusCode).toBe(401);
 }, 15_000);
+
+test("exige username válido e único sem distinção de caixa, preservando a grafia, e recusa nomes reservados", async () => {
+  // O limite local é de dez cadastros por minuto por IP; cada grupo de oito usa um endereço próprio.
+  let sent = 0;
+  const register = (payload: Record<string, unknown>) => request({
+    method: "POST", url: "/auth/register", payload, remoteAddress: `127.0.9.${10 + Math.floor(sent++ / 8)}`,
+  });
+  const base = credentials();
+  const username = `Heroi_${randomBytes(3).toString("hex")}`;
+
+  const created = await register({ ...base, username });
+  expect(created.statusCode).toBe(201);
+  const account = created.json();
+  expect(account).toEqual({ id: expect.any(String), email: base.email, username, createdAt: expect.any(String) });
+  const stored = await pool.query<{ username: string }>("select username from game.accounts where id = $1", [account.id]);
+  expect(stored.rows[0]?.username).toBe(username);
+
+  const other = credentials();
+  const duplicate = await register({ ...other, username: username.toUpperCase() });
+  expect(duplicate.statusCode).toBe(409);
+  expect(duplicate.json()).toEqual({ statusCode: 409, error: "Conflict", message: "Nome de usuário já em uso." });
+  expect(duplicate.body).not.toContain(base.email);
+  expect((await register({ ...other, username: username.toLowerCase() })).statusCode).toBe(409);
+  const emailTaken = await register({ ...base, username: uniqueUsername() });
+  expect(emailTaken.statusCode).toBe(409);
+  expect(emailTaken.json()).toMatchObject({ message: "E-mail já cadastrado." });
+  const count = await pool.query("select 1 from game.accounts where lower(username) = lower($1)", [username]);
+  expect(count.rowCount).toBe(1);
+
+  for (const reserved of ["admin", "ADMIN", "Suporte", "sistema", "Moderador", "Ferreiro", "MERCADOR", "Receitas", "Ad_min"]) {
+    const response = await register({ ...credentials(), username: reserved });
+    expect(response.statusCode, reserved).toBe(400);
+    expect(response.json()).toMatchObject({ message: "Este nome de usuário é reservado." });
+  }
+  const invalidUsernames = ["", "ab", "a".repeat(17), "com espaço", "acentuação", "nome-com-hifen", "emoji😀x", " abc ", "abc\n"];
+  for (const invalid of invalidUsernames) {
+    const response = await register({ ...credentials(), username: invalid });
+    expect(response.statusCode, JSON.stringify(invalid)).toBe(400);
+  }
+  expect((await register({ ...credentials(), username: 123 })).statusCode).toBe(400);
+  expect((await register(loginCredentials(credentials()))).statusCode).toBe(400);
+  const edges = [uniqueUsername(), "abc", "a".repeat(16), "_1_"];
+  for (const username of edges) {
+    expect((await register({ ...credentials(), username })).statusCode, username).toBe(201);
+  }
+  const rejected = await pool.query("select 1 from game.accounts where username = any($1)", [["", "ab", "admin", "ADMIN"]]);
+  expect(rejected.rowCount).toBe(0);
+  await expect(pool.query("update game.accounts set username = 'ab' where id = $1", [account.id])).rejects.toThrow(/accounts_username_format_check/);
+}, 30_000);
+
+test("o username é imutável pela API e o e-mail só aparece para a própria conta", async () => {
+  const remoteAddress = "127.0.9.2";
+  const login = credentials();
+  const registered = await request({ method: "POST", url: "/auth/register", payload: login, remoteAddress });
+  expect(registered.statusCode).toBe(201);
+  const token = (await signIn(login)).accessToken;
+  const headers = authorization(token);
+  const me = await request({ method: "GET", url: "/auth/me", headers });
+  expect(me.json()).toEqual({ id: expect.any(String), email: login.email, username: login.username, createdAt: expect.any(String) });
+
+  const attempts = [
+    ["PUT", "/auth/me"], ["PATCH", "/auth/me"], ["POST", "/auth/me"], ["PUT", "/auth/username"], ["PATCH", "/auth/username"],
+    ["POST", "/auth/username"], ["PATCH", "/accounts/me"], ["PUT", "/accounts/me/username"],
+  ] as const;
+  for (const [method, url] of attempts) {
+    const response = await request({ method, url, headers, payload: { username: "OutroNome" } });
+    expect(response.statusCode, `${method} ${url}`).toBe(404);
+  }
+  const unchanged = await pool.query<{ username: string }>("select username from game.accounts where id = $1", [me.json().id]);
+  expect(unchanged.rows[0]?.username).toBe(login.username);
+
+  // Nenhuma outra projeção devolve o e-mail da conta.
+  const other = await createAccount();
+  const character = await request({ method: "POST", url: "/characters", headers: other.headers, payload: { slot: 1, classId: "warrior", name: "Sem e-mail" } });
+  expect(character.statusCode).toBe(201);
+  for (const url of ["/characters", "/arena"]) {
+    const response = await request({ method: "GET", url, headers: other.headers });
+    expect(response.statusCode, url).toBe(200);
+    expect(response.body).not.toMatch(/@example\.test/);
+  }
+  expect(character.body).not.toMatch(/@example\.test/);
+  const failedLogin = await request({ method: "POST", url: "/auth/login", payload: { ...loginCredentials(login), password: "senha incorreta" }, remoteAddress });
+  expect(failedLogin.body).not.toContain(login.email);
+}, 30_000);
 
 test("isola os personagens por conta, cria builds distintas e libera slot e classe após exclusão lógica", async () => {
   const owner = await createAccount();

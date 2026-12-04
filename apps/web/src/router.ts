@@ -55,6 +55,24 @@ export const router = createRouter({
           props: true,
           meta: { title: "Dungeon" },
         },
+        {
+          path: "profissoes",
+          name: "professions",
+          component: () => import("./views/ProfessionsView.vue"),
+          meta: { title: "Profissões" },
+        },
+        {
+          path: "capital",
+          name: "capital",
+          component: () => import("./views/CapitalView.vue"),
+          meta: { title: "Capital" },
+        },
+        {
+          path: "mercado",
+          name: "market",
+          component: () => import("./views/MarketView.vue"),
+          meta: { title: "Mercado" },
+        },
         { path: "equipe", name: "team", component: () => import("./views/TeamView.vue"), meta: { title: "Equipe" } },
         {
           path: "equipe/:id",

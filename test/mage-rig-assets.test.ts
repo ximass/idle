@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import { currentInventoryContent, eligibleEquipmentClasses } from "../packages/game-content/src/index.js";
 
 const assets = new URL("../apps/web/src/assets/combat/", import.meta.url);
 
@@ -24,6 +25,12 @@ test("cada anexo do rig do Mago tem região no atlas, dentro da página e com o 
   }
   expect(names.length).toBeGreaterThan(0);
   expect(names.map(([name]) => name)).toEqual(expect.arrayContaining(["runed-staff", "enchanted-grimoire"]));
+  // D-311: todas as armas que o Mago pode empunhar têm anexo próprio no rig.
+  const mageWeapons = currentInventoryContent.equipment
+    .filter(({ slot, classes }) => slot === "main-hand" && eligibleEquipmentClasses(classes).includes("mage"))
+    .map(({ id }) => (id === "apprentice-staff" ? "staff" : id));
+  expect(names.map(([name]) => name)).toEqual(expect.arrayContaining(mageWeapons));
+  expect(mageWeapons).toHaveLength(6);
   for (const [name, { width: w, height: h }] of names) {
     const bounds = regions.get(name);
     expect(bounds, name).toBeDefined();

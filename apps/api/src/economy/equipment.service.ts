@@ -1,11 +1,14 @@
-import { currentInventoryContent, starterWeapons } from "@medieval-rpg/game-content";
+import { currentInventoryContent, eligibleEquipmentClasses, starterWeapons } from "@medieval-rpg/game-content";
+import { skillAcceptsWeapon } from "@medieval-rpg/game-engine";
 import type { ClassId, EquipmentSlot } from "@medieval-rpg/game-types";
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, eq, sql } from "drizzle-orm";
 import { ActivitiesService } from "../activities/activities.service.js";
 import { activeCharacter } from "../characters/active-character.js";
+import { readLoadout } from "../characters/character-skill-loadout.js";
+import { currentCombatContent, initialWeapon } from "../characters/combat-profile.js";
 import type { DatabaseTransaction } from "../db/database.service.js";
-import { characterBuilds, characterEquipment, characters, equipmentInstances, inventoryMovements } from "../db/schema.js";
+import { accountStarterWeaponGrants, characterBuilds, characterEquipment, characters, equipmentInstances, inventoryMovements } from "../db/schema.js";
 import { claimEconomyOperation } from "./economy-operation.js";
 import { equipmentDefinition } from "./equipment-definition.js";
 
@@ -29,10 +32,17 @@ export async function releaseCharacterEquipment(tx: DatabaseTransaction, account
 }
 
 /**
- * Concede a arma inicial da classe e a equipa na mão principal. O chamador mantém o lock econômico
- * da conta e acabou de inserir o personagem; a chave da operação é o ID do personagem.
+ * Concede a arma inicial da classe e a equipa na mão principal, uma única vez por conta e classe (D-328). Recriar o
+ * personagem da mesma classe não concede outra arma nem equipa uma cópia existente: sem arma, o ataque básico segue o
+ * perfil da arma inicial (D-294). O chamador mantém o lock econômico da conta (que serializa as concessões) e acabou de
+ * inserir o personagem; a chave da operação é o ID do personagem. A chave primária da concessão é a segunda barreira.
+ * Retorna `null` quando a conta já recebeu a arma desta classe.
  */
 export async function grantStarterWeapon(tx: DatabaseTransaction, accountId: string, characterId: string, classId: ClassId) {
+  const [granted] = await tx.select({ classId: accountStarterWeaponGrants.classId }).from(accountStarterWeaponGrants)
+    .where(and(eq(accountStarterWeaponGrants.accountId, accountId), eq(accountStarterWeaponGrants.classId, classId)));
+  if (granted !== undefined) return null;
+
   const definitionId = starterWeapons[classId];
   const operation = await claimEconomyOperation(tx, {
     accountId, kind: "assets", operationKey: characterId, reason: "starter-weapon", payload: { characterId, definitionId },
@@ -42,6 +52,10 @@ export async function grantStarterWeapon(tx: DatabaseTransaction, accountId: str
   const [instance] = await tx.insert(equipmentInstances).values({ accountId, definitionId, definitionVersion, rarity: "common" })
     .returning({ id: equipmentInstances.id });
   if (instance === undefined) throw new Error("Falha ao conceder a arma inicial.");
+  const recorded = await tx.insert(accountStarterWeaponGrants)
+    .values({ accountId, classId, equipmentId: instance.id, operationId: operation.id })
+    .onConflictDoNothing().returning({ classId: accountStarterWeaponGrants.classId });
+  if (recorded.length === 0) throw new ConflictException("Arma inicial já concedida a esta classe.");
   const assignment = { accountId, characterId, slot: "main-hand" as const, equipmentId: instance.id };
   await tx.insert(characterEquipment).values(assignment);
   await tx.insert(inventoryMovements).values([
@@ -49,6 +63,27 @@ export async function grantStarterWeapon(tx: DatabaseTransaction, accountId: str
     placementMovement(operation.id, "equip", assignment),
   ]);
   return { slot: assignment.slot, definitionId, definitionVersion };
+}
+
+const buildNames = { pve: "PvE", pvp: "PvP" } as const;
+
+/**
+ * Com D-311, o Mago pode empunhar uma maça; uma build salva com habilidade de outra família de arma impediria o
+ * início das atividades. A troca da mão principal exige que as builds atendam à nova arma.
+ */
+async function requireCompatibleBuilds(tx: DatabaseTransaction, characterId: string, weaponId: string) {
+  const weapon = currentCombatContent.weapons.find(({ id }) => id === weaponId);
+  if (weapon === undefined) throw new ConflictException("Perfil da arma indisponível.");
+  const builds = await tx.select().from(characterBuilds).where(eq(characterBuilds.characterId, characterId)).orderBy(characterBuilds.mode);
+  for (const build of builds) {
+    const loadout = readLoadout(build);
+    for (const skillId of [...loadout.actions.map((action) => action.skillId), ...loadout.passives]) {
+      const skill = currentCombatContent.skills.find(({ id }) => id === skillId);
+      if (skill !== undefined && !skillAcceptsWeapon(skill, weapon)) {
+        throw new BadRequestException(`A build ${buildNames[build.mode]} usa habilidades que exigem outra arma. Remova-as antes de trocar a arma.`);
+      }
+    }
+  }
 }
 
 @Injectable()
@@ -77,13 +112,16 @@ export class EquipmentService {
         if (equipment === undefined) throw new NotFoundException("Equipamento indisponível.");
         const definition = equipmentDefinition(equipment);
         if (definition === undefined) throw new ConflictException("Definição do equipamento indisponível.");
-        if (definition.slot !== slot || !definition.classes.includes(character.classId)
+        if (definition.slot !== slot || !eligibleEquipmentClasses(definition.classes).includes(character.classId)
           || character.level < definition.minimumLevel) {
           throw new BadRequestException("Equipamento incompatível com o slot, a classe ou o nível.");
         }
         const [assigned] = await tx.select({ equipmentId: characterEquipment.equipmentId })
           .from(characterEquipment).where(eq(characterEquipment.equipmentId, equipmentId));
         if (assigned !== undefined) throw new ConflictException("Equipamento já está em uso.");
+        if (definition.weaponId !== undefined) await requireCompatibleBuilds(tx, characterId, definition.weaponId);
+      } else if (slot === "main-hand") {
+        await requireCompatibleBuilds(tx, characterId, initialWeapon(character.classId));
       }
 
       await requireInactive();

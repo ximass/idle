@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import type { Character } from "@medieval-rpg/contracts";
 import { computed, nextTick, onMounted, ref } from "vue";
-import { activityDetailRoute, activityEndLabels, savedFormation } from "../activity";
+import {
+  activityEndLabels, activityNoun, activityPlace, activityRoute, isProfessionActivity, runningLabel, savedFormation,
+} from "../activity";
 import { describeError } from "../api/client";
 import ActivityStartForm from "../components/ActivityStartForm.vue";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import ClassSigil from "../components/ClassSigil.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import WorldMap from "../components/WorldMap.vue";
-import { isDungeon, locationName } from "../content/labels";
+import { isDungeon } from "../content/labels";
 import LocationDialog from "../dialogs/LocationDialog.vue";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
@@ -20,7 +22,10 @@ const ui = useUiStore();
 const startOpen = ref(false);
 const selectedId = ref<string | null>(null);
 const selected = computed(() => selectedId.value === null ? undefined : roster.find(selectedId.value));
-const restart = computed(() => selectedId.value !== null && Boolean(activities.byCharacter.get(selectedId.value)?.finishedAt));
+const restart = computed(() => {
+  const previousActivity = selectedId.value === null ? undefined : activities.byCharacter.get(selectedId.value);
+  return Boolean(previousActivity?.finishedAt) && !isProfessionActivity(previousActivity);
+});
 
 const expeditions = computed(() => (roster.characters ?? []).map((character) => {
   const activity = activities.byCharacter.get(character.id);
@@ -128,8 +133,8 @@ function openPlace(id: string | null): void {
               <h3 class="text-heading wrap-anywhere">{{ character.name }}</h3>
               <p class="status text-sm" :class="active ? 'text-moss' : 'text-ash'">
                 <template v-if="active && activity">
-                  <span>{{ activity.stopMs !== null ? "Encerrando atividade" : isDungeon(activity.locationId) ? "Na dungeon" : "Em expedição" }}</span>
-                  <span class="text-ash">{{ locationName(activity.locationId) }}</span>
+                  <span>{{ runningLabel(activity) }}</span>
+                  <span class="text-ash">{{ activityPlace(activity) }}</span>
                 </template>
                 <template v-else-if="activity">
                   {{ activity.endReason === null ? "Atividade encerrada" : activityEndLabels[activity.endReason] }}
@@ -143,20 +148,20 @@ function openPlace(id: string | null): void {
                 type="button"
                 class="expedition-action btn btn-primary pixel-frame"
                 aria-haspopup="dialog"
-                :aria-label="`${activity ? 'Reiniciar' : 'Iniciar'} atividade de ${character.name}`"
+                :aria-label="`${activity && !isProfessionActivity(activity) ? 'Reiniciar' : 'Iniciar'} atividade de ${character.name}`"
                 @click="openStart(character.id)"
               >
-                {{ activity?.party ? "Iniciar solo" : activity ? "Reiniciar atividade" : "Iniciar atividade" }}
+                {{ activity?.party ? "Iniciar solo" : activity && !isProfessionActivity(activity) ? "Reiniciar atividade" : "Iniciar atividade" }}
               </button>
               <RouterLink
                 v-if="activity"
                 :id="active ? `expedition-${character.id}` : undefined"
-                :to="activityDetailRoute(character.id, activity)"
+                :to="activityRoute(activity, character.id)"
                 class="expedition-action"
                 :class="active ? 'btn btn-secondary pixel-frame' : 'inline-flex min-h-11 items-center justify-center font-bold text-gold underline underline-offset-4 hover:text-gold-bright'"
-                :aria-label="`Ver ${isDungeon(activity.locationId) ? 'dungeon' : 'expedição'} de ${character.name}`"
+                :aria-label="`Ver ${activityNoun(activity)} de ${character.name}`"
               >
-                {{ isDungeon(activity.locationId) ? "Ver dungeon" : "Ver expedição" }}
+                {{ `Ver ${activityNoun(activity)}` }}
               </RouterLink>
             </div>
           </li>

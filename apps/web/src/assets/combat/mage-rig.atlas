@@ -1,5 +1,5 @@
 mage-rig.png
-size: 128,64
+size: 256,192
 filter: Nearest,Nearest
 pma: false
 body
@@ -14,3 +14,31 @@ runed-staff
 bounds: 94,2,25,56
 enchanted-grimoire
 bounds: 70,16,11,13
+emberheart-staff
+bounds: 121,2,25,56
+pilgrim-staff
+bounds: 148,2,25,56
+acolyte-mace
+bounds: 175,2,30,35
+iron-mace
+bounds: 207,2,30,35
+linen-hood
+bounds: 2,66,39,56
+arcane-hat
+bounds: 43,66,39,56
+devout-mitre
+bounds: 84,66,39,56
+ancient-tusk-helm
+bounds: 125,66,39,56
+linen-robe
+bounds: 166,66,39,56
+arcane-robe
+bounds: 207,66,39,56
+devout-vestments
+bounds: 2,124,39,56
+linen-trousers
+bounds: 43,124,39,56
+linen-sandals
+bounds: 84,124,11,12
+linen-sandals-far
+bounds: 97,124,9,10

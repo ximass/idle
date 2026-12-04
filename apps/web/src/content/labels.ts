@@ -83,11 +83,45 @@ const items: Readonly<Record<string, ItemPresentation>> = {
   "training-boots": { name: "Botas de treino", icon: "boots", kind: "equipment" },
   "fang-amulet": { name: "Amuleto de presas", icon: "amulet", kind: "equipment" },
   "ancient-tusk-helm": { name: "Elmo da Presa Ancestral", icon: "helmet", kind: "equipment" },
+  // Equipamentos de classe (M4.06).
+  "battle-helm": { name: "Elmo de batalha", icon: "helmet", kind: "equipment" },
+  "battle-cuirass": { name: "Couraça de batalha", icon: "chest", kind: "equipment" },
+  "consecrated-helm": { name: "Elmo consagrado", icon: "helmet", kind: "equipment" },
+  "consecrated-mail": { name: "Cota consagrada", icon: "chest", kind: "equipment" },
+  "scout-hood": { name: "Capuz de batedor", icon: "helmet", kind: "equipment" },
+  "scout-jerkin": { name: "Gibão de batedor", icon: "chest", kind: "equipment" },
+  "shadow-mask": { name: "Máscara das sombras", icon: "helmet", kind: "equipment" },
+  "shadow-vest": { name: "Colete das sombras", icon: "chest", kind: "equipment" },
+  "arcane-hat": { name: "Chapéu arcano", icon: "helmet", kind: "equipment" },
+  "arcane-robe": { name: "Manto arcano", icon: "chest", kind: "equipment" },
+  "devout-mitre": { name: "Mitra devota", icon: "helmet", kind: "equipment" },
+  "devout-vestments": { name: "Vestes devotas", icon: "chest", kind: "equipment" },
+  "tuskbreaker-axe": { name: "Machado quebra-presas", icon: "axe", kind: "equipment" },
+  "oathkeeper-mace": { name: "Maça do juramento", icon: "mace", kind: "equipment" },
+  "oakheart-longbow": { name: "Arco longo de cerne", icon: "bow", kind: "equipment" },
+  "fang-stiletto": { name: "Estilete de presa", icon: "dagger", kind: "equipment" },
+  "emberheart-staff": { name: "Cajado coração-de-brasa", icon: "staff", kind: "equipment" },
+  "pilgrim-staff": { name: "Cajado do peregrino", icon: "staff", kind: "equipment" },
   "ancient-tusk-fragment": { name: "Fragmento de presa ancestral", icon: "tusk", kind: "material" },
   "boar-tusk": { name: "Presa de javali", icon: "tusk", kind: "material" },
   "wolf-pelt": { name: "Pele de lobo", icon: "pelt", kind: "material" },
   "training-material": { name: "Material de treino", icon: "ingot", kind: "material" },
   "minor-health-potion": { name: "Poção de vida menor", icon: "potion", kind: "consumable" },
+  // Matérias-primas e refinados das profissões (M4.01).
+  "copper-ore": { name: "Minério de cobre", icon: "ore", kind: "material" },
+  "copper-ingot": { name: "Lingote de cobre", icon: "ingot", kind: "material" },
+  "iron-ore": { name: "Minério de ferro", icon: "ore", kind: "material" },
+  "iron-ingot": { name: "Lingote de ferro", icon: "ingot", kind: "material" },
+  "pine-log": { name: "Tora de pinho", icon: "log", kind: "material" },
+  "pine-plank": { name: "Tábua de pinho", icon: "plank", kind: "material" },
+  "oak-log": { name: "Tora de carvalho", icon: "log", kind: "material" },
+  "oak-plank": { name: "Tábua de carvalho", icon: "plank", kind: "material" },
+  silverleaf: { name: "Folha-de-prata", icon: "leaf", kind: "material" },
+  "flax-fiber": { name: "Fibra de linho", icon: "fiber", kind: "material" },
+  "linen-cloth": { name: "Tecido de linho", icon: "cloth", kind: "material" },
+  "tanned-leather": { name: "Couro curtido", icon: "hide", kind: "material" },
+  // Aprimoramento (M4.02): obtido só pela reciclagem.
+  "enhancement-dust": { name: "Pó de aprimoramento", icon: "spark", kind: "material" },
 };
 
 const weaponFamilyNames: Readonly<Record<WeaponFamily, string>> = {
@@ -110,6 +144,12 @@ export function itemPresentation(id: string): ItemPresentation {
   if (known !== undefined) return known;
   const words = id.split("-").join(" ");
   return { name: words.charAt(0).toUpperCase() + words.slice(1), icon: "ingot", kind: "material" };
+}
+
+/** IDs de itens empilháveis (materiais e consumíveis) com apresentação conhecida, por nome. */
+export function stackableItemIds(): string[] {
+  return Object.entries(items).filter(([, { kind }]) => kind !== "equipment").map(([id]) => id)
+    .toSorted((a, b) => itemPresentation(a).name.localeCompare(itemPresentation(b).name, "pt-BR"));
 }
 
 export const primaryStatOrder = ["strength", "intelligence", "vitality", "agility", "spirit"] as const;

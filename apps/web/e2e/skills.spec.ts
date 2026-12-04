@@ -3,7 +3,8 @@ import {
 } from "@medieval-rpg/contracts";
 import { expect, test } from "@playwright/test";
 import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow } from "./helpers";
-import { ids, mockApi, populatedState } from "./mock-api";
+import { ids, mockApi, populatedState, runningActivity } from "./mock-api";
+import { craftingActivity, emptyProfessionsMock, gatheringActivity } from "./professions-fixture";
 
 test("habilidades: catálogo, aprendizado e prioridade da configuração", async ({ page }) => {
   const state = populatedState();
@@ -115,3 +116,56 @@ test("habilidades: catálogo, aprendizado e prioridade da configuração", async
   await expect(panel.getByRole("list", { name: "Passivas equipadas" }).getByText("Espaço livre")).toHaveCount(2);
   await expectNoHorizontalOverflow(page);
 });
+
+// D-309: mudar habilidades não encerra coleta nem fabricação; expedições e dungeons continuam encerradas.
+const skillScenarios = [
+  { label: "coleta", closes: false, activity: () => gatheringActivity(ids.mage, "green-fields:silverleaf-meadow", 5 * 60_000) },
+  { label: "fabricação", closes: false, activity: () => craftingActivity(ids.mage, [{ recipeId: "smelt-copper-ingot", quantity: 3 }], 0) },
+  { label: "expedição", closes: true, activity: () => runningActivity(ids.mage, 0) },
+] as const;
+
+for (const { label, closes, activity } of skillScenarios) {
+  test(`habilidades com ${label} em andamento: ${closes ? "avisam" : "não avisam"} sobre o encerramento`, async ({ page }) => {
+    const state = populatedState();
+    state.professions = emptyProfessionsMock();
+    state.activities = [activity()];
+    await mockApi(page, state);
+    const character = state.characters[1];
+    if (character?.id !== ids.mage) throw new Error("Mago ausente na fixture.");
+    const progress: CharacterSkillProgress = {
+      availablePoints: 1,
+      skills: [
+        { id: "arcane-barrier", name: "Barreira Arcana", kind: "active", specializationId: "arcane", requiredLevel: 1, rank: 1 },
+        { id: "combustion", name: "Combustão", kind: "passive", specializationId: "fire", requiredLevel: 1, rank: 1 },
+      ],
+    };
+    const build = characterBuild.parse({
+      id: ids.staff, mode: "pve", revision: 1, weaponId: "apprentice-staff", passives: [],
+      actions: [{ skillId: "arcane-barrier", rank: 1, condition: { kind: "always" } }],
+    });
+    const path = `**/api/characters/${ids.mage}`;
+    await page.route(path, (route) => route.fulfill({ json: { ...character, builds: [build] } }));
+    await page.route(`${path}/skills`, (route) => route.fulfill({ json: progress }));
+    await page.route(`${path}/skills/arcane-barrier`, (route) => {
+      progress.availablePoints = 0;
+      progress.skills = progress.skills.map((skill) => skill.id === "arcane-barrier" ? { ...skill, rank: 2 } : skill);
+      return route.fulfill({ json: progress });
+    });
+
+    await page.goto(`/equipe/${ids.mage}?aba=habilidades`);
+    const panel = page.getByRole("tabpanel");
+    await panel.getByRole("button", { name: "Aprimorar Barreira Arcana" }).click();
+    const rank = page.getByRole("dialog", { name: "Aprimorar Barreira Arcana" });
+    await expectAdaptiveDialog(page, rank);
+    await expect(rank.getByText("A expedição em andamento será encerrada com as recompensas já obtidas.")).toHaveCount(closes ? 1 : 0);
+    await rank.getByRole("button", { name: "Usar 1 ponto" }).click();
+    await expect(rank).toBeHidden();
+    await expect(panel.getByText(/Rank 2\/5/).first()).toBeVisible();
+    expect(state.activities[0]?.finishedAt).toBeNull();
+
+    await panel.getByRole("button", { name: "Editar configuração PvE" }).click();
+    const editor = page.getByRole("dialog", { name: "Editar configuração PvE" });
+    await expectAdaptiveDialog(page, editor);
+    await expect(editor.getByText(/encerra a expedição em andamento/)).toHaveCount(closes ? 1 : 0);
+  });
+}

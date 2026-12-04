@@ -3,6 +3,7 @@ import {
   account, apiError, character, characterDetail, characterList, inventory, session,
 } from "@medieval-rpg/contracts";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { loginCredentials, uniqueUsername } from "./username.js";
 import { createApp } from "../src/app.js";
 import { DatabaseService } from "../src/db/database.service.js";
 import { applyAssetChanges } from "../src/economy/asset-changes.js";
@@ -37,12 +38,12 @@ afterAll(async () => {
 
 // O frontend valida cada resposta com estes schemas; uma divergência aparece aqui antes da interface.
 test("as respostas usadas pela interface seguem os contratos públicos", async () => {
-  const credentials = { email: `${randomUUID()}@example.test`, password: randomBytes(18).toString("base64url") };
+  const credentials = { email: `${randomUUID()}@example.test`, username: uniqueUsername(), password: randomBytes(18).toString("base64url") };
   const registered = await api().inject({ method: "POST", url: "/auth/register", payload: credentials });
   expect(registered.statusCode).toBe(201);
   const { id: accountId } = account.parse(registered.json());
 
-  const login = await api().inject({ method: "POST", url: "/auth/login", payload: credentials });
+  const login = await api().inject({ method: "POST", url: "/auth/login", payload: loginCredentials(credentials) });
   expect(login.statusCode).toBe(200);
   const headers = { authorization: `Bearer ${session.parse(login.json()).accessToken}` };
   expect(account.parse((await api().inject({ method: "GET", url: "/auth/me", headers })).json()).id).toBe(accountId);
@@ -66,7 +67,8 @@ test("as respostas usadas pela interface seguem os contratos públicos", async (
   }));
   const stock = inventory.parse((await api().inject({ method: "GET", url: "/inventory", headers })).json());
   const weapon = stock.equipment.find((item) => item.definitionId === "training-sword");
-  expect(weapon).toMatchObject({ slot: "main-hand", classes: ["warrior"], minimumLevel: 1, modifiers: [] });
+  // Catálogo atual (D-314): a arma inicial tem ataque base 3, que o aprimoramento amplia.
+  expect(weapon).toMatchObject({ slot: "main-hand", classes: ["warrior"], minimumLevel: 1, enhancementLevel: 0, modifiers: [{ kind: "flat", stat: "physicalAttack", amount: 3 }] });
   expect(stock.equipment.find((item) => item.definitionId === "training-boots")).toMatchObject({ slot: "feet", minimumLevel: 2 });
 
   const equipped = await api().inject({

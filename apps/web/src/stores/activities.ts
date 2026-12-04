@@ -1,8 +1,9 @@
 import {
-  type Activity, activity as activitySchema, activityList, type Location, locationList, offlineReport, type OfflineReport, type TrioFormation,
+  type Activity, activity as activitySchema, activityList, type CraftingQueueEntry, type Location, locationList, offlineReport, type OfflineReport, type TrioFormation,
 } from "@medieval-rpg/contracts";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
+import { isCombatActivity } from "../activity";
 import { describeError, request } from "../api/client";
 import { useInventoryStore } from "./inventory";
 import { useRosterStore } from "./roster";
@@ -65,6 +66,11 @@ export const useActivitiesStore = defineStore("activities", () => {
 
   function isActive(characterId: string): boolean {
     return byCharacter.value.get(characterId)?.finishedAt === null;
+  }
+
+  /** Atividade de combate aberta: as mudanças de build a encerram; coleta e fabricação não (D-309). */
+  function isCombatActive(characterId: string): boolean {
+    return isCombatActivity(byCharacter.value.get(characterId));
   }
 
   function indexActivity(target: Map<string, Activity>, entry: Activity): void {
@@ -152,6 +158,27 @@ export const useActivitiesStore = defineStore("activities", () => {
     return started;
   }
 
+  /** Coleta e fabricação (M4.01): o servidor confirma o início; a fila de fabricação reserva insumos e ouro. */
+  async function startGathering(characterId: string, nodeId: string, idempotencyKey: string): Promise<Activity> {
+    const started = await request("/professions/gathering", activitySchema, {
+      method: "POST", body: { characterId, nodeId }, token: session.token, idempotencyKey,
+    });
+    remember(started, true);
+    return started;
+  }
+
+  async function startCrafting(
+    characterId: string, queue: readonly CraftingQueueEntry[], idempotencyKey: string,
+  ): Promise<Activity> {
+    const started = await request("/professions/crafting", activitySchema, {
+      method: "POST", body: { characterId, queue }, token: session.token, idempotencyKey,
+    });
+    remember(started, true);
+    // A reserva já foi confirmada; uma falha ao reler o inventário não desfaz o início.
+    void useInventoryStore().load().catch(() => undefined);
+    return started;
+  }
+
   async function stop(id: string): Promise<void> {
     remember(await request(`/activities/${id}/stop`, activitySchema, { method: "POST", token: session.token }));
     await Promise.all([useRosterStore().load(), useInventoryStore().load()]);
@@ -228,7 +255,7 @@ export const useActivitiesStore = defineStore("activities", () => {
   }
 
   return {
-    byCharacter, locations, report, syncing, loaded, active, isActive,
-    loadLocations, sync, start, startTrio, stop, renew, loadReport, acknowledgeReport, forgetDismissedCharacter, reset,
+    byCharacter, locations, report, syncing, loaded, active, isActive, isCombatActive,
+    loadLocations, sync, start, startTrio, startGathering, startCrafting, stop, renew, loadReport, acknowledgeReport, forgetDismissedCharacter, reset,
   };
 });

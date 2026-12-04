@@ -2,7 +2,7 @@
 
 > Versão do plano: 1.0.0 · 28/11/2026
 > Baseline: `medieval-rpg-projeto.md` v0.26.0 (D-001 a D-293)
-> Estado de implementação: M1.01 a M1.10, M2.01 a M2.09, M3.01 a M3.05 e M3.07 concluídas. A M3.06 aguarda validação com usuários.
+> Estado de implementação: M1.01 a M1.10, M2.01 a M2.09, M3.01 a M3.05, M3.07, M4.01 e M4.02 concluídas. A M3.06 aguarda validação com usuários. A M4.06 está em andamento (equipamentos de classe).
 
 ## 1. Objetivo e modo de uso
 
@@ -824,8 +824,8 @@ D-298 e D-299 fecharam a mão secundária do Ladino e a raridade experimental.
 
 | ID / estado | Entrega | Critério de aceite |
 | --- | --- | --- |
-| M4.01 [ ] | Oito profissões, coleta, crafting e filas | XP individual, receitas da conta, reservas e cancelamento devolvem somente insumos não consumidos |
-| M4.02 [ ] | Aprimoramento probabilístico até +10, reciclagem e NPCs | Sem perda de nível na falha; ouro/itens movimentados atomicamente |
+| M4.01 [x] | Oito profissões, coleta, crafting e filas (D-305 a D-310) | XP individual, receitas da conta, reservas e cancelamento devolvem somente insumos não consumidos |
+| M4.02 [x] | Aprimoramento probabilístico até +10, reciclagem e NPCs | Sem perda de nível na falha; ouro/itens movimentados atomicamente |
 | M4.03 [ ] | Marketplace a preço fixo de materiais/equipamentos | Custódia, compra/cancelamento e taxa ajustável; evitar venda dupla, estoque negativo e replay de operação |
 | M4.04 [ ] | Arena ranqueada contínua, Elo, tentativas, matchmaking e limites defensivos | Uma partida pendente por conta; snapshots atuais; débito/resultado/Elo idempotentes; sem adversário elegível não consumir tentativa; recuperação após falha |
 | M4.05 [ ] | Rankings, títulos e emblemas competitivos | Critérios aprovados antes da implementação; sem temporadas/reset sazonal |
@@ -834,6 +834,92 @@ D-298 e D-299 fecharam a mão secundária do Ladino e a raridade experimental.
 | M4.08 [ ] | Beta convidada e observabilidade básica | Métricas de retenção e uso; auditoria, logs e testes de carga iniciais; priorização dos problemas reais |
 
 **Porta M4:** economia íntegra sob concorrência, PvP sem bots disfarçados, regras e parâmetros aprovados, conteúdo completo. Nenhuma temporada, monetização ou sistema social avançado. Redis/BullMQ/Piscina/Socket.IO somente se evidências de carga, filas ou UX justificarem; R2/CDN conforme necessidades de assets.
+
+### M4.01 — Profissões, coleta, crafting e filas
+
+**D-305 a D-308 em 01/12/2026.** A fila de crafting é fixa no início, tem até 12 h e reserva todos os insumos e o ouro (D-305). Cada unidade consome seus insumos ao ser concluída. No cancelamento ou na expiração, a unidade em andamento e as não iniciadas devolvem insumos e ouro, sem produto parcial (D-306). A conta conhece as receitas iniciais e aprende as demais quando qualquer personagem atinge o nível da profissão; fabricar exige o nível do próprio fabricante (D-307). O catálogo é mínimo, com raridade fixa pela receita e sem modificadores aleatórios (D-308).
+
+**Motor e conteúdo.** `packages/game-types/src/professions.ts` define profissões, pontos de coleta, receitas, checkpoints e lotes. `professionsContent` (`professions-0.1.0-experimental.1`) traz as oito profissões, seis pontos de coleta em Campos Verdes (dois por profissão de coleta, só com requisito profissional, D-115) e 14 receitas, cinco iniciais. Os equipamentos fabricados reaproveitam definições existentes, então o conteúdo de combate não muda. O catálogo `inventory-0.1.0-experimental.5` acrescenta 12 materiais e passa a ser o atual. O motor expõe `startGatheringActivity`/`advanceGatheringActivity`, `planCraftingQueue`/`startCraftingActivity`/`advanceCraftingActivity`, `remainingCraftingReservation`, a curva de XP (`professionLevelForExperience` e afins), `unlockedRecipeIds` e `validateProfessionContent`. O corte é absoluto e exclusivo nos lotes intermediários. O ciclo ou a unidade que termina exatamente no prazo de 12 h ou no instante de encerramento conta, e o que terminaria depois do prazo não conta (D-309). `gatheringStopAtMs` calcula o encerramento agendado da coleta, e o motor recusa encerrar no meio de um ciclo.
+
+**API.** A migração `0014_professions` cria `character_professions` (XP por personagem e profissão; o nível é derivado da curva), `account_recipes` (receitas aprendidas por nível; as iniciais não têm linha) e `activity_gold_reservations`. Também acrescenta `completed` a `activity_end_reason`. O início debita insumos e ouro com `applyAssetChanges` na transação que cria a atividade. A liquidação consome do reservado, grava XP e receitas de forma idempotente e confere a reserva informada pelo motor contra a persistida; uma divergência recusa o lote com 503. O encerramento devolve exatamente o que resta. Os executores `gathering:` e `crafting:professions-0.1.0-experimental.1:professions-engine-0.1.0-experimental.1` são validados no boot contra o catálogo atual, inclusive os equipamentos produzidos. A fila vive no checkpoint; não há `crafting_jobs`. Rotas: `GET /professions`, `GET /characters/:id/professions`, `POST /professions/gathering`, `POST /professions/crafting` (com `Idempotency-Key`) e `POST /professions/crafting/quote`. O encerramento usa `POST /activities/:id/stop`. A atividade publica `kind`, o andamento e, no crafting, a reserva restante; cena e replay respondem 409. Equipar, atributos e habilidades não encerram coleta nem crafting (D-309). Parar a coleta grava em `stop_ms` o fim do ciclo em andamento, limitado ao prazo. Até esse instante a atividade liquida só até o relógio, e então fecha com o ciclo entregue (D-310). A exclusão do personagem responde 409 enquanto a coleta está aberta. No crafting, parar ou excluir encerra na hora e devolve a reserva.
+
+**Interface.** A seção Profissões (`/profissoes`) fica na lateral do desktop e no menu Mais no celular. Tem abas Coleta e Fabricação com níveis, filtros e requisitos explicados. O diálogo da fila mostra a duração contra 12 h e a cotação do servidor por insumo, e só libera o início com reserva suficiente confirmada. A parada pede confirmação e explica a devolução. A ficha do personagem ganhou a aba Profissões. Início, Expedições e o relatório offline mostram as atividades de profissão sem cena nem replay.
+
+**D-309 e D-310 em 01/12/2026.** Coleta e crafting têm prazo fixo de 12 h, sem a continuidade por presença de D-288. Mudanças de equipamento, atributos ou habilidades não os encerram, e produtos intermediários não alimentam entradas seguintes da mesma fila. Um ciclo de coleta iniciado não é interrompido: parar ou excluir o personagem aguarda o fim do ciclo.
+
+**Hipóteses experimentais.** Curva de XP 50 + 25·L + 10·L² do nível L ao seguinte. Também são experimentais tempos, rendimentos, XP, ouro e chances de bônus do catálogo, o mínimo de 1 s por ciclo ou unidade e o limite de 16 entradas por fila. A produtividade não cresce com o nível. A unidade de crafting que termina exatamente no instante da parada conta. Uma parada agendada que alcança o prazo fecha como `time-limit`. A versão `professions-engine-0.1.0-experimental.1` é provisória. Uma receita acrescentada para um nível já atingido só é aprendida no próximo ganho de XP da profissão.
+
+**Pendências.** Iniciar outra atividade logo após o encerramento agendado responde 409 até a reconciliação, como já ocorre nas expedições após o prazo; a interface sincroniza sozinha. Equipamentos como ingredientes (D-110), receitas por NPC, loot e mercado, modificadores aleatórios por instância, retornos decrescentes, reordenação da fila na interface e calibração na M4.07. O consumo da reserva fica em `activity_settlements.summary` e nas linhas de reserva, não no ledger, como no combate.
+
+**Verificação em 01/12/2026.** Após D-309 e D-310, passaram typecheck (raiz, API e web), lint (306 arquivos), build, `db:check`, 407 testes do workspace e 80 com PostgreSQL, com a suíte completa repetida duas vezes pelo subagente e uma pelo orquestrador. Também passaram 270 testes Playwright com API simulada (54 × 5 larguras) e os dez fluxos com API real (`test:flow`). A integração cobre a parada agendada da coleta no meio do ciclo, na fronteira e perto do prazo, a parada repetida, a corrida com reconciliação e a exclusão recusada até o encerramento. Os testes Playwright confirmam que equipar, aplicar pontos e mudar habilidades não exibem aviso de encerramento durante coleta ou crafting e continuam exibindo durante expedições. `test/professions.test.ts` e `test/professions-content.test.ts` cobrem catálogo, curva, determinismo, consumo na conclusão, cancelamento no meio da unidade, limite de 12 h, desbloqueio e equivalência entre execução contínua e segmentada. `apps/api/test/professions.integration.ts` cobre XP individual e as receitas da conta com o requisito do fabricante. Também cobre reserva e devolução exata em parada, conclusão, prazo e exclusão de personagem, além de concorrência de estoque, ouro e parada com reconciliação. Completam a cobertura idempotência, inclusive após a troca do executor, o relatório com coleta e fabricação e o ledger igual a saldo e estoque. Uma revisão independente só de leitura não achou defeitos de integridade econômica; os achados de menor severidade foram corrigidos. Numa das execuções anteriores do `test:flow` completo, `vertical-slice` em 1280 px falhou no login e passou isolado, como a instabilidade já registrada. As capturas de profissões foram revisadas em 320 e 1280 px.
+
+### M4.02 — Aprimoramento, reciclagem e NPCs
+
+**D-313 a D-319 em 03/12/2026.** A tentativa de aprimoramento consome ouro e Pó de aprimoramento, e a falha preserva item e nível. A chance é fixa por nível-alvo, sem proteção contra azar (D-313). Cada nível soma 4% aos modificadores base, com a raridade (D-314). O pó só vem da reciclagem, que devolve pó por raridade e patamar mais 50% do pó dos sucessos (D-315). A reciclagem é manual ou por regras salvas, aplicadas só sob demanda (D-316). A Capital tem Ferreiro, Mercador e Vendedor de receitas (D-317). As armas iniciais existentes migram para a versão com ataque base (D-318). Aprimorar item equipado encerra expedição ou dungeon como equipar (D-319).
+
+**Motor e conteúdo.** `packages/game-engine/src/{enhancement,recycling,npc-catalog,equipment-tier}.ts` expõem `quoteEnhancement`, `resolveEnhancementAttempt` (roll externo de 0 a 9.999, sucesso se `roll < chance`), `quoteRecycling`, `matchesRecyclingRule`, `npcEquipmentPurchasePrice` e os validadores. `equipmentModifiers` aceita o bônus de aprimoramento somado ao da raridade, com um único arredondamento. `validateNpcCatalog` recusa compra pelo NPC acima da venda e ciclos de lucro entre comprar, fabricar (inclusive em cadeia e com saída múltipla, por custo amortizado) e revender. O conteúdo novo é o inventário `inventory-0.1.0-experimental.7` (pó e ataque base 3 nas armas iniciais), `professions-0.1.0-experimental.3` (quatro receitas com origem `npc`), `enhancement-0.1.0-experimental.1`, `recycling-0.1.0-experimental.1` e `npc-0.1.0-experimental.1`.
+
+**API.** A migração `0015_enhancement_npcs` acrescenta nível e pó investido em `equipment_instances`, `enhancement_attempts`, `recycling_rules` e `equipment_destructions`, além dos kinds `enhance`, `recycle`, `npc-buy`, `npc-sell` e `recipe-purchase` e do movimento `destroy`. Reciclar ou vender apaga a instância; o último estado fica em `equipment_destructions`, e o histórico de tentativas sobrevive. A `0016_starter_weapon_attack` aplica D-318. A `0017_enhancement_rules_version` grava na instância a versão das regras do bônus. Rotas: `GET /blacksmith/enhancement/:equipmentId`, `POST /blacksmith/enhancement`, `POST /blacksmith/recycling/preview`, `POST /blacksmith/recycling/confirm`, CRUD em `/blacksmith/recycling/rules`, `GET /capital`, `POST /capital/merchant/purchases`, `POST /capital/merchant/sales` e `POST /capital/recipe-vendor/purchases`. As operações mutáveis exigem `Idempotency-Key`. A tentativa confirma nível-alvo, ouro e pó da cotação, e as operações da Capital confirmam o total; divergência responde 409 sem efeito. O sorteio usa `randomInt` no servidor, e a fonte injetável de teste é recusada em produção. O boot valida regras, catálogo de NPC e a ausência do pó em drops, coleta e receitas.
+
+**Interface.** A seção Capital (`/capital`) fica na lateral do desktop e no menu Mais do celular, com abas Ferreiro, Mercador e Vendedor de receitas. O diálogo de aprimoramento mostra chance em texto, custo contra saldo, atributos antes e depois e o aviso de falha. Item equipado em expedição mostra o mesmo aviso de encerramento de equipar. A reciclagem tem seleção manual, regras salvas e prévia com confirmação. O Mercador e o Vendedor confirmam o total antes da operação. Itens aprimorados exibem "+N" no inventário, nos slots e nos diálogos, e as receitas de NPC desconhecidas apontam para o Vendedor.
+
+**Hipóteses experimentais.** São experimentais a tabela de chances, os custos por patamar (níveis mínimos 1–5, 6–9 e 10+, multiplicadores 1, 3 e 6), o pó por raridade, os preços do Mercador e das receitas e o ataque base 3 das armas iniciais. A parada da expedição ocorre em qualquer tentativa com item equipado, inclusive na falha. Instâncias de catálogos até `.5` seguem o arredondamento truncado do próprio catálogo. Uma instância aprimorada por outra versão de regras não é aprimorada de novo até haver migração ou regra de conversão. A confirmação da reciclagem exige o total de pó da prévia. Limites: 10 regras por conta, 100 itens por lote de reciclagem, 999 unidades por compra e 100 equipamentos e 32 pilhas por venda. A idempotência da criação de regra vale enquanto a regra existe e não foi editada.
+
+**Pendências.** Com ataque base 3 e arredondamento ao inteiro mais próximo, o aprimoramento das armas iniciais só muda o atributo em +5 e rende +1 de ataque em +10, a um custo esperado de cerca de 4.023 de ouro e 415 de pó no patamar 1; a decisão fica para a calibração. O pó tem preço efetivo de 8 a 12 de ouro por unidade ao fabricar com insumos do Mercador e reciclar. A M4.07 deve calibrar chances, custos, preços e esse preço efetivo. O valor de itens aprimorados no marketplace fica com a M4.03.
+
+**Verificação em 03/12/2026.** Passaram typecheck (raiz, API e web), lint (359 arquivos), build da web, `db:check`, 503 testes do workspace e 112 testes com PostgreSQL em duas execuções seguidas. Passaram também 365 testes Playwright com a API simulada (`--workers=2`) e os 12 fluxos com API real. `test/{enhancement,recycling,npc-content}.test.ts` cobrem tabela, fronteiras do roll, +10, imutabilidade, bônus com raridade, devolução de pó, regras e anti-arbitragem. `apps/api/test/blacksmith.integration.ts` e `npcs.integration.ts` cobrem sucesso e falha com roll controlado, saldo insuficiente sem efeito parcial, idempotência e replay após reciclar, concorrência de ouro, pó, estoque e instância, guarda de cotação e de preço, revalidação da prévia, parada da expedição e coleta preservada, receitas de NPC e o ledger reconciliado com saldo, estoque, tombamentos e pó investido. `enhancement-migration.integration.ts` cobre as migrações 0016 e 0017 com expedição aberta e treino de arena anterior. Uma revisão independente só de leitura não achou defeitos críticos nem altos; os médios e baixos foram corrigidos ou documentados. Sob carga alta, o `test:db` falhou de forma intermitente por migrações em paralelo, e com 4 workers alguns testes do Playwright sensíveis a tempo, anteriores à M4.02, falharam e passaram isolados. As capturas da Capital foram revisadas em 320 e 1280 px.
+
+### M4.03 — Marketplace a preço fixo
+
+Estado: desenho aprovado em 03/12/2026, sem código.
+
+**D-320 a D-327 em 03/12/2026.** Qualquer item do inventário pode ser anunciado, inclusive pó e fragmentos (D-320). A taxa é de 5%, paga pelo vendedor e fixada no anúncio, e não há taxa para anunciar (D-321). Empilháveis podem ser comprados em parte, equipamento é unitário e o anúncio não é editável (D-322). A duração é de 1, 3 ou 7 dias, e o anúncio expirado só é recolhido manualmente (D-323). Não há limite de anúncios, e a conta tem um anúncio por item empilhável (D-324). O anúncio mostra o username do vendedor, e a compra do próprio anúncio é proibida (D-325). O item anunciado fica em custódia, fora de qualquer uso (D-326). O username é obrigatório, público e não alterável (D-327).
+
+**Ponto de partida no código.** Nenhuma operação econômica atual envolve duas contas: `applyAssetChanges` trata uma conta por chamada, e `wallet_transactions` admite um movimento de ouro por operação. Equipamentos só são concedidos ou destruídos, sem transferência. A idempotência usa `economy_operations` com fingerprint do payload e reconstrói a resposta pelo ledger. As reservas de crafting já debitam o estoque, então `inventory_stacks.quantity` é sempre livre. Não há limite de inventário nem jobs em segundo plano.
+
+**Desenho.**
+
+- **Custódia de empilháveis.** Anunciar debita `inventory_stacks`, e o estoque passa a viver em `market_listings.quantity_remaining`. Cancelar ou recolher devolve exatamente o restante.
+- **Custódia de equipamentos.** `equipment_instances.account_id` passa a aceitar nulo e ganha `custody_listing_id`, com `CHECK ((account_id IS NULL) <> (custody_listing_id IS NULL))`. Os caminhos de equipar, aprimorar, reciclar, vender ao NPC e listar o inventário filtram pela conta, então o item em custódia fica fora deles sem checagens adicionais. A FK composta de `character_equipment` impede equipar. Anunciar item equipado responde 409.
+- **Compra.** Lê o anúncio sem lock para obter o vendedor, que é imutável. Em seguida, aplica `lockEconomyAccount` nas duas contas em ordem crescente de UUID, trava o anúncio com `FOR UPDATE` e revalida estado, quantidade e expiração. Grava duas operações com a mesma `Idempotency-Key`: `market-buy` na conta compradora (débito do total) e `market-sale` na vendedora (crédito do líquido). A taxa fica em `market_trades.fee_gold` e sai da economia. O fingerprint inclui `listingId`, `quantity` e `expectedUnitPrice`. Divergência de preço responde 409 sem efeito.
+- **Taxa.** As regras ficam em `game-content` (`market-0.1.0-experimental.1`): `feeBps`, durações permitidas e preço mínimo. O motor expõe uma função pura de cotação de compra parcial. A taxa da compra é `ceil(acumulado_depois × bps) − ceil(acumulado_antes × bps)`, de modo que a soma das parcelas é igual à taxa da venda inteira. `unit × qty` precisa caber em bigint.
+- **Schema (migração seguinte à 0017).**
+  - `accounts.username`: NOT NULL, com índice único em `lower(username)`. O banco da Alpha será zerado.
+  - `market_listings`:
+    - id v7, vendedor e `kind` (`stack` | `equipment`);
+    - `item_id` ou `equipment_id`;
+    - `quantity_listed`, `quantity_remaining`, `unit_price`, `fee_bps`, `rules_version`;
+    - `status` (`active`, `sold`, `cancelled`, `reclaimed`), `expires_at` e `closed_at`.
+  - Índice único parcial `(seller_account_id, item_id)` enquanto o anúncio de empilhável não for encerrado, aplicando D-324.
+  - `market_trades`: quantidade, preço, total, taxa, líquido e as duas operações.
+  - Kinds novos de operação: `market-list`, `market-cancel`, `market-buy` e `market-sale`.
+  - Movimentos de custódia e transferência de equipamento.
+  - Índice parcial de busca por item ou definição e preço.
+- **Expiração preguiçosa.** Não há job. Anúncio com `now ≥ expires_at` não pode ser comprado e é recolhido pelo mesmo fluxo do cancelamento.
+- **Rotas.** `POST /market/listings`, `POST /market/listings/:id/purchase` e `POST /market/listings/:id/cancel` exigem `Idempotency-Key`. Leituras: `GET /market/listings` (filtros e paginação por keyset), `GET /market/listings/mine` e `GET /market/trades`.
+- **Interface.** Seção `/mercado` na lateral e no menu Mais, com abas Comprar, Vender, Meus anúncios e Histórico, e ação "Anunciar" no diálogo do item. O diálogo de anúncio mostra como referência o menor preço ativo, o preço do Mercador NPC e o líquido após a taxa. Avisa se o líquido ficar abaixo do que o Mercador paga. Equipamentos exibem "+N", raridade, modificadores e as versões de catálogo e de regras de aprimoramento, o que resolve a pendência da M4.02 sobre o valor de itens aprimorados. A interface avisa sobre anúncios expirados aguardando recolhimento.
+
+**Fases.**
+
+1. Username: migração, cadastro, contratos, validação de reservados, web e fixtures de teste.
+2. Regras do mercado em `game-content`, cotação e validação no motor, testes de arredondamento e fatiamento.
+3. Migração do mercado; anunciar, cancelar e recolher, com custódia de empilháveis e equipamentos.
+4. Compra entre duas contas, locks ordenados, taxa e ledger.
+5. Busca, anúncios da conta e histórico, com filtros, paginação e índices.
+6. Seção `/mercado` e e2e nas larguras de referência.
+
+**Critérios de verificação.** Testes com PostgreSQL devem cobrir:
+
+- concorrência: dois compradores pela última unidade, compra contra cancelamento, cancelamento duplo, o mesmo equipamento anunciado duas vezes, anunciar contra equipar e duas contas comprando uma da outra ao mesmo tempo (sem deadlock);
+- idempotência: replay e chave reutilizada com payload diferente;
+- recusas: compra do próprio anúncio, anúncio expirado, segundo anúncio do mesmo item empilhável e overflow de bigint;
+- ledger reconciliado com saldo, estoque e custódia, com débito do comprador igual ao crédito do vendedor mais a taxa;
+- propriedade de fatiamento da taxa no motor;
+- username: duplicado com outra caixa, reservado e caracteres fora do formato.
+
+**Hipóteses experimentais.** São experimentais a taxa de 5%, as durações e o preço mínimo de 1. A busca filtra por item, slot, classe elegível, raridade, aprimoramento e nível, ordena por preço unitário e anúncio e pagina por keyset. A custódia por dono nulo é escolha técnica reversível.
+
+**Pendências.** Ordens de compra e venda, faixas de preço por item, medidas contra múltiplas contas além da auditoria e notificações de venda. A M4.07 deve medir o preço de mercado do pó contra o custo de 8 a 12 de ouro por unidade de fabricar e reciclar, além da taxa como sumidouro de ouro.
 
 ### M4.04 — Arena ranqueada
 
@@ -882,6 +968,66 @@ As recusas vieram do intervalo de revanche ou do filtro de poder. O teto defensi
 **Regressão com API real.** Seis dos oito fluxos passaram na primeira execução. Os dois casos do primeiro ciclo jogável passaram na repetição isolada após erros de artefatos compartilhados do Playwright e um timeout na espera pela presença na execução conjunta.
 
 **Ativação.** A implementação está validada no checkout integrado. A tela acompanha `RANKED_ARENA_ENABLED` da M4.04. A liberação para a Beta competitiva segue pendente pela triagem de composições dominantes da M3.07. Se uma instância já aceita partidas da M4.04, pause a arena ranqueada enquanto aplica a 0013 e substitui a API para que novas liquidações atualizem o progresso.
+### M4.06 — Conteúdo completo do MVP
+
+#### Equipamentos de classe, 01/12/2026
+
+Primeira rodada de conteúdo da M4.06, com os itens divididos por classe e o compartilhamento entre Mago e Clérigo (D-311). Drops de outras classes são recompensas válidas (D-312). A M4.06 continua aberta: faltam a segunda região, monstros, receitas e missões.
+
+**Levantamento.** O catálogo `.5` tinha 34 equipamentos-base. As armaduras eram divididas por tipo (pesada, leve e tecido), não por classe, e acabavam no nível 4, enquanto o Covil é de nível 6 a 9. Um modelo de orçamento mediu o ganho de cada item sobre a arma inicial, no nível mínimo do item. Ele combina o dano básico com o escalonamento das habilidades, e o HP efetivo com mitigação, esquiva e bloqueio. O modelo mostrou que HP domina o valor dos itens, porque a VIT dá só 3 de HP por ponto. Também mostrou o Machado de ferro com 7% menos ofensa que a Espada de treino e o Anel de prata dando MP a classes físicas. Modificadores de +2 ou +3 não cresciam com a raridade, porque o bônus era truncado.
+
+**Conteúdo.** O catálogo `inventory-0.1.0-experimental.6` (`classGearInventoryContent`) passa a ser o atual, com 52 itens. Ele acrescenta 18 equipamentos-base:
+
+- **Patamar 2 por classe.** Cabeça no nível 7 e peito no nível 8, com parte do orçamento em atributos da classe:
+  - Guerreiro: Elmo de batalha e Couraça de batalha;
+  - Paladino: Elmo consagrado e Cota consagrada;
+  - Arqueiro: Capuz e Gibão de batedor;
+  - Ladino: Máscara e Colete das sombras;
+  - Mago: Chapéu e Manto arcanos;
+  - Clérigo: Mitra e Vestes devotas.
+- **Patamar 3 por classe.** Uma arma no nível 10: Machado quebra-presas, Maça do juramento, Arco longo de cerne, Estilete de presa, Cajado coração-de-brasa e Cajado do peregrino.
+
+A mesma versão corrige itens existentes, só para as instâncias novas. As armas de patamar 2 passam a ter atributo de ataque 4. O Anel de prata passa a dar HP 15 e defesa mágica 7. O bônus de raridade é arredondado ao inteiro mais próximo (`rarityRounding: "nearest"`, metade para longe de zero); os catálogos anteriores continuam truncando. As definições gravam D-311, e a API também aplica a regra às instâncias de versões anteriores (`eligibleEquipmentClasses`).
+
+O conteúdo de combate `0.1.0-experimental.12` (`class-gear.ts`) acrescenta os seis perfis de arma e leva o Machado de ferro de 2.500 para 2.000 ms. As novas regras são `pve-activity-0.1.0-experimental.10` em Campos Verdes (drops inalterados), `pve-dungeon-0.1.0-experimental.7` no Covil, que mantém a entrada com HP e MP máximos da `experimental.6`, e `pvp-training-0.1.0-experimental.3` na arena. Na terceira etapa do Covil, as armaduras de patamar 1 dão lugar às de classe (0,2% cada). O chefe acrescenta as armaduras de classe (0,4% cada) e as armas de patamar 3 (0,5% cada). `professions-0.1.0-experimental.2` acrescenta seis receitas de Ferraria e Marcenaria no nível 8. Cada uma usa 60 Fragmentos de presa ancestral, a rota contra azar do chefe, e produz a arma com raridade Incomum. Os executores anteriores continuam registrados e só liquidam e reproduzem as atividades existentes.
+
+**API e interface.** `currentCombatContent` passa a ser `classGearContent`. Equipar e publicar o inventário usam `equipmentClasses`, que aplica D-311. Trocar a mão principal exige que as builds PvE e PvP aceitem a nova arma; caso contrário, a resposta é 400 e pede para remover a habilidade. Sem essa checagem, um Mago com maça e Bola de Fogo na build não conseguiria iniciar atividades (503). A interface ganhou nomes, ícones e nomes de receita. As seis armas têm sprites próprios em pixel art, no mesmo quadro e na mesma empunhadura da arma-base da família, e seguem o [guia de sprites](arte/direcao-dos-sprites.md):
+
+- Machado quebra-presas: lâmina em crescente com presa de marfim e couro vermelho;
+- Maça do juramento: flanges de aço com ouro envelhecido e empunhadura azul;
+- Arco longo de cerne: carvalho escuro, pontas de marfim e empunhadura verde;
+- Estilete de presa: lâmina de marfim curva com gema verde;
+- Cajado coração-de-brasa: madeira carbonizada com núcleo de brasa entre garras de ferro;
+- Cajado do peregrino: freixo claro, faixa castanha e gema solar dourada.
+
+O rig Spine do Mago, carregado só em avaliação, tem anexos próprios para as seis armas que o Mago pode empunhar: quatro cajados, a Maça de acólito e a Maça de ferro (D-311). A página do atlas passou de 128 × 64 para 256 × 64 px. As regiões são cópias exatas dos sprites, e o deslocamento de cada anexo vem da empunhadura usada nas camadas. As capturas do replay com Spine mostram os cajados novos e as duas maças na mão do Mago.
+
+**Hipóteses experimentais.** Atributos, níveis, perfis, chances de drop, custo das receitas e o arredondamento são experimentais. No modelo de orçamento, as cabeças de classe ficam entre 13,8 e 17,0 pontos e os peitos entre 19,9 e 25,3; no patamar 1, ficam entre 6 e 8 e entre 11 e 15. As armas de patamar 3 ficam entre +14,8% e +22,8% sobre a arma inicial no nível 10. O modelo é heurístico, e a calibração final fica com a M4.07.
+
+**Medição no motor.** Comparação no nível 8 com o perfil `planned` do simulador, 20 composições, 4 h e as sementes `m-<composição>`. Sem equipamento, o Covil novo rende cerca de 14% mais equipamentos por personagem-hora que o anterior (23,8 contra 20,9), com as mesmas runs e o mesmo ouro. Com cabeça e peito de classe, as runs fracassadas caem de 124 para 108 em relação ao patamar 1, e a atividade dura em média 3,81 h, contra 2,89 h, antes das três falhas seguidas. Esse perfil encerra muitas composições antes do prazo mesmo sem as mudanças: a média é de 2,04 h com o conteúdo anterior, o que merece revisão na M4.07. Em Campos Verdes no nível 10, a arma quase não muda as vitórias por hora, porque a busca domina o ritmo. Ainda assim, o Machado de ferro revisado sobe de 127 para 163 vitórias por hora.
+
+**Armaduras sobre o corpo.** Todas as peças de cabeça, peito, pernas e pés do catálogo atual aparecem sobre o corpo, na prévia e no replay. Isso inclui o patamar 1, as peças de classe e o Elmo da Presa Ancestral, com 46 imagens em `apps/web/src/assets/characters/armor/`.
+
+- **Cabeça, peito e pernas.** Cada peça tem uma camada `<item>--<classe>.png` para cada corpo que pode usá-la, com D-311 incluída. A camada tem o tamanho do corpo e é desenhada na mesma origem, na ordem corpo, pernas, pés, peito e cabeça. A mão secundária fica por cima, e a arma por trás.
+- **Pés.** Grevas, botas de couro e sandálias seguem as botas de treino: um par genérico (`<item>.png` e `<item>-far.png`) nas âncoras dos pés de todos os corpos.
+- **Paladino no replay.** Cabeça e peito acompanham o tronco em cada quadro da folha animada, com deslocamentos medidos por casamento da cabeça e do peito de `paladin.png` com a folha (`paladinTorsoOffsets`). As pernas mudam de pose na caminhada, por isso `combat/armor-motion/chainmail-leggings--paladin.png` traz os 16 quadros, gerados por troca de paleta da camada estática.
+- **Rig do Mago.** Ganhou os slots `legs`, `chest` e `head`, os anexos das peças que o Mago pode usar e as sandálias. A página do atlas passou para 256 × 192 px.
+
+A arte foi feita em quatro grupos (pesada, leve, tecido e elmo com pés), revisada sobre cada corpo em 4× e 1× e, no replay, com o Paladino, o Mago no rig Spine e o Arqueiro.
+
+**Limites da arte.** As camadas só cobrem o corpo pintado, sem apagá-lo, então partes da roupa base continuam visíveis em algumas combinações, como braçadeiras, o tabardo do Guerreiro e a capa do Paladino. Os pés usam um desenho único para todos os corpos e ficam mais retos que os pés pintados. Debaixo do chapéu e da mitra, o Clérigo mostra cabelo castanho no lugar do capuz.
+
+**Verificação das camadas em 02/12/2026.** Passaram lint, typecheck (raiz e web), o build da web e 426 testes do workspace, entre eles `test/armor-art.test.ts`, `test/mage-rig-assets.test.ts` e o teste dos deslocamentos do Paladino em `sprite-motion.test.ts`. Passaram também 275 testes do Playwright com a API simulada, entre eles `e2e/armor.spec.ts` nas cinco larguras, e os dez fluxos com a API real. As capturas da armadura de tecido e da pesada foram revisadas em 320 e 1280 px. O replay com Spine foi conferido com Paladino, Mago e Arqueiro equipados.
+
+**Pendências.** Ficam para a M4.07 o recálculo de D-292 com os novos drops e a calibração dos fragmentos. Peças novas de cabeça, peito ou pernas precisam de camada para cada corpo elegível, e `test/armor-art.test.ts` acusa a falta.
+
+**Verificação em 01/12/2026.** Passaram typecheck (raiz, API e web), lint (biome), build e `db:check`. Passaram 420 testes do workspace, entre eles `test/class-gear-content.test.ts` (13 testes), e 81 testes com PostgreSQL, entre eles `apps/api/test/equipment-sharing.integration.ts`. Passaram também 270 testes do Playwright com a API simulada e os dez fluxos com a API real (`test:flow`).
+
+A arte das armas foi conferida em composições com os seis corpos, em 4× e no tamanho real. `test/class-gear-content.test.ts` confere o quadro, a textura e a empunhadura de cada sprite. Depois da arte, passaram lint, typecheck, o build da web e 421 testes do workspace.
+
+O teste novo de integração cobre uma instância do catálogo `.4` com o Cajado rúnico, que lista só o Mago: ela é publicada para Mago e Clérigo, e o Clérigo a equipa. Cobre também a recusa da maça para um Mago com Bola de Fogo na build e a aceitação depois que a habilidade sai. Os testes históricos de `gear-content` e `professions-content` passaram a fixar a própria versão do catálogo. O teste de raridade da economia e o de fabricação comparam com o catálogo atual.
+
+Numa execução intermediária, o teste da migração 0010 falhou porque um Mago de teste ficou sem arma no banco compartilhado. O teste novo agora termina com a arma inicial reequipada, e o resíduo foi corrigido no banco de testes.
 
 ## 7. Marco 5 — MVP público
 
@@ -938,4 +1084,4 @@ Formato sugerido de registro: `ID | estado | evidência (comandos/arquivos) | pe
 
 Não implementar monetização, loja, assinaturas, passe, pagamentos, temporadas e reset sazonal, guildas, torneios, chat, amigos, mensagens, eventos mundiais, conjuntos de equipamentos, gemas, encantamentos, dificuldades superiores de dungeon, ordens de compra, comércio direto ou apps nativos. Funcionalidades desejáveis (bestiário, auto-reciclagem, fragmentos, rankings secundários, conquistas gerais) somente após o essencial e com revisão de prioridade. Não criar infraestrutura antecipada para a visão futura.
 
-**Próxima tarefa do plano** — M3.06. Implementar as interfaces de estratégia, equipamento, mapa e tutorial inicial.
+**Próxima tarefa do plano** — M4.03. Marketplace a preço fixo de materiais e equipamentos; a taxa e as regras de venda parcial precisam de decisão antes. A M3.06 aguarda validação com usuários.

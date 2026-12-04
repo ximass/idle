@@ -3,9 +3,16 @@ import {
   type Character, characterDetail, characterList, createCharacterRequest, type EncounterReplay, encounterReplay,
   type EquipmentInstance, equipRequest, type Inventory, inventory as inventorySchema, locationList, offlineReport,
   combatPosition, type LiveActivityScene, type LocationEncounter, type OfflineReport, session, startActivityRequest, startTrioRequest,
-  arenaConfigurationRequest, type ArenaOverview, startTrainingRequest, type TrainingMatch, trainingMatch, trainingReplay,
+  arenaConfigurationRequest, type ArenaOverview, registerRequest, startTrainingRequest, type TrainingMatch, trainingMatch, trainingReplay,
+  craftingQuoteRequest, startCraftingRequest, startGatheringRequest,
 } from "@medieval-rpg/contracts";
 import type { Page, Route, WebSocketRoute } from "@playwright/test";
+import { type CapitalMock, handleCapital } from "./capital-fixture";
+import { handleMarket, type MarketMock } from "./market-fixture";
+import {
+  catalogFor, characterLevel, craftingActivity, emptyProfessionsMock, gatheringActivity, gatheringDismissalMessage, professionNodes, type ProfessionsMock,
+  progressFor, quoteFor, reconcileProfession, reserveQueue, RuleError, stopProfession,
+} from "./professions-fixture";
 
 const token = "mock-token";
 
@@ -58,7 +65,7 @@ export const ids = {
 
 function weapon(id: string, definitionId: string, classId: Character["classId"], wearer: string | null): EquipmentInstance {
   return {
-    id, definitionId, definitionVersion: "inventory-0.1.0-experimental.2", rarity: "common", slot: "main-hand", classes: [classId],
+    id, definitionId, definitionVersion: "inventory-0.1.0-experimental.2", rarity: "common", enhancementLevel: 0, slot: "main-hand", classes: [classId],
     minimumLevel: 1, modifiers: [], equipped: wearer === null ? null : { characterId: wearer, slot: "main-hand" },
   };
 }
@@ -71,7 +78,7 @@ const starterWeapons: Readonly<Record<Character["classId"], string>> = {
 
 function boots(id: string, wearer: string | null): EquipmentInstance {
   return {
-    id, definitionId: "training-boots", definitionVersion: "inventory-0.1.0-experimental.2", rarity: "common", slot: "feet",
+    id, definitionId: "training-boots", definitionVersion: "inventory-0.1.0-experimental.2", rarity: "common", enhancementLevel: 0, slot: "feet",
     classes: ["warrior", "archer", "mage", "rogue", "cleric", "paladin"], minimumLevel: 2,
     modifiers: [{ kind: "flat", stat: "maxHp", amount: 20 }, { kind: "flat", stat: "physicalDefense", amount: 4 }],
     equipped: wearer === null ? null : { characterId: wearer, slot: "feet" },
@@ -81,6 +88,8 @@ function boots(id: string, wearer: string | null): EquipmentInstance {
 export interface MockState {
   account: Account;
   authenticated: boolean;
+  /** Corpos recebidos por `POST /auth/register`. */
+  registrations?: unknown[];
   characters: Character[];
   inventory: Inventory;
   activities: Activity[];
@@ -94,6 +103,12 @@ export interface MockState {
   trioLocation?: boolean;
   dungeonMinimumLevel?: number;
   arena?: { configuration: ArenaOverview["configuration"]; history: TrainingMatch[]; readyAt: number };
+  /** Profissões da conta; criado sob demanda com todos os personagens no nível 1. */
+  professions?: ProfessionsMock;
+  /** Ferreiro e Capital (M4.02); criado sob demanda. */
+  capital?: CapitalMock;
+  /** Mercado entre jogadores (M4.03); criado sob demanda. */
+  market?: MarketMock;
 }
 
 const potionDrop = (chanceBps: number) => ({ kind: "stack", itemId: "minor-health-potion", chanceBps, quantity: 1 }) as const;
@@ -234,7 +249,7 @@ export function populatedState(): MockState {
     activities: [],
     report: [],
     replay: null,
-    account: account.parse({ id: ids.account, email: "aventura@example.test", createdAt: "2026-11-28T12:00:00.000Z" }),
+    account: account.parse({ id: ids.account, email: "aventura@example.test", username: "Aventureiro_01", createdAt: "2026-11-28T12:00:00.000Z" }),
     authenticated: true,
     characters: characterList.parse([
       makeCharacter({
@@ -287,6 +302,8 @@ function json(route: Route, status: number, body?: unknown) {
  * os atributos derivados não são recalculados.
  */
 export async function mockApi(page: Page, state: MockState): Promise<MockState> {
+  // D-328: a conta recebe a arma inicial de cada classe uma única vez; recriar a classe deixa a mão principal vazia.
+  const starterGranted = new Set<Character["classId"]>(state.characters.map(({ classId }) => classId));
   if (state.authenticated) {
     await page.addInitScript((value) => localStorage.setItem("medieval-rpg.session", value), token);
   }
@@ -314,7 +331,14 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
       state.authenticated = true;
       return json(route, 200, session.parse({ accessToken: token, tokenType: "Bearer", expiresAt: "2026-11-29T12:00:00.000Z" }));
     }
-    if (method === "POST" && path === "/auth/register") return json(route, 201, state.account);
+    if (method === "POST" && path === "/auth/register") {
+      const body: unknown = request.postDataJSON();
+      state.registrations = [...(state.registrations ?? []), body];
+      const username = registerRequest.safeParse(body).data?.username.toLowerCase();
+      if (username === "admin") return json(route, 400, { statusCode: 400, message: "Este nome de usuário é reservado." });
+      if (username === "ocupado") return json(route, 409, { statusCode: 409, message: "Nome de usuário já em uso." });
+      return json(route, 201, state.account);
+    }
     if (!authorized) return json(route, 401, { statusCode: 401, message: "Sessão inválida." });
 
     if (method === "GET" && path === "/auth/me") return json(route, 200, state.account);
@@ -323,6 +347,52 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
       return route.fulfill({ status: 204 });
     }
     if (method === "GET" && path === "/characters") return json(route, 200, state.characters);
+
+    state.professions ??= emptyProfessionsMock();
+    const { professions } = state;
+    if (method === "GET" && path === "/professions") return json(route, 200, catalogFor(professions));
+    const progress = path.match(/^\/characters\/([^/]+)\/professions$/);
+    if (method === "GET" && progress) {
+      if (!state.characters.some(({ id }) => id === progress[1])) return json(route, 404, { statusCode: 404, message: "Personagem indisponível." });
+      return json(route, 200, progressFor(professions, progress[1] ?? ""));
+    }
+    const professionStart = method === "POST" ? path.match(/^\/professions\/(gathering|crafting)(\/quote)?$/) : null;
+    if (professionStart) {
+      const [, kind, quote] = professionStart;
+      if (quote === undefined && request.headers()["idempotency-key"] === undefined) {
+        return json(route, 400, { statusCode: 400, message: "Dados inválidos." });
+      }
+      const busy = (characterId: string) => state.activities.some((entry) => entry.characterId === characterId && entry.finishedAt === null);
+      const missing = (characterId: string) => !state.characters.some(({ id }) => id === characterId);
+      try {
+        if (kind === "gathering") {
+          const body = startGatheringRequest.parse(request.postDataJSON());
+          if (missing(body.characterId)) return json(route, 404, { statusCode: 404, message: "Personagem indisponível." });
+          const node = professionNodes.find(({ id }) => id === body.nodeId);
+          if (node === undefined) return json(route, 404, { statusCode: 404, message: "Nó de coleta indisponível." });
+          if (busy(body.characterId)) return json(route, 409, { statusCode: 409, message: "O personagem já tem uma atividade produtiva." });
+          if (characterLevel(professions, body.characterId, node.professionId) < node.minimumLevel) {
+            return json(route, 409, { statusCode: 409, message: "Nível profissional insuficiente para o nó de coleta." });
+          }
+          const started = gatheringActivity(body.characterId, node.id, 0, `019ad300-0000-7000-8000-${String(state.activities.length + 1).padStart(12, "0")}`);
+          state.activities = [...state.activities.filter(({ characterId }) => characterId !== body.characterId), started];
+          return json(route, 201, started);
+        }
+        const body = (quote === undefined ? startCraftingRequest : craftingQuoteRequest).parse(request.postDataJSON());
+        if (missing(body.characterId)) return json(route, 404, { statusCode: 404, message: "Personagem indisponível." });
+        const cotation = quoteFor(professions, state.inventory, body.characterId, body.queue);
+        if (quote !== undefined) return json(route, 200, cotation);
+        if (busy(body.characterId)) return json(route, 409, { statusCode: 409, message: "O personagem já tem uma atividade produtiva." });
+        if (!cotation.sufficient) return json(route, 409, { statusCode: 409, message: "Insumos ou ouro insuficientes para a fila." });
+        const started = craftingActivity(body.characterId, body.queue, 0, `019ad301-0000-7000-8000-${String(state.activities.length + 1).padStart(12, "0")}`);
+        state.inventory = reserveQueue(professions, state.inventory, started.id, cotation);
+        state.activities = [...state.activities.filter(({ characterId }) => characterId !== body.characterId), started];
+        return json(route, 201, started);
+      } catch (error) {
+        if (error instanceof RuleError) return json(route, error.status, { statusCode: error.status, message: error.message });
+        throw error;
+      }
+    }
 
     if (method === "GET" && path === "/activities/locations") {
       return json(route, 200, locationList.parse([
@@ -392,11 +462,23 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
         if (state.replay === null) return json(route, 404, { statusCode: 404, message: "Nenhum encontro concluído nesta atividade ainda." });
         return json(route, 200, { ...state.replay, activityId: current.id });
       }
+      if (method === "POST" && action === "/stop" && current.profession !== undefined) {
+        const settled = stopProfession(professions, state.inventory, current);
+        state.inventory = settled.inventory;
+        state.activities = state.activities.map((entry) => entry.id === current.id ? settled.activity : entry);
+        return json(route, 200, settled.activity);
+      }
       if (method === "POST" && action === "/stop") {
         const stopped: Activity = { ...current, stopMs: current.processedMs, finishedAt: new Date().toISOString(), endReason: "stopped" };
         state.activities = state.activities.map((entry) => entry.id === current.id
           ? { ...stopped, characterId: entry.characterId, result: entry.result } : entry);
         return json(route, 200, stopped);
+      }
+      if (method === "GET" && action === undefined && current.profession !== undefined) {
+        const settled = reconcileProfession(professions, state.inventory, current);
+        state.inventory = settled.inventory;
+        state.activities = state.activities.map((entry) => entry.id === current.id ? settled.activity : entry);
+        return json(route, 200, settled.activity);
       }
       if (method === "GET" && action === undefined) return json(route, 200, current);
     }
@@ -446,15 +528,33 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
         availablePoints: 0, stats: { strength: 8, intelligence: 8, vitality: 8, agility: 8, spirit: 8 }, secondary: {},
       });
       state.characters = [...state.characters, created].sort((a, b) => a.slot - b.slot);
-      const starter = weapon(created.id.replace(/01(\d\d)$/, "02$1"), starterWeapons[body.classId], body.classId, created.id);
-      state.inventory = { ...state.inventory, equipment: [...state.inventory.equipment, { ...starter, definitionVersion: "inventory-0.1.0-experimental.4" }] };
+      if (!starterGranted.has(body.classId)) {
+        starterGranted.add(body.classId);
+        const starter = weapon(created.id.replace(/01(\d\d)$/, "02$1"), starterWeapons[body.classId], body.classId, created.id);
+        state.inventory = { ...state.inventory, equipment: [...state.inventory.equipment, { ...starter, definitionVersion: "inventory-0.1.0-experimental.5" }] };
+      }
       return json(route, 201, characterDetail.parse({ ...created, builds: [] }));
     }
 
+    // Como a API (D-309): equipamento e atributos encerram expedições e dungeons, não coleta nem fabricação.
     const finishActivity = (characterId: string | undefined) => {
       state.activities = state.activities.map((entry) => entry.characterId === characterId && entry.finishedAt === null
+        && entry.profession === undefined && entry.kind !== "gathering" && entry.kind !== "crafting"
         ? { ...entry, stopMs: entry.processedMs, finishedAt: new Date().toISOString() } : entry);
     };
+
+    const capitalReply = handleCapital({
+      state, method, path, key: request.headers()["idempotency-key"], body: () => request.postDataJSON(), endCombat: finishActivity,
+    });
+    if (capitalReply !== null) {
+      // Aprimorar um item equipado muda os atributos do personagem: o mock apenas encerra a atividade (D-319).
+      return capitalReply.body === undefined ? route.fulfill({ status: capitalReply.status }) : json(route, capitalReply.status, capitalReply.body);
+    }
+
+    const marketReply = handleMarket({
+      state, method, path, search: url.searchParams, key: request.headers()["idempotency-key"], body: () => request.postDataJSON(),
+    });
+    if (marketReply !== null) return marketReply.body === undefined ? route.fulfill({ status: marketReply.status }) : json(route, marketReply.status, marketReply.body);
 
     const attributes = path.match(/^\/characters\/([^/]+)\/attributes$/);
     if (method === "PUT" && attributes) {
@@ -497,6 +597,15 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
 
     const character = path.match(/^\/characters\/([^/]+)$/);
     if (method === "DELETE" && character) {
+      // Excluir não corta um ciclo de coleta: com a coleta aberta a API recusa até o fechamento no instante agendado.
+      const gathering = state.activities.find((entry) => entry.characterId === character[1] && entry.finishedAt === null
+        && entry.profession?.kind === "gathering");
+      if (gathering !== undefined) {
+        const settled = reconcileProfession(professions, state.inventory, gathering);
+        if (settled.activity.finishedAt === null) return json(route, 409, { statusCode: 409, message: gatheringDismissalMessage });
+        state.inventory = settled.inventory;
+        state.activities = state.activities.map((entry) => entry.id === gathering.id ? settled.activity : entry);
+      }
       state.characters = state.characters.filter((entry) => entry.id !== character[1]);
       state.inventory = {
         ...state.inventory,

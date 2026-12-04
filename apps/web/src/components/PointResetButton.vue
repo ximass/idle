@@ -81,7 +81,7 @@ async function confirmReset(): Promise<void> {
   open.value = false;
   emit("completed");
   try {
-    if (current.affectsPve && activities.isActive(props.characterId)) await activities.sync();
+    if (current.affectsPve && activities.isCombatActive(props.characterId)) await activities.sync();
     else await Promise.all([roster.load(), inventory.load()]);
   } catch {
     refreshFailure.value = "Pontos redefinidos. Recarregue a página para atualizar os dados.";

@@ -2,7 +2,7 @@
 import type { LocationEncounter, TrioFormation } from "@medieval-rpg/contracts";
 import { computed, ref, useId, watch } from "vue";
 import { useRouter } from "vue-router";
-import { battlefieldHash, dungeonRoute } from "../activity";
+import { activityPlace, battlefieldHash, dungeonRoute, isProfessionActivity, runningLabel } from "../activity";
 import { describeError } from "../api/client";
 import ActivityStartForm from "../components/ActivityStartForm.vue";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
@@ -60,9 +60,9 @@ const members = computed(() => (roster.characters ?? []).map((character) => {
   const busy = activity?.finishedAt === null;
   const tooLow = character.level < (location.value?.minimumLevel ?? 1);
   let status = "Livre";
-  if (busy) status = `${isDungeon(activity.locationId) ? "Na dungeon" : "Em expedição"}: ${locationName(activity.locationId)}`;
+  if (busy) status = `${runningLabel(activity)}: ${activityPlace(activity)}`;
   else if (tooLow) status = `Requer nível ${location.value?.minimumLevel}`;
-  return { character, status, ready: !busy && !tooLow, restart: Boolean(activity?.finishedAt) };
+  return { character, status, ready: !busy && !tooLow, restart: Boolean(activity?.finishedAt) && !isProfessionActivity(activity) };
 }));
 const ready = computed(() => members.value.filter(({ ready: value }) => value));
 

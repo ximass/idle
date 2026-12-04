@@ -1,17 +1,22 @@
 import { createHash, randomBytes } from "node:crypto";
-import { ConflictException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { DatabaseService } from "../db/database.service.js";
 import { accounts, accountSessions } from "../db/schema.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { PresenceService } from "./presence.service.js";
+import { isReservedUsername } from "./reserved-usernames.js";
 
 interface Credentials {
   readonly email: string;
   readonly password: string;
 }
 
-const accountFields = { id: accounts.id, email: accounts.email, createdAt: accounts.createdAt };
+interface Registration extends Credentials {
+  readonly username: string;
+}
+
+const accountFields = { id: accounts.id, email: accounts.email, username: accounts.username, createdAt: accounts.createdAt };
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -24,12 +29,14 @@ export class AuthService {
     @Inject(PresenceService) private readonly presence: PresenceService,
   ) {}
 
-  async register({ email, password }: Credentials) {
+  async register({ email, username, password }: Registration) {
+    if (isReservedUsername(username)) throw new BadRequestException("Este nome de usuário é reservado.");
     const passwordHash = await hashPassword(password);
-    const [account] = await this.database.db.insert(accounts).values({ email, passwordHash })
-      .onConflictDoNothing({ target: accounts.email }).returning(accountFields);
-    if (account === undefined) throw new ConflictException("E-mail já cadastrado.");
-    return account;
+    const [account] = await this.database.db.insert(accounts).values({ email, username, passwordHash })
+      .onConflictDoNothing().returning(accountFields);
+    if (account !== undefined) return account;
+    const [existing] = await this.database.db.select({ id: accounts.id }).from(accounts).where(eq(accounts.email, email));
+    throw new ConflictException(existing === undefined ? "Nome de usuário já em uso." : "E-mail já cadastrado.");
   }
 
   async login({ email, password }: Credentials) {

@@ -5,6 +5,7 @@ test("salva o trio da arena, treina e reproduz o combate usando a API real", asy
   await page.goto("/");
   await page.getByRole("tab", { name: "Criar conta" }).click();
   await page.getByLabel("E-mail").fill(`arena-${randomUUID()}@example.test`);
+  await page.getByLabel("Nome de usuário").fill(`u${randomUUID().replaceAll("-", "").slice(0, 12)}`);
   await page.getByLabel("Senha", { exact: true }).fill("uma frase longa para testar a arena");
   await page.getByRole("button", { name: "Criar conta" }).last().click();
   await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();

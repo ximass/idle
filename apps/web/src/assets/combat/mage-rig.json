@@ -8,9 +8,12 @@
   "slots": [
     { "name": "weapon", "bone": "grip" },
     { "name": "body", "bone": "body", "attachment": "body" },
-    { "name": "off-hand", "bone": "body" },
+    { "name": "legs", "bone": "body" },
     { "name": "far-foot", "bone": "body" },
-    { "name": "near-foot", "bone": "body" }
+    { "name": "near-foot", "bone": "body" },
+    { "name": "chest", "bone": "body" },
+    { "name": "head", "bone": "body" },
+    { "name": "off-hand", "bone": "body" }
   ],
   "skins": [
     {
@@ -18,12 +21,30 @@
       "attachments": {
         "weapon": {
           "staff": { "x": 0.5, "y": 2, "width": 25, "height": 56 },
-          "runed-staff": { "x": 0.5, "y": 2, "width": 25, "height": 56 }
+          "runed-staff": { "x": 0.5, "y": 2, "width": 25, "height": 56 },
+          "emberheart-staff": { "x": 0.5, "y": 2, "width": 25, "height": 56 },
+          "pilgrim-staff": { "x": 0.5, "y": 2, "width": 25, "height": 56 },
+          "acolyte-mace": { "x": 7, "y": 8.5, "width": 30, "height": 35 },
+          "iron-mace": { "x": 7, "y": 8.5, "width": 30, "height": 35 }
         },
         "off-hand": { "enchanted-grimoire": { "x": -2.5, "y": 27.5, "width": 11, "height": 13 } },
         "body": { "body": { "x": 2.5, "y": 28, "width": 39, "height": 56 } },
-        "far-foot": { "far-boot": { "x": -12.5, "y": 5, "width": 9, "height": 10 } },
-        "near-foot": { "near-boot": { "x": 16.5, "y": 6, "width": 11, "height": 12 } }
+        "legs": {
+          "linen-trousers": { "x": 2.5, "y": 28, "width": 39, "height": 56 }
+        },
+        "chest": {
+          "linen-robe": { "x": 2.5, "y": 28, "width": 39, "height": 56 },
+          "arcane-robe": { "x": 2.5, "y": 28, "width": 39, "height": 56 },
+          "devout-vestments": { "x": 2.5, "y": 28, "width": 39, "height": 56 }
+        },
+        "head": {
+          "linen-hood": { "x": 2.5, "y": 28, "width": 39, "height": 56 },
+          "arcane-hat": { "x": 2.5, "y": 28, "width": 39, "height": 56 },
+          "devout-mitre": { "x": 2.5, "y": 28, "width": 39, "height": 56 },
+          "ancient-tusk-helm": { "x": 2.5, "y": 28, "width": 39, "height": 56 }
+        },
+        "far-foot": { "far-boot": { "x": -12.5, "y": 5, "width": 9, "height": 10 }, "linen-sandals-far": { "x": -12.5, "y": 5, "width": 9, "height": 10 } },
+        "near-foot": { "near-boot": { "x": 16.5, "y": 6, "width": 11, "height": 12 }, "linen-sandals": { "x": 16.5, "y": 6, "width": 11, "height": 12 } }
       }
     }
   ],

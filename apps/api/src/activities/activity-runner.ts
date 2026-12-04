@@ -1,5 +1,9 @@
-import type { LiveActivityScene, LocationEncounter, ReplayCast, ReplayCombatant, ReplayEvent } from "@medieval-rpg/contracts";
-import { equipmentRarities, type PveActivityCharacter, type PveParty, type VersionRef } from "@medieval-rpg/game-types";
+import type {
+  LiveActivityScene, LocationEncounter, ProfessionActivityInfo, ReplayCast, ReplayCombatant, ReplayEvent,
+} from "@medieval-rpg/contracts";
+import {
+  equipmentRarities, type PveActivityCharacter, type PveParty, type ProfessionContent, professionIds, type VersionRef,
+} from "@medieval-rpg/game-types";
 import { ServiceUnavailableException } from "@nestjs/common";
 import { z } from "zod";
 
@@ -54,7 +58,31 @@ const partyBatch = batchBase.extend({
   /** Runs de dungeon concluídas no lote. */
   clears: z.int().nonnegative().optional(),
 });
-const batchResult = z.union([soloBatch, partyBatch]);
+/**
+ * Lote de coleta ou fabricação: o ouro ganho é sempre zero; `loot` e `equipmentDrops` são os produtos, `consumed` os
+ * insumos das unidades concluídas e `profession` o que não cabe no modelo de combate. `reserved` é a reserva que o
+ * motor ainda considera comprometida; a liquidação a confere com a reserva persistida antes de aplicar o lote.
+ */
+const professionBatch = batchBase.extend({
+  profession: z.strictObject({
+    kind: z.enum(["gathering", "crafting"]),
+    cycles: z.int().nonnegative().optional(),
+    units: z.int().nonnegative().optional(),
+    completed: z.array(z.strictObject({ recipeId: z.string().min(1), units: z.int().positive() })),
+    /** XP ganha no lote por profissão; ausente quando nada foi ganho. */
+    progress: z.array(z.strictObject({ professionId: z.enum(professionIds), experience: quantity.positive(), levelBefore: level, level })),
+    goldConsumed: quantity,
+    reserved: z.strictObject({ stacks, gold: quantity }),
+  }),
+  endReason: z.enum(["completed", "time-limit"]).optional(),
+});
+const batchResult = z.union([soloBatch, partyBatch, professionBatch]);
+export type ProfessionBatchResult = z.infer<typeof professionBatch>;
+export type CombatBatchResult = Exclude<ActivityBatchResult, ProfessionBatchResult>;
+
+export function isProfessionBatch(batch: ActivityBatchResult): batch is ProfessionBatchResult {
+  return "profession" in batch;
+}
 
 export type ActivityBatchResult = z.infer<typeof batchResult>;
 
@@ -71,7 +99,8 @@ type BatchOutput<T extends z.input<typeof batchResult>> = ReadonlyArrays<Omit<T,
 };
 type SoloBatchOutput = BatchOutput<z.input<typeof soloBatch>>;
 type PartyBatchOutput = BatchOutput<z.input<typeof partyBatch>>;
-export type ActivityBatchOutput = SoloBatchOutput | PartyBatchOutput;
+type ProfessionBatchOutput = BatchOutput<z.input<typeof professionBatch>>;
+export type ActivityBatchOutput = SoloBatchOutput | PartyBatchOutput | ProfessionBatchOutput;
 export type ActivityCheckpoint = z.infer<typeof json>;
 
 /** Eventos públicos de um encontro reproduzido com trace. */
@@ -122,7 +151,33 @@ export interface PartyActivityRunner extends ActivityRunnerBase<PartyBatchOutput
   start(input: StartInput & { party: PveParty }): unknown;
 }
 
-export type ActivityRunner = SoloActivityRunner | PartyActivityRunner;
+/**
+ * O que o checkpoint informa da atividade de profissão. A reserva remanescente da fabricação vive nas tabelas de
+ * reserva, não no checkpoint, e o `ActivitiesService` a acrescenta ao projetar a atividade.
+ */
+export type ProfessionActivityDescription = ProfessionActivityInfo extends infer Info
+  ? Info extends { kind: "crafting" } ? Omit<Info, "reserved"> : Info : never;
+
+/**
+ * Coleta ou fabricação (M4.01): solo, com prazo fixo e sem combate. Não tem localidade de combate; as rotas de
+ * profissões iniciam a atividade com o conteúdo do executor e o `ActivitiesService` só a liquida.
+ */
+export interface ProfessionActivityRunner extends ActivityRunnerBase<ProfessionBatchOutput> {
+  readonly mode: "profession";
+  readonly profession: "gathering" | "crafting";
+  readonly content: ProfessionContent;
+  /** Projeção pública do checkpoint; lança se o checkpoint for inválido. */
+  describe(checkpoint: unknown): ProfessionActivityDescription;
+  /**
+   * Instante (ms desde o início) em que um pedido de parada feito em `requestedMs` encerra a atividade. Presente quando
+   * a atividade não admite corte imediato (coleta: o ciclo iniciado nunca é interrompido); ausente quando a parada é
+   * imediata (fabricação, D-306). Lança se o checkpoint for inválido.
+   */
+  stopAtMs?(checkpoint: unknown, requestedMs: number): number;
+}
+
+export type CombatActivityRunner = SoloActivityRunner | PartyActivityRunner;
+export type ActivityRunner = CombatActivityRunner | ProfessionActivityRunner;
 
 export function simulationFailure() {
   return new ServiceUnavailableException("Não foi possível processar a atividade. Tente novamente.");

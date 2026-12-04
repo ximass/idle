@@ -1,6 +1,6 @@
 # RPG Idle Medieval — Documento vivo do projeto
 
-> Versão 0.34.0 · 01/12/2026 · Entrada e tela da dungeon
+> Versão 0.40.0 · 03/12/2026 · Arma inicial concedida uma vez por classe
 >
 > Este documento centraliza as decisões do projeto. Deve ser atualizado ao longo das discussões, preservando a distinção entre decisões consolidadas, diretrizes propostas e questões em aberto.
 
@@ -821,6 +821,10 @@ Diferenciar famílias de armas por dano, velocidade e outras propriedades coeren
 
 Os modificadores aleatórios por instância continuam pendentes, assim como os itens Lendários, o sorteio no crafting e os intervalos por raridade.
 
+**D-311.** Mago e Clérigo compartilham os equipamentos: todo item que uma das duas classes pode equipar também serve à outra, em qualquer versão do catálogo, inclusive armas, mãos secundárias, armaduras e itens criados para uma só delas. A regra vale na elegibilidade e não muda as restrições de arma das habilidades (D-296): um Mago com maça não usa habilidades que exigem cajado. As demais classes seguem as restrições de cada item.
+
+**D-312.** Drops de equipamento não são filtrados pelas classes da conta nem do grupo. Itens de classes ausentes são recompensas válidas, destinadas a outros personagens, ao comércio ou à reciclagem quando houver.
+
 ### 11.3. Raridades, atributos e progressão horizontal
 
 - Atributos básicos pertencem à definição do equipamento; cada instância pode ter modificadores sorteados, com grupos de atributos elegíveis e intervalos definidos por item, tipo, raridade e patamar. Quantidade de modificadores e intervalos por raridade pendentes.
@@ -834,6 +838,16 @@ Os modificadores aleatórios por instância continuam pendentes, assim como os i
 Aprimoramentos avançam até +10 e falhas não reduzem o nível alcançado. Sugere-se que falhas consumam moedas e materiais, sem destruir o item, com probabilidades explícitas antes de cada tentativa. A tabela de chances, custos, atributos afetados, eventual garantia após falhas e tratamento de itens já aprimorados no comércio ainda não estão aprovados.
 
 Com probabilidade constante p em cada tentativa independente de uma etapa e sem proteção contra azar, o número esperado de tentativas para sucesso é 1/p; o custo esperado é custo por tentativa dividido por p. Exemplo ilustrativo, não balanceado: uma etapa com chance de 10% custa, em média, dez tentativas; após dez tentativas a chance de pelo menos um sucesso é aproximadamente 65,1%. Não confundir média com garantia. Avaliar custo esperado e dispersão, efeito sobre novos jogadores e comparação com aquisição de itens já aprimorados no mercado.
+
+**Decisões da M4.02 em 03/12/2026.** Os números citados são experimentais e serão calibrados na M4.07.
+
+- **D-313.** Cada tentativa de aprimoramento mira o nível seguinte e consome ouro e Pó de aprimoramento. A falha consome os insumos, mas preserva o item e o nível. A chance é fixa por nível-alvo, sem proteção contra azar, e chance e custo aparecem antes de cada tentativa. Tabela inicial, de +1 a +10: 100%, 85%, 70%, 55%, 45%, 35%, 25%, 18%, 12% e 8%.
+- **D-314.** Cada nível soma 4% aos modificadores base da definição, junto com o bônus de raridade e com o mesmo arredondamento do catálogo (+40% em +10). As armas iniciais ganham ataque base para que o aprimoramento tenha efeito.
+- **D-315.** O Pó de aprimoramento só vem da reciclagem; não é vendido por NPC nem dropa. Reciclar destrói a instância e devolve pó conforme a raridade e o patamar do item, mais 50% do pó gasto nas tentativas bem-sucedidas. A reciclagem não devolve ouro.
+- **D-316.** A reciclagem é manual, de um ou vários itens, ou por regras salvas pela conta. As regras são aplicadas só quando o jogador as executa, com prévia e confirmação; nada é reciclado sozinho. Itens equipados nunca são reciclados, e os aprimorados ficam de fora das regras por padrão.
+- **D-317.** A Capital tem três NPCs. O Ferreiro aprimora e recicla. O Mercador compra materiais e equipamentos por preço conservador e vende consumíveis e materiais básicos, mas nunca o pó. O Vendedor de receitas vende receitas exclusivas de NPC à conta; fabricar continua exigindo o nível do fabricante. Preços sem ciclo de lucro entre comprar do NPC, fabricar e revender.
+- **D-318.** Uma migração explícita leva todas as armas iniciais existentes para a versão do catálogo com ataque base.
+- **D-319.** Aprimorar item equipado é mudança de equipamento: encerra a expedição ou a dungeon do personagem, como equipar, e não encerra coleta nem crafting. Reciclar ou vender ao NPC exige o item desequipado.
 
 ### 11.5. Loot, crafting e proteção contra azar
 
@@ -972,6 +986,29 @@ Manter NestJS, TypeScript, PostgreSQL e monólito modular. PostgreSQL é a fonte
 | `economic_metrics` | Expansão futura para monitoramento analítico |
 
 Recomendar ledger econômico append-only, idempotência, locks ou controle de concorrência equivalente, integridade de propriedade, versionamento de receitas, sorteios autoritativos e testes de invariantes (sem saldo negativo, duplicação de itens ou consumo duplo). A auditoria básica é uma recomendação de integridade, não uma antecipação do sistema de monitoramento adiado.
+
+### 12.6A. Decisões da M4.01
+
+- **D-305.** A fila de crafting é fixa: o jogador define no início a lista ordenada de receitas e quantidades, com duração total de até 12 horas. Insumos e ouro de toda a fila são reservados no início. Para alterar a fila, é preciso cancelar a atividade e iniciar outra.
+- **D-306.** Os insumos e o ouro de uma unidade só são consumidos quando ela é concluída. No cancelamento ou na expiração, a unidade em andamento não gera produto e seus insumos voltam ao inventário, junto com os das unidades não iniciadas. Não há produto parcial.
+- **D-307.** Na M4.01, a conta conhece as receitas iniciais e aprende as demais quando qualquer personagem atinge o nível exigido na profissão. Fabricar exige que o próprio fabricante tenha o nível mínimo da receita. NPCs, loot e mercado como fontes de receitas seguem para as tarefas correspondentes.
+- **D-308.** O catálogo da M4.01 é mínimo e experimental. A raridade do equipamento fabricado é fixa na receita, sem modificadores aleatórios por instância até a M4.06 e a M4.07.
+- **D-309.** Coleta e crafting têm prazo fixo de 12 horas. A continuidade enquanto a conta está conectada (D-288) vale só para expedições. O ciclo ou a unidade que termina exatamente no prazo conta; o que terminaria depois não conta. Mudanças de equipamento, atributos ou habilidades não encerram coleta nem crafting. Produtos de uma fila não alimentam entradas seguintes da mesma fila.
+- **D-310.** Um ciclo de coleta iniciado não pode ser interrompido. Parar a coleta agenda o encerramento para o fim do ciclo em andamento, e o ciclo é entregue. Se esse fim passar do prazo de 12 horas, a atividade termina no prazo, e o ciclo não é concluído nem entregue. A exclusão do personagem aguarda o encerramento da coleta. O crafting segue D-306.
+
+### 12.6B. Decisões da M4.03
+
+Decisões de 03/12/2026. A taxa de 5% e as durações são parâmetros iniciais, calibráveis na M4.07.
+
+- **D-320.** O mercado entre jogadores aceita anúncios a preço fixo de qualquer item do inventário: materiais, consumíveis, fragmentos, Pó de aprimoramento e equipamentos, inclusive a arma inicial. Cosméticos (D-202) e receitas, que são conhecimento da conta e não itens, ficam fora. O pó continua nascendo só da reciclagem (D-315).
+- **D-321.** A taxa de mercado é de 5% do valor vendido, paga pelo vendedor e descontada do valor recebido. O percentual fica fixado no anúncio quando ele é criado, e uma mudança de taxa vale só para anúncios novos. O arredondamento é feito sobre o total acumulado do anúncio, para que dividir a compra não reduza a taxa. Não há taxa para anunciar.
+- **D-322.** O preço é por unidade, em ouro inteiro, no mínimo 1. Materiais e demais itens empilháveis podem ser comprados em parte, até a quantidade restante. Equipamento é sempre uma unidade. O anúncio não pode ser editado: para mudar preço ou quantidade, é preciso cancelar e anunciar de novo.
+- **D-323.** O vendedor escolhe a duração de 1, 3 ou 7 dias. Depois de expirado, o anúncio não pode ser comprado, e os itens ficam em custódia até o vendedor recolhê-los manualmente. Para anunciar de novo o mesmo item empilhável, é preciso recolher antes o anúncio expirado.
+- **D-324.** Não há limite de anúncios por conta nem teto de preço. Cada conta tem no máximo um anúncio ativo ou expirado não recolhido por item empilhável. Equipamentos têm um anúncio por instância.
+- **D-325.** O anúncio mostra o username da conta vendedora. A conta não pode comprar o próprio anúncio. Medidas contra múltiplas contas e manipulação de preços ficam restritas, no MVP, ao registro auditável das operações.
+- **D-326.** Anunciar exige o item desequipado. O item anunciado fica em custódia do mercado: sai do inventário da conta e não pode ser equipado, aprimorado, reciclado, vendido ao NPC nem usado em atividades. O cancelamento e o recolhimento devolvem exatamente o restante. A compra transfere o item ao comprador e credita o vendedor na mesma transação.
+- **D-327.** A conta tem um username obrigatório desde a criação, público e não alterável. Tem de 3 a 16 caracteres ASCII (letras, dígitos e `_`), é único sem distinção de maiúsculas e minúsculas e preserva a grafia original na exibição. Nomes reservados, como `admin`, `suporte`, `sistema`, `moderador` e os nomes dos NPCs, são recusados. O e-mail nunca aparece em respostas públicas. Como o banco da Alpha será zerado, não há migração de contas sem username.
+- **D-328.** A conta recebe a arma inicial de cada classe uma única vez. Recriar um personagem de uma classe que já recebeu a arma não concede outra, e a arma existente não é equipada automaticamente. Sem arma equipada, o ataque básico usa o perfil da arma inicial da classe (D-294). A regra fecha a criação ilimitada de itens por criar e excluir personagens, que o mercado e o Mercador transformariam em ouro.
 
 ### 12.7. Questões abertas
 
@@ -2026,6 +2063,30 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-302 | 30/11/2026 | Adota a folha de referência de fantasia heroica para os sprites de personagens e monstros. Complementa D-051. | Consolidada |
 | D-303 | 01/12/2026 | Ranking contínuo da arena por Elo da conta, com posições compartilhadas e cinco desafios concluídos para qualificação. Divisões concedem títulos e emblemas permanentes conforme a seção 14D.3. Complementa D-240 e D-241. | Consolidada |
 | D-304 | 01/12/2026 | Dungeons começam com HP e MP máximos para todo o trio, sem descanso inicial ou consumo de poções. O detalhe da dungeon tem tela própria, dedicada ao trio. Atualiza a entrada prevista em D-300. | Consolidada |
+| D-305 | 01/12/2026 | Fila de crafting fixa no início, até 12 h, com reserva de todos os insumos e do ouro. | Consolidada |
+| D-306 | 01/12/2026 | Crafting consome insumos na conclusão da unidade; cancelamento e expiração devolvem a unidade em andamento e as não iniciadas. | Consolidada |
+| D-307 | 01/12/2026 | Receitas iniciais da conta e desbloqueio pelo nível profissional de qualquer personagem; fabricação exige o nível do fabricante. | Consolidada |
+| D-308 | 01/12/2026 | Catálogo mínimo da M4.01 com raridade fixa pela receita, sem modificadores aleatórios. | Consolidada |
+| D-309 | 01/12/2026 | Coleta e crafting com prazo fixo de 12 h; conta o que termina no prazo; mudanças de build não os encerram; intermediários não alimentam a mesma fila. | Consolidada |
+| D-310 | 01/12/2026 | Ciclo de coleta iniciado não é interrompido: a parada encerra ao fim do ciclo, que é entregue; exclusão aguarda o encerramento. | Consolidada |
+| D-311 | 01/12/2026 | Mago e Clérigo compartilham todos os equipamentos, em qualquer versão do catálogo; as restrições de arma das habilidades continuam valendo. | Consolidada |
+| D-312 | 01/12/2026 | Drops de equipamento não são filtrados pelas classes da conta ou do grupo; itens de outras classes são recompensas válidas. | Consolidada |
+| D-313 | 03/12/2026 | Aprimoramento consome ouro e Pó de aprimoramento; a falha preserva item e nível; chance fixa por nível-alvo, sem proteção contra azar. | Consolidada |
+| D-314 | 03/12/2026 | Cada nível de aprimoramento soma 4% aos modificadores base, junto com a raridade; armas iniciais ganham ataque base. | Consolidada |
+| D-315 | 03/12/2026 | Pó só pela reciclagem; reciclar destrói o item e devolve pó por raridade e patamar, mais 50% do pó dos sucessos. | Consolidada |
+| D-316 | 03/12/2026 | Reciclagem manual ou por regras salvas, aplicadas só sob demanda com prévia e confirmação. | Consolidada |
+| D-317 | 03/12/2026 | NPCs da Capital: Ferreiro, Mercador (compra e vende básicos, nunca o pó) e Vendedor de receitas exclusivas. | Consolidada |
+| D-318 | 03/12/2026 | Migração explícita das armas iniciais para a versão do catálogo com ataque base. | Consolidada |
+| D-319 | 03/12/2026 | Aprimorar item equipado encerra expedição ou dungeon como equipar; reciclar e vender exigem item desequipado. | Consolidada |
+| D-320 | 03/12/2026 | Mercado a preço fixo de qualquer item do inventário, inclusive pó e fragmentos; cosméticos e receitas fora. | Consolidada |
+| D-321 | 03/12/2026 | Taxa de 5% paga pelo vendedor, fixada no anúncio e arredondada sobre o total acumulado; sem taxa para anunciar. | Consolidada |
+| D-322 | 03/12/2026 | Preço por unidade; compra parcial de empilháveis; equipamento unitário; anúncio não editável. | Consolidada |
+| D-323 | 03/12/2026 | Duração de 1, 3 ou 7 dias; expirado fica em custódia até recolhimento manual. | Consolidada |
+| D-324 | 03/12/2026 | Sem limite de anúncios ou teto de preço; um anúncio por item empilhável por conta. | Consolidada |
+| D-325 | 03/12/2026 | Anúncio mostra o username do vendedor; compra do próprio anúncio proibida. | Consolidada |
+| D-326 | 03/12/2026 | Anunciar exige item desequipado; item anunciado em custódia, fora de qualquer uso. | Consolidada |
+| D-327 | 03/12/2026 | Username obrigatório na criação da conta, público, único e não alterável. | Consolidada |
+| D-328 | 03/12/2026 | Arma inicial concedida uma vez por classe por conta; recriar a classe não concede outra. | Consolidada |
 
 ## 18. Histórico de versões
 
@@ -2070,6 +2131,12 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | 0.32.0 | 30/11/2026 | D-302 define a direção de arte dos combatentes. |
 | 0.33.0 | 01/12/2026 | D-303 define qualificação, empates, divisões e cosméticos permanentes do ranking contínuo da arena. |
 | 0.34.0 | 01/12/2026 | D-304 restaura HP e MP na entrada da dungeon e separa seu detalhe da tela de expedição. |
+| 0.35.0 | 01/12/2026 | D-305 a D-308 definem fila, consumo, receitas e catálogo do crafting na M4.01. |
+| 0.36.0 | 01/12/2026 | D-309 e D-310 definem prazo, efeitos de mudanças de build e encerramento da coleta. |
+| 0.37.0 | 01/12/2026 | D-311 faz Mago e Clérigo compartilharem equipamentos. D-312 mantém drops de equipamento sem filtro por classe. |
+| 0.38.0 | 03/12/2026 | D-313 a D-319 definem aprimoramento, reciclagem, NPCs da Capital e a migração das armas iniciais na M4.02. |
+| 0.39.0 | 03/12/2026 | D-320 a D-327 definem o mercado entre jogadores da M4.03 e o username da conta. |
+| 0.40.0 | 03/12/2026 | D-328 concede a arma inicial uma vez por classe por conta. |
 
 ## 19. Manutenção deste documento
 

@@ -5,6 +5,7 @@ import { experienceForLevel } from "@medieval-rpg/game-engine";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
+import { loginCredentials, uniqueUsername } from "./username.js";
 import { greenFieldsRunner } from "../src/activities/pve-runner.js";
 import { createApp } from "../src/app.js";
 import { trainingHistoryLimit, trainingIntervalMs } from "../src/arena/arena.service.js";
@@ -28,10 +29,10 @@ function api() {
 
 async function newAccount() {
   const remoteAddress = `127.0.1.${authAddress++}`;
-  const payload = { email: `${randomUUID()}@example.test`, password: randomBytes(18).toString("base64url") };
+  const payload = { email: `${randomUUID()}@example.test`, username: uniqueUsername(), password: randomBytes(18).toString("base64url") };
   const register = await api().inject({ method: "POST", url: "/auth/register", payload, remoteAddress });
   expect(register.statusCode).toBe(201);
-  const login = await api().inject({ method: "POST", url: "/auth/login", payload, remoteAddress });
+  const login = await api().inject({ method: "POST", url: "/auth/login", payload: loginCredentials(payload), remoteAddress });
   const { accessToken } = z.object({ accessToken: z.string() }).parse(login.json());
   return { id: idSchema.parse(register.json()).id, headers: { authorization: `Bearer ${accessToken}` } };
 }
@@ -163,7 +164,7 @@ test("treino usa snapshots reais com HP e MP cheios, sem alterar PvE, recursos, 
   const result = await train(owner);
   expect(result.statusCode).toBe(201);
   const match = trainingMatch.parse(result.json());
-  expect(match).toMatchObject({ opponent, formation, rulesVersion: "pvp-training-0.1.0-experimental.2" });
+  expect(match).toMatchObject({ opponent, formation, rulesVersion: "pvp-training-0.1.0-experimental.3" });
 
   const input = await storedInput(match.id);
   expect(input.attackers.map(({ id, position }) => [position, id])).toEqual([

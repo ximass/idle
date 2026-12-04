@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { dungeonRoute } from "../activity";
+import { dungeonRoute, isProfessionActivity } from "../activity";
 import ActivityPanel from "../components/ActivityPanel.vue";
 import CharacterOverview from "../components/CharacterOverview.vue";
 import PixelIcon from "../components/PixelIcon.vue";
@@ -21,13 +21,19 @@ const dungeon = computed(() => current.value && isDungeon(current.value.location
 watch(dungeon, (entry) => {
   if (entry && route.name === "expedition") void router.replace(dungeonRoute(entry.id, route.hash));
 }, { immediate: true });
+
+// Coleta e fabricação pertencem às profissões; o retorno leva à gestão delas.
+const profession = computed(() => isProfessionActivity(current.value));
 </script>
 
 <template>
   <div class="mx-auto max-w-3xl">
-    <RouterLink :to="{ name: 'expeditions' }" class="inline-flex min-h-11 items-center gap-1 font-bold text-ash hover:text-bone">
+    <RouterLink
+      :to="profession ? { name: 'professions', query: { personagem: props.id } } : { name: 'expeditions' }"
+      class="inline-flex min-h-11 items-center gap-1 font-bold text-ash hover:text-bone"
+    >
       <PixelIcon name="back" />
-      Expedições
+      {{ profession ? "Profissões" : "Expedições" }}
     </RouterLink>
 
     <p v-if="roster.characters === null" role="status" class="mt-4 text-ash">Carregando o personagem…</p>

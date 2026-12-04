@@ -55,7 +55,7 @@ async function setItem(equipmentId: string | null): Promise<void> {
 <template>
   <AdaptiveDialog v-model:open="open" :title="title">
     <div v-if="props.slotId" class="grid gap-6">
-      <p v-if="activities.isActive(props.character.id)" class="border-l-2 border-gold pl-3 text-sm">
+      <p v-if="activities.isCombatActive(props.character.id)" class="border-l-2 border-gold pl-3 text-sm">
       Trocar o equipamento encerra a atividade em andamento. As recompensas dos encontros concluídos são mantidas.
       </p>
       <section aria-labelledby="slot-current">

@@ -73,7 +73,7 @@ export const useSessionStore = defineStore("session", () => {
 
   async function register(credentials: RegisterRequest): Promise<void> {
     await request("/auth/register", accountSchema, { method: "POST", body: credentials });
-    await login(credentials);
+    await login({ email: credentials.email, password: credentials.password });
   }
 
   async function logout(): Promise<void> {

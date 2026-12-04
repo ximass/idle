@@ -3,12 +3,16 @@
  * um relógio com deslocamento controlado por `POST /test/clock`. Nunca é carregado por `src/main.ts`.
  */
 import {
-  expeditionActivityRules, fangDenGear, greenFields, mvpDungeonEntryRules, mvpGearContent, mvpGearRules, verticalSliceContent,
+  classGearContent, classGearDungeonRules, classGearRules, expeditionActivityRules, fangDenClassGear, greenFields, verticalSliceContent,
   verticalSliceRules,
 } from "@medieval-rpg/game-content";
 import {
   createPartyRunner, createPveRunner, greenFieldsExpeditionRunner, greenFieldsGearRunner, greenFieldsMvpAlphaRunner, greenFieldsMvpCombatRunner, greenFieldsPartyRunner, greenFieldsRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsSoloRunner,
+  greenFieldsClassGearRunner,
 } from "../dist/activities/pve-runner.js";
+import {
+  classGearCraftingRunner, classGearGatheringRunner, craftingRunner, gatheringRunner, npcCraftingRunner, npcGatheringRunner,
+} from "../dist/activities/profession-runner.js";
 import { createApp } from "../dist/app.js";
 import { readApiPort, readDatabaseUrl } from "../dist/config.js";
 
@@ -38,12 +42,12 @@ const bootsRunner = createPveRunner({
 // Dungeon de teste: aceita recrutas de nível 1 com monstros enfraquecidos. Registrada por último, atende `fang-den`.
 const dungeonMonsters = new Set(["den-wolf", "bristleback-boar", "ancient-tusk"]);
 const testDungeonRunner = createPartyRunner({
-  rules: { ...mvpDungeonEntryRules, version: "pve-dungeon-0.1.0-test.6" },
-  location: { ...fangDenGear, minimumLevel: 1 },
-  combatRules: mvpGearRules,
+  rules: { ...classGearDungeonRules, version: "pve-dungeon-0.1.0-test.7" },
+  location: { ...fangDenClassGear, minimumLevel: 1 },
+  combatRules: classGearRules,
   content: {
-    ...mvpGearContent,
-    monsters: mvpGearContent.monsters.map((monster) => !dungeonMonsters.has(monster.id) ? monster : {
+    ...classGearContent,
+    monsters: classGearContent.monsters.map((monster) => !dungeonMonsters.has(monster.id) ? monster : {
       ...monster,
       secondaryStats: { ...monster.secondaryStats, physicalAttack: 1, physicalDefense: 0, maxHp: 40 },
     }),
@@ -51,7 +55,7 @@ const testDungeonRunner = createPartyRunner({
 });
 
 const app = await createApp(databaseUrl, {
-  runners: [greenFieldsRunner, greenFieldsExpeditionRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsMvpCombatRunner, greenFieldsMvpAlphaRunner, greenFieldsPartyRunner, greenFieldsGearRunner, greenFieldsSoloRunner, bootsRunner, testDungeonRunner],
+  runners: [greenFieldsRunner, greenFieldsExpeditionRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsMvpCombatRunner, greenFieldsMvpAlphaRunner, greenFieldsPartyRunner, greenFieldsGearRunner, greenFieldsSoloRunner, greenFieldsClassGearRunner, bootsRunner, testDungeonRunner, gatheringRunner, craftingRunner, classGearGatheringRunner, classGearCraftingRunner, npcGatheringRunner, npcCraftingRunner],
   now: () => Date.now() + offsetMs,
 });
 const fastify = app.getHttpAdapter().getInstance();

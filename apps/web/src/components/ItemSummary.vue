@@ -3,9 +3,11 @@ import { classId, type EquipmentInstance } from "@medieval-rpg/contracts";
 import { computed } from "vue";
 import { classPresentation, itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
 import { formatModifier } from "../format";
+import EnhancementTag from "./EnhancementTag.vue";
 import PixelIcon from "./PixelIcon.vue";
 
-type ItemDetails = Pick<EquipmentInstance, "definitionId" | "rarity" | "slot" | "classes" | "minimumLevel" | "modifiers">;
+type ItemDetails = Pick<EquipmentInstance, "definitionId" | "rarity" | "slot" | "classes" | "minimumLevel" | "modifiers">
+  & Partial<Pick<EquipmentInstance, "enhancementLevel">>;
 const props = defineProps<{ item: ItemDetails; hideName?: boolean }>();
 const presentation = computed(() => itemPresentation(props.item.definitionId));
 const rarity = computed(() => rarityPresentation[props.item.rarity]);
@@ -21,7 +23,9 @@ const classes = computed(() => {
       <PixelIcon :name="presentation.icon" />
     </span>
     <div class="min-w-0 flex-1">
-      <p v-if="!props.hideName" class="font-bold text-parchment">{{ presentation.name }}</p>
+      <p v-if="!props.hideName" class="font-bold text-parchment wrap-anywhere">
+        {{ presentation.name }} <EnhancementTag :level="props.item.enhancementLevel ?? 0" />
+      </p>
       <p class="text-sm font-bold" :class="rarity.className">{{ rarity.name }}</p>
       <p class="text-sm text-ash">{{ slotPresentation[props.item.slot].name }}, nível {{ props.item.minimumLevel }}+</p>
       <p class="text-sm text-ash">{{ classes }}</p>

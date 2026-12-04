@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { loginRequest, passwordLength, registerRequest } from "@medieval-rpg/contracts";
+import { loginRequest, passwordLength, registerRequest, usernameLength } from "@medieval-rpg/contracts";
 import { computed, ref, useId } from "vue";
 import { useRouter } from "vue-router";
 import { describeError } from "../api/client";
@@ -13,21 +13,28 @@ const router = useRouter();
 
 const mode = ref<Mode>("login");
 const email = ref("");
+const username = ref("");
 const password = ref("");
 const showPassword = ref(false);
 const submitted = ref(false);
 const pending = ref(false);
 const failure = ref<string | null>(null);
 const emailId = useId();
+const usernameId = useId();
+const usernameHelpId = useId();
 const passwordId = useId();
 const passwordHelpId = useId();
 
 const schema = computed(() => (mode.value === "login" ? loginRequest : registerRequest));
 const issues = computed(() => {
-  const result = schema.value.safeParse({ email: email.value, password: password.value });
+  const input = mode.value === "login"
+    ? { email: email.value, password: password.value }
+    : { email: email.value, password: password.value, username: username.value };
+  const result = schema.value.safeParse(input);
   const paths = new Set(result.success ? [] : result.error.issues.map((issue) => String(issue.path[0])));
-  return { email: paths.has("email"), password: paths.has("password") };
+  return { email: paths.has("email"), password: paths.has("password"), username: paths.has("username") };
 });
+const usernameHelp = `De ${usernameLength.min} a ${usernameLength.max} caracteres: letras, números e _. É público e não pode ser alterado depois.`;
 const passwordHelp = computed(() => {
   if (mode.value === "login") return issues.value.password && submitted.value ? "Informe sua senha." : null;
   return `De ${passwordLength.min} a ${passwordLength.max} caracteres. Uma frase longa é mais fácil de lembrar.`;
@@ -42,12 +49,12 @@ function switchMode(next: Mode): void {
 async function submit(): Promise<void> {
   submitted.value = true;
   failure.value = null;
-  if (issues.value.email || issues.value.password) return;
+  if (issues.value.email || issues.value.password || issues.value.username) return;
   pending.value = true;
   try {
     const credentials = { email: email.value, password: password.value };
     if (mode.value === "login") await session.login(credentials);
-    else await session.register(credentials);
+    else await session.register({ ...credentials, username: username.value });
     password.value = "";
     await router.replace({ name: "home" });
   } catch (error) {
@@ -109,6 +116,28 @@ async function submit(): Promise<void> {
               :aria-invalid="submitted && issues.email"
             >
             <p v-if="submitted && issues.email" class="mt-1 text-sm text-ember">Informe um e-mail válido.</p>
+          </div>
+
+          <div v-if="mode === 'register'">
+            <label :for="usernameId" class="mb-1.5 block font-bold">Nome de usuário</label>
+            <input
+              :id="usernameId"
+              v-model="username"
+              class="field"
+              type="text"
+              autocomplete="username"
+              autocapitalize="off"
+              spellcheck="false"
+              :aria-invalid="submitted && issues.username"
+              :aria-describedby="usernameHelpId"
+            >
+            <p
+              :id="usernameHelpId"
+              class="mt-1 text-sm"
+              :class="submitted && issues.username ? 'text-ember' : 'text-ash'"
+            >
+              {{ usernameHelp }}
+            </p>
           </div>
 
           <div>

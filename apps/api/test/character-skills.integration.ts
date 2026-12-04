@@ -21,6 +21,7 @@ import {
   greenFieldsSkillExpeditionRunner,
   greenFieldsSoloReferenceRunner,
 } from "../src/activities/pve-runner.js";
+import { loginCredentials, uniqueUsername } from "./username.js";
 import { createApp } from "../src/app.js";
 import { migrateTestDatabase, testDatabaseUrl } from "./postgres.js";
 
@@ -68,12 +69,13 @@ async function newCharacter(level = 1, classId: ClassId = "mage") {
   const remoteAddress = `127.0.0.${authAddress++}`;
   const credentials = {
     email: `${randomUUID()}@example.test`,
+    username: uniqueUsername(),
     password: randomBytes(18).toString("base64url"),
   };
   expect(
     (await app.inject({ method: "POST", url: "/auth/register", payload: credentials, remoteAddress })).statusCode,
   ).toBe(201);
-  const login = await app.inject({ method: "POST", url: "/auth/login", payload: credentials, remoteAddress });
+  const login = await app.inject({ method: "POST", url: "/auth/login", payload: loginCredentials(credentials), remoteAddress });
   const { accessToken } = session.parse(login.json());
   const headers = { authorization: `Bearer ${accessToken}` };
   const created = await app.inject({

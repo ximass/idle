@@ -1,9 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { combatPosition, equipmentAppearance, offlineActivityLimitMs, type ReplayCombatant, type TrioFormation } from "@medieval-rpg/contracts";
+import {
+  type ActivityKind, combatPosition, equipmentAppearance, offlineActivityLimitMs, type ReplayCombatant, type TrioFormation,
+} from "@medieval-rpg/contracts";
 import { rankSkillLoadout } from "@medieval-rpg/game-engine";
 import type { PveActivityCharacter, PvePartyCharacter } from "@medieval-rpg/game-types";
 import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
-import { and, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { readPresenceEnd } from "../auth/presence.service.js";
 import { activeCharacter } from "../characters/active-character.js";
@@ -11,14 +13,20 @@ import { readBuild, readLearnedSkills, readLoadout } from "../characters/charact
 import { allocatedPoints, readCombatProfile } from "../characters/combat-profile.js";
 import type { DatabaseService, DatabaseTransaction } from "../db/database.service.js";
 import {
-  accounts, activities, activityParticipants, activitySettlements, characterResources, characters, economyOperations,
+  accounts, activities, activityGoldReservations, activityParticipants, activitySettlements, characterResources, characters, economyOperations,
   equipmentInstances, inventoryMovements, inventoryReservations,
 } from "../db/schema.js";
 import { applyAssetChanges } from "../economy/asset-changes.js";
 import { claimEconomyOperation, lockEconomyAccount } from "../economy/economy-operation.js";
 import { forCharacter, ResultAccumulator, type SettlementSummary, settledEquipmentSchema, settlementSummary } from "./activity-results.js";
-import { type ActivityRunner, advanceRunner, replayRunner, simulationFailure, startRunner } from "./activity-runner.js";
-import { type ActivityRow, type ActivityState, readParticipants, readReservations, settleBatch } from "./activity-settlement.js";
+import {
+  type ActivityRunner, advanceRunner, type CombatActivityRunner, isProfessionBatch, type ProfessionActivityDescription, type ProfessionActivityRunner,
+  replayRunner, simulationFailure, startRunner,
+} from "./activity-runner.js";
+import {
+  type ActivityRow, type ActivityState, readGoldReservation, readParticipants, readReservations, settleBatch,
+} from "./activity-settlement.js";
+import { settleProfessionBatch } from "./profession-settlement.js";
 
 const batchDurationMs = 15 * 60_000;
 const conflictLimit = 8;
@@ -67,16 +75,34 @@ export interface ActivityRuntime {
   readonly now?: () => number;
 }
 
+/** `stop` pede a parada antes de reconciliar; sem ele, a atividade já tem o encerramento devido e só precisa ser liquidada. */
 class ActiveParticipation extends Error {
-  constructor(readonly activityId: string) { super("Atividade produtiva em andamento."); }
+  constructor(readonly activityId: string, readonly stop = true) { super("Atividade produtiva em andamento."); }
 }
 
 
-function findParticipation(tx: DatabaseTransaction, accountId: string, characterId: string) {
-  return tx.select({ activityId: activityParticipants.activityId }).from(activityParticipants).where(and(
-    eq(activityParticipants.accountId, accountId), eq(activityParticipants.characterId, characterId),
-    isNull(activityParticipants.releasedAt),
-  ));
+/** Participação aberta do personagem em uma atividade produtiva, com o executor que a liquida. */
+export function findParticipation(tx: DatabaseTransaction, accountId: string, characterId: string) {
+  return tx.select({
+    activityId: activityParticipants.activityId, runnerId: activities.runnerId, startedAt: activities.startedAt,
+    expiresAt: activities.expiresAt, stopMs: activities.stopMs,
+  }).from(activityParticipants)
+    .innerJoin(activities, eq(activities.id, activityParticipants.activityId)).where(and(
+      eq(activityParticipants.accountId, accountId), eq(activityParticipants.characterId, characterId),
+      isNull(activityParticipants.releasedAt),
+    ));
+}
+
+/** Quem pede a parada de uma participação aberta: mudanças de combate ignoram as atividades de profissão. */
+export type InactiveScope = "combat" | "any";
+
+/** Informação pública da atividade de profissão; um checkpoint ilegível não derruba a listagem. */
+function describeProfession(runner: ProfessionActivityRunner, checkpoint: unknown): ProfessionActivityDescription | undefined {
+  try {
+    return runner.describe(checkpoint);
+  } catch {
+    return undefined;
+  }
 }
 
 function readActivity(tx: DatabaseTransaction, accountId: string, id: string) {
@@ -108,32 +134,68 @@ async function readStartProfile(tx: DatabaseTransaction, character: typeof chara
   return { profile, equipmentAppearance };
 }
 
-function activityExpiry(row: ActivityRow, presenceEnd: Date | null, now: number): Date | null {
+type ActivityTiming = Pick<ActivityRow, "startedAt" | "expiresAt" | "stopMs">;
+
+function activityExpiry(row: ActivityTiming, presenceEnd: Date | null, now: number): Date | null {
   if (row.expiresAt !== null) return row.expiresAt;
   const lastEnd = presenceEnd?.getTime() ?? row.startedAt.getTime();
   if (lastEnd > now) return null;
   return new Date(Math.max(row.startedAt.getTime(), lastEnd) + offlineActivityLimitMs);
 }
 
+/** Instante relativo em que a atividade fecha: a parada pedida ou o prazo; `null` enquanto nenhum dos dois existe. */
+function activityCutoff(row: ActivityTiming, expiry: Date | null): number | null {
+  return row.stopMs ?? (expiry === null ? null : expiry.getTime() - row.startedAt.getTime());
+}
+
+/** Executor cuja parada é agendada para depois do pedido (coleta: fim do ciclo em andamento, D-310). */
+function defersStop(runner: ActivityRunner | undefined): boolean {
+  return runner?.mode === "profession" && runner.stopAtMs !== undefined;
+}
+
 export class ActivitiesService {
-  private readonly now: () => number;
+  readonly now: () => number;
   private readonly runners = new Map<string, ActivityRunner>();
-  private readonly locations = new Map<string, ActivityRunner>();
+  private readonly locations = new Map<string, CombatActivityRunner>();
+  private readonly professions = new Map<ProfessionActivityRunner["profession"], ProfessionActivityRunner>();
 
   constructor(private readonly database: DatabaseService, runtime: ActivityRuntime) {
     this.now = runtime.now ?? Date.now;
     for (const runner of runtime.runners) {
       if (this.runners.has(runner.id)) throw new Error("Executor de atividade já registrado.");
       this.runners.set(runner.id, runner);
-      if (runner.locationId !== undefined && !runner.retired) this.locations.set(runner.locationId, runner);
+      // O último executor registrado de cada tipo inicia as novas atividades de profissão.
+      if (runner.mode === "profession") this.professions.set(runner.profession, runner);
+      else if (runner.locationId !== undefined && !runner.retired) this.locations.set(runner.locationId, runner);
     }
   }
 
+  /** Executor que inicia as novas coletas ou filas de fabricação; ausente quando nenhum foi registrado. */
+  professionRunner(profession: ProfessionActivityRunner["profession"]): ProfessionActivityRunner | undefined {
+    return this.professions.get(profession);
+  }
+
+  private kindOf(runner: ActivityRunner | undefined): ActivityKind | undefined {
+    if (runner === undefined) return undefined;
+    return runner.mode === "profession" ? runner.profession : runner.mode === "trio" ? "dungeon" : "expedition";
+  }
+
   private project(
-    { id, runnerId, startedAt, expiresAt, processedMs, stopMs, finishedAt, endReason }: ActivityRow, characterId: string,
+    { id, runnerId, startedAt, expiresAt, processedMs, stopMs, finishedAt, endReason, checkpoint }: ActivityRow, characterId: string,
   ) {
-    const locationId = this.runners.get(runnerId)?.locationId ?? null;
-    return { id, characterId, runnerId, locationId, startedAt, expiresAt, processedMs, stopMs, finishedAt, endReason };
+    const runner = this.runners.get(runnerId);
+    const locationId = runner?.locationId ?? null;
+    const kind = this.kindOf(runner);
+    const profession = runner?.mode === "profession" ? describeProfession(runner, checkpoint) : undefined;
+    return {
+      id, characterId, runnerId, ...(kind === undefined ? {} : { kind }), locationId, startedAt, expiresAt, processedMs, stopMs, finishedAt, endReason,
+      ...(profession === undefined ? {} : { profession }),
+    };
+  }
+
+  /** Projeção pública de uma atividade recém-iniciada ou repetida, com o resultado das liquidações. */
+  present(row: ActivityRow, characterId: string) {
+    return this.withResult(this.project(row, characterId));
   }
 
   /** Localidades com executor registrado e seus requisitos públicos. */
@@ -145,16 +207,43 @@ export class ActivitiesService {
     }));
   }
 
-  private async withResults<T extends { id: string; characterId: string }>(projections: readonly T[]) {
+  /**
+   * Reserva remanescente de cada fabricação, lida das tabelas de reserva: o que ainda está comprometido e voltará à
+   * conta no encerramento. Atividades encerradas, e ouro sem reserva, aparecem zerados.
+   */
+  private async readCraftingReservations(projections: readonly { id: string; profession?: ProfessionActivityDescription }[]) {
+    const ids = projections.filter(({ profession }) => profession?.kind === "crafting").map(({ id }) => id);
+    const reservations = new Map<string, { stacks: { itemId: string; quantity: string }[]; gold: string }>(
+      ids.map((id) => [id, { stacks: [], gold: "0" }]),
+    );
+    if (ids.length === 0) return reservations;
+    const [stacks, gold] = await Promise.all([
+      this.database.db.select({ activityId: inventoryReservations.activityId, itemId: inventoryReservations.itemId, remaining: inventoryReservations.remaining })
+        .from(inventoryReservations)
+        .where(and(inArray(inventoryReservations.activityId, ids), gt(inventoryReservations.remaining, 0n)))
+        .orderBy(inventoryReservations.itemId),
+      this.database.db.select({ activityId: activityGoldReservations.activityId, remaining: activityGoldReservations.remaining })
+        .from(activityGoldReservations).where(inArray(activityGoldReservations.activityId, ids)),
+    ]);
+    for (const { activityId, itemId, remaining } of stacks) reservations.get(activityId)?.stacks.push({ itemId, quantity: remaining.toString() });
+    for (const { activityId, remaining } of gold) {
+      const reservation = reservations.get(activityId);
+      if (reservation !== undefined) reservation.gold = remaining.toString();
+    }
+    return reservations;
+  }
+
+  private async withResults<T extends { id: string; characterId: string; profession?: ProfessionActivityDescription }>(projections: readonly T[]) {
     const ids = [...new Set(projections.map(({ id }) => id))];
     if (ids.length === 0) return [];
-    const [rows, participants] = await Promise.all([
+    const [rows, participants, reservations] = await Promise.all([
       this.database.db.select({ activityId: activitySettlements.activityId, summary: summaryWithoutReplay, drops: settledEquipment })
         .from(activitySettlements).innerJoin(activities, eq(activities.id, activitySettlements.activityId))
         .where(inArray(activitySettlements.activityId, ids)),
       this.database.db.select({
         activityId: activityParticipants.activityId, characterId: activityParticipants.characterId, position: activityParticipants.position,
       }).from(activityParticipants).where(inArray(activityParticipants.activityId, ids)),
+      this.readCraftingReservations(projections),
     ]);
     const byActivity = new Map<string, SettlementSummary[]>();
     for (const { activityId, summary, drops } of rows) {
@@ -167,7 +256,12 @@ export class ActivitiesService {
       for (const summary of byActivity.get(id) ?? []) result.add(forCharacter(summary, characterId, true));
       return result.toJSON();
     };
-    return projections.map((projection) => {
+    return projections.map((full) => {
+      // A fabricação ganha a reserva remanescente persistida; coleta e combate seguem como o executor descreve.
+      const { profession, ...rest } = full;
+      const reserved = reservations.get(full.id);
+      const projection = profession === undefined ? rest
+        : { ...rest, profession: profession.kind === "crafting" && reserved !== undefined ? { ...profession, reserved } : profession };
       const members = participants.filter(({ activityId }) => activityId === projection.id);
       const result = results(projection.id, projection.characterId);
       if (members.length === 1) return { ...projection, result };
@@ -180,7 +274,7 @@ export class ActivitiesService {
     });
   }
 
-  private async withResult<T extends { id: string; characterId: string }>(projection: T) {
+  private async withResult<T extends { id: string; characterId: string; profession?: ProfessionActivityDescription }>(projection: T) {
     const [withResult] = await this.withResults([projection]);
     if (withResult === undefined) throw simulationFailure();
     return withResult;
@@ -291,9 +385,12 @@ export class ActivitiesService {
       .where(and(eq(activities.accountId, accountId), eq(activities.id, id), sql`${activitySettlements.summary} -> 'replay' is not null`))
       .orderBy(desc(activitySettlements.toMs)).limit(1);
     if (latest === undefined) {
-      const [exists] = await this.database.db.select({ id: activities.id }).from(activities)
+      const [exists] = await this.database.db.select({ id: activities.id, runnerId: activities.runnerId }).from(activities)
         .where(and(eq(activities.accountId, accountId), eq(activities.id, id)));
       if (exists === undefined) throw new NotFoundException("Atividade indisponível.");
+      if (this.runners.get(exists.runnerId)?.mode === "profession") {
+        throw new ConflictException("Coleta e fabricação não têm replay de combate.");
+      }
       throw new NotFoundException("Nenhum encontro concluído nesta atividade ainda.");
     }
     const record = settlementSummary.parse(latest.summary).replay;
@@ -348,6 +445,7 @@ export class ActivitiesService {
 
       const runner = this.runners.get(runnerId);
       if (runner === undefined) throw simulationFailure();
+      if (runner.mode === "profession") throw new BadRequestException("Coleta e fabricação usam as rotas de profissões.");
       if ((runner.mode === "trio") !== (typeof selection !== "string")) {
         throw new BadRequestException("Formação incompatível com a localidade.");
       }
@@ -403,6 +501,21 @@ export class ActivitiesService {
     });
   }
 
+  /**
+   * Instante em que a parada pedida em `requestedMs` encerra a atividade. É o próprio pedido, exceto quando o executor
+   * não admite corte imediato: a coleta agenda o encerramento para a fronteira do ciclo em andamento (ou o prazo), e
+   * até lá a atividade segue aberta.
+   */
+  private stopInstant(row: ActivityRow, requestedMs: number): number {
+    const runner = this.runners.get(row.runnerId);
+    if (runner?.mode !== "profession" || runner.stopAtMs === undefined) return requestedMs;
+    try {
+      return runner.stopAtMs(row.checkpoint, requestedMs);
+    } catch {
+      throw simulationFailure();
+    }
+  }
+
   private requestStop(accountId: string, id: string) {
     return this.database.db.transaction(async (tx) => {
       await lockEconomyAccount(tx, accountId);
@@ -412,8 +525,8 @@ export class ActivitiesService {
       if (row.stopMs !== null || row.finishedAt !== null) return;
       const expiry = activityExpiry(row, row.expiresAt === null ? await readPresenceEnd(tx, accountId) : null, now);
       if (expiry !== null && now >= expiry.getTime()) return;
-      const stopMs = Math.max(row.processedMs, now - row.startedAt.getTime());
-      await tx.update(activities).set({ stopMs, revision: row.revision + 1 }).where(eq(activities.id, id));
+      const requestedMs = Math.max(row.processedMs, now - row.startedAt.getTime());
+      await tx.update(activities).set({ stopMs: this.stopInstant(row, requestedMs), revision: row.revision + 1 }).where(eq(activities.id, id));
     });
   }
 
@@ -436,12 +549,18 @@ export class ActivitiesService {
         throw simulationFailure();
       }
       const presenceEnd = row.expiresAt === null && row.finishedAt === null ? await readPresenceEnd(tx, accountId) : null;
-      return { ...row, characterId: front.characterId, participants, reserved: await readReservations(tx, id), presenceEnd };
+      return {
+        ...row, characterId: front.characterId, participants, reserved: await readReservations(tx, id),
+        reservedGold: await readGoldReservation(tx, id), presenceEnd,
+      };
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
   }
 
   async observe(accountId: string, id: string) {
     let state = await this.readState(accountId, id);
+    if (this.runners.get(state.runnerId)?.mode === "profession") {
+      throw new ConflictException("Coleta e fabricação não têm cena de combate.");
+    }
     // Uma retomada longa passa pela reconciliação normal em lotes antes de observar o presente.
     const now = this.now();
     const expiry = activityExpiry(state, state.presenceEnd, now);
@@ -481,8 +600,12 @@ export class ActivitiesService {
 
       const startedAt = state.startedAt.getTime();
       const expiry = activityExpiry(state, state.presenceEnd, horizon);
-      const cutoff = state.stopMs ?? (expiry === null ? null : expiry.getTime() - startedAt);
-      const target = state.stopMs ?? Math.min(horizon - startedAt, cutoff ?? Infinity);
+      const cutoff = activityCutoff(state, expiry);
+      // Uma parada imediata fecha no instante gravado, mesmo que outro relógio a tenha registrado à frente deste. Só a
+      // parada agendada (coleta) pode estar no futuro: até lá se liquida apenas o que o relógio já alcançou.
+      const target = state.stopMs !== null && !defersStop(this.runners.get(state.runnerId))
+        ? state.stopMs
+        : Math.min(Math.max(horizon - startedAt, state.processedMs), cutoff ?? Infinity);
       const toMs = Math.min(target, state.processedMs + batchDurationMs);
       const closing = toMs === cutoff;
       if (state.finishedAt !== null || (toMs <= state.processedMs && !closing)) return this.project(state, state.characterId);
@@ -503,7 +626,7 @@ export class ActivitiesService {
       const finishing = closing || endedAtMs !== undefined;
       const expired = closing && state.stopMs === null && settledMs === cutoff;
       const expiresAt = expired ? expiry : state.expiresAt;
-      const endReason = batch.endReason ?? (expired
+      const endReason: ActivityRow["endReason"] = batch.endReason ?? (expired
         ? state.continuous ? "offline-limit" : runner.mode === "trio" ? "time-limit" : null
         : finishing && state.stopMs !== null ? "stopped" : null);
       const applied = await this.database.db.transaction(async (tx) => {
@@ -515,7 +638,14 @@ export class ActivitiesService {
         }
         const recordedAt = new Date(this.now());
         const finishedAt = finishing ? new Date(Math.max(recordedAt.getTime(), startedAt + settledMs)) : null;
-        return settleBatch(tx, state, settledMs, batch, { finishedAt, expiresAt, endReason }, recordedAt);
+        const closingState = { finishedAt, expiresAt, endReason };
+        // O tipo do lote precisa corresponder ao do executor; qualquer divergência é falha técnica, sem efeitos.
+        if (isProfessionBatch(batch)) {
+          if (runner.mode !== "profession") throw simulationFailure();
+          return settleProfessionBatch(tx, state, runner, settledMs, batch, closingState, recordedAt);
+        }
+        if (runner.mode === "profession") throw simulationFailure();
+        return settleBatch(tx, state, settledMs, batch, closingState, recordedAt);
       });
       if (applied === null) conflicts += 1;
       else if (finishing || toMs === target) return this.project(applied, state.characterId);
@@ -524,20 +654,33 @@ export class ActivitiesService {
 
   async mutateCharacter<T>(
     accountId: string, characterId: string,
-    change: (tx: DatabaseTransaction, requireInactive: () => Promise<void>) => Promise<T>,
+    change: (tx: DatabaseTransaction, requireInactive: (scope?: InactiveScope) => Promise<void>) => Promise<T>,
   ): Promise<T> {
     for (let attempt = 0; attempt < conflictLimit; attempt += 1) {
       try {
         return await this.database.db.transaction(async (tx) => {
           await lockEconomyAccount(tx, accountId);
-          return change(tx, async () => {
+          // Equipamento, atributos e habilidades não afetam coleta nem fabricação; só a exclusão as encerra (`any`).
+          return change(tx, async (scope = "combat") => {
             const [active] = await findParticipation(tx, accountId, characterId);
-            if (active !== undefined) throw new ActiveParticipation(active.activityId);
+            if (active === undefined) return;
+            const runner = this.runners.get(active.runnerId);
+            if (runner?.mode === "profession" && scope === "combat") return;
+            // A coleta nunca é cortada no meio do ciclo: a exclusão só vale depois do encerramento agendado ou do prazo.
+            if (defersStop(runner)) {
+              const now = this.now();
+              const cutoff = activityCutoff(active, activityExpiry(active, null, now));
+              if (cutoff === null || now - active.startedAt.getTime() < cutoff) {
+                throw new ConflictException("Encerre a coleta e aguarde o fim do ciclo atual antes de excluir o personagem.");
+              }
+              throw new ActiveParticipation(active.activityId, false);
+            }
+            throw new ActiveParticipation(active.activityId);
           });
         });
       } catch (error) {
         if (!(error instanceof ActiveParticipation)) throw error;
-        await this.requestStop(accountId, error.activityId);
+        if (error.stop) await this.requestStop(accountId, error.activityId);
         await this.settle(accountId, error.activityId);
       }
     }

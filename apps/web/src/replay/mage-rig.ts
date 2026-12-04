@@ -26,14 +26,29 @@ export function createMage(scene: Phaser.Scene, x: number, y: number): SpineGame
   return mage;
 }
 
+// Anexo do rig para cada arma que o Mago pode empunhar, inclusive as maças do Clérigo (D-311).
+const rigWeapons = new Map([
+  ["apprentice-staff", "staff"], ["runed-staff", "runed-staff"], ["emberheart-staff", "emberheart-staff"],
+  ["pilgrim-staff", "pilgrim-staff"], ["acolyte-mace", "acolyte-mace"], ["iron-mace", "iron-mace"],
+]);
+
+// Anexos por slot do rig. As peças de armadura usam o ID do item como nome do anexo; o pé distante, `<item>-far`.
+const rigAttachments: Readonly<Record<string, Readonly<Record<string, unknown>>>> = rig.skins[0]?.attachments ?? {};
+
+function armorAttachment(slot: string, name: string | undefined): string | null {
+  return name !== undefined && name in (rigAttachments[slot] ?? {}) ? name : null;
+}
+
 export function equipMage(mage: SpineGameObject, equipment: EquipmentAppearance = []): void {
   const worn = (slot: string) => equipment.find((item) => item.slot === slot)?.definitionId;
   const weapon = worn("main-hand");
-  const boots = worn("feet") === "training-boots";
-  mage.skeleton.setAttachment("weapon", weapon === "apprentice-staff" ? "staff" : weapon === "runed-staff" ? "runed-staff" : null);
+  const feet = worn("feet");
+  const boots = feet === "training-boots";
+  mage.skeleton.setAttachment("weapon", rigWeapons.get(weapon ?? "") ?? null);
   mage.skeleton.setAttachment("off-hand", worn("off-hand") === "enchanted-grimoire" ? "enchanted-grimoire" : null);
-  mage.skeleton.setAttachment("far-foot", boots ? "far-boot" : null);
-  mage.skeleton.setAttachment("near-foot", boots ? "near-boot" : null);
+  mage.skeleton.setAttachment("far-foot", boots ? "far-boot" : armorAttachment("far-foot", feet && `${feet}-far`));
+  mage.skeleton.setAttachment("near-foot", boots ? "near-boot" : armorAttachment("near-foot", feet));
+  for (const slot of ["legs", "chest", "head"] as const) mage.skeleton.setAttachment(slot, armorAttachment(slot, worn(slot)));
 }
 
 export function poseMage(

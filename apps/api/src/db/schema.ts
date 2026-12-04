@@ -1,6 +1,9 @@
-import { type ClassId, type CombatPosition, equipmentRarities, equipmentSlots, type SkillLoadout } from "@medieval-rpg/game-types";
+import {
+  type ClassId, type CombatPosition, equipmentRarities, equipmentSlots, professionIds, type SkillLoadout,
+} from "@medieval-rpg/game-types";
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   check,
@@ -26,7 +29,12 @@ export const accounts = gameSchema.table("accounts", {
   passwordHash: text("password_hash").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   lastPresenceEndAt: timestamp("last_presence_end_at", { withTimezone: true, precision: 3 }),
-});
+  // Público e imutável (D-327). A grafia original é preservada; a unicidade ignora maiúsculas e minúsculas.
+  username: varchar({ length: 16 }).notNull(),
+}, (table) => [
+  uniqueIndex("accounts_username_lower_unique").on(sql`lower(${table.username})`),
+  check("accounts_username_format_check", sql`${table.username} ~ '^[A-Za-z0-9_]{3,16}$'`),
+]);
 
 export const accountSessions = gameSchema.table("account_sessions", {
   id: uuid().primaryKey().default(sql`uuidv7()`),
@@ -128,13 +136,34 @@ export const equipmentRarity = gameSchema.enum("equipment_rarity", equipmentRari
 
 export const equipmentInstances = gameSchema.table("equipment_instances", {
   id: uuid().primaryKey().default(sql`uuidv7()`),
-  accountId: uuid("account_id").notNull().references(() => accounts.id),
+  // Nulo enquanto a instância está em custódia de um anúncio do mercado (D-326): então `custodyListingId` a identifica.
+  // Todo caminho de equipar, aprimorar, reciclar, vender ao NPC e listar o inventário filtra por conta, e a FK composta de
+  // `character_equipment` nunca casa com `account_id` nulo, então o item anunciado fica fora de qualquer uso.
+  accountId: uuid("account_id").references(() => accounts.id),
+  custodyListingId: uuid("custody_listing_id").references((): AnyPgColumn => marketListings.id),
   definitionId: text("definition_id").notNull(),
   definitionVersion: text("definition_version").notNull(),
   // Sem regra de sorteio aprovada, toda concessão atual é Comum.
   rarity: equipmentRarity().notNull().default("common"),
+  // Aprimoramento (D-313 a D-315): nível de +0 a +10 (`ENHANCEMENT_MAX_LEVEL`) e pó gasto só nas tentativas bem-sucedidas, base da devolução na reciclagem.
+  enhancementLevel: integer("enhancement_level").notNull().default(0),
+  enhancementInvestedDust: bigint("enhancement_invested_dust", { mode: "bigint" }).notNull().default(sql`0`),
+  // Versão das regras de aprimoramento que definiu o bônus do nível atual: nula em +0 e gravada em cada sucesso. Os
+  // atributos da instância são sempre resolvidos por ela, nunca pelas regras vigentes (`instanceModifiers`).
+  enhancementRulesVersion: text("enhancement_rules_version"),
 }, (table) => [
   unique("equipment_instances_account_id_uq").on(table.accountId, table.id),
+  // Exatamente um dono: a conta ou a custódia de um anúncio.
+  check("equipment_instances_single_holder", sql`(${table.accountId} is null) <> (${table.custodyListingId} is null)`),
+  index("equipment_instances_custody_listing_idx").on(table.custodyListingId).where(sql`${table.custodyListingId} is not null`),
+  check("equipment_instances_enhancement_level_range", sql`${table.enhancementLevel} between 0 and 10`),
+  // Espelha `validateEnhancementState`: sem nível não há pó investido e cada sucesso gasta ao menos uma unidade de pó.
+  check("equipment_instances_enhancement_state", sql`${table.enhancementInvestedDust} >= 0
+    and (${table.enhancementLevel} = 0 and ${table.enhancementInvestedDust} = 0
+      or ${table.enhancementLevel} > 0 and ${table.enhancementInvestedDust} >= ${table.enhancementLevel})`),
+  // Nível 0 não tem versão; qualquer nível aprimorado sabe por quais regras foi aprimorado.
+  check("equipment_instances_enhancement_rules_version", sql`${table.enhancementLevel} = 0 and ${table.enhancementRulesVersion} is null
+    or ${table.enhancementLevel} > 0 and ${table.enhancementRulesVersion} is not null`),
 ]);
 
 export const characterEquipment = gameSchema.table("character_equipment", {
@@ -156,7 +185,25 @@ export const characterEquipment = gameSchema.table("character_equipment", {
   }),
 ]);
 
-export const economyOperationKind = gameSchema.enum("economy_operation_kind", ["assets", "equip", "character-delete", "activity-start", "character-reset"]);
+// D-328: a conta recebe a arma inicial de cada classe uma única vez, mesmo que o personagem seja excluído e recriado.
+// `equipment_id` não tem chave estrangeira: a instância pode ser vendida ou destruída sem apagar o registro da concessão.
+export const accountStarterWeaponGrants = gameSchema.table("account_starter_weapon_grants", {
+  accountId: uuid("account_id").notNull().references(() => accounts.id),
+  classId: text("class_id").$type<ClassId>().notNull(),
+  equipmentId: uuid("equipment_id").notNull(),
+  operationId: uuid("operation_id").notNull().unique().references(() => economyOperations.id),
+  grantedAt: timestamp("granted_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ columns: [table.accountId, table.classId] }),
+]);
+
+export const economyOperationKind = gameSchema.enum("economy_operation_kind", [
+  "assets", "equip", "character-delete", "activity-start", "character-reset",
+  // M4.02: aprimoramento, reciclagem e NPCs da Capital.
+  "enhance", "recycle", "npc-buy", "npc-sell", "recipe-purchase",
+  // M4.03: anunciar, cancelar ou recolher, comprar (conta compradora) e vender (conta vendedora) no mercado.
+  "market-list", "market-cancel", "market-buy", "market-sale",
+]);
 
 export const economyOperations = gameSchema.table("economy_operations", {
   id: uuid().primaryKey().default(sql`uuidv7()`),
@@ -178,7 +225,12 @@ export const walletTransactions = gameSchema.table("wallet_transactions", {
   check("wallet_transactions_valid_amount", sql`${table.amount} <> 0 and ${table.balanceAfter} >= 0`),
 ]);
 
-export const inventoryMovementKind = gameSchema.enum("inventory_movement_kind", ["stack", "grant", "equip", "unequip"]);
+export const inventoryMovementKind = gameSchema.enum("inventory_movement_kind", [
+  "stack", "grant", "equip", "unequip", "destroy",
+  // M4.03: custódia do mercado. `escrow` tira a instância da conta que anuncia; `release` a devolve à conta da operação
+  // (cancelamento ou recolhimento); `transfer` a entrega à conta compradora. As pilhas usam `stack` com a variação da conta.
+  "escrow", "release", "transfer",
+]);
 
 export const inventoryMovements = gameSchema.table("inventory_movements", {
   id: uuid().primaryKey().default(sql`uuidv7()`),
@@ -187,20 +239,136 @@ export const inventoryMovements = gameSchema.table("inventory_movements", {
   itemId: text("item_id"),
   quantity: bigint({ mode: "bigint" }),
   quantityAfter: bigint("quantity_after", { mode: "bigint" }),
-  equipmentId: uuid("equipment_id").references(() => equipmentInstances.id),
+  // Sem chave estrangeira: a reciclagem e a venda ao NPC destroem a instância (D-315), e o histórico precisa
+  // sobreviver a ela. `equipment_destructions` guarda o estado da instância destruída.
+  equipmentId: uuid("equipment_id"),
   characterId: uuid("character_id").references(() => characters.id),
   slot: equipmentSlot(),
 }, (table) => [
   index("inventory_movements_operation_idx").on(table.operationId),
-  check("inventory_movements_valid_fields", sql`case ${table.kind}
+  // O tipo é comparado como texto: um valor de enum acrescentado na mesma transação da migração ainda não pode ser usado.
+  check("inventory_movements_valid_fields", sql`case ${table.kind}::text
     when 'stack' then ${table.itemId} is not null and ${table.quantity} is not null and ${table.quantity} <> 0
       and ${table.quantityAfter} is not null and ${table.quantityAfter} >= 0
       and ${table.equipmentId} is null and ${table.characterId} is null and ${table.slot} is null
     when 'grant' then ${table.itemId} is null and ${table.quantity} is null and ${table.quantityAfter} is null
       and ${table.equipmentId} is not null and ${table.characterId} is null and ${table.slot} is null
+    when 'destroy' then ${table.itemId} is null and ${table.quantity} is null and ${table.quantityAfter} is null
+      and ${table.equipmentId} is not null and ${table.characterId} is null and ${table.slot} is null
+    when 'escrow' then ${table.itemId} is null and ${table.quantity} is null and ${table.quantityAfter} is null
+      and ${table.equipmentId} is not null and ${table.characterId} is null and ${table.slot} is null
+    when 'release' then ${table.itemId} is null and ${table.quantity} is null and ${table.quantityAfter} is null
+      and ${table.equipmentId} is not null and ${table.characterId} is null and ${table.slot} is null
+    when 'transfer' then ${table.itemId} is null and ${table.quantity} is null and ${table.quantityAfter} is null
+      and ${table.equipmentId} is not null and ${table.characterId} is null and ${table.slot} is null
     else ${table.itemId} is null and ${table.quantity} is null and ${table.quantityAfter} is null
       and ${table.equipmentId} is not null and ${table.characterId} is not null and ${table.slot} is not null
     end`),
+]);
+
+export const marketListingKind = gameSchema.enum("market_listing_kind", ["stack", "equipment"]);
+export const marketListingStatus = gameSchema.enum("market_listing_status", ["active", "sold", "cancelled", "reclaimed"]);
+
+/**
+ * Anúncio a preço fixo do mercado (M4.03, D-320 a D-326). Enquanto `active`, o item vive em custódia: a pilha em
+ * `quantity_remaining` e a instância com `equipment_instances.custody_listing_id`. A expiração é preguiçosa: um anúncio
+ * vencido continua `active` até o vendedor recolhê-lo, e por isso ainda bloqueia um novo anúncio da mesma pilha (D-324).
+ * Anúncio encerrado não guarda mais nada em custódia: `quantity_remaining` zera e o devolvido vai para `quantity_returned`,
+ * de modo que `vendido = anunciado − restante − devolvido`.
+ */
+export const marketListings = gameSchema.table("market_listings", {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  sellerAccountId: uuid("seller_account_id").notNull().references(() => accounts.id),
+  kind: marketListingKind().notNull(),
+  // Pilha anunciada (`stack`) ou instância anunciada (`equipment`). `equipment_id` é só referência de auditoria, sem FK, como
+  // em `inventory_movements`: a instância some ao ser reciclada ou vendida ao NPC, mas o anúncio encerrado permanece. A
+  // custódia torna a instância imutável enquanto anunciada, então o retrato dela é congelado aqui na criação e é a única
+  // fonte da projeção pública do anúncio, ativo ou encerrado, e dos filtros da busca (nunca a instância viva).
+  itemId: text("item_id"),
+  equipmentId: uuid("equipment_id"),
+  equipmentDefinitionId: text("equipment_definition_id"),
+  equipmentDefinitionVersion: text("equipment_definition_version"),
+  equipmentRarity: equipmentRarity("equipment_rarity"),
+  equipmentEnhancementLevel: integer("equipment_enhancement_level"),
+  // Mesma regra da instância: nula em +0, obrigatória acima.
+  equipmentEnhancementRulesVersion: text("equipment_enhancement_rules_version"),
+  quantityListed: bigint("quantity_listed", { mode: "bigint" }).notNull(),
+  quantityRemaining: bigint("quantity_remaining", { mode: "bigint" }).notNull(),
+  quantityReturned: bigint("quantity_returned", { mode: "bigint" }).notNull().default(sql`0`),
+  unitPriceGold: bigint("unit_price_gold", { mode: "bigint" }).notNull(),
+  // Fixados na criação: uma mudança de taxa ou de regras vale só para anúncios novos (D-321).
+  feeBps: integer("fee_bps").notNull(),
+  rulesVersion: text("rules_version").notNull(),
+  status: marketListingStatus().notNull().default("active"),
+  createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true, precision: 3 }).notNull(),
+  closedAt: timestamp("closed_at", { withTimezone: true, precision: 3 }),
+  // Operações econômicas que abriram e encerraram o anúncio, para reconstruir respostas idempotentes e auditar.
+  openOperationId: uuid("open_operation_id").notNull().unique().references(() => economyOperations.id),
+  closeOperationId: uuid("close_operation_id").unique().references(() => economyOperations.id),
+}, (table) => [
+  check("market_listings_kind_fields", sql`${table.kind}::text = 'stack' and ${table.itemId} is not null
+      and ${table.equipmentId} is null and ${table.equipmentDefinitionId} is null
+      and ${table.equipmentDefinitionVersion} is null and ${table.equipmentRarity} is null
+      and ${table.equipmentEnhancementLevel} is null and ${table.equipmentEnhancementRulesVersion} is null
+    or ${table.kind}::text = 'equipment' and ${table.itemId} is null and ${table.equipmentId} is not null
+      and ${table.equipmentDefinitionId} is not null and ${table.equipmentDefinitionVersion} is not null
+      and ${table.equipmentRarity} is not null and ${table.equipmentEnhancementLevel} is not null
+      and ${table.equipmentEnhancementLevel} between 0 and 10
+      and (${table.equipmentEnhancementLevel} = 0 and ${table.equipmentEnhancementRulesVersion} is null
+        or ${table.equipmentEnhancementLevel} > 0 and ${table.equipmentEnhancementRulesVersion} is not null)
+      and ${table.quantityListed} = 1`),
+  check("market_listings_quantities", sql`${table.quantityListed} >= 1 and ${table.quantityRemaining} between 0 and ${table.quantityListed}
+    and ${table.quantityReturned} between 0 and ${table.quantityListed}
+    and ${table.quantityRemaining} + ${table.quantityReturned} <= ${table.quantityListed}`),
+  // O acumulado do anúncio (`quantidade × preço`) cabe em bigint, como exige a cotação do motor.
+  check("market_listings_price", sql`${table.unitPriceGold} >= 1
+    and ${table.quantityListed}::numeric * ${table.unitPriceGold}::numeric <= 9223372036854775807`),
+  check("market_listings_fee_bps", sql`${table.feeBps} between 0 and 10000`),
+  check("market_listings_expiry", sql`${table.expiresAt} > ${table.createdAt}`),
+  // Anúncio ativo guarda o restante em custódia; o encerrado nada guarda e sabe quando e por qual operação fechou.
+  check("market_listings_status_fields", sql`case ${table.status}::text
+    when 'active' then ${table.closedAt} is null and ${table.closeOperationId} is null
+      and ${table.quantityRemaining} >= 1 and ${table.quantityReturned} = 0
+    when 'sold' then ${table.closedAt} is not null and ${table.quantityRemaining} = 0 and ${table.quantityReturned} = 0
+    else ${table.closedAt} is not null and ${table.closeOperationId} is not null
+      and ${table.quantityRemaining} = 0 and ${table.quantityReturned} >= 1
+    end`),
+  // D-324: no máximo um anúncio ativo ou expirado não recolhido por pilha e conta; um anúncio ativo por instância.
+  uniqueIndex("market_listings_active_stack_uq").on(table.sellerAccountId, table.itemId)
+    .where(sql`${table.kind} = 'stack' and ${table.status} = 'active'`),
+  uniqueIndex("market_listings_active_equipment_uq").on(table.equipmentId).where(sql`${table.status} = 'active'`),
+  // Busca por item ou definição, do menor preço ao maior, com desempate estável pelo ID.
+  index("market_listings_browse_stack_idx").on(table.itemId, table.unitPriceGold, table.id)
+    .where(sql`${table.kind} = 'stack' and ${table.status} = 'active'`),
+  index("market_listings_browse_equipment_idx").on(table.equipmentDefinitionId, table.unitPriceGold, table.id)
+    .where(sql`${table.kind} = 'equipment' and ${table.status} = 'active'`),
+  // Anúncios da conta: abertos primeiro (`status <> 'active'` falso), do mais novo ao mais antigo.
+  index("market_listings_seller_idx").on(table.sellerAccountId, sql`(${table.status} <> 'active')`, table.createdAt.desc(), table.id.desc()),
+]);
+
+/** Compra, total ou parcial, de um anúncio (fase de compra da M4.03): o comprador paga `total_gold`, o vendedor recebe `net_gold`. */
+export const marketTrades = gameSchema.table("market_trades", {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  listingId: uuid("listing_id").notNull().references(() => marketListings.id),
+  buyerAccountId: uuid("buyer_account_id").notNull().references(() => accounts.id),
+  sellerAccountId: uuid("seller_account_id").notNull().references(() => accounts.id),
+  quantity: bigint({ mode: "bigint" }).notNull(),
+  unitPriceGold: bigint("unit_price_gold", { mode: "bigint" }).notNull(),
+  totalGold: bigint("total_gold", { mode: "bigint" }).notNull(),
+  feeGold: bigint("fee_gold", { mode: "bigint" }).notNull(),
+  netGold: bigint("net_gold", { mode: "bigint" }).notNull(),
+  buyerOperationId: uuid("buyer_operation_id").notNull().unique().references(() => economyOperations.id),
+  sellerOperationId: uuid("seller_operation_id").notNull().unique().references(() => economyOperations.id),
+  createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull(),
+}, (table) => [
+  check("market_trades_amounts", sql`${table.quantity} >= 1 and ${table.unitPriceGold} >= 1 and ${table.feeGold} >= 0
+    and ${table.netGold} >= 0 and ${table.totalGold} = ${table.feeGold} + ${table.netGold}
+    and ${table.totalGold}::numeric = ${table.quantity}::numeric * ${table.unitPriceGold}::numeric`),
+  check("market_trades_distinct_accounts", sql`${table.buyerAccountId} <> ${table.sellerAccountId}`),
+  index("market_trades_listing_idx").on(table.listingId),
+  index("market_trades_buyer_idx").on(table.buyerAccountId, table.createdAt.desc(), table.id.desc()),
+  index("market_trades_seller_idx").on(table.sellerAccountId, table.createdAt.desc(), table.id.desc()),
 ]);
 
 /** Fonte única em `@medieval-rpg/contracts`; reexportada para os módulos que já importam daqui. */
@@ -215,7 +383,9 @@ export const characterResources = gameSchema.table("character_resources", {
     and greatest(${table.hp}, ${table.mp}) <= 9007199254740991`),
 ]);
 
-export const activityEndReason = gameSchema.enum("activity_end_reason", ["death", "supplies", "offline-limit", "stopped", "time-limit", "defeat-limit"]);
+export const activityEndReason = gameSchema.enum("activity_end_reason", [
+  "death", "supplies", "offline-limit", "stopped", "time-limit", "defeat-limit", "completed",
+]);
 
 export const activities = gameSchema.table("activities", {
   id: uuid().primaryKey().default(sql`uuidv7()`),
@@ -277,6 +447,19 @@ export const inventoryReservations = gameSchema.table("inventory_reservations", 
 }, (table) => [
   primaryKey({ columns: [table.activityId, table.itemId] }),
   check("inventory_reservations_nonnegative", sql`${table.remaining} >= 0`),
+]);
+
+/**
+ * Ouro comprometido por uma atividade de fabricação (D-305). O saldo da conta é debitado ao reservar (com
+ * `wallet_transactions`); `remaining` cai quando uma unidade conclui e o restante volta à conta no encerramento,
+ * quando passa a zero. Só existe linha quando a reserva é maior que zero.
+ */
+export const activityGoldReservations = gameSchema.table("activity_gold_reservations", {
+  activityId: uuid("activity_id").primaryKey().references(() => activities.id),
+  reserved: bigint({ mode: "bigint" }).notNull(),
+  remaining: bigint({ mode: "bigint" }).notNull(),
+}, (table) => [
+  check("activity_gold_reservations_range", sql`${table.reserved} > 0 and ${table.remaining} between 0 and ${table.reserved}`),
 ]);
 
 export const activitySettlements = gameSchema.table("activity_settlements", {
@@ -404,3 +587,113 @@ export const arenaRankedReservations = gameSchema.table("arena_ranked_reservatio
   accountId: uuid("account_id").primaryKey().references(() => accounts.id),
   matchId: uuid("match_id").notNull().references(() => arenaRankedMatches.id),
 }, (table) => [index("arena_ranked_reservations_match_idx").on(table.matchId)]);
+
+export const professionIdEnum = gameSchema.enum("profession_id", professionIds);
+
+/** XP profissional individual (D-307); o nível deriva da curva do conteúdo e não é armazenado. */
+export const characterProfessions = gameSchema.table("character_professions", {
+  characterId: uuid("character_id").notNull().references(() => characters.id),
+  professionId: professionIdEnum("profession_id").notNull(),
+  experience: bigint({ mode: "bigint" }).notNull().default(sql`0`),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ columns: [table.characterId, table.professionId] }),
+  check("character_professions_experience", sql`${table.experience} >= 0`),
+]);
+
+/**
+ * Receitas aprendidas pela conta (D-307). As receitas iniciais do conteúdo não têm linha: são conhecidas por
+ * definição. `source` é `level` (um personagem atingiu o nível; `character_id` registra quem e permanece quando o
+ * personagem é excluído) ou `npc` (comprada do vendedor de receitas da Capital, D-317, sem personagem).
+ */
+export const accountRecipes = gameSchema.table("account_recipes", {
+  accountId: uuid("account_id").notNull().references(() => accounts.id),
+  recipeId: text("recipe_id").notNull(),
+  source: text().notNull(),
+  characterId: uuid("character_id"),
+  contentVersion: text("content_version").notNull(),
+  learnedAt: timestamp("learned_at", { withTimezone: true, precision: 3 }).notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.accountId, table.recipeId] }),
+  foreignKey({
+    name: "account_recipes_character_owner_fk",
+    columns: [table.accountId, table.characterId], foreignColumns: [characters.accountId, characters.id],
+  }),
+  check("account_recipes_source", sql`${table.source} in ('level', 'npc')`),
+]);
+
+/**
+ * Tentativa de aprimoramento (D-313), auditável e imutável: uma por operação `enhance`, gravada na mesma transação que
+ * debita ouro e pó e atualiza a instância. Falhas também ficam registradas. `equipment_id` não tem chave estrangeira
+ * porque a instância pode ser reciclada depois (D-315) e o histórico precisa sobreviver a ela; `equipment_destructions`
+ * mostra o desfecho. O sorteio é gerado no servidor: `roll` (0 a 9.999) e `roll_source` identificam a fonte.
+ */
+export const enhancementAttempts = gameSchema.table("enhancement_attempts", {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  operationId: uuid("operation_id").notNull().unique().references(() => economyOperations.id),
+  accountId: uuid("account_id").notNull().references(() => accounts.id),
+  equipmentId: uuid("equipment_id").notNull(),
+  definitionId: text("definition_id").notNull(),
+  rulesVersion: text("rules_version").notNull(),
+  levelBefore: integer("level_before").notNull(),
+  levelAfter: integer("level_after").notNull(),
+  successBps: integer("success_bps").notNull(),
+  roll: integer().notNull(),
+  rollSource: text("roll_source").notNull(),
+  success: boolean().notNull(),
+  goldSpent: bigint("gold_spent", { mode: "bigint" }).notNull(),
+  dustSpent: bigint("dust_spent", { mode: "bigint" }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("enhancement_attempts_account_equipment_idx").on(table.accountId, table.equipmentId, table.createdAt),
+  check("enhancement_attempts_levels", sql`${table.levelBefore} between 0 and 9
+    and ${table.levelAfter} = ${table.levelBefore} + case when ${table.success} then 1 else 0 end`),
+  check("enhancement_attempts_roll", sql`${table.roll} between 0 and 9999 and ${table.successBps} between 1 and 10000
+    and ${table.success} = (${table.roll} < ${table.successBps})`),
+  check("enhancement_attempts_costs", sql`${table.goldSpent} >= 0 and ${table.dustSpent} > 0`),
+]);
+
+/**
+ * Regra de reciclagem salva pela conta (D-316), aplicada só sob demanda. `operation_key` torna a criação idempotente.
+ * O limite por conta (experimental) é conferido pelo serviço sob o lock da conta.
+ */
+export const recyclingRules = gameSchema.table("recycling_rules", {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  accountId: uuid("account_id").notNull().references(() => accounts.id),
+  operationKey: uuid("operation_key").notNull(),
+  name: varchar({ length: 40 }).notNull(),
+  maxRarity: equipmentRarity("max_rarity").notNull(),
+  maxMinimumLevel: integer("max_minimum_level").notNull(),
+  slot: equipmentSlot(),
+  includeEnhanced: boolean("include_enhanced").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  unique("recycling_rules_account_key_uq").on(table.accountId, table.operationKey),
+  index("recycling_rules_account_idx").on(table.accountId, table.id),
+  check("recycling_rules_minimum_level", sql`${table.maxMinimumLevel} >= 1`),
+]);
+
+/**
+ * Instância de equipamento destruída pela reciclagem ou pela venda ao Mercador (D-315, D-317): o último estado da
+ * instância e o que a conta recebeu. A linha de `equipment_instances` é removida; `inventory_movements` registra o
+ * movimento `destroy` com o mesmo `equipment_id`, que por isso não tem chave estrangeira.
+ */
+export const equipmentDestructions = gameSchema.table("equipment_destructions", {
+  equipmentId: uuid("equipment_id").primaryKey(),
+  accountId: uuid("account_id").notNull().references(() => accounts.id),
+  operationId: uuid("operation_id").notNull().references(() => economyOperations.id),
+  reason: text().notNull(),
+  definitionId: text("definition_id").notNull(),
+  definitionVersion: text("definition_version").notNull(),
+  rarity: equipmentRarity().notNull(),
+  enhancementLevel: integer("enhancement_level").notNull(),
+  enhancementInvestedDust: bigint("enhancement_invested_dust", { mode: "bigint" }).notNull(),
+  dustReturned: bigint("dust_returned", { mode: "bigint" }).notNull().default(sql`0`),
+  goldReceived: bigint("gold_received", { mode: "bigint" }).notNull().default(sql`0`),
+  destroyedAt: timestamp("destroyed_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("equipment_destructions_operation_idx").on(table.operationId),
+  check("equipment_destructions_reason", sql`${table.reason} in ('recycle', 'npc-sale')`),
+  check("equipment_destructions_amounts", sql`${table.dustReturned} >= 0 and ${table.goldReceived} >= 0`),
+]);

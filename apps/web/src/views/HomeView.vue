@@ -2,8 +2,8 @@
 import { characterSkillProgress } from "@medieval-rpg/contracts";
 import { computed, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
-import { activityDetailRoute } from "../activity";
 import { request } from "../api/client";
+import { activityRoute } from "../activity";
 import ActivityStatus from "../components/ActivityStatus.vue";
 import ClassSigil from "../components/ClassSigil.vue";
 import type { IconName } from "../components/icons";
@@ -232,7 +232,7 @@ const idleCount = computed(() => characters.value.filter(({ id }) => !activities
         <p v-if="characters.length === 0" class="mt-2 text-ash">Nenhum personagem recrutado ainda.</p>
         <ul v-else class="mt-3 divide-y divide-iron border-y border-iron">
           <li v-for="character in characters" :key="character.id">
-            <RouterLink :to="activityDetailRoute(character.id, activities.byCharacter.get(character.id))" class="team-row"
+            <RouterLink :to="activityRoute(activities.byCharacter.get(character.id), character.id)" class="team-row"
               :aria-label="`${character.name}, ${classPresentation[character.classId].name} nível ${character.level}`">
               <ClassSigil :class-id="character.classId" size="xs" />
               <div class="min-w-0 flex-1">

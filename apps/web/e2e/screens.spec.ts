@@ -17,17 +17,42 @@ test("acesso: entrar e criar conta", async ({ page }) => {
   await capture(page, "01-entrar");
 
   await page.getByRole("tab", { name: "Criar conta" }).click();
+  const username = page.getByLabel("Nome de usuário");
+  await expect(page.getByText(/De 3 a 16 caracteres: letras, números e _/)).toBeVisible();
   await page.getByRole("button", { name: "Criar conta" }).last().click();
   await expect(page.getByText("Informe um e-mail válido.")).toBeVisible();
+  await expect(username).toHaveAttribute("aria-invalid", "true");
   await expectNoHorizontalOverflow(page);
   await capture(page, "02-criar-conta-erros");
 
   await page.getByLabel("E-mail").fill("aventura@example.test");
   await page.getByLabel("Senha", { exact: true }).fill("uma frase longa de acesso");
-  await page.getByRole("button", { name: "Criar conta" }).last().click();
+  const submit = page.getByRole("button", { name: "Criar conta" }).last();
+  for (const invalid of ["ab", "nome-com-hifen", "acentuação", "a".repeat(17), "com espaço"]) {
+    await username.fill(invalid);
+    await submit.click();
+    await expect(username, invalid).toHaveAttribute("aria-invalid", "true");
+  }
+  expect(state.registrations ?? []).toEqual([]);
+  await expect(page).toHaveURL(/\/entrar$/);
+
+  await username.fill("Ocupado");
+  await submit.click();
+  await expect(page.getByRole("alert")).toHaveText("Nome de usuário já em uso.");
+  await username.fill("Admin");
+  await submit.click();
+  await expect(page.getByRole("alert")).toHaveText("Este nome de usuário é reservado.");
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "02-criar-conta-recusada");
+
+  await username.fill("Aventureiro_01");
+  await submit.click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Primeiros passos" })).toBeVisible();
+  expect(state.registrations?.at(-1)).toEqual({
+    email: "aventura@example.test", username: "Aventureiro_01", password: "uma frase longa de acesso",
+  });
   await expectNoHorizontalOverflow(page);
   await capture(page, "03-inicio-vazio");
   await openPrimaryNav(page, "Expedições");
@@ -203,7 +228,7 @@ test("equipamento fora do catálogo aparece como indisponível sem afetar o rest
   state.inventory = {
     ...state.inventory,
     unavailableEquipment: [{
-      id: "019ac9ef-0000-7000-8000-000000000031", definitionId: "removed-sword", definitionVersion: "inventory-9.9.9", rarity: "rare", equipped: null,
+      id: "019ac9ef-0000-7000-8000-000000000031", definitionId: "removed-sword", definitionVersion: "inventory-9.9.9", rarity: "rare", enhancementLevel: 0, equipped: null,
     }],
   };
   await mockApi(page, state);
@@ -291,4 +316,19 @@ test("navegação principal", async ({ page }) => {
   await capture(page, "13-equipe");
   await openPrimaryNav(page, "Inventário");
   await expect(page).toHaveURL(/\/inventario$/);
+});
+
+test("o username da conta aparece na área da conta", async ({ page }) => {
+  await mockApi(page, populatedState());
+  await page.goto("/");
+  if (isSheetLayout(page)) {
+    await page.getByRole("button", { name: "Mais" }).click();
+    const more = page.getByRole("dialog", { name: "Mais" });
+    await expectAdaptiveDialog(page, more);
+    await expect(more.getByTestId("account-username")).toHaveText("Aventureiro_01");
+    await capture(page, "03-conta-username");
+  } else {
+    await expect(page.getByTestId("account-username").filter({ visible: true })).toHaveText("Aventureiro_01");
+  }
+  await expectNoHorizontalOverflow(page);
 });

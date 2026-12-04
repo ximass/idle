@@ -125,15 +125,15 @@ export const mvpDungeonEntryRules = freezeFixture<PveActivityRules>({
 });
 
 /** Pesos experimentais de raridade (Comum, Incomum, Raro, Épico, Lendário), por fonte. */
-const expeditionRarity: RarityWeights = [8_500, 1_300, 200, 0, 0];
-const dungeonStageRarity: RarityWeights = [7_500, 2_000, 500, 0, 0];
-const bossRarity: RarityWeights = [6_000, 2_800, 1_000, 200, 0];
+export const expeditionRarity: RarityWeights = [8_500, 1_300, 200, 0, 0];
+export const dungeonStageRarity: RarityWeights = [7_500, 2_000, 500, 0, 0];
+export const bossRarity: RarityWeights = [6_000, 2_800, 1_000, 200, 0];
 
-function equipment(chanceBps: number, rarityWeights: RarityWeights, ...ids: readonly string[]): ActivityDrop[] {
+export function equipment(chanceBps: number, rarityWeights: RarityWeights, ...ids: readonly string[]): ActivityDrop[] {
   return ids.map((definitionId) => ({ kind: "equipment", definitionId, chanceBps, rarityWeights }));
 }
 
-const tierOneArmor = [
+export const tierOneArmor = [
   "iron-cap", "chainmail-hauberk", "chainmail-leggings", "iron-greaves",
   "leather-hood", "leather-jerkin", "leather-trousers", "leather-boots",
   "linen-hood", "linen-robe", "linen-trousers", "linen-sandals",

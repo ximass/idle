@@ -2,6 +2,12 @@ import { z } from "zod";
 
 export const passwordLength = Object.freeze({ min: 15, max: 128 });
 
+/** Username público e imutável (D-327). A recusa de nomes reservados é feita só no servidor. */
+export const usernameLength = Object.freeze({ min: 3, max: 16 });
+export const usernamePattern = /^[A-Za-z0-9_]+$/;
+
+const username = z.string().min(usernameLength.min).max(usernameLength.max).regex(usernamePattern);
+
 function characterCount(value: string): number {
   return Array.from(value).length;
 }
@@ -16,12 +22,14 @@ export const loginRequest = z.strictObject({
 });
 
 export const registerRequest = loginRequest.extend({
+  username,
   password: password.refine((value) => characterCount(value) >= passwordLength.min),
 });
 
 export const account = z.object({
   id: z.uuidv7(),
   email: z.string(),
+  username,
   createdAt: z.iso.datetime(),
 });
 

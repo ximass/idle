@@ -25,6 +25,8 @@ export class InventoryController {
         definitionId: equipmentInstances.definitionId,
         definitionVersion: equipmentInstances.definitionVersion,
         rarity: equipmentInstances.rarity,
+        enhancementLevel: equipmentInstances.enhancementLevel,
+        enhancementRulesVersion: equipmentInstances.enhancementRulesVersion,
         equipped: { characterId: characterEquipment.characterId, slot: characterEquipment.slot },
       }).from(equipmentInstances).leftJoin(characterEquipment, eq(equipmentInstances.id, characterEquipment.equipmentId))
         .where(eq(equipmentInstances.accountId, account.id)).orderBy(equipmentInstances.id);

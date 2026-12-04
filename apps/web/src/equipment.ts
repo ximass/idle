@@ -1,4 +1,5 @@
 import type { Character, EquipmentInstance, EquipmentSlot, Inventory } from "@medieval-rpg/contracts";
+import { ApiRequestError } from "./api/client";
 import { classPresentation } from "./content/labels";
 
 export function equippedBy(inventory: Inventory | null, characterId: string): Map<EquipmentSlot, EquipmentInstance> {
@@ -50,4 +51,12 @@ export function createIntentKeys() {
       keys.delete(intent);
     },
   };
+}
+
+/**
+ * Falha sem resposta conclusiva (rede ou servidor): a operação pode ter sido gravada, então a repetição precisa reutilizar
+ * a chave idempotente e receber o mesmo resultado. Qualquer outra resposta encerra a tentativa e a próxima usa chave nova.
+ */
+export function outcomeUnknown(error: unknown): boolean {
+  return error instanceof ApiRequestError && (error.status === 0 || error.status >= 500);
 }

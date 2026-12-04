@@ -1,4 +1,4 @@
-import { equipmentRarities, primaryStatNames, secondaryStatNames } from "@medieval-rpg/game-types";
+import { ENHANCEMENT_MAX_LEVEL, equipmentRarities, primaryStatNames, secondaryStatNames } from "@medieval-rpg/game-types";
 import { z } from "zod";
 import { classId, equipmentSlot } from "./characters.js";
 import { decimalString } from "./common.js";
@@ -13,11 +13,18 @@ export const statModifier = z.discriminatedUnion("kind", [
 
 export const equipmentRarity = z.enum(equipmentRarities);
 
+export { ENHANCEMENT_MAX_LEVEL };
+
+/** Nível de aprimoramento da instância, de +0 a +10 (D-313). */
+export const enhancementLevel = z.int().min(0).max(ENHANCEMENT_MAX_LEVEL);
+
 export const equipmentInstance = z.object({
   id: z.uuidv7(),
   definitionId: z.string(),
   definitionVersion: z.string(),
   rarity: equipmentRarity,
+  /** Aprimoramento da instância; os `modifiers` já o incluem (D-314). */
+  enhancementLevel,
   slot: equipmentSlot,
   classes: z.array(classId),
   minimumLevel: z.int().positive(),
@@ -34,6 +41,7 @@ export const unavailableEquipment = z.object({
   definitionId: z.string(),
   definitionVersion: z.string(),
   rarity: equipmentRarity,
+  enhancementLevel,
   equipped: z.object({ characterId: z.uuidv7(), slot: equipmentSlot }).nullable(),
 });
 

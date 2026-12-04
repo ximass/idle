@@ -7,3 +7,7 @@ export * from "./simulation.js";
 export * from "./stats.js";
 export * from "./timeline.js";
 export * from "./pvp.js";
+export * from "./professions.js";
+export * from "./enhancement.js";
+export * from "./npc.js";
+export * from "./market.js";

@@ -62,3 +62,46 @@ export {
   powersWithinRankedRange, rankedEloDelta, rankedTeamPower, regenerateRankedAttempts, spendRankedAttempt, type RankedAttempts,
 } from "./ranked-arena.js";
 export { equipmentModifiers, type RarityBonuses, validateRarityBonuses } from "./equipment-rarity.js";
+export {
+  advanceCraftingActivity,
+  type CraftingQueueRequest,
+  planCraftingQueue,
+  remainingCraftingReservation,
+  startCraftingActivity,
+} from "./crafting-activity.js";
+export { advanceGatheringActivity, gatheringStopAtMs, startGatheringActivity } from "./gathering-activity.js";
+export {
+  professionExperienceForLevel,
+  professionExperienceToNextLevel,
+  professionLevelForExperience,
+  type ProfessionProgress,
+  professionProgress,
+  starterRecipeIds,
+  unlockedRecipeIds,
+  validateProfessionExperienceCurve,
+} from "./profession-progression.js";
+export { minProfessionStepMs, validateProfessionContent } from "./validate-profession-content.js";
+export {
+  EnhancementMaxLevelError,
+  enhancementBonusBps,
+  quoteEnhancement,
+  resolveEnhancementAttempt,
+  validateEnhancementRules,
+  validateEnhancementState,
+} from "./enhancement.js";
+export { equipmentTierIndex, validateEquipmentTiers } from "./equipment-tier.js";
+export {
+  matchesRecyclingRule,
+  quoteRecycling,
+  type RecyclingMatchSubject,
+  validateRecyclingRule,
+  validateRecyclingRules,
+} from "./recycling.js";
+export { npcEquipmentPurchasePrice, validateNpcCatalog } from "./npc-catalog.js";
+export {
+  calculateMarketListingExpiry,
+  MarketLimitError,
+  maxMarketAmount,
+  quoteMarketPurchase,
+  validateMarketRules,
+} from "./market.js";

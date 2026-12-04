@@ -4,7 +4,7 @@ import {
   type ArenaConfigurationRequest, arenaConfigurationRequest, combatPosition, type TrainingOpponent,
   trainingOpponent,
 } from "@medieval-rpg/contracts";
-import { arenaReferenceLevels, arenaReferenceMember, mvpArenaTraining, mvpGearArenaTraining } from "@medieval-rpg/game-content";
+import { arenaReferenceLevels, arenaReferenceMember, classGearArenaTraining, mvpArenaTraining, mvpGearArenaTraining } from "@medieval-rpg/game-content";
 import { createPvpTrioInput, simulatePvpMatch } from "@medieval-rpg/game-engine";
 import type { PvpMatchDefinition, PvpTeam, PvpTrioInput, SimulationResult } from "@medieval-rpg/game-types";
 import {
@@ -25,8 +25,9 @@ export const trainingHistoryLimit = 20;
 const trainingDefinitions: ReadonlyMap<string, PvpMatchDefinition> = new Map([
   [mvpArenaTraining.rules.version, mvpArenaTraining],
   [mvpGearArenaTraining.rules.version, mvpGearArenaTraining],
+  [classGearArenaTraining.rules.version, classGearArenaTraining],
 ]);
-const currentTraining = mvpGearArenaTraining;
+const currentTraining = classGearArenaTraining;
 
 type MatchRow = typeof arenaTrainingMatches.$inferSelect;
 

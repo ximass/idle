@@ -99,6 +99,55 @@
       "when": 1796161424077,
       "tag": "0013_arena_ranking",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796161424078,
+      "tag": "0014_professions",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796298957415,
+      "tag": "0015_enhancement_npcs",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796298967568,
+      "tag": "0016_starter_weapon_attack",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796301504837,
+      "tag": "0017_enhancement_rules_version",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796316727585,
+      "tag": "0018_account_username",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796320556035,
+      "tag": "0019_market",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796323786144,
+      "tag": "0020_starter_weapon_grants",
+      "breakpoints": true
     }
   ]
 }

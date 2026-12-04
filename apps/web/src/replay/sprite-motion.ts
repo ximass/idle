@@ -44,7 +44,18 @@ const paladinAnchors = [
   [[68, 30], [42, 36], [29, 54], [61, 52], 15],
 ] as const;
 
+// Origem do corpo estático no quadro de repouso e deslocamento do tronco em cada quadro, medidos por casamento
+// da cabeça e do peito de `paladin.png` com a folha. As camadas de cabeça e peito acompanham o tronco.
+const paladinBodyOrigin = [29, 8] as const;
+const paladinTorsoOffsets = [
+  [0, 0], [0, 0], [0, 1], [1, -1], [1, -1], [0, 0], [-1, 1], [0, 0],
+  [0, -1], [-2, 1], [-3, 0], [0, -2], [7, 1], [6, 3], [3, 2], [1, 0],
+] as const;
+
 export function paladinEquipmentPose(frame: number): PaladinEquipmentPose {
-  const [hand, offHand, farFoot, nearFoot, weaponAngle] = paladinAnchors[frame] ?? paladinAnchors[0];
-  return { hand, offHand, farFoot, nearFoot, weaponAngle };
+  const index = paladinAnchors[frame] === undefined ? 0 : frame;
+  const [hand, offHand, farFoot, nearFoot, weaponAngle] = paladinAnchors[index] ?? paladinAnchors[0];
+  const [dx, dy] = paladinTorsoOffsets[index] ?? [0, 0];
+  const torso = [paladinBodyOrigin[0] + dx, paladinBodyOrigin[1] + dy] as const;
+  return { hand, offHand, farFoot, nearFoot, weaponAngle, frame: index, armor: { head: torso, chest: torso } };
 }

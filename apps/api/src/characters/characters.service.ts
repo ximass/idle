@@ -10,7 +10,7 @@ import { lockEconomyAccount } from "../economy/economy-operation.js";
 import { grantStarterWeapon, releaseCharacterEquipment } from "../economy/equipment.service.js";
 import { activeCharacter } from "./active-character.js";
 import { projectBuild, readLearnedSkills } from "./character-skill-loadout.js";
-import { type CombatProfile, allocatedPoints, calculateAllocatedStats, initialWeapon, readCombatProfile, readCombatProfiles, totalAllocated } from "./combat-profile.js";
+import { type CombatProfile, allocatedPoints, calculateAllocatedStats, readCombatProfile, readCombatProfiles, totalAllocated } from "./combat-profile.js";
 
 interface NewCharacter {
   readonly classId: ClassId;
@@ -58,7 +58,6 @@ export class CharactersService {
   ) {}
 
   async create(accountId: string, input: NewCharacter) {
-    const weaponId = initialWeapon(input.classId);
     return this.database.db.transaction(async (tx) => {
       // A arma inicial é um bem da conta: segue a ordem de locks das mutações econômicas.
       await lockEconomyAccount(tx, accountId);
@@ -71,8 +70,9 @@ export class CharactersService {
         { characterId: character.id, mode: "pve" },
         { characterId: character.id, mode: "pvp" },
       ]).returning();
-      const profile = { weaponId, modifiers: [] };
-      return { ...projectCharacter(character, profile, null), builds: builds.map((build) => projectBuild(build, weaponId, [])) };
+      // O perfil lido depois da concessão inclui o ataque base da arma inicial (D-314), como as leituras seguintes.
+      const profile = await readCombatProfile(tx, character.id, character.classId);
+      return { ...projectCharacter(character, profile, null), builds: builds.map((build) => projectBuild(build, profile.weaponId, [])) };
     });
   }
 
@@ -127,7 +127,9 @@ export class CharactersService {
 
   async delete(accountId: string, id: string): Promise<void> {
     await this.activities.mutateCharacter(accountId, id, async (tx, requireInactive) => {
-      await requireInactive();
+      // A exclusão encerra combate e fabricação e devolve suas reservas. A coleta não é cortada (D-310): enquanto a
+      // parada agendada ou o prazo não chegam, a exclusão responde 409 sem agendar a parada.
+      await requireInactive("any");
       const [deleted] = await tx.update(characters).set({ deletedAt: sql`now()`, updatedAt: sql`now()` })
         .where(activeCharacter(accountId, id)).returning({ id: characters.id });
       if (deleted === undefined) throw new NotFoundException("Personagem indisponível.");

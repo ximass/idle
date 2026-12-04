@@ -3,6 +3,7 @@ import { activity as activityDto } from "@medieval-rpg/contracts";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
+import { loginCredentials, uniqueUsername } from "./username.js";
 import { lockEconomyAccount } from "../src/economy/economy-operation.js";
 import { ActivitiesService } from "../src/activities/activities.service.js";
 import { createApp } from "../src/app.js";
@@ -50,10 +51,10 @@ function service() {
 }
 
 async function newAccount(remoteAddress = "127.0.0.1") {
-  const payload = { email: `${randomUUID()}@example.test`, password: randomBytes(18).toString("base64url") };
+  const payload = { email: `${randomUUID()}@example.test`, username: uniqueUsername(), password: randomBytes(18).toString("base64url") };
   const register = await api().inject({ method: "POST", url: "/auth/register", payload, remoteAddress });
   expect(register.statusCode).toBe(201);
-  const login = await api().inject({ method: "POST", url: "/auth/login", payload, remoteAddress });
+  const login = await api().inject({ method: "POST", url: "/auth/login", payload: loginCredentials(payload), remoteAddress });
   expect(login.statusCode).toBe(200);
   const { accessToken } = z.object({ accessToken: z.string() }).parse(login.json());
   return { id: idSchema.parse(register.json()).id, accessToken, credentials: payload, headers: { authorization: `Bearer ${accessToken}` } };
@@ -369,6 +370,20 @@ test("a projeção devolvida reflete o stopMs gravado quando a regra encerra exa
   const stopped = await service().stop(owner.id, early.id);
   expect(stopped).toMatchObject({ processedMs: 3_000, stopMs: 3_000 });
   expect((await pool.query("select stop_ms::int from game.activities where id = $1", [early.id])).rows).toEqual([{ stop_ms: 3_000 }]);
+}, 30_000);
+
+test("a parada gravada por um relógio adiantado fecha o combate no instante gravado, sem esperar o relógio local", async () => {
+  const owner = await newAccount("127.0.0.3");
+  const characterId = await newCharacter(owner);
+  const started = await service().start(owner.id, { characterId, runnerId: fixtureRunner.id, operationKey: randomUUID() });
+  now += 3_000;
+  // Outra instância (ou um POST /stop concorrente) gravou a parada 5 s à frente deste relógio.
+  await pool.query("update game.activities set stop_ms = 8000, revision = revision + 1 where id = $1", [started.id]);
+  const stopped = await service().stop(owner.id, started.id);
+  expect(stopped).toMatchObject({ processedMs: 8_000, stopMs: 8_000, endReason: "stopped" });
+  expect(stopped.finishedAt).not.toBeNull();
+  expect((await pool.query("select count(*)::int as n from game.activity_participants where activity_id = $1 and released_at is null",
+    [started.id])).rows).toEqual([{ n: 0 }]);
 }, 30_000);
 
 test("o relatório espera a liquidação em andamento e não pula o resultado dela", async () => {

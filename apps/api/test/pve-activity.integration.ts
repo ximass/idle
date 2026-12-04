@@ -1,12 +1,13 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import {
-  expeditionActivityRules, greenFields, greenFieldsGear, mvpGearActivityRules, mvpGearContent, mvpGearRules, starterWeapons,
+  currentInventoryContent, expeditionActivityRules, greenFields, greenFieldsGear, mvpGearActivityRules, mvpGearContent, mvpGearRules, starterWeapons,
   verticalSliceActivityRules, verticalSliceContent, verticalSliceRules,
 } from "@medieval-rpg/game-content";
 import { activity as activityDto, activityList, characterDetail, encounterReplay, equipmentInstance, liveActivityScene, locationList, offlineReport } from "@medieval-rpg/contracts";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
+import { loginCredentials, uniqueUsername } from "./username.js";
 import { ActivitiesService } from "../src/activities/activities.service.js";
 import { InvalidEncounterInputError } from "../src/activities/pve-encounter-input.js";
 import { createPveRunner, fangDenEntryRunner, fangDenGearRunner, fangDenNormalRunner, fangDenRecoveryRunner, fangDenRunResetRunner, fangDenRunner, greenFieldsExpeditionRunner, greenFieldsPartyRunner, greenFieldsRunner } from "../src/activities/pve-runner.js";
@@ -70,10 +71,10 @@ function api() {
 
 async function newAccount() {
   const remoteAddress = `127.0.0.${authAddress++}`;
-  const payload = { email: `${randomUUID()}@example.test`, password: randomBytes(18).toString("base64url") };
+  const payload = { email: `${randomUUID()}@example.test`, username: uniqueUsername(), password: randomBytes(18).toString("base64url") };
   const register = await api().inject({ method: "POST", url: "/auth/register", payload, remoteAddress });
   expect(register.statusCode).toBe(201);
-  const login = await api().inject({ method: "POST", url: "/auth/login", payload, remoteAddress });
+  const login = await api().inject({ method: "POST", url: "/auth/login", payload: loginCredentials(payload), remoteAddress });
   const { accessToken } = z.object({ accessToken: z.string() }).parse(login.json());
   return { id: idSchema.parse(register.json()).id, headers: { authorization: `Bearer ${accessToken}` } };
 }
@@ -294,8 +295,8 @@ test("botas da versão atual aplicam atributos e encerram a atividade; a versão
   await pool.query("update game.characters set level = 2, experience = 50 where id = $1", [characterId]);
   await grant(owner.id, { equipmentGrants: ["training-boots"] });
   const [starter, current] = (await inventoryOf(owner)).equipment;
-  expect(starter).toMatchObject({ definitionId: starterWeapons.warrior, definitionVersion: "inventory-0.1.0-experimental.4" });
-  expect(current).toMatchObject({ definitionId: "training-boots", definitionVersion: "inventory-0.1.0-experimental.4" });
+  expect(starter).toMatchObject({ definitionId: starterWeapons.warrior, definitionVersion: currentInventoryContent.version });
+  expect(current).toMatchObject({ definitionId: "training-boots", definitionVersion: currentInventoryContent.version });
   const historic = idSchema.parse((await pool.query(
     "insert into game.equipment_instances (account_id, definition_id, definition_version) values ($1, 'training-boots', $2) returning id",
     [owner.id, "inventory-0.1.0-experimental.1"],
@@ -318,7 +319,8 @@ test("botas da versão atual aplicam atributos e encerram a atividade; a versão
   const restarted = activitySchema.parse((await startActivity(owner, { characterId, locationId: greenFields.id })).json());
   const checkpoint = z.object({ character: z.object({ modifiers: z.array(z.unknown()) }) })
     .parse((await stored(restarted.id)).checkpoint);
-  expect(checkpoint.character.modifiers).toHaveLength(2);
+  // Os dois modificadores das botas e o ataque base da arma inicial (D-314).
+  expect(checkpoint.character.modifiers).toHaveLength(3);
   const starterAppearance = [{ slot: "main-hand", definitionId: starter?.definitionId, definitionVersion: starter?.definitionVersion }];
   const equipmentAppearance = [
     ...starterAppearance, { slot: "feet", definitionId: "training-boots", definitionVersion: current?.definitionVersion },

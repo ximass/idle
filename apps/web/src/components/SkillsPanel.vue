@@ -138,7 +138,7 @@ async function spendPoint(): Promise<void> {
     rankOpen.value = false;
     const rank = updated.skills.find(({ id }) => id === skill.id)?.rank;
     announcement.value = rank === undefined ? "Habilidade atualizada." : `${skill.name} chegou ao rank ${rank}.`;
-    if (equipped.some((entry) => entry.mode === "pve") && activities.isActive(props.character.id)) await refreshActivity();
+    if (equipped.some((entry) => entry.mode === "pve") && activities.isCombatActive(props.character.id)) await refreshActivity();
     if (equipped.length > 0) await load();
   } catch (error) {
     mutationFailure.value = describeError(error);
@@ -159,7 +159,7 @@ async function saveBuild(input: SkillLoadoutRequest): Promise<void> {
     builds.value = builds.value.map((entry) => entry.mode === target ? saved : entry);
     buildOpen.value = false;
     announcement.value = `Configuração ${modeNames[target]} salva.`;
-    if (target === "pve" && activities.isActive(props.character.id)) {
+    if (target === "pve" && activities.isCombatActive(props.character.id)) {
       await refreshActivity();
       await load();
     }
@@ -317,7 +317,7 @@ function onReset(): void {
         v-model:open="buildOpen"
         :build="build"
         :skills="progress.skills"
-        :active-expedition="activities.isActive(character.id)"
+        :active-expedition="activities.isCombatActive(character.id)"
         :pending="pending"
         :failure="errorText"
         :conflict="mutationFailure instanceof ApiRequestError && mutationFailure.status === 409"
@@ -336,7 +336,7 @@ function onReset(): void {
     >
       <p>Use 1 ponto de habilidade para chegar ao rank {{ chosen.rank + 1 }}.</p>
       <p
-        v-if="activities.isActive(character.id) && chosenInPve"
+        v-if="activities.isCombatActive(character.id) && chosenInPve"
         class="mt-2 text-ash"
       >A expedição em andamento será encerrada com as recompensas já obtidas.</p>
       <p v-if="errorText" role="alert" class="mt-2 text-ember">{{ errorText }}</p>

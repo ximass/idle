@@ -21,7 +21,9 @@ A amostra usa os PNGs de produção com as armas iniciais. Na dungeon, o Lobo do
 
 ## Preparação para o cliente
 
-Exportar PNG com transparência e contornos limpos. Na prévia, montar cada corpo no quadro lógico de 80 × 64 px. A arma, a mão secundária e as botas são camadas de equipamento. Conferir as âncoras em `apps/web/src/content/character-sprite.ts` com a arma equipada e sem ela.
+Exportar PNG com transparência e contornos limpos. Na prévia, montar cada corpo no quadro lógico de 80 × 64 px. A arma, a mão secundária, as peças de armadura e os pés são camadas de equipamento. Conferir as âncoras em `apps/web/src/content/character-sprite.ts` com a arma equipada e sem ela.
+
+Cada peça de cabeça, peito ou pernas tem uma camada por corpo, em `characters/armor/<item>--<classe>.png`. A camada tem o tamanho do corpo e é desenhada na mesma origem. Ela só cobre a roupa pintada, não a apaga, então a peça deve cobrir por inteiro o que substitui. A ordem de desenho é corpo, pernas, pés, peito e cabeça. A mesma peça precisa parecer o mesmo item em todos os corpos, e as peças de classe devem ser mais elaboradas que as do patamar 1. Os pés usam um par genérico (`<item>.png` e `<item>-far.png`) nas âncoras dos pés, como as botas de treino. No paladino, gerar a folha de pernas em `combat/armor-motion/` com os 16 quadros, e no mago acrescentar os anexos ao atlas e ao rig.
 
 Os heróis olham para a direita e as bases de monstros para a esquerda. O replay espelha a textura conforme o movimento. Para paladino e lobo, editar os arquivos Aseprite e exportar os 16 quadros em linha, conservando a ordem repouso, caminhada, ataque e as dimensões declaradas em `sprite-motion.ts`. Alinhar as mãos e os pés do paladino por quadro. Ao alterar o mago, sincronizar o corpo e os encaixes no atlas e no rig Spine de avaliação.
 

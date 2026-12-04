@@ -6,6 +6,7 @@ import { greenFields, verticalSliceActivityRules, verticalSliceContent, vertical
 import { Pool } from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { z } from "zod";
+import { loginCredentials, uniqueUsername } from "./username.js";
 import { createPveRunner, greenFieldsRunner } from "../src/activities/pve-runner.js";
 import { createApp } from "../src/app.js";
 import { DatabaseService } from "../src/db/database.service.js";
@@ -60,9 +61,9 @@ afterAll(async () => {
 });
 
 test("login, personagem, atividade, retorno, recompensa, equipar e reiniciar", async () => {
-  const credentials = { email: `${randomUUID()}@example.test`, password: randomBytes(18).toString("base64url") };
+  const credentials = { email: `${randomUUID()}@example.test`, username: uniqueUsername(), password: randomBytes(18).toString("base64url") };
   const { id: accountId } = await call(account, { method: "POST", url: "/auth/register", payload: credentials }, 201);
-  const { accessToken } = await call(session, { method: "POST", url: "/auth/login", payload: credentials });
+  const { accessToken } = await call(session, { method: "POST", url: "/auth/login", payload: loginCredentials(credentials) });
   const headers = { authorization: `Bearer ${accessToken}` };
 
   const { id: characterId } = await call(characterDetail, {
@@ -164,9 +165,9 @@ test("login, personagem, atividade, retorno, recompensa, equipar e reiniciar", a
 });
 
 test("replay e relatório respeitam a conta e as entradas", async () => {
-  const credentials = { email: `${randomUUID()}@example.test`, password: randomBytes(18).toString("base64url") };
+  const credentials = { email: `${randomUUID()}@example.test`, username: uniqueUsername(), password: randomBytes(18).toString("base64url") };
   await call(account, { method: "POST", url: "/auth/register", payload: credentials }, 201);
-  const { accessToken } = await call(session, { method: "POST", url: "/auth/login", payload: credentials });
+  const { accessToken } = await call(session, { method: "POST", url: "/auth/login", payload: loginCredentials(credentials) });
   const headers = { authorization: `Bearer ${accessToken}` };
   const missing = "019ad000-0000-7000-8000-000000000000";
   expect((await api().inject({ method: "GET", url: `/activities/${missing}/replay`, headers })).statusCode).toBe(404);

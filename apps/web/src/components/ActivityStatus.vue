@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { activityEndLabels } from "../activity";
-import { locationName } from "../content/labels";
+import { activityEndLabels, activityPlace, runningLabel } from "../activity";
 import { useActivitiesStore } from "../stores/activities";
 
 const props = defineProps<{ characterId: string }>();
@@ -14,8 +13,8 @@ const current = computed(() => activities.byCharacter.get(props.characterId) ?? 
   <div class="text-sm">
     <template v-if="current && current.finishedAt === null">
       <p class="flex flex-wrap justify-between gap-x-3">
-        <span class="font-bold text-parchment">{{ locationName(current.locationId) }}</span>
-        <span class="text-ash">{{ current.stopMs === null ? "Em expedição" : "Encerrando expedição" }}</span>
+        <span class="font-bold text-parchment">{{ activityPlace(current) }}</span>
+        <span class="text-ash">{{ runningLabel(current) }}</span>
       </p>
     </template>
     <p v-else-if="current" class="text-ash">

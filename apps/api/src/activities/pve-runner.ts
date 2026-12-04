@@ -1,6 +1,7 @@
 import type { LiveActivityScene, LocationEncounter, ReplayBarrier, ReplayCast, ReplayEvent } from "@medieval-rpg/contracts";
 import {
-  expeditionActivityRules, fangDen, fangDenGear, greenFields, greenFieldsGear, greenFieldsParty, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaPartyRules, mvpAlphaRules,
+  classGearContent, classGearDungeonRules, classGearExpeditionRules, classGearRules,
+  expeditionActivityRules, fangDen, fangDenClassGear, fangDenGear, greenFields, greenFieldsGear, greenFieldsParty, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaPartyRules, mvpAlphaRules,
   mvpCombatActivityRules, mvpCombatContent, mvpCombatRules,
   mvpDungeonActivityRules, mvpDungeonContent, mvpDungeonEntryRules, mvpDungeonPacingRules, mvpDungeonRecoveryRules, mvpDungeonRules, mvpDungeonRunResetRules,
   mvpExpeditionActivityRules, mvpExpeditionContent, mvpExpeditionPacingRules, mvpExpeditionRules,
@@ -306,4 +307,14 @@ export const fangDenRunResetRunner: PartyActivityRunner = {
 
 export const fangDenEntryRunner = createPartyRunner({
   rules: mvpDungeonEntryRules, location: fangDenGear, combatRules: mvpGearRules, content: mvpGearContent,
+});
+
+/** M4.06: Campos Verdes com as armas de classe e o Machado de ferro revisado; os drops não mudam. */
+export const greenFieldsClassGearRunner = createPveRunner({
+  rules: classGearExpeditionRules, location: greenFieldsGear, combatRules: classGearRules, content: classGearContent,
+});
+
+/** M4.06: Covil das Presas com as armaduras e as armas de classe. */
+export const fangDenClassGearRunner = createPartyRunner({
+  rules: classGearDungeonRules, location: fangDenClassGear, combatRules: classGearRules, content: classGearContent,
 });

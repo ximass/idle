@@ -1,5 +1,5 @@
 import type { EquipmentAppearance } from "@medieval-rpg/contracts";
-import { mvpGearContent, soloReferenceContent, soloReferenceRules, starterWeapons } from "@medieval-rpg/game-content";
+import { classGearContent, soloReferenceContent, soloReferenceRules, starterWeapons } from "@medieval-rpg/game-content";
 import { calculateCharacterStats } from "@medieval-rpg/game-engine";
 import { type ClassId, type PrimaryStats, type StatModifier, primaryStatNames } from "@medieval-rpg/game-types";
 import { eq, inArray } from "drizzle-orm";
@@ -14,7 +14,7 @@ export interface CombatProfile {
 }
 
 /** Conteúdo das novas atividades: valida builds e descreve habilidades com as armas atuais do catálogo. */
-export const currentCombatContent = mvpGearContent;
+export const currentCombatContent = classGearContent;
 
 /** Ataque básico com a mão principal vazia; coincide com o perfil da arma inicial da classe. */
 export function initialWeapon(classId: ClassId): string {
@@ -41,7 +41,8 @@ function equippedItems(tx: DatabaseTransaction, characterIds: readonly string[])
   return tx.select({
     characterId: characterEquipment.characterId, slot: characterEquipment.slot,
     definitionId: equipmentInstances.definitionId, definitionVersion: equipmentInstances.definitionVersion,
-    rarity: equipmentInstances.rarity,
+    rarity: equipmentInstances.rarity, enhancementLevel: equipmentInstances.enhancementLevel,
+    enhancementRulesVersion: equipmentInstances.enhancementRulesVersion,
   }).from(characterEquipment).innerJoin(equipmentInstances, eq(equipmentInstances.id, characterEquipment.equipmentId))
     .where(inArray(characterEquipment.characterId, [...characterIds])).orderBy(characterEquipment.slot);
 }
@@ -59,7 +60,9 @@ export async function readCombatProfiles(
       const definition = equipmentDefinition(item);
       if (definition === undefined) throw new Error("Definição do equipamento indisponível.");
       if (item.slot === "main-hand") weaponId = definition.weaponId;
-      modifiers.push(...(instanceModifiers(item) ?? []));
+      const itemModifiers = instanceModifiers(item);
+      if (itemModifiers === undefined) throw new Error("Atributos do equipamento indisponíveis.");
+      modifiers.push(...itemModifiers);
       const { slot, definitionId, definitionVersion } = item;
       equipmentAppearance.push({ slot, definitionId, definitionVersion });
     }

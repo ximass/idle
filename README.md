@@ -47,11 +47,11 @@ pnpm --filter @medieval-rpg/api test:db
 
 ### Contas e personagens
 
-As requisições com corpo usam JSON. Envie o `accessToken` retornado pelo login no cabeçalho `Authorization: Bearer <token>` nas rotas autenticadas. O cadastro normaliza o e-mail e aceita senhas de 15 a 128 caracteres Unicode. A sessão expira em 24 horas e o logout revoga o token usado na requisição. Cadastro e login têm limite local de dez requisições por minuto por IP e por rota.
+As requisições com corpo usam JSON. Envie o `accessToken` retornado pelo login no cabeçalho `Authorization: Bearer <token>` nas rotas autenticadas. O cadastro normaliza o e-mail, aceita senhas de 15 a 128 caracteres Unicode e exige um `username` público e imutável (D-327): 3 a 16 caracteres ASCII entre letras, dígitos e `_`, único sem distinção de maiúsculas e minúsculas, com a grafia original preservada. Nomes reservados (`apps/api/src/auth/reserved-usernames.ts`) retornam `400` e nomes ou e-mails já usados retornam `409`. A sessão expira em 24 horas e o logout revoga o token usado na requisição. Cadastro e login têm limite local de dez requisições por minuto por IP e por rota.
 
 | Método e rota | Entrada | Resultado |
 | --- | --- | --- |
-| `POST /auth/register` | `email`, `password` | `201` com a conta |
+| `POST /auth/register` | `email`, `username`, `password` | `201` com a conta (`id`, `email`, `username`, `createdAt`) |
 | `POST /auth/login` | `email`, `password` | `200` com `accessToken`, `tokenType` e `expiresAt` |
 | `GET /auth/me` | Bearer | `200` com a conta da sessão |
 | `POST /auth/logout` | Bearer | `204` |
@@ -83,11 +83,35 @@ As abas **Atributos** e **Habilidades** oferecem redefinições separadas. A mig
 | `PUT /characters/:id/equipment/:slot` | Bearer, `Idempotency-Key`, `equipmentId` | `204` após equipar ou substituir o item no slot |
 | `DELETE /characters/:id/equipment/:slot` | Bearer e `Idempotency-Key` | `204` após liberar o slot |
 
-O ouro e as quantidades são strings decimais. Cada instância de equipamento informa `id`, `definitionId`, `definitionVersion`, os requisitos públicos da definição (`slot`, `classes`, `minimumLevel`), seus `modifiers` e `equipped`, que vale `null` quando livre ou contém `characterId` e `slot`. O equipamento é compartilhado entre as builds PvE e PvP do personagem. Ao excluir um personagem, seus equipamentos ficam livres no inventário da conta.
+O ouro e as quantidades são strings decimais. Cada instância de equipamento informa `id`, `definitionId`, `definitionVersion`, os requisitos públicos da definição (`slot`, `classes`, `minimumLevel`), seu `rarity`, o `enhancementLevel` (aprimoramento de +0 a +10, já somado aos `modifiers`), seus `modifiers` e `equipped`, que vale `null` quando livre ou contém `characterId` e `slot`. O equipamento é compartilhado entre as builds PvE e PvP do personagem. Ao excluir um personagem, seus equipamentos ficam livres no inventário da conta.
 
 Gere um UUID para cada intenção de equipar ou desequipar e reenvie a mesma chave no cabeçalho `Idempotency-Key` ao repetir a requisição. Reutilizar uma chave da conta com outro personagem, slot ou item retorna `409`. O servidor verifica a propriedade e os requisitos do equipamento pelo catálogo experimental do Vertical Slice.
 
 As contas começam com ouro zero e inventário vazio. O servidor registra créditos, débitos e concessões pelo fluxo transacional de economia. Os primeiros ganhos jogáveis entram com as atividades e recompensas do Vertical Slice.
+
+### Ferreiro, reciclagem e NPCs da Capital
+
+Rotas da M4.02 (D-313 a D-319), com DTOs Zod em `packages/contracts/src/blacksmith.ts` e `npcs.ts`. Todas exigem Bearer. Toda operação que altera ouro, estoque ou instâncias exige `Idempotency-Key` (UUID por intenção): a repetição com o mesmo corpo devolve o mesmo resultado sem novo sorteio, débito ou crédito, e a chave reutilizada com outro corpo retorna `409`. O ouro, o pó e as quantidades são strings decimais; as chances são BPS. Todos os valores são experimentais até a M4.07.
+
+| Método e rota | Entrada | Resultado |
+| --- | --- | --- |
+| `GET /blacksmith/enhancement/:equipmentId` | Bearer | `200` com chance, ouro e pó da próxima tentativa, atributos antes e depois, saldo e `sufficient`; `next` é `null` em +10 |
+| `POST /blacksmith/enhancement` | `Idempotency-Key`, `equipmentId`, `expectedTargetLevel`, `expectedGoldCost`, `expectedDustCost` (a cotação exibida) | `201` com a tentativa (sucesso, `roll`, chance, níveis, ouro e pó gastos). A falha consome ouro e pó e preserva item e nível. `409` em +10, com saldo insuficiente ou se a cotação mudou |
+| `POST /blacksmith/recycling/preview` | `selection`: `items`, `saved-rule` ou `rule` | `200` com itens elegíveis, pó por item e total, `ineligible` e `truncated` |
+| `POST /blacksmith/recycling/confirm` | `Idempotency-Key`, `equipmentIds`, `rule` opcional, `expectedTotalDust` da prévia | `200` com o pó creditado por item. Recusa o lote inteiro (`404`/`409`) se um item sumiu, foi equipado, deixou de casar com a regra ou o pó mudou |
+| `GET`/`POST /blacksmith/recycling/rules`, `PUT`/`DELETE /blacksmith/recycling/rules/:id` | `name` e `rule` (`maxRarity`, `maxMinimumLevel`, `slot`, `includeEnhanced`); `POST` exige `Idempotency-Key` | Regras salvas da conta (até 10), aplicadas só sob demanda |
+| `GET /capital` | Bearer | `200` com preços do Mercador, preço de compra de cada equipamento livre e as ofertas do vendedor de receitas |
+| `POST /capital/merchant/purchases` | `Idempotency-Key`, `itemId`, `quantity` (1 a 999), `expectedTotalGold` | `200` com o total e o saldo. Total diferente do atual: `409` |
+| `POST /capital/merchant/sales` | `Idempotency-Key`, `stacks` e/ou `equipmentIds`, `expectedTotalGold` | `200` com o total e o saldo. Equipado ou total diferente do atual: `409`; pó e itens não negociáveis: `404` |
+| `POST /capital/recipe-vendor/purchases` | `Idempotency-Key`, `recipeId`, `expectedPriceGold` | `200` com o preço e o saldo. Receita já conhecida ou preço diferente do atual: `409` |
+
+Confirmação do que o jogador viu: a tentativa de aprimoramento envia o nível-alvo e o custo em ouro e em pó da cotação exibida, e a compra e a venda do Mercador e a compra de receita enviam o total ou o preço exibido. O servidor os confere sob o lock da conta, antes de encerrar a atividade do personagem, de sortear ou de debitar; qualquer diferença responde `409` sem efeito e sem reservar a chave. Os campos entram na impressão digital da operação: a repetição precisa enviar o mesmo pedido, e a mesma chave com outros valores retorna `409`.
+
+O pó de aprimoramento só nasce da reciclagem: o boot da API recusa executores registrados cujos drops de expedição ou dungeon, rendimentos de coleta ou produtos de receita incluam o pó, e o catálogo de NPCs nunca o negocia. Aprimorar um item equipado conta como mudança de equipamento: a expedição ou a dungeon do personagem é reconciliada e encerrada antes do efeito, pelo mesmo caminho de equipar; coleta e fabricação continuam. A migração `0016_starter_weapon_attack` leva as armas iniciais ao catálogo `inventory-0.1.0-experimental.7` (D-318).
+
+Versão das regras de aprimoramento (hipótese experimental da M4.02): cada instância aprimorada guarda em `equipment_instances.enhancement_rules_version` a versão das regras que definiu o bônus do nível atual (nula em +0, gravada em cada sucesso; a migração `0017_enhancement_rules_version` preenche as instâncias já aprimoradas com `enhancement-0.1.0-experimental.1`, e uma restrição do banco mantém nível 0 e versão nula coerentes). Os atributos são sempre resolvidos pelo bônus por nível da versão gravada, a partir do registro `enhancementRulesCatalogs` do conteúdo; regras novas entram como nova versão e nunca reinterpretam itens já aprimorados. Uma instância aprimorada por outra versão não é aprimorada pelas atuais (`409`) até que a tarefa que publicar as regras novas traga a migração explícita ou uma regra de conversão; ela continua utilizável e reciclável, e uma versão desconhecida deste servidor deixa o item indisponível no inventário, como uma definição desconhecida. O sorteio do aprimoramento é injetável só em testes: `createApp` recusa `enhancementRoll` com `NODE_ENV=production`.
+
+As regras salvas de reciclagem têm idempotência própria: `POST /blacksmith/recycling/rules` com a mesma `Idempotency-Key` devolve a mesma regra enquanto ela existe e não foi editada (corpo diferente: `409`). Excluída a regra, a chave volta a ficar livre e repeti-la cria uma regra nova. Evidência em `apps/api/test/blacksmith.integration.ts`, `npcs.integration.ts` e `enhancement-migration.integration.ts`.
 
 ### Atividades e liquidação
 
