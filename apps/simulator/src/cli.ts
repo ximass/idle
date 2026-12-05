@@ -7,20 +7,27 @@ import { type BuildOptions, buildProfiles, buildVariants } from "./builds.js";
 import { calibrationScenarioIds } from "./calibration.js";
 import { formatCsv } from "./csv.js";
 import { runExperiment } from "./experiment.js";
+import { simulateLocationReport } from "./location-report.js";
 import { simulateRankedPopulation } from "./ranked-population.js";
 import { compareSoloCareers, simulatePvpMatrix } from "./six-classes.js";
 import {
   availableVersions, createScenario, mvpBuildScenarioIds, mvpBuildVersions, mvpStarterScenarioIds,
   mvpStarterVersions, mvpTrioScenario, scenarioIds, soloReferenceScenarioIds,
 } from "./scenarios.js";
+import {
+  findSimulationTarget, locationIds, resolveDungeonActivity, resolveSoloActivity, simulationTargets,
+} from "./targets.js";
 
 const defaults = { scenario: "pve-solo", seed: "m1-simulator", runs: "1", format: "json" };
-const activities = ["dungeon-vs-solo", "solo-career", "pvp-matrix", "ranked-population"] as const;
+const activities = ["dungeon-vs-solo", "solo-career", "solo-location", "pvp-matrix", "ranked-population"] as const;
 const activityDefaults = {
   "dungeon-vs-solo": { level: "6", hours: "12", runs: "1" },
   "solo-career": { level: "1", hours: "12", runs: "100" },
+  "solo-location": { level: "10", hours: "12", runs: "1" },
   "pvp-matrix": { level: "10", hours: "12", runs: "20" },
 } as const;
+/** Atividades que executam definições de um alvo de simulação; as demais usam a arena e a Alpha. */
+const targetActivities: readonly string[] = ["dungeon-vs-solo", "solo-career", "solo-location"];
 
 function describeVersion({ engineVersion, contentVersion, schemaVersion }: VersionRef): string {
   return `  motor ${engineVersion} · conteúdo ${contentVersion} · schema ${schemaVersion}`;
@@ -42,10 +49,18 @@ function usage(): string {
     "  --activity <id>            Relatórios de atividades com as seis classes:",
     "                               dungeon-vs-solo  dungeon Normal contra expedições solo por personagem-hora",
     "                               solo-career      progressão solo desde o nível 1 e encontros isolados",
+    "                               solo-location    uma localidade solo por classe, perfil e nível: encontros por monstro,",
+    "                                                vitórias, derrotas, XP, ouro e itens por hora, horas por nível",
     "                               pvp-matrix       20 × 20 pares ordenados de trios na arena",
     "                               ranked-population  demanda sintética de matchmaking ranqueado em 24 h",
     "  --ranked                  Usar as regras experimentais da ranqueada na matriz PvP",
-    "  --level <n>                Nível dos personagens (padrão 6 na dungeon e 10 na matriz PvP)",
+    `  --target <id>              Alvo de simulação: ${simulationTargets.map(({ id }) => id).join(", ")} (padrão alpha)`,
+    "                             Vale para dungeon-vs-solo, solo-career e solo-location",
+    "  --location <id>            Localidade solo do alvo (padrão: a primeira do alvo)",
+    "  --dungeon <id>             Dungeon do alvo na dungeon-vs-solo (padrão: a primeira do alvo)",
+    "  --levels <n,n,...>         Níveis do solo-location (alternativa a --level)",
+    "  --profiles <p,p,...>       Perfis do solo-location (alternativa a --profile)",
+    "  --level <n>                Nível dos personagens (padrão 6 na dungeon, 10 na matriz PvP e no solo-location)",
     "  --hours <n>                Horas por atividade; na progressão solo, horas totais (padrão 12)",
     "  --session-minutes <n>      Duração de cada expedição na progressão solo (padrão 60)",
     `  --profile <perfil>         ${buildProfiles.join(", ")} (padrão reference)`,
@@ -53,6 +68,12 @@ function usage(): string {
     "                             Nas atividades, --runs vale por par ordenado (padrão 20) ou por",
     "                             monstro e nível nos encontros isolados (padrão 100; 0 omite)",
     "  -h, --help                 Mostrar esta ajuda",
+    "",
+    "Alvos de simulação",
+    ...simulationTargets.map((target) => [
+      `  ${target.id}: ${target.description}`,
+      `    solo ${locationIds(target, "solo").join(", ")} · dungeon ${locationIds(target, "dungeon").join(", ")}`,
+    ].join("\n")),
     "",
     "Combinações dos cenários principais, em ordem de preferência automática",
     ...availableVersions.map(describeVersion),
@@ -100,7 +121,12 @@ export function main(args = process.argv.slice(2)): number {
         level: { type: "string" },
         hours: { type: "string" },
         "session-minutes": { type: "string", default: "60" },
-        profile: { type: "string", default: "reference" },
+        target: { type: "string" },
+        location: { type: "string" },
+        dungeon: { type: "string" },
+        levels: { type: "string" },
+        profile: { type: "string" },
+        profiles: { type: "string" },
         variant: { type: "string", default: "1" },
         help: { type: "boolean", short: "h" },
       },
@@ -113,6 +139,21 @@ export function main(args = process.argv.slice(2)): number {
       throw new RangeError("--format aceita json ou csv");
     }
     if (values.ranked && values.activity !== "pvp-matrix") throw new RangeError("--ranked exige --activity pvp-matrix");
+    for (const flag of ["target", "location"] as const) {
+      if (values[flag] !== undefined && !targetActivities.includes(values.activity ?? "")) {
+        throw new RangeError(`--${flag} exige --activity ${targetActivities.join(", ")}`);
+      }
+    }
+    if (values.dungeon !== undefined && values.activity !== "dungeon-vs-solo") {
+      throw new RangeError("--dungeon exige --activity dungeon-vs-solo");
+    }
+    for (const flag of ["levels", "profiles"] as const) {
+      if (values[flag] !== undefined && values.activity !== "solo-location") {
+        throw new RangeError(`--${flag} exige --activity solo-location`);
+      }
+    }
+    if (values.levels !== undefined && values.level !== undefined) throw new RangeError("Use --level ou --levels, não ambos");
+    if (values.profiles !== undefined && values.profile !== undefined) throw new RangeError("Use --profile ou --profiles, não ambos");
     if (values.activity !== undefined) {
       const activity = activities.find((id) => id === values.activity);
       if (activity === undefined) throw new RangeError(`--activity aceita ${activities.join(", ")}`);
@@ -124,10 +165,15 @@ export function main(args = process.argv.slice(2)): number {
       const fallback = activityDefaults[activity];
       const level = positiveInteger(values.level ?? fallback.level, "--level");
       const hours = positiveInteger(values.hours ?? fallback.hours, "--hours");
-      const build = buildOptions(values.profile, values.variant);
+      const selectedBuild = buildOptions(values.profile ?? "reference", values.variant);
+      const target = findSimulationTarget(values.target);
+      const build: BuildOptions = { ...selectedBuild, ...(target.inventory === undefined ? {} : { inventory: target.inventory }) };
       if (activity === "dungeon-vs-solo") {
         if (hours > 12) throw new RangeError("--hours aceita até 12");
-        const report = compareDungeonWithSolo({ baseSeed: values.seed, level, hours, build });
+        const report = compareDungeonWithSolo({
+          baseSeed: values.seed, level, hours, build,
+          solo: resolveSoloActivity(target, values.location), dungeon: resolveDungeonActivity(target, values.dungeon),
+        });
         process.stdout.write(values.format === "csv" ? formatRowsCsv(report.compositions) : serializeReport(report, "json"));
         return 0;
       }
@@ -136,8 +182,22 @@ export function main(args = process.argv.slice(2)): number {
         const sessionMinutes = positiveInteger(values["session-minutes"], "--session-minutes");
         if (sessionMinutes > 720) throw new RangeError("--session-minutes aceita até 720");
         const encounterRuns = values.runs === "0" ? 0 : positiveInteger(values.runs ?? fallback.runs, "--runs");
-        const report = compareSoloCareers({ baseSeed: values.seed, hours, sessionMinutes, encounterRuns, ...build });
+        const report = compareSoloCareers({
+          baseSeed: values.seed, hours, sessionMinutes, encounterRuns, ...build, definition: resolveSoloActivity(target, values.location),
+        });
         process.stdout.write(values.format === "csv" ? formatRowsCsv(report.careers) : serializeReport(report, "json"));
+        return 0;
+      }
+      if (activity === "solo-location") {
+        if (hours > 168) throw new RangeError("--hours aceita até 168 no solo-location");
+        const levels = values.levels === undefined ? [level] : parseList(values.levels, "--levels").map((value) => positiveInteger(value, "--levels"));
+        const profiles = values.profiles === undefined
+          ? [build.profile] : parseList(values.profiles, "--profiles").map((value) => buildOptions(value, values.variant).profile);
+        const report = simulateLocationReport({
+          baseSeed: values.seed, hours, levels, profiles, variant: build.variant, target,
+          ...(values.location === undefined ? {} : { locationId: values.location }),
+        });
+        process.stdout.write(values.format === "csv" ? formatRowsCsv(report.rows) : serializeReport(report, "json"));
         return 0;
       }
       if (level > 100) throw new RangeError("--level aceita até 100 na matriz PvP");
@@ -182,6 +242,15 @@ export function main(args = process.argv.slice(2)): number {
     process.stderr.write(`Erro no simulador: ${message}\n`);
     return 1;
   }
+}
+
+/** Lista separada por vírgulas, sem itens vazios nem repetidos. */
+function parseList(value: string, flag: string): string[] {
+  const items = value.split(",").map((item) => item.trim());
+  if (items.some((item) => item === "") || new Set(items).size !== items.length) {
+    throw new RangeError(`${flag} exige itens separados por vírgula, sem vazios nem repetidos`);
+  }
+  return items;
 }
 
 function buildOptions(profile: string, variant: string): BuildOptions {

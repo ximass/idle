@@ -38,6 +38,8 @@ export interface LocationEncounter {
   readonly experience: number;
   readonly gold: { readonly min: number; readonly max: number };
   readonly drops: readonly ActivityDrop[];
+  /** Duração máxima do encontro (D-330); ausente usa `encounterMaxMs` das regras. */
+  readonly maxDurationMs?: Milliseconds;
 }
 
 export interface LocationDefinition {

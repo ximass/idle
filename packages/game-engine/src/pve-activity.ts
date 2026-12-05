@@ -208,6 +208,7 @@ export function validatePveActivityDefinition({ rules, location, combatRules, co
       : encounter.allies === undefined, `${field}.allies`, "formação inimiga inválida");
     totalWeight = integer(totalWeight + integer(encounter.weight, `${field}.weight`, 1), "location.totalWeight", 1, 2 ** 32);
     integer(encounter.experience, `${field}.experience`);
+    if (encounter.maxDurationMs !== undefined) integer(encounter.maxDurationMs, `${field}.maxDurationMs`, 1);
     validateRewards(encounter, field);
   }
   requireValue(

@@ -76,7 +76,12 @@ beforeEach(() => {
 });
 
 afterAll(async () => {
-  try { await app?.close(); } finally { await pool.end(); }
+  try {
+    await f.closeMarketListings();
+    await app?.close();
+  } finally {
+    await pool.end();
+  }
 });
 
 test("anunciar uma pilha move o estoque para a custódia, fixa taxa e regras e registra o ledger", async () => {

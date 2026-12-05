@@ -5,6 +5,7 @@ import { experienceForLevel } from "@medieval-rpg/game-engine";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
+import { loginCredentials, uniqueUsername } from "./username.js";
 import { createApp } from "../src/app.js";
 import { RankedArenaService } from "../src/arena/ranked-arena.service.js";
 import { DatabaseService } from "../src/db/database.service.js";
@@ -36,10 +37,10 @@ afterAll(async () => {
 
 async function newAccount() {
   const remoteAddress = `127.0.2.${authAddress++}`;
-  const payload = { email: `${randomUUID()}@example.test`, password: randomBytes(18).toString("base64url") };
+  const payload = { email: `${randomUUID()}@example.test`, username: uniqueUsername(), password: randomBytes(18).toString("base64url") };
   const register = await app.inject({ method: "POST", url: "/auth/register", payload, remoteAddress });
   expect(register.statusCode).toBe(201);
-  const login = await app.inject({ method: "POST", url: "/auth/login", payload, remoteAddress });
+  const login = await app.inject({ method: "POST", url: "/auth/login", payload: loginCredentials(payload), remoteAddress });
   const { accessToken } = z.object({ accessToken: z.string() }).parse(login.json());
   return { id: idSchema.parse(register.json()).id, headers: { authorization: `Bearer ${accessToken}` } };
 }

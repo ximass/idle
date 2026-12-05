@@ -1,0 +1,31 @@
+import type { ActivityRunner } from "./activity-runner.js";
+import {
+  classGearCraftingRunner, classGearGatheringRunner, craftingRunner, gatheringRunner, npcCraftingRunner, npcGatheringRunner,
+  regionTwoCraftingRunner, regionTwoGatheringRunner,
+} from "./profession-runner.js";
+import {
+  eldoriaOutskirtsRunner, fangDenClassGearRunner, fangDenEntryRunner, fangDenGearRunner, fangDenNormalRunner, fangDenRecoveryRunner,
+  fangDenRunResetRunner, fangDenRunner, greenFieldsClassGearRunner, greenFieldsExpeditionRunner, greenFieldsGearRunner,
+  greenFieldsMvpAlphaRunner, greenFieldsMvpCombatRunner, greenFieldsPartyRunner, greenFieldsRunner, greenFieldsSkillExpeditionRunner,
+  greenFieldsSoloReferenceRunner, greenFieldsSoloRunner, hollowOakClearingRunner, mistHollowRunner, whisperingThicketRunner,
+} from "./pve-runner.js";
+
+/**
+ * Executores registrados pela API de produção. A ordem importa: o último executor não aposentado de cada localidade (e de
+ * cada profissão) inicia as novas atividades, e os anteriores seguem registrados só para liquidar e reproduzir.
+ */
+export const productionRunners: readonly ActivityRunner[] = Object.freeze([
+  greenFieldsRunner, greenFieldsExpeditionRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner,
+  greenFieldsMvpCombatRunner, greenFieldsMvpAlphaRunner, greenFieldsPartyRunner, fangDenRunner, greenFieldsGearRunner,
+  fangDenGearRunner, greenFieldsSoloRunner, fangDenNormalRunner, fangDenRecoveryRunner, fangDenRunResetRunner, fangDenEntryRunner,
+  // M4.06: equipamentos de classe; o último executor de cada localidade inicia as novas atividades.
+  greenFieldsClassGearRunner, fangDenClassGearRunner,
+  // Coleta e fabricação: o último executor de cada tipo inicia as novas atividades.
+  gatheringRunner, craftingRunner, classGearGatheringRunner, classGearCraftingRunner,
+  // M4.02: receitas de NPC; as versões anteriores seguem registradas só para liquidar e reproduzir.
+  npcGatheringRunner, npcCraftingRunner,
+  // M4.06.d: nós e receitas da região 2.
+  regionTwoGatheringRunner, regionTwoCraftingRunner,
+  // M4.06.c: expedições solo do Bosque de Eldoria, uma por localidade.
+  eldoriaOutskirtsRunner, whisperingThicketRunner, mistHollowRunner, hollowOakClearingRunner,
+]);

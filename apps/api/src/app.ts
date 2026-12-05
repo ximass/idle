@@ -19,9 +19,10 @@ import { HealthController } from "./health.controller.js";
 import { connectMarket } from "./market/market.module.js";
 import { NpcsModule } from "./npcs/npcs.module.js";
 import { ProfessionsModule } from "./professions/professions.module.js";
+import { QuestsModule } from "./quests/quests.module.js";
 
 @Module({
-  imports: [AuthModule, CharactersModule, ProfessionsModule, NpcsModule],
+  imports: [AuthModule, CharactersModule, ProfessionsModule, NpcsModule, QuestsModule],
   controllers: [HealthController],
 })
 class AppModule {}

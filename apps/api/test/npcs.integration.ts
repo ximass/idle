@@ -3,11 +3,15 @@ import {
   activity as activityDto, capitalCatalog, merchantPurchaseQuantityLimit, merchantPurchaseResult, merchantSaleResult, professionCatalog,
   recipePurchaseResult,
 } from "@medieval-rpg/contracts";
-import { currentInventoryContent, enhancementDustItemId, npcCatalog, npcProfessionsContent } from "@medieval-rpg/game-content";
+import {
+  currentInventoryContent, enhancementDustItemId, regionTwoNpcCatalog as npcCatalog, regionTwoProfessionsContent as npcProfessionsContent,
+} from "@medieval-rpg/game-content";
 import { professionExperienceForLevel } from "@medieval-rpg/game-engine";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
-import { craftingRunner, gatheringRunner, npcCraftingRunner, npcGatheringRunner } from "../src/activities/profession-runner.js";
+import {
+  craftingRunner, gatheringRunner, npcCraftingRunner, npcGatheringRunner, regionTwoCraftingRunner, regionTwoGatheringRunner,
+} from "../src/activities/profession-runner.js";
 import { createApp } from "../src/app.js";
 import { capitalFixture } from "./capital-fixture.js";
 import { migrateTestDatabase, testDatabaseUrl } from "./postgres.js";
@@ -61,7 +65,7 @@ async function recipeRows(accountId: string) {
 
 beforeAll(async () => {
   await migrateTestDatabase(url);
-  app = await createApp(url, { runners: [gatheringRunner, craftingRunner, npcGatheringRunner, npcCraftingRunner], now: () => now });
+  app = await createApp(url, { runners: [gatheringRunner, craftingRunner, npcGatheringRunner, npcCraftingRunner, regionTwoGatheringRunner, regionTwoCraftingRunner], now: () => now });
   await app.init();
 }, 10_000);
 

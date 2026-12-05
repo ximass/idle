@@ -197,12 +197,27 @@ export const accountStarterWeaponGrants = gameSchema.table("account_starter_weap
   primaryKey({ columns: [table.accountId, table.classId] }),
 ]);
 
+// D-332: cada missão introdutória paga uma única vez por conta. A linha só existe depois do pagamento, na mesma transação do
+// ledger (`operation_id` é a operação `quest-claim` que o registrou). `catalog_version` é só auditoria: a identidade da
+// missão é o ID de conteúdo, estável entre versões do catálogo.
+export const accountQuestClaims = gameSchema.table("account_quest_claims", {
+  accountId: uuid("account_id").notNull().references(() => accounts.id),
+  questId: text("quest_id").notNull(),
+  catalogVersion: text("catalog_version").notNull(),
+  operationId: uuid("operation_id").notNull().unique().references(() => economyOperations.id),
+  claimedAt: timestamp("claimed_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ columns: [table.accountId, table.questId] }),
+]);
+
 export const economyOperationKind = gameSchema.enum("economy_operation_kind", [
   "assets", "equip", "character-delete", "activity-start", "character-reset",
   // M4.02: aprimoramento, reciclagem e NPCs da Capital.
   "enhance", "recycle", "npc-buy", "npc-sell", "recipe-purchase",
   // M4.03: anunciar, cancelar ou recolher, comprar (conta compradora) e vender (conta vendedora) no mercado.
   "market-list", "market-cancel", "market-buy", "market-sale",
+  // M4.06: recompensa única de uma missão introdutória (D-332). A chave da operação é a `Idempotency-Key` do jogador.
+  "quest-claim",
 ]);
 
 export const economyOperations = gameSchema.table("economy_operations", {

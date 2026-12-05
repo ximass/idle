@@ -1,8 +1,4 @@
 import {
-  fangDen, greenFields, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaRules, mvpDungeonActivityRules, mvpDungeonContent,
-  mvpDungeonRules,
-} from "@medieval-rpg/game-content";
-import {
   advancePveActivity, advancePveParty, createRandomState, experienceForLevel, type PveActivityDefinition, startPveActivity,
   startPveParty,
 } from "@medieval-rpg/game-engine";
@@ -10,18 +6,15 @@ import {
   type ClassId, type CombatPosition, classIds, type PveActivityCharacter, type PveActivityStack, type PveParty,
 } from "@medieval-rpg/game-types";
 import { type BuildOptions, simulatedBuild } from "./builds.js";
+import { alphaNormalDungeon, alphaSoloExpedition } from "./targets.js";
 
 const seedDerivation = "simulator-activity-seed-v1";
 const hourMs = 3_600_000;
 const positions = ["front", "middle", "rear"] as const satisfies readonly CombatPosition[];
 
-/** Expedição solo usada por novas atividades de Campos Verdes e dungeon Normal da Alpha. */
-export const soloExpedition: PveActivityDefinition = {
-  rules: mvpAlphaActivityRules, location: greenFields, combatRules: mvpAlphaRules, content: mvpAlphaContent,
-};
-export const normalDungeon: PveActivityDefinition = {
-  rules: mvpDungeonActivityRules, location: fangDen, combatRules: mvpDungeonRules, content: mvpDungeonContent,
-};
+/** Padrões históricos do simulador: Campos Verdes e Covil das Presas da Alpha (alvo `alpha` em `targets.ts`). */
+export const soloExpedition: PveActivityDefinition = alphaSoloExpedition;
+export const normalDungeon: PveActivityDefinition = alphaNormalDungeon;
 
 export interface ActivityComparisonOptions {
   readonly baseSeed: string;
@@ -29,6 +22,9 @@ export interface ActivityComparisonOptions {
   readonly hours: number;
   /** Padrão: perfil `reference`, como na calibração da M3.04. */
   readonly build?: BuildOptions;
+  /** Expedição solo e dungeon comparadas; o padrão é a Alpha (`soloExpedition` e `normalDungeon`). */
+  readonly solo?: PveActivityDefinition;
+  readonly dungeon?: PveActivityDefinition;
 }
 
 const referenceBuild: BuildOptions = { profile: "reference", variant: 1 };
@@ -67,11 +63,13 @@ function units(loot: readonly PveActivityStack[], equipment: number): bigint {
   return loot.reduce((sum, { quantity }) => sum + quantity, BigInt(equipment));
 }
 
-function soloYield(classId: ClassId, { baseSeed, level, hours, build = referenceBuild }: ActivityComparisonOptions): Yield {
+function soloYield(
+  classId: ClassId, { baseSeed, level, hours, build = referenceBuild, solo = soloExpedition }: ActivityComparisonOptions,
+): Yield {
   const untilMs = hours * hourMs;
-  const seed = deriveActivitySeed(baseSeed, soloExpedition.location.id, classId);
-  const start = startPveActivity({ character: referenceCharacter(classId, level, soloExpedition, build), seed, reserved: [] }, soloExpedition);
-  const batch = advancePveActivity(start, soloExpedition, { untilMs, closing: true, reserved: [] });
+  const seed = deriveActivitySeed(baseSeed, solo.location.id, classId);
+  const start = startPveActivity({ character: referenceCharacter(classId, level, solo, build), seed, reserved: [] }, solo);
+  const batch = advancePveActivity(start, solo, { untilMs, closing: true, reserved: [] });
   return {
     hours: (batch.endedAtMs ?? untilMs) / hourMs, gold: batch.gold, experience: batch.experience,
     items: units(batch.loot, batch.equipmentGrants.length), equipment: batch.equipmentGrants.length,
@@ -79,14 +77,15 @@ function soloYield(classId: ClassId, { baseSeed, level, hours, build = reference
 }
 
 function dungeonYield(
-  composition: readonly [ClassId, ClassId, ClassId], { baseSeed, level, hours, build = referenceBuild }: ActivityComparisonOptions,
+  composition: readonly [ClassId, ClassId, ClassId],
+  { baseSeed, level, hours, build = referenceBuild, dungeon = normalDungeon }: ActivityComparisonOptions,
 ) {
   const untilMs = hours * hourMs;
   const party = composition.map((classId, index) => ({
-    ...referenceCharacter(classId, level, normalDungeon, build), position: positions[index] ?? "rear",
+    ...referenceCharacter(classId, level, dungeon, build), position: positions[index] ?? "rear",
   })) as unknown as PveParty;
-  const seed = deriveActivitySeed(baseSeed, normalDungeon.location.id, composition.join("/"));
-  const batch = advancePveParty(startPveParty({ party, seed, reserved: [] }, normalDungeon), normalDungeon,
+  const seed = deriveActivitySeed(baseSeed, dungeon.location.id, composition.join("/"));
+  const batch = advancePveParty(startPveParty({ party, seed, reserved: [] }, dungeon), dungeon,
     { untilMs, closing: true, reserved: [] });
   return {
     hours: (batch.endedAtMs ?? untilMs) / hourMs, gold: batch.gold, experience: 0n,
@@ -116,6 +115,7 @@ export function trioCompositions(): (readonly [ClassId, ClassId, ClassId])[] {
  * no mesmo nível. Meta experimental: o dobro de ouro e de itens (D-292).
  */
 export function compareDungeonWithSolo(options: ActivityComparisonOptions) {
+  const { solo: soloDefinition = soloExpedition, dungeon: dungeonDefinition = normalDungeon } = options;
   const solo = new Map(classIds.map((classId) => [classId, soloYield(classId, options)]));
   const compositions = trioCompositions().map((composition) => {
     const dungeon = dungeonYield(composition, options);
@@ -150,8 +150,12 @@ export function compareDungeonWithSolo(options: ActivityComparisonOptions) {
       builds: options.build === undefined || options.build.profile === "reference"
         ? "soloReferenceBuilds rank 1, sem pontos livres, equipamento ou poções"
         : `perfil ${options.build.profile}, variante ${options.build.variant}, sem poções`,
-      dungeon: { location: normalDungeon.location.id, activityVersion: normalDungeon.rules.version, versions: normalDungeon.combatRules.versions },
-      solo: { location: soloExpedition.location.id, activityVersion: soloExpedition.rules.version, versions: soloExpedition.combatRules.versions },
+      dungeon: {
+        location: dungeonDefinition.location.id, activityVersion: dungeonDefinition.rules.version, versions: dungeonDefinition.combatRules.versions,
+      },
+      solo: {
+        location: soloDefinition.location.id, activityVersion: soloDefinition.rules.version, versions: soloDefinition.combatRules.versions,
+      },
     },
     solo: classIds.map((classId) => {
       const value = solo.get(classId);

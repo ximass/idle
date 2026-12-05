@@ -4,6 +4,7 @@ import { arenaRanking, rankedMatch } from "@medieval-rpg/contracts";
 import { Pool } from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { z } from "zod";
+import { loginCredentials, uniqueUsername } from "./username.js";
 import { createApp } from "../src/app.js";
 import { migrateTestDatabase, testDatabaseUrl } from "./postgres.js";
 
@@ -21,10 +22,10 @@ afterAll(async () => {
 });
 
 async function newOwner(remoteAddress: string) {
-  const payload = { email: `${randomUUID()}@example.test`, password: randomUUID() };
+  const payload = { email: `${randomUUID()}@example.test`, username: uniqueUsername(), password: randomUUID() };
   const register = await app.inject({ method: "POST", url: "/auth/register", payload, remoteAddress });
   expect(register.statusCode).toBe(201);
-  const login = await app.inject({ method: "POST", url: "/auth/login", payload, remoteAddress });
+  const login = await app.inject({ method: "POST", url: "/auth/login", payload: loginCredentials(payload), remoteAddress });
   const { accessToken } = z.object({ accessToken: z.string() }).parse(login.json());
   return { id: idResponse.parse(register.json()).id, headers: { authorization: `Bearer ${accessToken}` } };
 }

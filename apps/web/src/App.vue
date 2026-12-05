@@ -7,6 +7,7 @@ import { useCapitalStore } from "./stores/capital";
 import { useInventoryStore } from "./stores/inventory";
 import { useMarketStore } from "./stores/market";
 import { useProfessionsStore } from "./stores/professions";
+import { useQuestsStore } from "./stores/quests";
 import { useRosterStore } from "./stores/roster";
 import { useSessionStore } from "./stores/session";
 
@@ -32,6 +33,7 @@ watch(() => session.status, async (status, previous) => {
     useProfessionsStore().reset();
     useCapitalStore().reset();
     useMarketStore().reset();
+    useQuestsStore().reset();
     await router.replace({ name: "auth" });
   } else if (status === "authenticated" && previous === "restoring") {
     const target = router.currentRoute.value;

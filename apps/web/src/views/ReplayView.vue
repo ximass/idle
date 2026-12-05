@@ -36,8 +36,9 @@ watch(() => props.activityId, async (id, _previous, onCleanup) => {
 
 const character = computed(() => props.id === undefined ? undefined : roster.find(props.id));
 const activities = useActivitiesStore();
-const inDungeon = computed(() => props.dungeon || [...activities.byCharacter.values()].some((entry) =>
-  entry.id === props.activityId && isDungeon(entry.locationId)));
+/** Atividade conhecida da conta: dá a localidade do cenário. Atividades antigas sem registro local usam o cenário do monstro. */
+const knownActivity = computed(() => [...activities.byCharacter.values()].find((entry) => entry.id === props.activityId));
+const inDungeon = computed(() => props.dungeon || isDungeon(knownActivity.value?.locationId ?? null));
 const trio = computed(() => replay.value?.combatants.filter(({ side }) => side === "player").length === 3);
 const outcomeText = computed(() => {
   const outcome = replay.value?.outcome;
@@ -80,7 +81,7 @@ function nameOf(id: string): string {
           Duração de {{ (replay.durationMs / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) }} s.
         </p>
       </header>
-      <ReplayPlayer :replay="replay" :outcome-text="outcomeText" :name-of="nameOf" />
+      <ReplayPlayer :replay="replay" :outcome-text="outcomeText" :name-of="nameOf" :location-id="knownActivity?.locationId" />
     </template>
   </div>
 </template>

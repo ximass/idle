@@ -9,3 +9,4 @@ export * from "./professions.js";
 export * from "./blacksmith.js";
 export * from "./npcs.js";
 export * from "./market.js";
+export * from "./quests.js";

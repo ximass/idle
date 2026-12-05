@@ -8,6 +8,7 @@ import { loginCredentials, uniqueUsername } from "./username.js";
 import type { createApp } from "../src/app.js";
 import { DatabaseService } from "../src/db/database.service.js";
 import { applyAssetChanges } from "../src/economy/asset-changes.js";
+import { MarketService } from "../src/market/market.service.js";
 
 type App = Awaited<ReturnType<typeof createApp>>;
 const idSchema = z.object({ id: z.uuidv7() });
@@ -17,6 +18,8 @@ export function capitalFixture(getApp: () => App | undefined, pool: Pool) {
   let address = 1;
   /** Instâncias com nível gravado direto no banco: o pó investido delas não nasceu das tentativas registradas. */
   const seeded = new Set<string>();
+  /** Contas criadas por este arquivo, para encerrar os anúncios que elas deixarem abertos. */
+  const accounts: string[] = [];
 
   function api(): App {
     const app = getApp();
@@ -31,7 +34,24 @@ export function capitalFixture(getApp: () => App | undefined, pool: Pool) {
     expect(register.statusCode).toBe(201);
     const login = await api().inject({ method: "POST", url: "/auth/login", payload: loginCredentials(payload), remoteAddress });
     const { accessToken } = z.object({ accessToken: z.string() }).parse(login.json());
-    return { id: idSchema.parse(register.json()).id, headers: { authorization: `Bearer ${accessToken}` } };
+    const id = idSchema.parse(register.json()).id;
+    accounts.push(id);
+    return { id, headers: { authorization: `Bearer ${accessToken}` } };
+  }
+
+  /**
+   * Cancela ou recolhe, pelo serviço e no relógio do arquivo, os anúncios que as contas deste arquivo deixaram abertos. O banco de
+   * testes é compartilhado entre execuções e com os fluxos E2E, que usam o relógio real: sem isso, anúncios de relógios virtuais
+   * futuros continuariam compráveis e ocupariam a busca deles. A custódia volta ao vendedor como em qualquer cancelamento.
+   */
+  async function closeMarketListings() {
+    if (accounts.length === 0) return;
+    const { rows } = await pool.query<{ id: string; seller: string }>(
+      "select id, seller_account_id as seller from game.market_listings where status = 'active' and seller_account_id = any($1::uuid[])",
+      [accounts],
+    );
+    const market = api().get(MarketService);
+    for (const { id, seller } of rows) await market.cancel(seller, id, randomUUID());
   }
 
   type Owner = Awaited<ReturnType<typeof newAccount>>;
@@ -323,7 +343,7 @@ export function capitalFixture(getApp: () => App | undefined, pool: Pool) {
   }
 
   return {
-    api, newAccount, newCharacter, newId, grant, inventoryOf, goldOf, stackOf, freeIds, post, get, recycle, sellToNpc, equip, unequip, setLevel, seedEnhancement, statOf,
+    api, newAccount, closeMarketListings, newCharacter, newId, grant, inventoryOf, goldOf, stackOf, freeIds, post, get, recycle, sellToNpc, equip, unequip, setLevel, seedEnhancement, statOf,
     expectLedgerMatchesBalances, expectEquipmentHistoryConsistent, expectCustodyConsistent, expectMarketTradesConsistent, expectMarketGoldConserved,
   };
 }

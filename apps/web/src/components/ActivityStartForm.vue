@@ -2,11 +2,12 @@
 import type { Character } from "@medieval-rpg/contracts";
 import { computed, onMounted, ref, useId, watch } from "vue";
 import { describeError } from "../api/client";
-import { itemPresentation, locationName, locationPresentation } from "../content/labels";
+import { combatLimitText, type EncounterCategory as Category, encounterCategories, itemPresentation, locationName, locationPresentation } from "../content/labels";
 import { createIntentKeys } from "../equipment";
 import { formatDecimal } from "../format";
 import { useActivitiesStore } from "../stores/activities";
 import { useInventoryStore } from "../stores/inventory";
+import EncounterCategory from "./EncounterCategory.vue";
 import PixelIcon from "./PixelIcon.vue";
 
 const props = defineProps<{ character: Character; restart: boolean; initialLocationId?: string | undefined }>();
@@ -26,8 +27,13 @@ const reserveId = useId();
 function available(itemId: string): bigint {
   return BigInt(inventory.inventory?.stacks.find((stack) => stack.itemId === itemId)?.quantity ?? "0");
 }
+const categoryOrder = Object.keys(encounterCategories) as Category[];
+
 const options = computed(() => (activities.locations ?? []).filter(({ mode }) => mode === "solo").map((location) => ({
   ...location,
+  /** Categorias dos encontros da localidade, na ordem Comum, Elite, Chefe. */
+  categories: categoryOrder.filter((category) => location.encounters.some((encounter) => encounter.category === category)),
+  bossLimitMs: location.encounters.find((encounter) => encounter.category === "boss")?.maxDurationMs,
   name: locationName(location.id),
   summary: locationPresentation[location.id]?.summary ?? "",
   eligible: props.character.level >= location.minimumLevel,
@@ -130,6 +136,11 @@ async function start(): Promise<void> {
           <span class="block text-sm text-ash">
             {{ option.eligible ? option.summary : `Requer nível ${option.minimumLevel}.` }}
             Solo, nível {{ option.minimumLevel }}+.
+          </span>
+          <span v-if="option.categories.length" class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span class="sr-only">Encontros:</span>
+            <EncounterCategory v-for="category in option.categories" :key="category" :category="category" />
+            <span v-if="option.bossLimitMs" class="text-sm text-ash">O combate do chefe dura {{ combatLimitText(option.bossLimitMs) }}.</span>
           </span>
         </span>
       </label>

@@ -2,13 +2,14 @@ import {
   type Account, account, type Activity, activity as activitySchema, type ActivityResult, attributeAllocationRequest,
   type Character, characterDetail, characterList, createCharacterRequest, type EncounterReplay, encounterReplay,
   type EquipmentInstance, equipRequest, type Inventory, inventory as inventorySchema, locationList, offlineReport,
-  combatPosition, type LiveActivityScene, type LocationEncounter, type OfflineReport, session, startActivityRequest, startTrioRequest,
+  combatPosition, type LiveActivityScene, type Location, type LocationEncounter, type OfflineReport, session, startActivityRequest, startTrioRequest,
   arenaConfigurationRequest, type ArenaOverview, registerRequest, startTrainingRequest, type TrainingMatch, trainingMatch, trainingReplay,
   craftingQuoteRequest, startCraftingRequest, startGatheringRequest,
 } from "@medieval-rpg/contracts";
 import type { Page, Route, WebSocketRoute } from "@playwright/test";
 import { type CapitalMock, handleCapital } from "./capital-fixture";
 import { handleMarket, type MarketMock } from "./market-fixture";
+import { handleQuests, type QuestsMock } from "./quests-fixture";
 import {
   catalogFor, characterLevel, craftingActivity, emptyProfessionsMock, gatheringActivity, gatheringDismissalMessage, professionNodes, type ProfessionsMock,
   progressFor, quoteFor, reconcileProfession, reserveQueue, RuleError, stopProfession,
@@ -109,6 +110,8 @@ export interface MockState {
   capital?: CapitalMock;
   /** Mercado entre jogadores (M4.03); criado sob demanda. */
   market?: MarketMock;
+  /** Missões da conta (M4.06.e3); a cadeia começa na primeira missão ativa quando o teste não define outra. */
+  quests?: QuestsMock;
 }
 
 const potionDrop = (chanceBps: number) => ({ kind: "stack", itemId: "minor-health-potion", chanceBps, quantity: 1 }) as const;
@@ -116,11 +119,11 @@ const potionDrop = (chanceBps: number) => ({ kind: "stack", itemId: "minor-healt
 /** Espelha os encontros publicados pela API para Campos Verdes. */
 export const greenFieldsEncounters: LocationEncounter[] = [
   {
-    chanceBps: 7_000, monsters: [{ id: "wild-wolf", level: 1 }], experience: 10, gold: { min: 1, max: 3 },
+    chanceBps: 7_000, category: "common", monsters: [{ id: "wild-wolf", level: 1 }], experience: 10, gold: { min: 1, max: 3 },
     drops: [{ kind: "stack", itemId: "wolf-pelt", chanceBps: 2_500, quantity: 1 }, potionDrop(300)],
   },
   {
-    chanceBps: 3_000, monsters: [{ id: "wild-boar", level: 3 }], experience: 16, gold: { min: 2, max: 5 },
+    chanceBps: 3_000, category: "common", monsters: [{ id: "wild-boar", level: 3 }], experience: 16, gold: { min: 2, max: 5 },
     drops: [
       { kind: "stack", itemId: "boar-tusk", chanceBps: 2_000, quantity: 1 }, potionDrop(600),
       { kind: "equipment", itemId: "training-boots", chanceBps: 50, quantity: 1 },
@@ -128,31 +131,117 @@ export const greenFieldsEncounters: LocationEncounter[] = [
   },
 ];
 
+const stackDrop = (itemId: string, chanceBps: number, quantity = 1) => ({ kind: "stack", itemId, chanceBps, quantity }) as const;
+const gearDrops = (chanceBps: number, ...itemIds: string[]) => itemIds.map((itemId) => ({ kind: "equipment", itemId, chanceBps, quantity: 1 }) as const);
+
+const classArmor = [
+  "battle-helm", "battle-cuirass", "consecrated-helm", "consecrated-mail", "scout-hood", "scout-jerkin", "shadow-mask", "shadow-vest",
+  "arcane-hat", "arcane-robe", "devout-mitre", "devout-vestments",
+];
+const classWeapons = ["tuskbreaker-axe", "oathkeeper-mace", "oakheart-longbow", "fang-stiletto", "emberheart-staff", "pilgrim-staff"];
+const offhands = ["wooden-shield", "leather-quiver", "enchanted-grimoire", "poison-pouch"];
+const tierTwoWeapons = ["iron-axe", "iron-longsword", "hunter-bow", "runed-staff", "steel-dagger", "iron-mace"];
+
+/** Equipamentos de um encontro comum da região 2 (D-331), nas mesmas chances publicadas pelo conteúdo. */
+const commonGear = (...accessories: ReturnType<typeof gearDrops>) => [
+  ...gearDrops(2, ...classArmor, ...classWeapons, ...offhands), ...gearDrops(1, ...tierTwoWeapons), ...accessories,
+];
+const eliteGear = (...accessories: ReturnType<typeof gearDrops>) => [
+  ...gearDrops(16, ...classArmor, ...classWeapons), ...gearDrops(10, ...offhands), ...accessories,
+];
+
+/** Espelha os encontros solo do Bosque de Eldoria (região 2), publicados pela API (`world-regions.ts`). */
+export const eldoriaLocations = [
+  {
+    id: "eldoria-outskirts", mode: "solo", minimumLevel: 10, reservableItems: ["minor-health-potion"],
+    encounters: [
+      {
+        chanceBps: 5_500, category: "common", monsters: [{ id: "forest-bear", level: 10 }], experience: 24, gold: { min: 5, max: 9 },
+        drops: [stackDrop("bear-hide", 3_000), potionDrop(600), ...commonGear(...gearDrops(8, "thornwood-ring"))],
+      },
+      {
+        chanceBps: 3_500, category: "common", monsters: [{ id: "giant-spider", level: 12 }], experience: 29, gold: { min: 6, max: 10 },
+        drops: [stackDrop("spider-silk", 3_000), potionDrop(600), ...commonGear(...gearDrops(8, "thornwood-ring"))],
+      },
+      {
+        chanceBps: 1_000, category: "elite", monsters: [{ id: "veiled-weaver", level: 13 }], experience: 62, gold: { min: 12, max: 20 },
+        drops: [stackDrop("spider-silk", 8_000, 2), potionDrop(2_500), ...eliteGear(...gearDrops(150, "bramble-necklace", "thornwood-ring"))],
+      },
+    ],
+  },
+  {
+    id: "whispering-thicket", mode: "solo", minimumLevel: 14, reservableItems: ["minor-health-potion"],
+    encounters: [
+      {
+        chanceBps: 6_000, category: "common", monsters: [{ id: "bandit-lurker", level: 14 }], experience: 34, gold: { min: 7, max: 13 },
+        drops: [stackDrop("iron-ore", 1_500, 2), potionDrop(1_200), ...commonGear(...gearDrops(6, "outlaw-signet"))],
+      },
+      {
+        chanceBps: 3_000, category: "common", monsters: [{ id: "wandering-wisp", level: 16 }], experience: 38, gold: { min: 8, max: 14 },
+        drops: [stackDrop("moonbloom", 1_500), potionDrop(800), ...commonGear(...gearDrops(6, "moonlit-pendant"))],
+      },
+      {
+        chanceBps: 1_000, category: "elite", monsters: [{ id: "outlaw-captain", level: 16 }], experience: 77, gold: { min: 17, max: 27 },
+        drops: [potionDrop(3_000), stackDrop("iron-ore", 5_000, 3), ...eliteGear(...gearDrops(150, "outlaw-signet"))],
+      },
+    ],
+  },
+  {
+    id: "mist-hollow", mode: "solo", minimumLevel: 17, reservableItems: ["minor-health-potion"],
+    encounters: [
+      {
+        chanceBps: 3_000, category: "common", monsters: [{ id: "wandering-wisp", level: 16 }], experience: 38, gold: { min: 8, max: 14 },
+        drops: [stackDrop("moonbloom", 1_500), potionDrop(800), ...commonGear(...gearDrops(6, "moonlit-pendant"))],
+      },
+      {
+        chanceBps: 6_000, category: "common", monsters: [{ id: "bone-warden", level: 18 }], experience: 43, gold: { min: 10, max: 16 },
+        drops: [stackDrop("iron-ore", 2_500, 2), potionDrop(1_000), ...commonGear(...gearDrops(6, "moonlit-pendant"))],
+      },
+      {
+        chanceBps: 1_000, category: "elite", monsters: [{ id: "grieving-banshee", level: 19 }], experience: 91, gold: { min: 21, max: 33 },
+        drops: [potionDrop(3_000), stackDrop("moonbloom", 5_000, 3), ...eliteGear(...gearDrops(150, "moonlit-pendant"))],
+      },
+    ],
+  },
+  {
+    id: "hollow-oak-clearing", mode: "solo", minimumLevel: 20, reservableItems: ["minor-health-potion"],
+    encounters: [
+      {
+        chanceBps: 10_000, category: "boss", maxDurationMs: 180_000, monsters: [{ id: "hollow-oak-guardian", level: 20 }], experience: 90, gold: { min: 20, max: 34 },
+        drops: [
+          stackDrop("hollow-oak-fragment", 10_000), potionDrop(3_000), ...gearDrops(7, ...classArmor), ...gearDrops(12, ...classWeapons),
+          ...gearDrops(9, ...offhands), ...gearDrops(60, "heartwood-amulet", "heartwood-ring"),
+        ],
+      },
+    ],
+  },
+] satisfies Location[];
+
 const denWolf = { id: "den-wolf", level: 6 };
 const boar = { id: "bristleback-boar", level: 7 };
 
 /** Etapas do Covil das Presas em ordem fixa, sem XP (D-290). */
 export const fangDenStages: LocationEncounter[] = [
   {
-    stage: 1, chanceBps: 10_000, monsters: [denWolf, denWolf, denWolf], experience: 0, gold: { min: 16, max: 27 },
+    stage: 1, category: "common", chanceBps: 10_000, monsters: [denWolf, denWolf, denWolf], experience: 0, gold: { min: 16, max: 27 },
     drops: [{ kind: "stack", itemId: "wolf-pelt", chanceBps: 8_000, quantity: 5 }, potionDrop(2_500)],
   },
   {
-    stage: 2, chanceBps: 10_000, monsters: [boar, denWolf, denWolf], experience: 0, gold: { min: 21, max: 37 },
+    stage: 2, category: "elite", chanceBps: 10_000, monsters: [boar, denWolf, denWolf], experience: 0, gold: { min: 21, max: 37 },
     drops: [
       { kind: "stack", itemId: "boar-tusk", chanceBps: 8_000, quantity: 4 },
       { kind: "stack", itemId: "wolf-pelt", chanceBps: 8_000, quantity: 2 }, potionDrop(2_500),
     ],
   },
   {
-    stage: 3, chanceBps: 10_000, monsters: [boar, boar, denWolf], experience: 0, gold: { min: 27, max: 43 },
+    stage: 3, category: "elite", chanceBps: 10_000, monsters: [boar, boar, denWolf], experience: 0, gold: { min: 27, max: 43 },
     drops: [
       { kind: "stack", itemId: "boar-tusk", chanceBps: 8_000, quantity: 5 },
       { kind: "stack", itemId: "wolf-pelt", chanceBps: 6_000, quantity: 3 }, potionDrop(3_000),
     ],
   },
   {
-    stage: 4, boss: true, chanceBps: 10_000, monsters: [{ id: "ancient-tusk", level: 9 }, denWolf, denWolf], experience: 0,
+    stage: 4, boss: true, category: "boss", maxDurationMs: 120_000, chanceBps: 10_000, monsters: [{ id: "ancient-tusk", level: 9 }, denWolf, denWolf], experience: 0,
     gold: { min: 80, max: 134 },
     drops: [
       { kind: "stack", itemId: "ancient-tusk-fragment", chanceBps: 10_000, quantity: 2 },
@@ -400,6 +489,7 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
           id: "green-fields", mode: "solo", minimumLevel: 1, reservableItems: state.reservableItems ?? ["minor-health-potion"],
           encounters: greenFieldsEncounters,
         },
+        ...eldoriaLocations,
         ...(state.trioLocation
           ? [{
             id: "fang-den", mode: "trio", minimumLevel: state.dungeonMinimumLevel ?? 1, reservableItems: ["minor-health-potion"],
@@ -555,6 +645,9 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
       state, method, path, search: url.searchParams, key: request.headers()["idempotency-key"], body: () => request.postDataJSON(),
     });
     if (marketReply !== null) return marketReply.body === undefined ? route.fulfill({ status: marketReply.status }) : json(route, marketReply.status, marketReply.body);
+
+    const questReply = handleQuests({ state, method, path, key: request.headers()["idempotency-key"] });
+    if (questReply !== null) return questReply.body === undefined ? route.fulfill({ status: questReply.status }) : json(route, questReply.status, questReply.body);
 
     const attributes = path.match(/^\/characters\/([^/]+)\/attributes$/);
     if (method === "PUT" && attributes) {

@@ -5,7 +5,13 @@ import { type BattleTimeline, frameAt, type ReplaySpeed, replaySpeeds } from "..
 import ReplayStage from "./ReplayStage.vue";
 
 /** Controles, cena, resultado e registro de um combate confirmado pelo servidor. */
-const props = defineProps<{ replay: BattleTimeline; outcomeText: string; nameOf: (id: string) => string }>();
+const props = defineProps<{
+  replay: BattleTimeline;
+  outcomeText: string;
+  nameOf: (id: string) => string;
+  /** Localidade do combate, para o cenário; ausente na arena, que mantém o campo padrão. */
+  locationId?: string | null | undefined;
+}>();
 
 const simplified = useSimplifiedCombat();
 const playing = ref(false);
@@ -81,6 +87,7 @@ function onEnd(): void {
       :name-of="nameOf"
       :speed="speed"
       :playing="playing"
+      :location-id="locationId"
       @progress="atMs = $event"
       @end="onEnd"
     />

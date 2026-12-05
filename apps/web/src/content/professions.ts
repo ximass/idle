@@ -40,6 +40,9 @@ const nodeNames: Readonly<Record<string, string>> = {
   "green-fields:oak-stand": "Carvalhal",
   "green-fields:silverleaf-meadow": "Campo de folha-de-prata",
   "green-fields:flax-field": "Campo de linho",
+  "eldoria-outskirts:moonbloom-glade": "Clareira de flor-da-lua",
+  "whispering-thicket:silver-seam": "Veio de prata",
+  "whispering-thicket:ironwood-copse": "Bosquete de pau-ferro",
 };
 
 const recipeNames: Readonly<Record<string, string>> = {
@@ -68,12 +71,36 @@ const recipeNames: Readonly<Record<string, string>> = {
   "sew-leather-trousers": "Costurar calças de couro",
   "forge-iron-cap": "Forjar capelo de ferro",
   "forge-chainmail-leggings": "Forjar perneiras de malha",
+  // Bosque de Eldoria (M4.06).
+  "distill-moonbloom-essence": "Destilar essência de flor-da-lua",
+  "brew-concentrated-potion": "Preparar poção concentrada",
+  "brew-potion-reserve": "Preparar reserva de poções",
+  "cast-thornwood-ring": "Fundir anel de espinheira",
+  "carve-bramble-necklace": "Entalhar colar de espinheira",
+  "cast-outlaw-signet": "Fundir sinete do salteador",
+  "cut-moonlit-pendant": "Lapidar pendente do luar",
+  "forge-heartwood-amulet": "Forjar amuleto de cerne",
+  "forge-heartwood-ring": "Forjar anel de cerne",
+  "smelt-silver-ingot": "Fundir barra de prata",
+  "forge-iron-longsword": "Forjar espada longa de ferro",
+  "saw-ironwood-plank": "Serrar tábua de pau-ferro",
+  "craft-enchanted-grimoire": "Fabricar livro de encantamentos",
+  "weave-silk-cloth": "Tecer tecido de seda",
+  "sew-leather-jerkin": "Costurar gibão de couro",
 };
 
 /** IDs ainda sem tradução continuam legíveis. */
 function humanize(id: string): string {
   const words = (id.split(":").at(-1) ?? id).split("-").join(" ");
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+export function hasNodeName(id: string): boolean {
+  return Object.hasOwn(nodeNames, id);
+}
+
+export function hasRecipeName(id: string): boolean {
+  return Object.hasOwn(recipeNames, id);
 }
 
 export function nodeName(id: string): string {

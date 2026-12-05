@@ -1,4 +1,7 @@
-import { currentInventoryContent, enhancementRules, npcCatalog, npcProfessionsContent, recyclingRules } from "@medieval-rpg/game-content";
+import {
+  currentInventoryContent, npcProfessionsContent, regionTwoEnhancementRules, regionTwoNpcCatalog, regionTwoProfessionsContent,
+  regionTwoRecyclingRules,
+} from "@medieval-rpg/game-content";
 import { afterEach, expect, test, vi } from "vitest";
 import type { ActivityRunner, ProfessionActivityRunner } from "../src/activities/activity-runner.js";
 import * as professionRunners from "../src/activities/profession-runner.js";
@@ -8,32 +11,32 @@ import { createApp } from "../src/app.js";
 import { type CapitalContent, capitalContent, loadCapitalContent, validateDustSources } from "../src/economy/capital-content.js";
 
 const valid: CapitalContent = {
-  inventory: currentInventoryContent, enhancement: enhancementRules, recycling: recyclingRules, npc: npcCatalog, professions: npcProfessionsContent,
+  inventory: currentInventoryContent, enhancement: regionTwoEnhancementRules, recycling: regionTwoRecyclingRules, npc: regionTwoNpcCatalog, professions: regionTwoProfessionsContent,
 };
 
 test("o conteúdo atual do Ferreiro e dos NPCs passa nas três validações e usa o catálogo das novas concessões", () => {
   expect(capitalContent).toEqual(valid);
   expect(loadCapitalContent(valid)).toBe(valid);
-  expect(npcCatalog.inventoryVersion).toBe(currentInventoryContent.version);
-  expect(npcCatalog.professionsVersion).toBe(npcProfessionsContent.version);
+  expect(regionTwoNpcCatalog.inventoryVersion).toBe(currentInventoryContent.version);
+  expect(regionTwoNpcCatalog.professionsVersion).toBe(regionTwoProfessionsContent.version);
 });
 
 test("o boot recusa regras de aprimoramento, de reciclagem e de NPCs inválidas ou de outro catálogo", () => {
   const load = (content: Partial<CapitalContent>) => () => loadCapitalContent({ ...valid, ...content });
 
   // A chance não pode crescer com o nível-alvo.
-  expect(load({ enhancement: { ...enhancementRules, steps: enhancementRules.steps.map((step) => (step.targetLevel === 3 ? { ...step, successBps: 9_999 } : step)) } }))
+  expect(load({ enhancement: { ...regionTwoEnhancementRules, steps: regionTwoEnhancementRules.steps.map((step) => (step.targetLevel === 3 ? { ...step, successBps: 9_999 } : step)) } }))
     .toThrow(RangeError);
   // O pó base precisa crescer com a raridade e a devolução do investido fica abaixo de 100%.
-  expect(load({ recycling: { ...recyclingRules, baseDust: { ...recyclingRules.baseDust, uncommon: recyclingRules.baseDust.common } } })).toThrow(RangeError);
-  expect(load({ recycling: { ...recyclingRules, investedDustReturnBps: 10_000 } })).toThrow(RangeError);
+  expect(load({ recycling: { ...regionTwoRecyclingRules, baseDust: { ...regionTwoRecyclingRules.baseDust, uncommon: regionTwoRecyclingRules.baseDust.common } } })).toThrow(RangeError);
+  expect(load({ recycling: { ...regionTwoRecyclingRules, investedDustReturnBps: 10_000 } })).toThrow(RangeError);
   // Patamares diferentes dos do aprimoramento não fecham o ciclo pó/ouro.
-  expect(load({ recycling: { ...recyclingRules, tiers: [{ minimumLevel: 1, dustMultiplier: 1 }] } })).toThrow(RangeError);
+  expect(load({ recycling: { ...regionTwoRecyclingRules, tiers: [{ minimumLevel: 1, dustMultiplier: 1 }] } })).toThrow(RangeError);
   // O Mercador não vende pó e não compra acima do que vende.
-  expect(load({ npc: { ...npcCatalog, merchant: { ...npcCatalog.merchant, sells: [...npcCatalog.merchant.sells, { itemId: enhancementRules.dustItemId, priceGold: 1n }] } } })).toThrow(RangeError);
-  expect(load({ npc: { ...npcCatalog, merchant: { ...npcCatalog.merchant, stackPurchases: [{ itemId: "copper-ore", priceGold: 4n }] } } })).toThrow(RangeError);
+  expect(load({ npc: { ...regionTwoNpcCatalog, merchant: { ...regionTwoNpcCatalog.merchant, sells: [...regionTwoNpcCatalog.merchant.sells, { itemId: regionTwoEnhancementRules.dustItemId, priceGold: 1n }] } } })).toThrow(RangeError);
+  expect(load({ npc: { ...regionTwoNpcCatalog, merchant: { ...regionTwoNpcCatalog.merchant, stackPurchases: [{ itemId: "copper-ore", priceGold: 4n }] } } })).toThrow(RangeError);
   // Receita de NPC sem oferta.
-  expect(load({ npc: { ...npcCatalog, recipeVendor: { offers: npcCatalog.recipeVendor.offers.slice(1) } } })).toThrow(RangeError);
+  expect(load({ npc: { ...regionTwoNpcCatalog, recipeVendor: { offers: regionTwoNpcCatalog.recipeVendor.offers.slice(1) } } })).toThrow(RangeError);
   // Um catálogo de inventário que não é o das novas concessões.
   expect(load({ inventory: { ...currentInventoryContent, version: "inventory-9.9.9" } })).toThrow(RangeError);
 });
@@ -45,7 +48,7 @@ test("os executores de profissão de NPC têm ID próprio e as receitas de NPC s
   expect(npcProfessionsContent.recipes.filter(({ origin }) => origin === "npc")).toHaveLength(4);
 });
 
-const dust = enhancementRules.dustItemId;
+const dust = regionTwoEnhancementRules.dustItemId;
 
 /** Todos os executores que `main.ts` registra: as constantes exportadas pelos módulos de executores. */
 const productionRunners = [...Object.values(pveRunners), ...Object.values(professionRunners)]

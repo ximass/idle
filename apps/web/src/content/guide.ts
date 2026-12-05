@@ -7,7 +7,7 @@ interface GuideTopic {
   readonly paragraphs: readonly string[];
   readonly keywords?: string;
   readonly link?: {
-    readonly name: "home" | "team" | "expeditions" | "inventory" | "arena";
+    readonly name: "home" | "team" | "expeditions" | "professions" | "inventory" | "capital" | "market" | "arena";
     readonly label: string;
   };
 }
@@ -21,6 +21,20 @@ export const guideTopics: readonly GuideTopic[] = [
       "Recrute um personagem em Equipe, depois abra Expedições e escolha Campos Verdes no mapa. O personagem já começa com a arma inicial da classe equipada.",
       "A tela Início mostra o que a equipe está fazendo e sugere o próximo passo. Use o tutorial para aprender a distribuir pontos, preparar suas habilidades, entrar na dungeon e treinar na arena.",
     ],
+    link: { name: "home", label: "Abrir Início" },
+  },
+  {
+    id: "missoes",
+    title: "Missões",
+    icon: "check",
+    paragraphs: [
+      "As Missões aparecem no cartão da tela Início, ao lado dos Primeiros passos. O cartão mostra a missão atual com o progresso, a recompensa e quantas missões já foram concluídas. Selecione Ver todas as missões para abrir a lista completa em um diálogo.",
+      "São 10 missões em cadeia linear: uma de cada vez, na ordem. A missão seguinte fica bloqueada até que você receba a recompensa da anterior, e o progresso dela já aparece na lista. As missões vão de recrutar o primeiro herói a vencer encontros na Orla do Bosque.",
+      "Quando o objetivo é cumprido, o botão Receber recompensa aparece no cartão. Confirme no diálogo para receber o ouro e os itens, que vão para o ouro e o inventário compartilhados da conta. A recompensa é única por conta: cada missão paga uma vez, e repetir a confirmação não paga de novo.",
+      "As recompensas são ouro, Poções de vida menores e materiais básicos. Nenhuma missão dá equipamento.",
+      "O progresso conta o que o servidor já liquidou. Uma expedição ou dungeon em andamento só adianta a missão depois que a atividade terminar ou for sincronizada, por exemplo ao abrir a tela Início ou o Resumo de atividades. Se o cartão ainda não avançou, aguarde essa liquidação.",
+    ],
+    keywords: "missão quest objetivo cadeia linear recompensa única receber cartão início progresso concluídas",
     link: { name: "home", label: "Abrir Início" },
   },
   {
@@ -62,11 +76,14 @@ export const guideTopics: readonly GuideTopic[] = [
     icon: "sword",
     paragraphs: [
       "Cada expedição é solo e rende XP de combate, ouro e itens. Em Expedições, escolha Campos Verdes no mapa ou inicie a atividade pelo personagem. Abra a localidade para consultar inimigos, recompensas e chances de obtenção de itens.",
+      "O Bosque de Eldoria é a segunda região do mapa e tem quatro localidades solo. A Orla do Bosque, a partir do nível 10, tem ursos do bosque, aranhas-gigantes e a Tecelã Venenosa. O Matagal Sussurrante, a partir do nível 14, tem salteadores, fogos-fátuos e o Capitão Salteador. O Vale das Brumas, a partir do nível 17, tem fogos-fátuos, esqueletos guardiões e a Alma Penada. Cada personagem só parte se tiver o nível mínimo da localidade, e o painel mostra Requer nível N para quem ainda não chegou lá. Os equipamentos que caem no Bosque incluem anéis e colares novos, que servem a todas as classes.",
+      "A Clareira do Carvalho Oco, a partir do nível 20, tem um único encontro: o chefe Guardião do Carvalho Oco, que reaparece a cada busca. O combate é mais longo que o dos outros encontros e pode durar até 3 minutos. Cada vitória deixa um Fragmento do Carvalho Oco. Na Joalheria, 80 fragmentos, com outros materiais, fabricam o Amuleto de Cerne ou o Anel de Cerne, ambos de raridade Rara.",
       "No resultado da expedição, selecione um item obtido para ver os detalhes e a quantidade recebida. A lista mostra a raridade de cada equipamento. Equipamentos de raridades diferentes aparecem em entradas separadas.",
       "Você pode reservar poções antes de partir. O personagem usa a reserva automaticamente durante a atividade conforme a necessidade. As poções reservadas e não usadas voltam ao inventário quando a atividade termina.",
-      "A expedição pode continuar enquanto a conta está conectada e por até 12 horas por ausência. Uma derrota encerra a atividade, preservando o progresso e as recompensas já obtidas. Ao terminar, reinicie manualmente, pelo personagem ou pela renovação em grupo. Cada personagem só pode ter uma atividade PvE em andamento.",
+      "A expedição pode continuar enquanto a conta está conectada e por até 12 horas por ausência. Uma derrota encerra a atividade, preservando o progresso e as recompensas já obtidas. Ao terminar, reinicie manualmente, pelo personagem ou pela renovação em grupo. Cada personagem tem uma atividade produtiva por vez: expedição, dungeon, coleta ou fabricação.",
+      "Os equipamentos obtidos não dependem das classes da sua equipe. Um item de outra classe também é uma recompensa válida: você pode equipá-lo em outro personagem que o use, anunciá-lo no Mercado, vendê-lo ao Mercador ou reciclá-lo no Ferreiro.",
     ],
-    keywords: "expedição offline desconectado loot drop farm pve consumíveis",
+    keywords: "expedição offline desconectado loot drop farm pve consumíveis equipamento outra classe eldoria bosque região orla matagal sussurrante vale das brumas clareira carvalho oco guardião chefe fragmento tecelã capitão salteador alma penada",
     link: { name: "expeditions", label: "Abrir Expedições" },
   },
   {
@@ -75,23 +92,88 @@ export const guideTopics: readonly GuideTopic[] = [
     icon: "keep",
     paragraphs: [
       "O Covil das Presas é uma dungeon Normal para três personagens livres, cada um a partir do nível 6. Em Expedições, abra o Covil no mapa ou selecione Entrar na dungeon. No painel do Covil, arraste pela alça ou selecione duas posições para trocar os personagens entre a linha frontal, a linha intermediária e a retaguarda. Reserve poções para o trio se quiser e selecione Entrar na dungeon. A tela da dungeon mostra a formação, o combate ao vivo e os resultados do trio. Para voltar a ela, selecione Ver dungeon em Expedições.",
+      "O Covil das Presas continua sendo a única dungeon. O Bosque de Eldoria tem só expedições solo, e não há dungeon em trio para personagens de nível mais alto.",
       "Cada incursão tem três ondas e termina com a Presa Ancestral. Cada vitória rende ouro e pode render itens. A dungeon não concede XP.",
       "Em Resultado do trio, a lista de itens mostra a raridade dos equipamentos. Selecione um item para ver a quantidade obtida pelo trio e, no caso de equipamentos, os atributos e requisitos de uso.",
       "Os três começam com vida e mana completas, sem descanso ou consumo de poções na entrada. O trio mantém os recursos restantes entre ondas da mesma incursão. Ao vencer o chefe ou fracassar, os três recuperam vida e mana por completo. A atividade dura até 12 horas a partir da entrada e termina antes se o trio fracassar três incursões seguidas. Para iniciar outra atividade no Covil, selecione Repetir dungeon.",
+      "Os equipamentos da dungeon, como os das expedições, podem ser de qualquer classe, e não só das classes do trio.",
     ],
     keywords: "dungeon masmorra trio grupo formação posicionamento arrastar poções vida mana hp mp recuperação loot drop run boss pve",
     link: { name: "expeditions", label: "Ver Covil das Presas no mapa" },
+  },
+  {
+    id: "profissoes",
+    title: "Profissões",
+    icon: "pickaxe",
+    paragraphs: [
+      "Cada personagem tem oito profissões: Mineração, Lenhador e Herbologia, de coleta, e Ferraria, Marcenaria, Costura, Joalheria e Alquimia, de fabricação. Abra Profissões na lateral ou no menu Mais, escolha o personagem e use as abas Coleta e Fabricação. A aba Profissões da ficha mostra os níveis e leva à mesma tela pelo botão Coletar ou fabricar.",
+      "Na aba Coleta, cada ponto de coleta mostra a profissão, o requisito de nível, a duração do ciclo, o que rende e a experiência por ciclo. Alguns pontos têm uma chance de render itens extras. Selecione Coletar para começar. Cada ciclo concluído entrega os materiais ao inventário da conta e dá experiência na profissão.",
+      "Na aba Fabricação, filtre as receitas por profissão e por disponibilidade: Todas as receitas, Conhecidas pela conta ou Posso fabricar. Cada receita mostra a duração por unidade, o produto, a experiência, o ouro e os insumos que você tem. Selecione Adicionar à fila e depois Abrir fila para revisar. Cada unidade consome os insumos e o ouro da receita só ao terminar.",
+      "A fila é fixa: você escolhe receitas e quantidades e não pode alterá-la depois de iniciada. Ela tem até 16 receitas diferentes e não pode passar de 12 horas. A janela Fila de fabricação consulta o servidor, reserva os insumos e o ouro de toda a fila e só libera Iniciar fabricação se houver o suficiente. Os produtos de uma fila não servem de insumo para as entradas seguintes dela. Fabrique o refino e o produto final em filas separadas. O equipamento fabricado tem a raridade definida pela receita.",
+      "O nível de cada profissão é do personagem, e cada ciclo ou unidade dá experiência só a ele. As receitas são da conta: algumas já vêm conhecidas, outras são aprendidas quando qualquer personagem alcança o nível indicado na profissão, e outras são vendidas pelo Vendedor de receitas, na Capital. Para fabricar, o personagem que vai produzir precisa ter o nível exigido pela receita.",
+      "O Bosque de Eldoria traz três pontos de coleta: Clareira de flor-da-lua (Herbologia, nível 6, rende Flor-da-lua), Veio de prata (Mineração, nível 8, rende Minério de prata) e Bosquete de pau-ferro (Lenhador, nível 8, rende Tora de pau-ferro). Eles exigem só o nível da profissão, não o nível de expedição da localidade que aparece no nome.",
+      "A região também libera quinze receitas, que o personagem aprende ao alcançar o nível indicado. Alquimia: Destilar essência de flor-da-lua, Preparar poção concentrada e Preparar reserva de poções. Ferraria: Fundir barra de prata e Forjar espada longa de ferro. Marcenaria: Serrar tábua de pau-ferro e Fabricar livro de encantamentos. Costura: Tecer tecido de seda e Costurar gibão de couro. Joalheria: Fundir anel de espinheira, Entalhar colar de espinheira, Fundir sinete do salteador, Lapidar pendente do luar, Forjar amuleto de cerne e Forjar anel de cerne.",
+      "As cadeias começam nos materiais do Bosque: o Minério de prata vira Barra de prata, a Tora de pau-ferro vira Tábua de pau-ferro e a Flor-da-lua vira Essência de flor-da-lua. A Seda de aranha e o Pelego de urso vêm de combates na Orla do Bosque, e o Fragmento do Carvalho Oco, da Clareira do Carvalho Oco. A Seda de aranha vira Tecido de seda na Costura. Fabrique cada refino em uma fila e os produtos finais em outra.",
+      "Coleta e fabricação ocupam o personagem como uma expedição, e ele só tem uma atividade por vez. Elas continuam mesmo offline e duram no máximo 12 horas a partir do início, esteja você conectado ou não. Equipar itens, distribuir atributos e mudar habilidades não as interrompem.",
+      "Para encerrar, selecione Parar coleta ou Parar fabricação e confirme. A coleta termina ao fim do ciclo atual, que é entregue, e até lá o personagem não pode ser dispensado. A fabricação encerra na hora. As unidades concluídas ficam com você, a unidade em andamento não gera produto parcial, e os insumos e o ouro dela e das unidades não iniciadas voltam à conta. Selecione Sincronizar para atualizar o andamento confirmado pelo servidor. O resultado mostra os produtos, a experiência por profissão e o ouro consumido ou devolvido.",
+    ],
+    keywords: "coleta coletar fabricar fabricação crafting craft produção receita receitas fila minério madeira erva mineração lenhador herbologia ferraria marcenaria costura joalheria alquimia materiais insumos nível xp eldoria flor-da-lua prata pau-ferro seda pelego fragmento cerne espinheira",
+    link: { name: "professions", label: "Abrir Profissões" },
   },
   {
     id: "inventario-e-equipamentos",
     title: "Inventário e equipamentos",
     icon: "bag",
     paragraphs: [
-      "A conta compartilha ouro, materiais, consumíveis e equipamentos entre os personagens. Em Inventário, filtre os itens por tipo e raridade. Abra um equipamento para consultar bônus, requisitos e comparar com o que um personagem está usando.",
-      "Você também pode equipar ou remover itens pela aba Equipamento da ficha. Cada peça só pode estar equipada em um personagem por vez. Trocar equipamento encerra a atividade PvE em andamento do personagem afetado.",
+      "A conta compartilha ouro, materiais, consumíveis e equipamentos entre os personagens. Em Inventário, filtre os itens por Equipamentos, Materiais ou Consumíveis e por raridade, e ordene os equipamentos por Mais recentes ou Maior raridade. Abra um equipamento para consultar bônus, requisitos e comparar com o que um personagem está usando.",
+      "Em Equipar em, cada personagem mostra se o item serve a ele, ou o motivo, como a classe ou o nível exigido. Mago e Clérigo compartilham todos os equipamentos, inclusive armas, mãos secundárias e itens criados para só uma das duas classes. As habilidades continuam com as próprias exigências de arma: um Mago com maça não usa habilidades que exigem cajado. Se a build PvE ou PvP salva usa habilidades que exigem outra arma, a troca de arma é recusada até você removê-las.",
+      "Você também pode equipar ou remover itens pela aba Equipamento da ficha. Cada peça só pode estar equipada em um personagem por vez. Trocar equipamento encerra a expedição ou a dungeon em andamento do personagem afetado, mas não interrompe uma coleta nem uma fabricação.",
+      "Um equipamento aprimorado mostra o nível \"+N\" ao lado do nome, no inventário, nos espaços da ficha e nas janelas do item. No diálogo do item, a seção Aprimoramento mostra o nível atual, de +0 a +10, e o botão Aprimorar no Ferreiro abre a tentativa. Ali também estão Anunciar no Mercado e, para itens em uso, o botão Remover de, seguido do nome do personagem.",
     ],
-    keywords: "itens arma armadura poções carteira loot comum incomum raro épico lendário",
+    keywords: "itens arma armadura poções carteira loot comum incomum raro épico lendário mago clérigo compartilhado outra classe aprimorado mais",
     link: { name: "inventory", label: "Abrir Inventário" },
+  },
+  {
+    id: "capital",
+    title: "Capital",
+    icon: "coin",
+    paragraphs: [
+      "Na Capital, três NPCs atendem a conta inteira, e o ouro e o inventário são compartilhados por todos os personagens. Abra Capital na lateral ou no menu Mais e escolha entre as abas Ferreiro, Mercador e Vendedor de receitas. O Ferreiro tem tópico próprio neste guia.",
+      "O Mercador vende por preço fixo a Poção de vida menor e materiais básicos. Informe a quantidade, de 1 a 999, e selecione Comprar. Ele também compra materiais e equipamentos livres, por bem menos do que vende. Em Vender materiais, use Vender ou Tudo. Em Vender equipamentos, marque até 100 itens e selecione Vender escolhidos. Equipamentos em uso por um personagem não aparecem.",
+      "O preço de um equipamento depende da raridade e do nível exigido. O aprimoramento não altera o preço e se perde na venda, e a tela avisa quando há itens aprimorados. Cada compra ou venda mostra o total e o ouro depois da operação, e só acontece depois de Confirmar compra ou Confirmar venda. Se os preços mudarem, nada é cobrado e a janela mostra o total atualizado para você confirmar de novo. O Mercador não compra nem vende o Pó de aprimoramento.",
+      "O Vendedor de receitas vende receitas de profissão que não se aprendem subindo de nível. Cada uma mostra a profissão, o nível exigido, o que produz e o preço. Selecione Comprar receita e confirme. Cada receita é comprada uma vez, vale para a conta inteira e passa a aparecer como Conhecida em Profissões. Comprar não dispensa o nível: o personagem que fabrica ainda precisa da profissão no nível exigido.",
+    ],
+    keywords: "npc mercador comprar vender loja ouro vendedor de receitas receita comprar receita venda a npc preço fixo poção material",
+    link: { name: "capital", label: "Abrir Capital" },
+  },
+  {
+    id: "ferreiro",
+    title: "Ferreiro: aprimoramento e reciclagem",
+    icon: "anvil",
+    paragraphs: [
+      "Na Capital, a aba Ferreiro tem dois serviços: Aprimoramento e Reciclagem. Não confunda o Ferreiro com a profissão Ferraria: o Ferreiro é um NPC da conta, e a Ferraria é uma profissão de fabricação do personagem.",
+      "O Aprimoramento sobe um equipamento de +0 até +10, um nível por tentativa. Abra a aba Ferreiro e selecione Aprimorar, ou use Aprimorar no Ferreiro no diálogo do item no inventário. Filtre a lista por Todos, Equipados ou Livres. A janela mostra o aprimoramento atual, a chance de sucesso, classificada como Alta, Média ou Baixa, e o custo em ouro e Pó de aprimoramento contra o que você tem. A chance diminui a cada nível. Uma tabela mostra os atributos do item agora e se a tentativa der certo.",
+      "Selecione Tentar aprimorar para confirmar. Se der certo, o item sobe um nível. Se falhar, o ouro e o pó são gastos, mas o item não é destruído e o nível não diminui. A janela mostra o sorteio e o que foi gasto. Se a cotação mudar antes da confirmação, nada é gasto e você confere o novo custo e a nova chance. Itens no +10 não podem ser aprimorados.",
+      "Itens equipados também podem ser aprimorados, e os atributos do personagem mudam na hora em caso de sucesso. Se o personagem estiver em expedição ou na dungeon, a tentativa encerra a atividade, com ou sem sucesso, e mantém as recompensas dos encontros concluídos. Uma coleta ou fabricação continua.",
+      "O Pó de aprimoramento só vem da Reciclagem. Ela destrói equipamentos para sempre e devolve pó, nunca ouro. Itens equipados não podem ser reciclados. Um item aprimorado também perde o aprimoramento, mas devolve parte do pó investido além do pó-base, que depende do item. Nada é reciclado sozinho: toda reciclagem mostra uma prévia e espera a sua confirmação.",
+      "Em Escolher itens, marque até 100 equipamentos livres, selecione Ver prévia e confirme em Reciclar. A prévia lista cada item com o pó que ele rende, mostra o Pó total a receber e aponta os itens que ficam de fora, com o motivo. Se algo mudar depois da prévia, nada é reciclado e você a refaz.",
+      "Em Regras salvas, crie até 10 regras com Nova regra. Cada uma tem Nome da regra, Raridade máxima, Nível mínimo do item até, Espaço do equipamento e a opção Incluir itens aprimorados. Selecione Executar para ver a prévia da regra e confirmar. Uma regra nunca age sozinha. Se ela casar com mais de 100 itens, a prévia lista os 100 primeiros, e você executa a regra de novo depois para os próximos. Use Editar e Excluir para ajustar as regras. Excluir uma regra não afeta nenhum item.",
+    ],
+    keywords: "ferreiro aprimorar aprimoramento melhorar upgrade refinar reciclar reciclagem desmontar pó de aprimoramento regra regras salvas prévia falha chance +10 npc capital",
+    link: { name: "capital", label: "Abrir Ferreiro" },
+  },
+  {
+    id: "mercado",
+    title: "Mercado",
+    icon: "scales",
+    paragraphs: [
+      "No Mercado, você compra e vende itens com outros jogadores a preço fixo. Na aba Comprar, filtre os anúncios por tipo, item, espaço, classe, raridade, aprimoramento e nível exigido. Os anúncios aparecem do menor ao maior preço por unidade, com o nome de usuário do vendedor. Você não pode comprar seus próprios anúncios.",
+      "Para vender, use a aba Vender ou selecione Anunciar no Mercado ao abrir o item no inventário. Defina o preço por unidade e a duração de 1, 3 ou 7 dias. Equipamentos são anunciados um por vez, e um item equipado precisa ser removido do personagem antes. Materiais e consumíveis podem ser comprados em parte, e você pode ter um anúncio aberto por item. Depois de publicado, o anúncio não pode ser editado.",
+      "Anunciar é gratuito. A cada venda, o Mercado retém uma taxa de 5% e você recebe o valor líquido. A taxa fica fixada no anúncio. Antes de publicar, a tela mostra o menor preço anunciado e quanto o Mercador da Capital pagaria pelo item, e avisa quando o líquido fica abaixo desse valor.",
+      "O item anunciado sai do inventário e não pode ser equipado, aprimorado, reciclado nem vendido ao Mercador até o anúncio terminar. Em Meus anúncios, selecione Cancelar para recuperar o restante. O anúncio expirado deixa de ser vendido, mas o item só volta ao inventário quando você selecionar Recolher. A aba Histórico mostra suas compras e vendas, com a outra conta, a taxa e o líquido.",
+    ],
+    keywords: "comércio comprar vender anúncio leilão loja preço taxa troca jogadores username vendedor recolher expirado",
+    link: { name: "market", label: "Abrir Mercado" },
   },
   {
     id: "arena",
@@ -121,7 +203,7 @@ export const guideTopics: readonly GuideTopic[] = [
     title: "Relatórios e replays",
     icon: "arrow",
     paragraphs: [
-      "Ao voltar ao jogo, o Resumo de atividades mostra os resultados já entregues à conta, como experiência, ouro, itens e poções consumidas. O detalhe de uma atividade mostra o progresso e o resultado mais recente.",
+      "Ao voltar ao jogo, o Resumo de atividades mostra os resultados já entregues à conta, como experiência, ouro, itens e poções consumidas. O detalhe de uma atividade mostra o progresso e o resultado mais recente. Coletas e fabricações aparecem com os ciclos ou as unidades, a experiência de profissão e o ouro consumido ou devolvido, mas não têm combate nem replay.",
       "No detalhe da expedição ou dungeon, acompanhe o combate em andamento ou consulte o replay do último combate disponível. Os replays da arena ficam no histórico da modalidade. Você pode pausar, mudar a velocidade e ir direto ao resultado.",
     ],
     keywords: "relatório offline histórico registro batalha assistir recompensas",

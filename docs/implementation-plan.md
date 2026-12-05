@@ -2,7 +2,7 @@
 
 > Versão do plano: 1.0.0 · 28/11/2026
 > Baseline: `medieval-rpg-projeto.md` v0.26.0 (D-001 a D-293)
-> Estado de implementação: M1.01 a M1.10, M2.01 a M2.09, M3.01 a M3.05, M3.07, M4.01 e M4.02 concluídas. A M3.06 aguarda validação com usuários. A M4.06 está em andamento (equipamentos de classe).
+> Estado de implementação: M1.01 a M1.10, M2.01 a M2.09, M3.01 a M3.05, M3.07 e M4.01 a M4.05 concluídas. A M3.06 aguarda validação com usuários. A M4.06 está em andamento (equipamentos de classe). A ativação da arena ranqueada foi transferida para a M4.07.
 
 ## 1. Objetivo e modo de uso
 
@@ -826,11 +826,11 @@ D-298 e D-299 fecharam a mão secundária do Ladino e a raridade experimental.
 | --- | --- | --- |
 | M4.01 [x] | Oito profissões, coleta, crafting e filas (D-305 a D-310) | XP individual, receitas da conta, reservas e cancelamento devolvem somente insumos não consumidos |
 | M4.02 [x] | Aprimoramento probabilístico até +10, reciclagem e NPCs | Sem perda de nível na falha; ouro/itens movimentados atomicamente |
-| M4.03 [ ] | Marketplace a preço fixo de materiais/equipamentos | Custódia, compra/cancelamento e taxa ajustável; evitar venda dupla, estoque negativo e replay de operação |
-| M4.04 [ ] | Arena ranqueada contínua, Elo, tentativas, matchmaking e limites defensivos | Uma partida pendente por conta; snapshots atuais; débito/resultado/Elo idempotentes; sem adversário elegível não consumir tentativa; recuperação após falha |
-| M4.05 [ ] | Rankings, títulos e emblemas competitivos | Critérios aprovados antes da implementação; sem temporadas/reset sazonal |
+| M4.03 [x] | Marketplace a preço fixo de materiais/equipamentos | Custódia, compra/cancelamento e taxa ajustável; evitar venda dupla, estoque negativo e replay de operação |
+| M4.04 [x] | Arena ranqueada contínua, Elo, tentativas, matchmaking e limites defensivos | Uma partida pendente por conta; snapshots atuais; débito/resultado/Elo idempotentes; sem adversário elegível não consumir tentativa; recuperação após falha |
+| M4.05 [x] | Rankings, títulos e emblemas competitivos | Critérios aprovados antes da implementação; sem temporadas/reset sazonal |
 | M4.06 [ ] | Conteúdo completo do MVP | Capital + 2 regiões, 8 comuns/4 elites/2 chefes, 1 dungeon Normal, 60 habilidades, 40–60 equipamentos-base, 20–40 receitas; missões introdutórias |
-| M4.07 [ ] | Simulação econômica e balanceamento de PvE/PvP/idle | Medir emissão e remoção de ouro, oferta, demanda, consumo, preços e produtividade por hora-personagem; versão e seeds registradas |
+| M4.07 [ ] | Simulação econômica e balanceamento de PvE/PvP/idle; ativação da arena ranqueada | Medir emissão e remoção de ouro, oferta, demanda, consumo, preços e produtividade por hora-personagem; versão e seeds registradas. Triar composições dominantes e duração no nível 30 antes de habilitar `RANKED_ARENA_ENABLED` |
 | M4.08 [ ] | Beta convidada e observabilidade básica | Métricas de retenção e uso; auditoria, logs e testes de carga iniciais; priorização dos problemas reais |
 
 **Porta M4:** economia íntegra sob concorrência, PvP sem bots disfarçados, regras e parâmetros aprovados, conteúdo completo. Nenhuma temporada, monetização ou sistema social avançado. Redis/BullMQ/Piscina/Socket.IO somente se evidências de carga, filas ou UX justificarem; R2/CDN conforme necessidades de assets.
@@ -871,7 +871,7 @@ D-298 e D-299 fecharam a mão secundária do Ladino e a raridade experimental.
 
 ### M4.03 — Marketplace a preço fixo
 
-Estado: desenho aprovado em 03/12/2026, sem código.
+**Estado em 04/12/2026.** Concluída. O desenho abaixo foi implementado nas seis fases, com as migrações `0018_account_username` e `0019_market`, o módulo `apps/api/src/market/`, as regras `market-0.1.0-experimental.1` e a seção `/mercado`. A verificação está no fim da seção.
 
 **D-320 a D-327 em 03/12/2026.** Qualquer item do inventário pode ser anunciado, inclusive pó e fragmentos (D-320). A taxa é de 5%, paga pelo vendedor e fixada no anúncio, e não há taxa para anunciar (D-321). Empilháveis podem ser comprados em parte, equipamento é unitário e o anúncio não é editável (D-322). A duração é de 1, 3 ou 7 dias, e o anúncio expirado só é recolhido manualmente (D-323). Não há limite de anúncios, e a conta tem um anúncio por item empilhável (D-324). O anúncio mostra o username do vendedor, e a compra do próprio anúncio é proibida (D-325). O item anunciado fica em custódia, fora de qualquer uso (D-326). O username é obrigatório, público e não alterável (D-327).
 
@@ -921,9 +921,15 @@ Estado: desenho aprovado em 03/12/2026, sem código.
 
 **Pendências.** Ordens de compra e venda, faixas de preço por item, medidas contra múltiplas contas além da auditoria e notificações de venda. A M4.07 deve medir o preço de mercado do pó contra o custo de 8 a 12 de ouro por unidade de fabricar e reciclar, além da taxa como sumidouro de ouro.
 
+**Verificação em 04/12/2026.** Passaram typecheck, lint, build, `db:check` e 578 testes do workspace, entre eles `test/market.test.ts` (cotação, fatiamento da taxa e limite de bigint). Passaram 165 integrações com PostgreSQL em três execuções seguidas no mesmo banco. `market.integration.ts`, `market-purchase.integration.ts` e `market-browse.integration.ts` cobrem os critérios acima: dois compradores pela última unidade, compra contra cancelamento, cancelamento duplo, o mesmo equipamento anunciado duas vezes, anunciar contra equipar, compra cruzada sem deadlock, replay e chave com outro corpo, recusas, overflow, ledger reconciliado e custódia. O username está em `accounts-characters.integration.ts`. Passaram 485 testes do Playwright com API simulada, entre eles `e2e/market.spec.ts` nas cinco larguras, Com a API real, 13 dos 14 fluxos passaram na execução conjunta, entre eles `e2e-flow/market.spec.ts` em 320 e 1280 px. O fluxo `vertical-slice` em 1280 px excedeu 90 s esperando a presença e passou na repetição isolada, nas duas larguras, como já registrado na M4.05. O Guia do jogo ganhou a seção Mercado, verificada em `e2e/guide.spec.ts` e nas capturas de 320 e 1280 px.
+
+**Ajustes de teste.** A migração 0018 exige username e não migra contas antigas: os bancos `medieval_rpg` e `medieval_rpg_test` foram recriados. As fixtures da ranqueada (`ranked-arena` e `arena-ranking`) passaram a enviar username, e os nomes de borda do teste de username passaram a ser aleatórios. Os três arquivos de integração do mercado encerram, pelo serviço, os anúncios das próprias contas no `afterAll` (`closeMarketListings` em `capital-fixture.ts`). Sem isso, anúncios criados em relógios virtuais futuros continuavam compráveis no relógio real dos fluxos E2E, que usam o mesmo banco, e ocupavam a busca. A busca das integrações começa depois de qualquer anúncio ativo deixado por uma execução interrompida. A configuração de integração usa `testTimeout` de 15 s, porque os 20 arquivos rodam em paralelo contra o mesmo PostgreSQL e testes de 1 a 2 s isolados passavam de 5 s.
+
 ### M4.04 — Arena ranqueada
 
 **Estado em 01/12/2026.** API, persistência, interface, replay e calibração experimental implementados. A ativação continua pendente pela duração no nível 30 e pela concentração de vitórias. A API inicia com `RANKED_ARENA_ENABLED=false`. O valor `true` expõe o perfil em um ambiente de teste controlado.
+
+**Encerramento em 04/12/2026.** Concluída pelos critérios de aceite: uma partida pendente por conta, snapshots atuais, débito, resultado e Elo idempotentes, nenhuma tentativa gasta sem adversário elegível e recuperação após falha. A ativação para jogadores passou para a M4.07, com o experimento proposto abaixo: calibrar supremas e passivas por classe nas regras da ranqueada e repetir as duas sementes. A flag continua `false` até essa triagem. Em 04/12/2026, as 165 integrações com PostgreSQL passaram, entre elas as seis de `ranked-arena.integration.ts`.
 
 **Perfil experimental.** As contas começam com Elo 1.500 e 12 tentativas. Elo usa K 32, escala 400, arredondamento simétrico e piso zero com transferência de soma zero. O matchmaking prioriza a menor diferença de Elo dentro de ±200 e favorece a menor exposição defensiva em caso de empate. O poder é a soma, por personagem, da raiz do produto entre o DPS do ataque básico e a vida efetiva contra a média das mitigações física e mágica. A razão do maior para o menor poder pode chegar a 1,50. A estimativa usa equipamento e atributos atuais. Sinergias, cura, controle e DPS de habilidades ficam para calibração posterior. O teto é de 24 defesas numa janela móvel de 24 h, com intervalo de 2 h entre as mesmas contas nos dois sentidos. Uma tentativa volta a cada 2 h, até 12.
 
@@ -967,7 +973,7 @@ As recusas vieram do intervalo de revanche ou do filtro de poder. O teto defensi
 
 **Regressão com API real.** Seis dos oito fluxos passaram na primeira execução. Os dois casos do primeiro ciclo jogável passaram na repetição isolada após erros de artefatos compartilhados do Playwright e um timeout na espera pela presença na execução conjunta.
 
-**Ativação.** A implementação está validada no checkout integrado. A tela acompanha `RANKED_ARENA_ENABLED` da M4.04. A liberação para a Beta competitiva segue pendente pela triagem de composições dominantes da M3.07. Se uma instância já aceita partidas da M4.04, pause a arena ranqueada enquanto aplica a 0013 e substitui a API para que novas liquidações atualizem o progresso.
+**Ativação.** A implementação está validada no checkout integrado. A tela acompanha `RANKED_ARENA_ENABLED` da M4.04. A liberação para a Beta competitiva segue pendente pela triagem de composições dominantes da M3.07, agora na M4.07. A M4.05 foi concluída em 04/12/2026 pelos critérios de aceite, com D-303 aprovada antes da implementação e sem temporadas. `arena-ranking.integration.ts` passou nas integrações dessa data. Se uma instância já aceita partidas da M4.04, pause a arena ranqueada enquanto aplica a 0013 e substitui a API para que novas liquidações atualizem o progresso.
 ### M4.06 — Conteúdo completo do MVP
 
 #### Equipamentos de classe, 01/12/2026
@@ -1028,6 +1034,186 @@ A arte das armas foi conferida em composições com os seis corpos, em 4× e no 
 O teste novo de integração cobre uma instância do catálogo `.4` com o Cajado rúnico, que lista só o Mago: ela é publicada para Mago e Clérigo, e o Clérigo a equipa. Cobre também a recusa da maça para um Mago com Bola de Fogo na build e a aceitação depois que a habilidade sai. Os testes históricos de `gear-content` e `professions-content` passaram a fixar a própria versão do catálogo. O teste de raridade da economia e o de fabricação comparam com o catálogo atual.
 
 Numa execução intermediária, o teste da migração 0010 falhou porque um Mago de teste ficou sem arma no banco compartilhado. O teste novo agora termina com a arma inicial reequipada, e o resíduo foi corrigido no banco de testes.
+
+#### Estrutura e arquitetura, 04/12/2026
+
+Proposta de execução. Só D-329 a D-332 estão aprovadas; os demais itens dependem de aprovação. O levantamento completo ficou fora do repositório; aqui ficam o resumo e as subtarefas.
+
+**Inventário contra a meta (D-231 a D-236, D-242).**
+
+| Item | Meta | Atual | Lacuna |
+| --- | --- | --- | --- |
+| Regiões de combate | Capital + 2 | Capital (três NPCs) e uma região: Campos Verdes (solo, nível 1) e o Covil das Presas (dungeon, nível 6). O código não tem entidade "região" | Segunda região inteira |
+| Monstros | 8 comuns, 4 elites, 2 chefes | 5, sem categoria em dado. Hipótese: 3 comuns, 1 elite (`bristleback-boar`) e 1 chefe (`ancient-tusk`) | 9 monstros, entre eles o segundo chefe |
+| Dungeon Normal | 1 | Covil das Presas | Nenhuma; não há conteúdo em trio acima do nível 10 |
+| Habilidades | 60 | 60 de classe | Nenhuma |
+| Equipamentos-base | 40–60 | 52 (`inventory-0.1.0-experimental.7`), maior nível mínimo 10 | No máximo 8 novos |
+| Receitas | 20–40 | 24 (`professions-0.1.0-experimental.3`): Alquimia 1, Joalheria 2 | No máximo 16 novas; distribuição desigual |
+| Missões introdutórias | Sim | Nenhum sistema. O tutorial da Início roda só no cliente e não dá recompensa | Sistema inteiro |
+| Arte de monstros | Proposta de `projeto.md` §14D | 2 bases (lobo e javali), aliases na dungeon e um só campo de batalha. Monstro sem textura aparece como o Guerreiro | Sprites e cenário da região 2 |
+
+Campos Verdes se esgota cedo. Na triagem da M3.07, linha 6, os encontros comuns duram de 1,2 a 1,6 s a partir do nível 7, e o encaminhamento foi resolver com a região 2.
+
+**Decisões aprovadas em 04/12/2026.** P-01 virou D-329 (segunda região a partir do nível 10, monstros de 10 a cerca de 20). P-04 virou D-330 (chefe em localidade solo dedicada, com fragmentos). P-06 virou D-331 (reaproveitar equipamentos-base, com acessórios como únicos itens novos). P-09 e P-10 viraram D-332 (cadeia de 7 a 10 missões com recompensa única em ouro, poções ou materiais, em cartão na Início). As decisões P-12 e a alternativa A das missões seguem a recomendação de D-332.
+
+**M4.06.a concluída em 04/12/2026.** D-333 a D-336 aprovam o catálogo de `docs/conteudo/m406-catalogo.md`: Bosque de Eldoria, os 14 monstros, 6 acessórios, 10 materiais, 3 nós, 15 receitas e 10 missões. O chefe tem nível mínimo 20, a raridade Lendária fica em 0 e a cadeia é estrita. P-02, P-05, P-11, P-13 e P-14 seguem as recomendações do catálogo como escolhas de implementação: desbloqueio por personagem, Covil como única dungeon, 9 sprites e 4 cenários, parâmetros no simulador e `category` publicada.
+
+**Decisões de produto pendentes.** A recomendação de cada uma é só ponto de partida:
+
+- **P-01. Região 2: tema, nome e faixa de nível.** A proposta de `projeto.md` (Bosque de Eldoria, 15–30) deixaria uma lacuna depois do Covil (6–9). Recomendação: nível mínimo 10, monstros de 10 a cerca de 20, faixa final pelo simulador. Bloqueia c a h.
+- **P-02. Desbloqueio.** Recomendação: manter o nível mínimo por localidade, checado por personagem (D-113, D-115), sem tabela nova.
+- **P-03. Lista de monstros e regra de contagem.** Recomendação: contar o catálogo inteiro, dungeon incluída, e guardar categoria e família em dado separado de `MonsterDefinition`. Lista, famílias e habilidades vêm numeradas na M4.06.a.
+- **P-04. Endereço do segundo chefe** (D-233 permite uma dungeon). Recomendação: localidade solo dedicada na região 2, repetível, com fragmentos (D-086). Exige `maxDurationMs` opcional por encontro de expedição, mudança aditiva no motor com regressão dos executores históricos.
+- **P-05. Dungeon.** Recomendação: o Covil continua a única do MVP e a M4.07 revê D-292 em níveis altos.
+- **P-06. Equipamentos da região 2 sob o teto de D-235.** Recomendação: reutilizar os itens atuais com raridades melhores e, no máximo, acessórios novos. Um patamar novo de nível obriga novas versões de aprimoramento, reciclagem e preços de NPC (`loadCapitalContent` acopla os catálogos).
+- **P-07 e P-08. Receitas, materiais e coleta.** Recomendação: um nó por profissão de coleta na região 2, com material de terceiro patamar, e receitas novas que levem cada profissão para perto de 4 a 8, sem receita vinda de loot.
+- **P-09 e P-10. Missões e recompensas.** Recomendação: uma cadeia linear de 7 a 10 missões cobrindo os sistemas do MVP (combate, profissão, Capital, região 2), com recompensa única em ouro, poções e materiais básicos. Sem equipamento e sem pó (D-315).
+- **P-11. Arte.** Recomendação: um sprite estático por monstro novo e o cenário da região 2. Os aliases ficam só como fallback.
+- **P-12. Missões e tutorial.** Recomendação: cartão de missões na Início ao lado do tutorial, que fica intacto até a validação com jogadores (M3.06).
+- **P-13. Ritmo da região 2.** Parâmetros experimentais medidos pelo simulador; a calibração final fica com a M4.07.
+- **P-14.** Publicar `category` opcional nos encontros de `GET /activities/locations`.
+
+**Arquitetura.**
+
+- **Versões.** Conteúdo novo entra em versões novas, nunca editando as vigentes:
+  - combate `0.1.0-experimental.13`;
+  - `pve-activity-0.1.0-experimental.11`;
+  - `inventory-...8`, só se houver item novo;
+  - `professions-...4`;
+  - `quests-0.1.0-experimental.1`.
+
+  Os arquivos novos em `game-content` são `world-monsters.ts`, `world-regions.ts`, `world-catalog.ts` (taxonomia e regiões) e `quests.ts`. Executores novos são registrados em `main.ts` depois dos atuais, porque o último registrado por localidade inicia as atividades novas.
+- **Motor.** `validateWorldCatalog`, `evaluateQuests(catalog, facts)` (puro) e `validateQuestCatalog`, que recusa item inexistente, ciclo e pó. Se P-04 for aprovada, o motor honra `LocationEncounter.maxDurationMs`.
+- **Missões, alternativa A.**
+  - O progresso é derivado do estado já liquidado: nível, atividades por localidade, vitórias, profissões, receitas e treinos.
+  - A tabela `account_quest_claims`, chave `(account_id, quest_id)`, sai na migração `0021`, no padrão de `account_starter_weapon_grants`.
+  - A reivindicação é `POST /quests/:id/claim` com `Idempotency-Key`. Ela trava a conta, recalcula os fatos e paga por `applyAssetChanges` na mesma transação. A leitura é `GET /quests`.
+  - O cliente nunca envia progresso.
+  - Alternativas descartadas por ora:
+    - B, contadores na liquidação: altera o caminho crítico e exige backfill. Só se justifica com abates por monstro ou bestiário.
+    - C, tutorial dirigido pelo servidor: fica como evolução depois da M3.06.
+- **Web.**
+  - Marcadores e terreno da região 2 em `world-map.ts`, com um teste que exige posição para toda localidade publicada, porque `WorldMap.vue` descarta em silêncio a localidade sem posição.
+  - Rótulos em `labels.ts`, com um teste contra ID sem rótulo.
+  - Cenário de replay por localidade.
+  - Store e cartão de missões, com o diálogo em `AdaptiveDialog`.
+  - Seções do guia.
+- **Simulador.** `apps/simulator/src/activity.ts` fixa o conteúdo da Alpha. Ele precisa ser parametrizado por localidade, regras e conteúdo antes de medir a região 2.
+
+**Subtarefas.**
+
+| ID | Entrega | Depende de | Aceite |
+| --- | --- | --- | --- |
+| M4.06.a | Decisões P-01 a P-14 registradas a partir de D-329, com listas numeradas de monstros, receitas, materiais e missões | — | Decisões aprovadas antes de qualquer implementação |
+| M4.06.b | Taxonomia, catálogo de mundo e `test/mvp-scope.test.ts` | a | O teste confere 14 monstros (8/4/2), 2 regiões, 1 dungeon, 60 habilidades, 40–60 equipamentos-base, 20–40 receitas e ao menos uma missão. Começa vermelho e fecha a M4.06 |
+| M4.06.c | Monstros, localidades, executores e chefe da região 2 | a, b | Validação no boot; localidades publicadas; nível mínimo aplicado pela API; replay do último encontro; executores históricos inalterados; determinismo contínuo e segmentado; integração com PostgreSQL |
+| M4.06.d | Materiais, nós de coleta, receitas e preços de NPC | a, b, IDs de c | 20–40 receitas, `validateNpcCatalog`, nenhuma fonte de pó, instâncias antigas resolvendo os atributos; integrações de profissões, NPCs, Ferreiro e mercado |
+| M4.06.e1 | Tipos, catálogo e avaliação pura das missões | a; pode começar com conteúdo provisório | Avaliação determinística; validação recusa item inexistente, ciclo e pó |
+| M4.06.e2 | Migração `0021`, API e contratos das missões | e1 | Recompensa única, atômica e idempotente; reivindicações concorrentes pagam uma vez; requisito ausente recusa; contas isoladas; `db:check` |
+| M4.06.e3 | Cartão, diálogo e guia das missões | e2 | Playwright nas cinco larguras com capturas revisadas; guia com busca |
+| M4.06.f | Sprites e cenários | a (P-11), IDs de c | Teste de cobertura de assets no estilo de `armor-art.test.ts`; leitura em 320 px |
+| M4.06.g | Mapa, rótulos e guia da região 2 | c, d, f | Toda localidade publicada no mapa; `world.spec.ts` e `guide.spec.ts` ampliados |
+| M4.06.h | Simulador parametrizado e medição da região 2 | c | Relatório com versões e sementes: duração de comuns e chefe, XP, ouro e itens por hora, horas por nível e derrotas nos níveis 10, 15, 20 e 30 |
+| M4.06.i | Fechamento | todas | Verificação completa, plano e memória atualizados, `mvp-scope` verde |
+
+**Andamento em 04/12/2026.**
+
+- **M4.06.e1 concluída.**
+  - `packages/game-types/src/quests.ts` e `packages/game-engine/src/quests.ts` trazem `validateQuestCatalog`, que recusa equipamento, pó pelo `dustItemId` das regras de aprimoramento, item inexistente, ciclo e cadeia não linear, e `evaluateQuests`.
+  - `evaluateQuests` devolve `claimed`, `claimable`, `active` e `locked`. A missão `locked` mostra o progresso sem poder ser reivindicada, e as reivindicações precisam formar um prefixo da cadeia.
+  - Há onze objetivos, cada um com a origem do fato no schema: personagens, nível, pontos alocados, habilidades, vitórias por localidade, runs de dungeon, treinos, nível de profissão, unidades fabricadas, Mercador e anúncios.
+  - Evidência: `test/quests.test.ts`, com 35 testes.
+  - Pendência para a e2: se uma versão futura do catálogo remover uma missão, a API precisa filtrar as reivindicações antigas antes de chamar `evaluateQuests`.
+- **M4.06.c, parte do motor, concluída (D-330).**
+  - `LocationEncounter.maxDurationMs` é opcional e validado. O motor já usava `encounter.maxDurationMs ?? rules.encounterMaxMs` na montagem do combate e o grava no `initialInput` do checkpoint.
+  - `test/pve-encounter-duration.test.ts` (23 testes) compara digests de 17 definições de produção, gerados com o motor anterior, e prova a equivalência com o campo explícito.
+  - O `engineVersion` não mudou, porque a alteração é aditiva e fica na camada de atividade.
+- **M4.06.h, primeira parte, concluída.**
+  - `apps/simulator/src/targets.ts` registra os alvos `alpha` (padrão) e `class-gear` (os executores de produção).
+  - `--activity solo-location` com `--target`, `--location`, `--levels` e `--profiles` mede, por classe, perfil e nível, as vitórias, as derrotas, o XP, o ouro e os itens por hora, as horas por nível e as durações por monstro (p50, p90 e p95), com versões e semente.
+  - Seis comandos antigos do CLI deram saída idêntica byte a byte.
+  - Evidência: `test/simulator-targets.test.ts`, com 13 testes.
+  - Exemplo: `class-gear` em Campos Verdes no nível 10, 1 h, semente `m1-simulator`, sem derrotas, com encontros medianos de 3,3 a 7,9 s.
+  - Pendência: o perfil `equipped` ainda usa o inventário da dungeon `.3`.
+- **M4.06.b e M4.06.c no conteúdo, prontas para integração.**
+  - `game-types/src/world.ts` e `game-engine/src/world.ts` trazem `validateWorldCatalog`. Ela recusa monstro sem taxonomia, chefe fora do encontro único, região repetida ou vazia e localidade em duas regiões.
+  - `world-monsters.ts` traz os 9 monstros e 6 habilidades de monstro, no conteúdo de combate `0.1.0-experimental.13`, derivado de `classGearContent`.
+  - `world-regions.ts` traz as 4 localidades, com as regras `pve-activity-0.1.0-experimental.11`. O chefe tem `maxDurationMs` de 180 s, fragmento a 100% e nenhum Lendário.
+  - `world-catalog.ts` (`world-0.1.0-experimental.1`) traz a taxonomia 8/4/2 e as regiões `starting-region` e `eldoria-wood`.
+  - Evidência: `test/world-content.test.ts`, com 28 testes. Um Paladino de nível 20 vence o chefe em cerca de 106 s, que sem o campo seria empate aos 60 s.
+  - Falta registrar os executores e chamar `validateWorldCatalog` no boot da API.
+- **M4.06.d concluída.**
+  - Inventário `inventory-0.1.0-experimental.8` (`currentInventoryContent`): 58 equipamentos-base e 10 materiais novos.
+  - Profissões `.4`: 9 nós e 39 receitas (Alquimia 4, Joalheria 8, Ferraria 10, Marcenaria 9, Costura 8).
+  - NPC `.2`: o Mercador só compra os materiais novos.
+  - Aprimoramento e reciclagem `.2`: os mesmos números das `.1`, apontando para o `.8`.
+  - Novos executores de coleta e fabricação registrados em `main.ts` e `e2e-server.mjs`.
+  - **Hipótese experimental.** `requireCurrentRules` aceita instâncias aprimoradas por versões de números idênticos às vigentes. Regras de números diferentes continuam recusadas, e um sucesso grava a versão atual. Evidência: `blacksmith.integration.ts`.
+  - Evidência: `apps/api/test/region2-economy.test.ts` (18 testes) e 176 integrações com PostgreSQL.
+- **M4.06.c (API) e M4.06.b concluídas.**
+  - `apps/api/src/activities/production-runners.ts` reúne os executores de produção. Os quatro do Bosque (`pve-solo:<localidade>:pve-activity-0.1.0-experimental.11`, com `worldContent` e `worldRules`) entram depois dos atuais.
+  - A regra "o último executor não aposentado vence" passou para `indexRunners()`, com teste de ordem.
+  - `world-content.ts` valida no boot o catálogo de mundo e os drops contra o inventário vigente.
+  - `packages/game-content/src/current.ts` (`currentContent`) é a fonte única do conteúdo vigente.
+  - O contrato `locationEncounter` ganha `category` e `maxDurationMs`, ambos opcionais.
+  - `test/mvp-scope.test.ts` confere 14 monstros (8/4/2), 2 regiões, 1 dungeon, 60 habilidades, 58 equipamentos-base, 39 receitas, 10 missões e os três NPCs.
+  - `region2-activity.integration.ts` cobre:
+    - expedição e replay na Orla;
+    - 409 abaixo do nível mínimo nas quatro localidades;
+    - vitória e fragmento no chefe de nível 20;
+    - o checkpoint com 180 s;
+    - a publicação das localidades.
+  - Sem habilidades nem equipamento, o Paladino morre no chefe e na Orla. Isso fica para a M4.07.
+- **M4.06.e2 concluída.**
+  - Migração `0021_quests`: tabela `account_quest_claims`, com PK `(account_id, quest_id)` e `operation_id` único, e o valor `quest-claim` no enum.
+  - `GET /quests` e `POST /quests/:id/claim`, com `Idempotency-Key`. A reivindicação trava a conta, avalia de novo sob o lock e paga ouro e itens na própria operação `quest-claim`.
+  - Os fatos vêm de `characters`, `character_skills`, `activity_settlements` (JSONB, com `runner_id` mapeado por `ActivitiesService.runnerLocation`), `arena_training_matches`, `character_professions`, `economy_operations` e `market_listings`.
+  - O catálogo `quests-0.1.0-experimental.1` traz os textos em pt-BR e é validado no boot.
+  - Evidência: `quests.integration.ts` (11 testes, com concorrência, replay, cadeia, atomicidade e isolamento) e `quest-content.test.ts`.
+  - **Divergência pendente.** As linhas do catálogo somam 35 poções, mas D-336 diz 40.
+- **M4.06.f concluída.**
+  - 9 sprites estáticos e 4 cenários de 512×288 em `apps/web/src/assets/combat/`.
+  - `battlefieldFor` escolhe o fundo por localidade, com fallback seguro.
+  - O gerador determinístico ficou em `docs/arte/geradores/m406/`. As convenções estão em `docs/arte/direcao-dos-sprites.md`.
+  - Evidência: `test/monster-art.test.ts`.
+  - Pendência: as telas ainda não passam `locationId` ao `ReplayStage`, que por ora infere o cenário pelo monstro.
+- **M4.06.h concluída (medição da região 2).**
+  - **Alvo e perfil.** O alvo `world` do simulador espelha `currentContent`: Campos Verdes e Covil com `class-gear`, e o Bosque com `worldContent`, `worldRules` e `pve-activity-0.1.0-experimental.11`, motor `0.1.0-experimental.6`. O perfil `equipped` desse alvo usa `bestEquipment` (`apps/simulator/src/builds.ts`): a peça elegível de maior nível mínimo por slot, comum, sem aprimoramento, com o inventário `.8`.
+  - **Comandos.** Sementes `m4.06-world` e `m4.06-world-validacao`, 12 h, perfis `reference`, `planned` e `equipped`. Campos Verdes e Orla nos níveis 10, 15, 20 e 30; Matagal em 15, 20 e 30; Vale e Clareira em 20 e 30. O formato é `node apps/simulator/dist/cli.js --activity solo-location --target world --location <id> --levels <lista> --profiles reference,planned,equipped --hours 12 --seed <semente>`.
+  - **Rendimento.**
+    - O XP por hora varia em média 0,7% entre as sementes (no máximo 3,4%).
+    - O perfil `planned` reproduz a calibração do catálogo. Na Orla, no nível 10, rende de 2.376 a 3.993 XP/h e de 659 a 1.111 de ouro por hora, com 1,8 h por nível.
+    - No Vale, no nível 20, são 4,1 h por nível.
+    - Contra Campos Verdes no nível 10, a mediana de XP por hora é 1,41 vez no `planned` e 1,62 vez no `equipped`.
+  - **Chefe.** O p95 máximo é 94,5 s, sem empate nem encontro no limite de 180 s. Nos perfis `planned` e `equipped`, as seis classes vencem 100% dos chefes.
+  - **Problemas para a M4.07.**
+    - Alta gravidade: no perfil `reference`, sem pontos livres gastos, Clérigo e Paladino perdem todos os combates contra o chefe no nível 20.
+    - Média gravidade:
+      - O Clérigo `reference` morre de 7,5 a 9,4 vezes por hora na Orla e no Matagal.
+      - A Tecelã Venenosa derrota o Clérigo `planned` em cerca de 10% dos encontros.
+      - No nível 30, o chefe rende mais XP por hora que a caça para Ladino e Mago.
+      - Encontros comuns de 0,9 a 4,9 s para as classes rápidas, o que já ocorre em Campos Verdes.
+      - A razão entre a melhor e a pior classe vai de 1,57 a 2,93 no Bosque e de 1,6 a 3,2 em Campos Verdes. É um tema de classe, não da região.
+    - Baixa gravidade: o limite de 180 s fica sem uso e o chefe dura de 11 a 26 s para as classes rápidas.
+  - **Hipóteses, não aplicadas.**
+    - Investigar dano e sobrevivência de Clérigo e Paladino antes dos monstros.
+    - Reduzir o XP do Guardião para 66 a 72.
+    - Baixar o limite do chefe para 120 s.
+    - Reforçar comuns a partir do Matagal.
+    - Fixar níveis recomendados por localidade.
+    - Mirar uma razão de 1,3 a 1,4 entre a melhor e a pior classe.
+  - **Limites da medição.** Sem poções, raridade nem aprimoramento. O nível 30 fica fora da faixa de desenho.
+- **Verificação.** Passaram typecheck, lint, `db:check`, 649 testes do workspace em duas execuções e 165 integrações com PostgreSQL. A config raiz do Vitest passou a usar `testTimeout` de 15 s, porque a equivalência de 12 h leva cerca de 4,5 s isolada.
+
+Depois de b, as trilhas c, d, e1, f e h podem correr em paralelo. `main.ts`, `pve-runner.ts`, `game-content/src/index.ts`, `labels.ts` e `world-map.ts` são compartilhados entre trilhas e pedem ordem de integração.
+
+**Riscos.**
+
+- O teto de D-235 deixa pouca margem.
+- Um patamar de nível novo acopla aprimoramento, reciclagem e preços.
+- Sem `maxDurationMs`, o chefe solo fica limitado a 60 s, e a primeira derrota encerra a expedição (D-288).
+- Na alternativa A, missões não contam abates por monstro e só veem o que já foi liquidado.
+- Recompensas de missão abrem um canal novo de emissão de ouro, ainda não medido pela M4.07.
 
 ## 7. Marco 5 — MVP público
 

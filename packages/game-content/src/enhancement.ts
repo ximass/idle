@@ -1,6 +1,6 @@
 import type { EnhancementRules, EnhancementStep, RecyclingRules } from "@medieval-rpg/game-types";
 import { freezeFixture } from "./experimental.js";
-import { enhancementInventoryContent } from "./experimental-inventory.js";
+import { enhancementInventoryContent, regionTwoInventoryContent } from "./experimental-inventory.js";
 
 /** Item empilhável consumido pelo aprimoramento e devolvido pela reciclagem (D-315). */
 export const enhancementDustItemId = "enhancement-dust";
@@ -52,12 +52,24 @@ export const enhancementRules = freezeFixture<EnhancementRules>({
 });
 
 /**
+ * Regras de aprimoramento da região 2 (M4.06.d): as mesmas chances, custos, patamares e bônus da versão `.1`, apontando
+ * para o catálogo de inventário `.8`. Os seis acessórios novos (nível mínimo de 12 a 19) caem no patamar 3, que vale do
+ * nível 10 em diante, então nenhum patamar novo é necessário. Como os números não mudam, os atributos de itens
+ * aprimorados pelas regras `.1` são idênticos aos das regras `.2`.
+ */
+export const regionTwoEnhancementRules = freezeFixture<EnhancementRules>({
+  ...enhancementRules,
+  version: "enhancement-0.1.0-experimental.2",
+  inventoryVersion: regionTwoInventoryContent.version,
+});
+
+/**
  * Todas as versões das regras de aprimoramento, da mais antiga à atual (a última). A instância aprimorada guarda a
  * versão que definiu o bônus (`equipment_instances.enhancement_rules_version`) e seus atributos são sempre resolvidos
  * por ela: regras novas entram como nova entrada e as anteriores nunca mudam, como nos catálogos de inventário e nos
  * executores históricos.
  */
-export const enhancementRulesCatalogs: readonly EnhancementRules[] = Object.freeze([enhancementRules]);
+export const enhancementRulesCatalogs: readonly EnhancementRules[] = Object.freeze([enhancementRules, regionTwoEnhancementRules]);
 
 /**
  * Regras de reciclagem da M4.02 (D-315). Pó base de um item do patamar 1: Comum 3, dobrando a cada raridade (6, 12, 24 e
@@ -72,4 +84,14 @@ export const recyclingRules = freezeFixture<RecyclingRules>({
   tiers: equipmentTierMinimumLevels.map((minimumLevel, index) => ({ minimumLevel, dustMultiplier: tierMultipliers[index] ?? 1 })),
   baseDust: { common: 3, uncommon: 6, rare: 12, epic: 24, legendary: 48 },
   investedDustReturnBps: 5_000,
+});
+
+/**
+ * Regras de reciclagem da região 2 (M4.06.d): o pó, os patamares e o retorno da versão `.1`, com o catálogo `.8`. Os
+ * acessórios novos são do patamar 3 (pó multiplicado por 6).
+ */
+export const regionTwoRecyclingRules = freezeFixture<RecyclingRules>({
+  ...recyclingRules,
+  version: "recycling-0.1.0-experimental.2",
+  inventoryVersion: regionTwoInventoryContent.version,
 });

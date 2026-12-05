@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import {
-  account, apiError, character, characterDetail, characterList, inventory, session,
+  account, apiError, character, characterDetail, characterList, inventory, questClaimResult, questList, session,
 } from "@medieval-rpg/contracts";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { loginCredentials, uniqueUsername } from "./username.js";
@@ -78,6 +78,12 @@ test("as respostas usadas pela interface seguem os contratos públicos", async (
   expect(equipped.statusCode).toBe(204);
   const after = inventory.parse((await api().inject({ method: "GET", url: "/inventory", headers })).json());
   expect(after.equipment.find((item) => item.id === weapon?.id)?.equipped).toEqual({ characterId: id, slot: "main-hand" });
+
+  const questState = questList.parse((await api().inject({ method: "GET", url: "/quests", headers })).json());
+  expect(questState.quests[0]).toMatchObject({ id: "recruit-first-hero", state: "claimable" });
+  const claimed = await api().inject({ method: "POST", url: "/quests/recruit-first-hero/claim", headers: { ...headers, "idempotency-key": randomUUID() } });
+  expect(claimed.statusCode).toBe(200);
+  expect(questClaimResult.parse(claimed.json()).reward.gold).toBe("50");
 
   const conflict = await api().inject({
     method: "POST", url: "/characters", headers, payload: { name: "Repetido", classId: "warrior", slot: 2 },

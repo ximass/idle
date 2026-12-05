@@ -23,6 +23,9 @@ export {
   gearInventoryContent,
   type InventoryCatalog,
   professionsInventoryContent,
+  regionTwoAccessoryIds,
+  regionTwoInventoryContent,
+  regionTwoStackIds,
   sharedEquipmentClasses,
   starterWeapons,
 } from "./experimental-inventory.js";
@@ -65,7 +68,18 @@ export {
   mvpGearDungeonActivityRules,
   mvpGearRules,
 } from "./mvp-gear.js";
-export { classGearProfessionsContent, npcProfessionsContent, professionsContent } from "./professions.js";
-export { enhancementDustItemId, enhancementRules, enhancementRulesCatalogs, equipmentTierMinimumLevels, recyclingRules } from "./enhancement.js";
-export { npcCatalog } from "./npc.js";
+export { classGearProfessionsContent, npcProfessionsContent, professionsContent, regionTwoProfessionsContent } from "./professions.js";
+export {
+  enhancementDustItemId, enhancementRules, enhancementRulesCatalogs, equipmentTierMinimumLevels, recyclingRules, regionTwoEnhancementRules,
+  regionTwoRecyclingRules,
+} from "./enhancement.js";
+export { npcCatalog, regionTwoNpcCatalog } from "./npc.js";
 export { marketRules } from "./market.js";
+export { questCatalog, questTexts, type QuestText } from "./quests.js";
+export { worldContent, worldMonsters, worldRules } from "./world-monsters.js";
+export {
+  eldoriaLocations, eldoriaOutskirts, hollowOakBossMaxDurationMs, hollowOakClearing, mistHollow, whisperingThicket,
+  worldBossRarity, worldCommonRarity, worldEliteRarity, worldExpeditionRules,
+} from "./world-regions.js";
+export { worldCatalog } from "./world-catalog.js";
+export { currentContent } from "./current.js";

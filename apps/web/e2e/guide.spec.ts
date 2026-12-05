@@ -68,9 +68,67 @@ test("busca no conteúdo e em palavras-chave, preservando a leitura em telas est
   await expectNoHorizontalOverflow(page);
   await capture(page, "guia-busca");
 
+  await search.fill("recolher ANUNCIO");
+  await expect(status).toHaveText("1 seção encontrada.");
+  const market = page.getByRole("region", { name: "Mercado" });
+  await expect(market).toBeVisible();
+  await expect(market.getByRole("link", { name: "Abrir Mercado" })).toHaveAttribute("href", "/mercado");
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "guia-mercado");
+
+  await search.fill("HERBOLOGIA");
+  await expect(status).toHaveText("1 seção encontrada.");
+  const professions = page.getByRole("region", { name: "Profissões", exact: true });
+  await expect(professions).toBeVisible();
+  await expect(professions.getByRole("link", { name: "Abrir Profissões" })).toHaveAttribute("href", "/profissoes");
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "guia-profissoes");
+
+  await search.fill("comprar receita");
+  await expect(status).toHaveText("1 seção encontrada.");
+  const capitalTopic = page.getByRole("region", { name: "Capital", exact: true });
+  await expect(capitalTopic).toBeVisible();
+  await expect(capitalTopic.getByRole("link", { name: "Abrir Capital" })).toHaveAttribute("href", "/capital");
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "guia-capital");
+
+  await search.fill("nova regra");
+  await expect(status).toHaveText("1 seção encontrada.");
+  const blacksmith = page.getByRole("region", { name: "Ferreiro: aprimoramento e reciclagem" });
+  await expect(blacksmith).toBeVisible();
+  await expect(blacksmith.getByRole("link", { name: "Abrir Ferreiro" })).toHaveAttribute("href", "/capital");
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "guia-ferreiro");
+
+  await search.fill("Eldoria");
+  await expect(status).toHaveText("3 seções encontradas.");
+  const results = page.getByRole("navigation", { name: "Resultados" });
+  await expect(results.getByRole("link", { name: "Expedições" })).toBeVisible();
+  const expeditions = page.getByRole("region", { name: "Expedições", exact: true });
+  await expect(expeditions).toBeVisible();
+  await expect(expeditions.getByText("Orla do Bosque, a partir do nível 10", { exact: false })).toBeVisible();
+  await expect(expeditions.getByText("Guardião do Carvalho Oco", { exact: false }).first()).toBeVisible();
+  await expect(expeditions.getByRole("link", { name: "Abrir Expedições" })).toHaveAttribute("href", "/expedicoes");
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "guia-eldoria");
+
+  await search.fill("pau-ferro");
+  await expect(status).toHaveText("1 seção encontrada.");
+  await expect(page.getByRole("region", { name: "Profissões", exact: true }).getByText("Bosquete de pau-ferro", { exact: false })).toBeVisible();
+
   await search.fill("masmorra");
   await expect(status).toHaveText("1 seção encontrada.");
   await expect(page.getByRole("region", { name: "Dungeons" })).toBeVisible();
+
+  await search.fill("cadeia linear");
+  await expect(status).toHaveText("1 seção encontrada.");
+  await expect(page.getByRole("navigation", { name: "Resultados" }).getByRole("link")).toHaveText("Missões");
+  const questsTopic = page.getByRole("region", { name: "Missões", exact: true });
+  await expect(questsTopic).toBeVisible();
+  await expect(questsTopic.getByText("Nenhuma missão dá equipamento.")).toBeVisible();
+  await expect(questsTopic.getByRole("link", { name: "Abrir Início" })).toHaveAttribute("href", "/");
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "guia-missoes");
 
   await search.fill("assunto inexistente sem correspondência");
   await expect(status).toHaveText("Nenhuma seção encontrada.");

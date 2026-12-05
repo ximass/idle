@@ -297,6 +297,47 @@ export const enhancementInventoryContent = freezeFixture<InventoryCatalog>({
   equipment: classGearInventoryContent.equipment.map(withStarterAttack),
 });
 
+/**
+ * Acessórios da região 2 (M4.06.d, D-335): três colares e três anéis para todas as classes, no patamar 3 de
+ * aprimoramento, reciclagem e preço de NPC (nível mínimo de 12 a 19, sempre a partir do nível 10). Atributos e níveis
+ * são experimentais; o catálogo aprovado está em `docs/conteudo/m406-catalogo.md`.
+ */
+const regionTwoAccessories: readonly EquipmentDefinition[] = [
+  armor("thornwood-ring", "ring", classIds, 12, [flat("criticalChanceBps", 200), flat("physicalAttack", 3)]),
+  armor("bramble-necklace", "neck", classIds, 12, [flat("maxHp", 36), flat("physicalDefense", 5), flat("physicalAttack", 3)]),
+  armor("outlaw-signet", "ring", classIds, 15, [flat("criticalChanceBps", 250), flat("evasionChanceBps", 150), flat("attackSpeedBonusBps", 150)]),
+  armor("moonlit-pendant", "neck", classIds, 16, [
+    flat("maxMp", 25), flat("magicAttack", 5), flat("magicDefense", 6), flat("healingPower", 4),
+  ]),
+  armor("heartwood-amulet", "neck", classIds, 19, [flat("maxHp", 50), flat("physicalDefense", 5), flat("magicDefense", 5)]),
+  armor("heartwood-ring", "ring", classIds, 19, [flat("physicalAttack", 4), flat("magicAttack", 4), flat("maxHp", 25)]),
+];
+
+/** IDs dos acessórios da região 2, na ordem do catálogo. */
+export const regionTwoAccessoryIds: readonly string[] = Object.freeze(regionTwoAccessories.map(({ id }) => id));
+
+/**
+ * Materiais da região 2 (M4.06.d): matérias-primas de coleta, refinos, drops de combate e o fragmento do chefe do Carvalho
+ * Oco. Nenhum é Pó de aprimoramento (D-315).
+ */
+export const regionTwoStackIds: readonly string[] = Object.freeze([
+  "silver-ore", "silver-ingot", "ironwood-log", "ironwood-plank", "moonbloom", "moonbloom-essence", "spider-silk", "silk-cloth",
+  "bear-hide", "hollow-oak-fragment",
+]);
+
+/**
+ * Região 2 (M4.06.d): acrescenta os 6 acessórios (58 equipamentos-base) e os 10 materiais ao catálogo `.7`. As definições
+ * existentes, o bônus de raridade e o arredondamento não mudam; instâncias de catálogos anteriores continuam resolvendo
+ * os atributos pela versão que as concedeu. Este é o catálogo das novas concessões.
+ */
+export const regionTwoInventoryContent = freezeFixture<InventoryCatalog>({
+  version: "inventory-0.1.0-experimental.8",
+  ...(enhancementInventoryContent.rarityBonusBps === undefined ? {} : { rarityBonusBps: enhancementInventoryContent.rarityBonusBps }),
+  ...(enhancementInventoryContent.rarityRounding === undefined ? {} : { rarityRounding: enhancementInventoryContent.rarityRounding }),
+  stackIds: [...enhancementInventoryContent.stackIds, ...regionTwoStackIds],
+  equipment: [...enhancementInventoryContent.equipment, ...regionTwoAccessories],
+});
+
 /** Arma concedida e equipada na criação do personagem; também é o ataque básico com a mão vazia. */
 export const starterWeapons = freezeFixture({
   warrior: "training-sword",
@@ -308,7 +349,7 @@ export const starterWeapons = freezeFixture({
 } as const satisfies Record<ClassId, string>);
 
 /** Catálogo usado nas novas concessões; versões anteriores continuam válidas. */
-export const currentInventoryContent = enhancementInventoryContent;
+export const currentInventoryContent = regionTwoInventoryContent;
 
 /** Catálogos por versão; novas concessões usam `currentInventoryContent`. */
 export const experimentalInventoryCatalogs: readonly InventoryCatalog[] = Object.freeze([
@@ -319,4 +360,5 @@ export const experimentalInventoryCatalogs: readonly InventoryCatalog[] = Object
   professionsInventoryContent,
   classGearInventoryContent,
   enhancementInventoryContent,
+  regionTwoInventoryContent,
 ]);

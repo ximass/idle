@@ -1,6 +1,7 @@
 import type { EnhanceRequest, EnhancementAttempt, EnhancementQuote } from "@medieval-rpg/contracts";
+import { enhancementRulesCatalogs } from "@medieval-rpg/game-content";
 import { quoteEnhancement, resolveEnhancementAttempt } from "@medieval-rpg/game-engine";
-import { ENHANCEMENT_MAX_LEVEL } from "@medieval-rpg/game-types";
+import { ENHANCEMENT_MAX_LEVEL, type EnhancementRules } from "@medieval-rpg/game-types";
 import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, eq } from "drizzle-orm";
 import { ActivitiesService } from "../activities/activities.service.js";
@@ -26,13 +27,35 @@ class EquipmentMoved extends Error {}
 type AttemptInput = EnhanceRequest & { operationKey: string };
 
 /**
+ * Duas versões são intercambiáveis quando só diferem pelo catálogo de inventário que declaram: o bônus por nível, os
+ * patamares, as chances e os custos são os mesmos, então os atributos da instância não mudam com a troca (M4.06.d).
+ */
+function sameEconomy(first: EnhancementRules, second: EnhancementRules): boolean {
+  return first.dustItemId === second.dustItemId && first.bonusBpsPerLevel === second.bonusBpsPerLevel
+    && first.tiers.length === second.tiers.length
+    && first.tiers.every((tier, index) => tier.minimumLevel === second.tiers[index]?.minimumLevel
+      && tier.costMultiplier === second.tiers[index]?.costMultiplier)
+    && first.steps.length === second.steps.length
+    && first.steps.every((step, index) => {
+      const other = second.steps[index];
+      return other !== undefined && step.targetLevel === other.targetLevel && step.successBps === other.successBps
+        && step.goldCost === other.goldCost && step.dustCost === other.dustCost;
+    });
+}
+
+const interchangeableVersions: ReadonlySet<string> = new Set(
+  enhancementRulesCatalogs.filter((candidate) => sameEconomy(candidate, rules)).map(({ version }) => version),
+);
+
+/**
  * Regras novas nunca reinterpretam atributos já aprimorados: a instância guarda a versão que definiu o bônus e só segue
- * sendo aprimorada pelas mesmas regras. Hipótese experimental da M4.02: uma instância aprimorada por outra versão fica
- * parada, ainda utilizável e reciclável, até que a tarefa que publicar as regras novas traga a migração explícita
- * (ou uma regra de conversão) dos itens existentes. Hoje há uma só versão, então o caso é inalcançável em produção.
+ * sendo aprimorada pelas mesmas regras, ou por uma versão de números idênticos (a que só troca o catálogo de inventário,
+ * como a da região 2). Hipótese experimental da M4.02: uma instância aprimorada por regras de números diferentes fica
+ * parada, ainda utilizável e reciclável, até que a tarefa que publicar as regras novas traga a migração explícita (ou uma
+ * regra de conversão) dos itens existentes. Hoje as versões publicadas têm os mesmos números, então o caso é inalcançável.
  */
 function requireCurrentRules(item: typeof equipmentInstances.$inferSelect): void {
-  if (item.enhancementRulesVersion !== null && item.enhancementRulesVersion !== rules.version) {
+  if (item.enhancementRulesVersion !== null && !interchangeableVersions.has(item.enhancementRulesVersion)) {
     throw new ConflictException("Este equipamento foi aprimorado por regras anteriores e ainda não foi migrado para as atuais.");
   }
 }

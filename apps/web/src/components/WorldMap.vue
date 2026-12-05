@@ -79,10 +79,10 @@ const markers = computed(() => props.locations.flatMap((location) => {
 .world-map {
   position: relative;
   isolation: isolate;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 1 / 1;
   overflow: hidden;
   border-bottom: 2px solid var(--color-gold);
-  background: #26382a;
+  background: #15271b;
 }
 
 .terrain {
@@ -106,6 +106,7 @@ const markers = computed(() => props.locations.flatMap((location) => {
 .marker {
   position: absolute;
   display: grid;
+  width: max-content;
   min-width: 2.75rem;
   justify-items: center;
   gap: 0.25rem;
@@ -168,14 +169,20 @@ const markers = computed(() => props.locations.flatMap((location) => {
   gap: 0.125rem;
 }
 
-/* Em telas estreitas, o mapa ganha altura para os marcadores não cobrirem o título. */
+/* Em telas estreitas, o mapa ganha altura: seis marcadores em duas colunas, sem cobrir o título. */
 @media (width < 30rem) {
   .world-map {
-    aspect-ratio: 4 / 3;
+    aspect-ratio: 5 / 8;
   }
 
   .name {
     font-size: 0.9375rem;
+  }
+}
+
+@media (width >= 60rem) {
+  .world-map {
+    aspect-ratio: 6 / 5;
   }
 }
 

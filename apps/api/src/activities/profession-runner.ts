@@ -1,6 +1,7 @@
 import { offlineActivityLimitMs } from "@medieval-rpg/contracts";
 import {
   classGearProfessionsContent, currentInventoryContent, experimentalInventoryCatalogs, npcProfessionsContent, professionsContent,
+  regionTwoProfessionsContent,
 } from "@medieval-rpg/game-content";
 import { advanceCraftingActivity, advanceGatheringActivity, gatheringStopAtMs, validateProfessionContent } from "@medieval-rpg/game-engine";
 import { PROFESSION_ACTIVITY_SCHEMA_VERSION, type ProfessionContent, professionIds } from "@medieval-rpg/game-types";
@@ -159,3 +160,9 @@ export const { gathering: classGearGatheringRunner, crafting: classGearCraftingR
  * executores anteriores continuam registrados para liquidar e reproduzir as atividades já iniciadas.
  */
 export const { gathering: npcGatheringRunner, crafting: npcCraftingRunner } = createProfessionRunners(npcProfessionsContent);
+
+/**
+ * M4.06.d: nós de coleta e receitas da região 2 (professions `.4`, inventário `.8`); inicia as novas atividades de
+ * profissão. Os executores anteriores continuam registrados para liquidar e reproduzir as atividades já iniciadas.
+ */
+export const { gathering: regionTwoGatheringRunner, crafting: regionTwoCraftingRunner } = createProfessionRunners(regionTwoProfessionsContent);

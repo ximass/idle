@@ -179,6 +179,24 @@ export interface ProfessionActivityRunner extends ActivityRunnerBase<ProfessionB
 export type CombatActivityRunner = SoloActivityRunner | PartyActivityRunner;
 export type ActivityRunner = CombatActivityRunner | ProfessionActivityRunner;
 
+/**
+ * Índices dos executores registrados. O último executor não aposentado de cada localidade e o último de cada profissão
+ * iniciam as novas atividades; um executor `retired` só liquida e reproduz, e nunca ocupa a localidade, qualquer que
+ * seja a ordem do registro.
+ */
+export function indexRunners(registered: readonly ActivityRunner[]) {
+  const runners = new Map<string, ActivityRunner>();
+  const locations = new Map<string, CombatActivityRunner>();
+  const professions = new Map<ProfessionActivityRunner["profession"], ProfessionActivityRunner>();
+  for (const runner of registered) {
+    if (runners.has(runner.id)) throw new Error("Executor de atividade já registrado.");
+    runners.set(runner.id, runner);
+    if (runner.mode === "profession") professions.set(runner.profession, runner);
+    else if (runner.locationId !== undefined && !runner.retired) locations.set(runner.locationId, runner);
+  }
+  return { runners, locations, professions };
+}
+
 export function simulationFailure() {
   return new ServiceUnavailableException("Não foi possível processar a atividade. Tente novamente.");
 }

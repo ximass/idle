@@ -1,7 +1,10 @@
-import { alphaProgression, classGrowthPerLevel, dungeonInventoryContent, soloReferenceBuilds } from "@medieval-rpg/game-content";
+import {
+  alphaProgression, classGrowthPerLevel, dungeonInventoryContent, eligibleEquipmentClasses, type InventoryCatalog,
+  soloReferenceBuilds,
+} from "@medieval-rpg/game-content";
 import { availableSkillPoints, earnedFreeAttributePoints, rankSkillLoadout } from "@medieval-rpg/game-engine";
 import {
-  type ClassId, type CombatContent, MAX_SKILL_RANK, type PrimaryStats, type RankedSkill, type RankedSkillLoadout,
+  type ClassId, type CombatContent, equipmentSlots, MAX_SKILL_RANK, type PrimaryStats, type RankedSkill, type RankedSkillLoadout,
   type StatModifier,
 } from "@medieval-rpg/game-types";
 import { mvpBuildLoadout } from "./scenarios.js";
@@ -10,7 +13,8 @@ import { mvpBuildLoadout } from "./scenarios.js";
  * Perfis de personagem das simulações da M3.07. `reference` repete a calibração da M3.04 e da arena
  * de treinamento: três ativas em rank 1, sem pontos livres nem equipamento, em qualquer nível.
  * `planned` gasta os pontos de habilidade e de atributos disponíveis no nível. `equipped` acrescenta
- * os equipamentos de `inventory-0.1.0-experimental.3` permitidos no nível.
+ * os equipamentos permitidos no nível: sem `inventory` na build, os de `inventory-0.1.0-experimental.3` (regra
+ * histórica da M3.07, mantida para os alvos antigos); com `inventory`, a regra de `bestEquipment`.
  */
 export const buildProfiles = ["reference", "planned", "equipped"] as const;
 export type BuildProfile = (typeof buildProfiles)[number];
@@ -20,6 +24,11 @@ export type BuildVariant = (typeof buildVariants)[number];
 export interface BuildOptions {
   readonly profile: BuildProfile;
   readonly variant: BuildVariant;
+  /**
+   * Catálogo de equipamentos do perfil `equipped`. Ausente, vale a regra histórica de `plannedEquipment`; presente
+   * (alvo `world`), vale `bestEquipment`, que também escolhe a arma.
+   */
+  readonly inventory?: InventoryCatalog;
 }
 
 export interface SimulatedBuild {
@@ -72,6 +81,46 @@ export function plannedEquipment(classId: ClassId, level: number): readonly Stat
     .flatMap((item) => item.modifiers ?? []);
 }
 
+export interface EquippedGear {
+  /** Arma do slot `main-hand`; nulo quando o catálogo não tem arma elegível (vale a arma da build de referência). */
+  readonly weaponId: string | null;
+  /** Modificadores de todas as peças escolhidas, inclusive os da arma, na ordem dos slots. */
+  readonly modifiers: readonly StatModifier[];
+  /** Identificadores das peças escolhidas, na ordem de `equipmentSlots`. */
+  readonly itemIds: readonly string[];
+}
+
+/**
+ * Regra de equipamento do perfil `equipped` com um catálogo de inventário (alvo `world`). Hipótese de simulação,
+ * determinística e sem aleatoriedade: para cada slot, entre as peças permitidas à classe no nível (nível mínimo
+ * menor ou igual ao do personagem; compartilhamento de D-311 por `eligibleEquipmentClasses`), escolhe a de maior
+ * nível mínimo; no empate, a autorada para a própria classe (não só liberada por D-311), depois a de menos classes de
+ * autoria (mais específica) e, persistindo, a primeira do catálogo.
+ * Supõe raridade comum e sem aprimoramento: soma os modificadores base da definição, sem bônus de raridade nem de
+ * aprimoramento. Um item por slot (inclusive anel). No `main-hand` só entram armas da própria classe (autoria), para
+ * que Mago e Clérigo não troquem o perfil de combate da arma; a arma escolhida define o `weaponId` da build.
+ */
+export function bestEquipment(inventory: InventoryCatalog, classId: ClassId, level: number): EquippedGear {
+  const chosen = equipmentSlots.flatMap((slot) => {
+    const candidates = inventory.equipment
+      .map((item, order) => ({ item, order }))
+      .filter(({ item }) => item.slot === slot && item.minimumLevel <= level
+        && (slot === "main-hand"
+          ? item.weaponId !== undefined && item.classes.includes(classId)
+          : eligibleEquipmentClasses(item.classes).includes(classId)))
+      .toSorted((first, second) => second.item.minimumLevel - first.item.minimumLevel
+        || Number(second.item.classes.includes(classId)) - Number(first.item.classes.includes(classId))
+        || first.item.classes.length - second.item.classes.length || first.order - second.order);
+    const best = candidates[0]?.item;
+    return best === undefined ? [] : [best];
+  });
+  return {
+    weaponId: chosen.find(({ slot }) => slot === "main-hand")?.weaponId ?? null,
+    modifiers: chosen.flatMap(({ modifiers }) => modifiers ?? []),
+    itemIds: chosen.map(({ id }) => id),
+  };
+}
+
 /**
  * Plano de aprendizado: primeiro as ativas incondicionais na ordem da build, depois as ativas com
  * condição, as duas passivas da variante e a suprema assim que o nível permite. Os pontos restantes
@@ -121,10 +170,12 @@ export function plannedSkills(classId: ClassId, level: number, variant: BuildVar
 }
 
 export function simulatedBuild(
-  classId: ClassId, level: number, { profile, variant }: BuildOptions,
+  classId: ClassId, level: number, { profile, variant, inventory }: BuildOptions,
   content: CombatContent,
 ): SimulatedBuild {
-  const { weaponId, actions } = soloReferenceBuilds[classId];
+  const { weaponId: referenceWeaponId, actions } = soloReferenceBuilds[classId];
+  const gear = profile === "equipped" && inventory !== undefined ? bestEquipment(inventory, classId, level) : undefined;
+  const weaponId = gear?.weaponId ?? referenceWeaponId;
   if (profile === "reference") {
     return {
       weaponId, allocated: noAllocation, modifiers: [], learned: [],
@@ -134,7 +185,7 @@ export function simulatedBuild(
   return {
     weaponId,
     allocated: plannedAllocation(classId, level),
-    modifiers: profile === "equipped" ? plannedEquipment(classId, level) : [],
+    modifiers: gear !== undefined ? gear.modifiers : profile === "equipped" ? plannedEquipment(classId, level) : [],
     ...plannedSkills(classId, level, variant, content),
   };
 }

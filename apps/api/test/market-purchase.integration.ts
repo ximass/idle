@@ -96,7 +96,12 @@ beforeEach(() => {
 });
 
 afterAll(async () => {
-  try { await app?.close(); } finally { await pool.end(); }
+  try {
+    await f.closeMarketListings();
+    await app?.close();
+  } finally {
+    await pool.end();
+  }
 });
 
 test("compra total de uma pilha: bens, ouro, taxa, anúncio vendido e ledger conferem", async () => {

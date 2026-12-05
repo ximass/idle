@@ -3,7 +3,7 @@ import {
   enhancementAttempt, enhancementQuote, recyclingBatchLimit, recyclingPreview, recyclingResult, recyclingRule, recyclingRuleLimit,
   recyclingRuleList,
 } from "@medieval-rpg/contracts";
-import { enhancementDustItemId, enhancementRules, recyclingRules } from "@medieval-rpg/game-content";
+import { enhancementDustItemId, enhancementRules, regionTwoEnhancementRules, regionTwoRecyclingRules } from "@medieval-rpg/game-content";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
@@ -123,7 +123,7 @@ test("a cotação mostra chance, custo, nível e atributos antes e depois, exige
   // Patamar 2 (nível mínimo 6): o multiplicador de custo é 3 sobre os 5 de ouro e os 2 de pó da primeira etapa.
   expect(enhancementQuote.parse(response.json())).toEqual({
     equipmentId: axe, definitionId: "iron-axe", rarity: "common", slot: "main-hand", minimumLevel: 6, currentLevel: 0, maxLevel: 10,
-    equipped: null, rulesVersion: enhancementRules.version,
+    equipped: null, rulesVersion: regionTwoEnhancementRules.version,
     next: {
       targetLevel: 1, successBps: 10_000, goldCost: "15", dustCost: "6",
       modifiersBefore: [{ kind: "flat", stat: "physicalAttack", amount: 4 }, { kind: "flat", stat: "criticalChanceBps", amount: 300 }],
@@ -152,7 +152,7 @@ test("sucesso sobe um nível; a falha consome ouro e pó, preserva item e nível
   rolls.push(0);
   const first = await attemptOf(await enhance(owner, boots));
   expect(first).toMatchObject({
-    equipmentId: boots, rulesVersion: enhancementRules.version, success: true, roll: 0, successBps: 10_000, levelBefore: 0, levelAfter: 1,
+    equipmentId: boots, rulesVersion: regionTwoEnhancementRules.version, success: true, roll: 0, successBps: 10_000, levelBefore: 0, levelAfter: 1,
     goldSpent: "5", dustSpent: "2",
   });
   expect(await instanceOf(boots)).toEqual({ enhancement_level: 1, enhancement_invested_dust: "2" });
@@ -466,7 +466,7 @@ test("a reciclagem manual mostra a prévia, devolve 50% do pó investido nos suc
   const missing = await f.newId();
   const selection = ofItems([boots, spareBoots, cap, axe, sword, missing, foreign]);
   const shown = await previewOf(owner, selection);
-  expect(shown.rulesVersion).toBe(recyclingRules.version);
+  expect(shown.rulesVersion).toBe(regionTwoRecyclingRules.version);
   expect(shown.batchLimit).toBe(recyclingBatchLimit);
   expect(shown.ineligible).toEqual([
     { equipmentId: sword, reason: "equipped" }, { equipmentId: missing, reason: "not-found" }, { equipmentId: foreign, reason: "not-found" },
@@ -832,14 +832,14 @@ test("a instância guarda a versão das regras que definiu o bônus: nula em +0,
   // +1 tem 100%; a falha vem de +2 em diante. Sem nível ganho a versão segue nula: uma falha em +0 não grava nada.
   rolls.push(0);
   await attemptOf(await enhance(owner, boots));
-  expect(await versionOf()).toBe(enhancementRules.version);
+  expect(await versionOf()).toBe(regionTwoEnhancementRules.version);
   rolls.push(9_999);
   expect(await attemptOf(await enhance(owner, boots))).toMatchObject({ success: false, levelAfter: 1 });
-  expect(await versionOf()).toBe(enhancementRules.version);
+  expect(await versionOf()).toBe(regionTwoEnhancementRules.version);
   rolls.push(0);
   await attemptOf(await enhance(owner, boots));
   expect(await instanceOf(boots)).toEqual({ enhancement_level: 2, enhancement_invested_dust: "4" });
-  expect(await versionOf()).toBe(enhancementRules.version);
+  expect(await versionOf()).toBe(regionTwoEnhancementRules.version);
   expect((await attempts()).rowCount).toBe(3);
 
   // A versão é detalhe interno: o inventário publica o nível e os atributos, não a versão.
@@ -866,9 +866,12 @@ test("a instância guarda a versão das regras que definiu o bônus: nula em +0,
   expect(inventory.unavailableEquipment.map(({ id }) => id)).toEqual([boots]);
   expect(await previewOf(owner, ofItems([boots]))).toMatchObject({ items: [{ equipmentId: boots, enhancementLevel: 2, returnedDust: "2" }] });
 
+  // As regras `.1` têm os mesmos números das atuais (`.2` só troca o catálogo de inventário): a instância volta a ser
+  // aprimorável e o sucesso regrava a versão atual.
   await pool.query("update game.equipment_instances set enhancement_rules_version = $2 where id = $1", [boots, enhancementRules.version]);
   rolls.push(0);
   expect(await attemptOf(await enhance(owner, boots))).toMatchObject({ levelBefore: 2, levelAfter: 3 });
+  expect(await versionOf()).toBe(regionTwoEnhancementRules.version);
   await f.expectLedgerMatchesBalances(owner.id);
 }, 20_000);
 

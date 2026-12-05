@@ -1,6 +1,6 @@
 # RPG Idle Medieval — Documento vivo do projeto
 
-> Versão 0.40.0 · 03/12/2026 · Arma inicial concedida uma vez por classe
+> Versão 0.42.0 · 04/12/2026 · Catálogo de conteúdo da M4.06
 >
 > Este documento centraliza as decisões do projeto. Deve ser atualizado ao longo das discussões, preservando a distinção entre decisões consolidadas, diretrizes propostas e questões em aberto.
 
@@ -1009,6 +1009,19 @@ Decisões de 03/12/2026. A taxa de 5% e as durações são parâmetros iniciais,
 - **D-326.** Anunciar exige o item desequipado. O item anunciado fica em custódia do mercado: sai do inventário da conta e não pode ser equipado, aprimorado, reciclado, vendido ao NPC nem usado em atividades. O cancelamento e o recolhimento devolvem exatamente o restante. A compra transfere o item ao comprador e credita o vendedor na mesma transação.
 - **D-327.** A conta tem um username obrigatório desde a criação, público e não alterável. Tem de 3 a 16 caracteres ASCII (letras, dígitos e `_`), é único sem distinção de maiúsculas e minúsculas e preserva a grafia original na exibição. Nomes reservados, como `admin`, `suporte`, `sistema`, `moderador` e os nomes dos NPCs, são recusados. O e-mail nunca aparece em respostas públicas. Como o banco da Alpha será zerado, não há migração de contas sem username.
 - **D-328.** A conta recebe a arma inicial de cada classe uma única vez. Recriar um personagem de uma classe que já recebeu a arma não concede outra, e a arma existente não é equipada automaticamente. Sem arma equipada, o ataque básico usa o perfil da arma inicial da classe (D-294). A regra fecha a criação ilimitada de itens por criar e excluir personagens, que o mercado e o Mercador transformariam em ouro.
+
+### 12.6C. Decisões da M4.06
+
+Decisões de 04/12/2026. Tema, nomes, listas de monstros, receitas, materiais e missões e os valores de recompensa ainda serão propostos na M4.06.a. Os níveis e as chances são parâmetros iniciais, calibráveis por simulação e na M4.07.
+
+- **D-329.** A segunda região de combate começa no nível 10, com monstros de nível 10 a cerca de 20, e dá sequência ao Covil das Presas. O desbloqueio continua sendo só o nível mínimo (D-113). A faixa final vem das simulações.
+- **D-330.** O segundo chefe (D-232) fica numa localidade solo dedicada da segunda região, com encontro de chefe repetível (D-125) e fragmentos como proteção contra azar (D-086). O Covil das Presas continua sendo a única dungeon (D-233). O encontro de chefe pode ter duração máxima própria, maior que a dos encontros comuns.
+- **D-331.** A segunda região reaproveita os equipamentos-base existentes nos drops, com chances maiores de raridades altas. Os equipamentos-base novos da M4.06 se limitam a acessórios (colar e anel), dentro do teto de D-235.
+- **D-332.** As missões introdutórias (D-242) formam uma cadeia linear de 7 a 10 missões que cobre combate, profissões, Capital e a segunda região. Cada missão concede, uma única vez por conta, ouro, poções ou materiais básicos, sem equipamento e sem Pó de aprimoramento (D-315). As missões aparecem num cartão na tela Início, ao lado do tutorial atual, que continua sem recompensa.
+- **D-333.** A segunda região é o Bosque de Eldoria, com quatro localidades solo: Orla do Bosque (nível 10), Matagal Sussurrante (14), Vale das Brumas (17) e Clareira do Carvalho Oco (20), esta dedicada ao chefe. As cotas de D-232 contam o catálogo inteiro, dungeon incluída. Lobo selvagem, javali e lobo do covil são comuns; o Javali Cerdas-de-Ferro é elite; a Presa Ancestral é chefe. Categoria e família ficam em dado próprio, fora da definição de combate.
+- **D-334.** A segunda região tem nove monstros novos: os comuns Urso do Bosque, Aranha-gigante, Salteador do Bosque, Fogo-fátuo e Esqueleto Guardião; as elites Tecelã Venenosa, Capitão Salteador e Alma Penada; e o chefe Guardião do Carvalho Oco, de nível 20, sem fases. O encontro do chefe dura até 180 s e concede fragmentos do Carvalho Oco. A raridade Lendária não cai na segunda região até a M4.07.
+- **D-335.** A M4.06 acrescenta 6 acessórios (3 colares e 3 anéis), 10 materiais, 3 nós de coleta (um por profissão de coleta) e 15 receitas aprendidas por nível. O total fica em 58 equipamentos-base e 39 receitas. Os dois acessórios de cerne também são fabricados com fragmentos do Carvalho Oco. O Mercador compra os materiais novos, mas não os vende.
+- **D-336.** A cadeia de missões introdutórias tem dez missões, em ordem estrita: Primeiro herói, A primeira expedição, Pontos bem gastos, Primeira habilidade, Mãos à obra, Negócio na Capital, Primeiro anúncio, Covil das Presas, Treino de arena e Rumo ao Bosque de Eldoria. Somadas, as recompensas dão 950 de ouro, 40 poções e 60 materiais básicos. O catálogo completo, com números experimentais, fica em `docs/conteudo/m406-catalogo.md`.
 
 ### 12.7. Questões abertas
 
@@ -2087,6 +2100,14 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-326 | 03/12/2026 | Anunciar exige item desequipado; item anunciado em custódia, fora de qualquer uso. | Consolidada |
 | D-327 | 03/12/2026 | Username obrigatório na criação da conta, público, único e não alterável. | Consolidada |
 | D-328 | 03/12/2026 | Arma inicial concedida uma vez por classe por conta; recriar a classe não concede outra. | Consolidada |
+| D-329 | 04/12/2026 | Segunda região a partir do nível 10, monstros de 10 a cerca de 20. | Consolidada |
+| D-330 | 04/12/2026 | Segundo chefe em localidade solo dedicada da segunda região, repetível, com fragmentos. | Consolidada |
+| D-331 | 04/12/2026 | Segunda região reaproveita equipamentos-base; novos itens só acessórios, dentro de D-235. | Consolidada |
+| D-332 | 04/12/2026 | Missões introdutórias: cadeia de 7 a 10, recompensa única sem equipamento nem pó, cartão na Início. | Consolidada |
+| D-333 | 04/12/2026 | Bosque de Eldoria com quatro localidades solo (10, 14, 17 e chefe 20); cotas de monstros contam o catálogo inteiro. | Consolidada |
+| D-334 | 04/12/2026 | Nove monstros novos; chefe Guardião do Carvalho Oco com até 180 s e fragmentos; sem Lendário até a M4.07. | Consolidada |
+| D-335 | 04/12/2026 | 6 acessórios, 10 materiais, 3 nós e 15 receitas por nível; Mercador compra os materiais novos. | Consolidada |
+| D-336 | 04/12/2026 | Dez missões introdutórias em ordem estrita, com as recompensas do catálogo da M4.06. | Consolidada |
 
 ## 18. Histórico de versões
 
@@ -2137,6 +2158,8 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | 0.38.0 | 03/12/2026 | D-313 a D-319 definem aprimoramento, reciclagem, NPCs da Capital e a migração das armas iniciais na M4.02. |
 | 0.39.0 | 03/12/2026 | D-320 a D-327 definem o mercado entre jogadores da M4.03 e o username da conta. |
 | 0.40.0 | 03/12/2026 | D-328 concede a arma inicial uma vez por classe por conta. |
+| 0.41.0 | 04/12/2026 | D-329 a D-332 definem a faixa da segunda região, o segundo chefe, os equipamentos e as missões introdutórias da M4.06. |
+| 0.42.0 | 04/12/2026 | D-333 a D-336 aprovam o catálogo de conteúdo da M4.06. |
 
 ## 19. Manutenção deste documento
 

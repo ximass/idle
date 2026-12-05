@@ -122,6 +122,24 @@ const items: Readonly<Record<string, ItemPresentation>> = {
   "tanned-leather": { name: "Couro curtido", icon: "hide", kind: "material" },
   // Aprimoramento (M4.02): obtido só pela reciclagem.
   "enhancement-dust": { name: "Pó de aprimoramento", icon: "spark", kind: "material" },
+  // Bosque de Eldoria (M4.06): acessórios para todas as classes.
+  "thornwood-ring": { name: "Anel de Espinheira", icon: "ring", kind: "equipment" },
+  "bramble-necklace": { name: "Colar de Espinheira", icon: "amulet", kind: "equipment" },
+  "outlaw-signet": { name: "Sinete do Salteador", icon: "ring", kind: "equipment" },
+  "moonlit-pendant": { name: "Pendente do Luar", icon: "amulet", kind: "equipment" },
+  "heartwood-amulet": { name: "Amuleto de Cerne", icon: "amulet", kind: "equipment" },
+  "heartwood-ring": { name: "Anel de Cerne", icon: "ring", kind: "equipment" },
+  // Bosque de Eldoria (M4.06): coleta, refinos, drops de combate e o fragmento do chefe.
+  "silver-ore": { name: "Minério de prata", icon: "ore", kind: "material" },
+  "silver-ingot": { name: "Barra de prata", icon: "ingot", kind: "material" },
+  "ironwood-log": { name: "Tora de pau-ferro", icon: "log", kind: "material" },
+  "ironwood-plank": { name: "Tábua de pau-ferro", icon: "plank", kind: "material" },
+  moonbloom: { name: "Flor-da-lua", icon: "leaf", kind: "material" },
+  "moonbloom-essence": { name: "Essência de flor-da-lua", icon: "spark", kind: "material" },
+  "spider-silk": { name: "Seda de aranha", icon: "fiber", kind: "material" },
+  "silk-cloth": { name: "Tecido de seda", icon: "cloth", kind: "material" },
+  "bear-hide": { name: "Pelego de urso", icon: "hide", kind: "material" },
+  "hollow-oak-fragment": { name: "Fragmento do Carvalho Oco", icon: "tusk", kind: "material" },
 };
 
 const weaponFamilyNames: Readonly<Record<WeaponFamily, string>> = {
@@ -136,6 +154,11 @@ export function weaponRequirement(skill: {
   const names = skill.allowedWeaponFamilies?.map((family) => weaponFamilyNames[family])
     ?? skill.allowedWeaponIds?.map((id) => itemPresentation(id).name.toLocaleLowerCase("pt-BR"));
   return names === undefined || names.length === 0 ? undefined : names.join(" ou ");
+}
+
+/** Verdadeiro quando o ID tem nome e ícone próprios; o teste de rótulos exige isso para todo item do conteúdo vigente. */
+export function hasItemPresentation(id: string): boolean {
+  return Object.hasOwn(items, id);
 }
 
 /** IDs ainda sem tradução continuam legíveis, sem esconder o item. */
@@ -187,7 +210,28 @@ export const locationPresentation: Readonly<Record<string, { readonly name: stri
   "green-fields": { name: "Campos Verdes", summary: "Lobos selvagens e javalis, um de cada vez." },
   "green-fields-trio": { name: "Campos Verdes em trio", summary: "Grupos de lobos selvagens e javalis." },
   "fang-den": { name: "Covil das Presas", summary: "Matilhas e javalis do covil até a Presa Ancestral.", dungeon: true },
+  // Bosque de Eldoria (região 2), todas solo.
+  "eldoria-outskirts": { name: "Orla do Bosque", summary: "Ursos, aranhas-gigantes e a Tecelã Venenosa na entrada do Bosque de Eldoria." },
+  "whispering-thicket": { name: "Matagal Sussurrante", summary: "Salteadores, fogos-fátuos e o Capitão Salteador no matagal." },
+  "mist-hollow": { name: "Vale das Brumas", summary: "Fogos-fátuos, esqueletos guardiões e a Alma Penada entre as brumas." },
+  "hollow-oak-clearing": { name: "Clareira do Carvalho Oco", summary: "Um único chefe, o Guardião do Carvalho Oco, que deixa fragmentos para a Joalheria." },
 };
+
+export type EncounterCategory = "common" | "elite" | "boss";
+
+/** Categorias de encontro publicadas pela API (taxonomia de mundo): nome e ícone mostrados ao jogador. */
+export const encounterCategories: Readonly<Record<EncounterCategory, { readonly name: string; readonly icon: IconName }>> = {
+  common: { name: "Comum", icon: "sword" },
+  elite: { name: "Elite", icon: "spark" },
+  boss: { name: "Chefe", icon: "tusk" },
+};
+
+/** Aviso do limite próprio de um combate (hoje, os chefes): "até 3 minutos", "até 90 segundos". */
+export function combatLimitText(maxDurationMs: number): string {
+  const minutes = maxDurationMs / 60_000;
+  if (Number.isInteger(minutes)) return `até ${minutes} ${minutes === 1 ? "minuto" : "minutos"}`;
+  return `até ${Math.round(maxDurationMs / 1000)} segundos`;
+}
 
 /** Dungeons em trio concedem ouro e itens, sem XP (D-290). */
 export function isDungeon(id: string | null): boolean {
@@ -205,6 +249,15 @@ export const monsterNames: Readonly<Record<string, string>> = {
   "den-wolf": "Lobo do Covil",
   "bristleback-boar": "Javali Cerdas-de-Ferro",
   "ancient-tusk": "Presa Ancestral",
+  "forest-bear": "Urso do Bosque",
+  "giant-spider": "Aranha-gigante",
+  "bandit-lurker": "Salteador do Bosque",
+  "wandering-wisp": "Fogo-fátuo",
+  "bone-warden": "Esqueleto Guardião",
+  "veiled-weaver": "Tecelã Venenosa",
+  "outlaw-captain": "Capitão Salteador",
+  "grieving-banshee": "Alma Penada",
+  "hollow-oak-guardian": "Guardião do Carvalho Oco",
 };
 
 /** Três caminhos combináveis por classe (seção 8.2), na ordem das colunas da aba Habilidades (D-220). */

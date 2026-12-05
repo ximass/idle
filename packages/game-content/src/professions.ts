@@ -6,7 +6,9 @@ import {
   professionKinds,
 } from "@medieval-rpg/game-types";
 import { freezeFixture } from "./experimental.js";
-import { classGearInventoryContent, enhancementInventoryContent, professionsInventoryContent } from "./experimental-inventory.js";
+import {
+  classGearInventoryContent, enhancementInventoryContent, professionsInventoryContent, regionTwoInventoryContent,
+} from "./experimental-inventory.js";
 
 const greenFields = "green-fields";
 
@@ -223,4 +225,152 @@ export const npcProfessionsContent = freezeFixture<ProfessionContent>({
   version: "professions-0.1.0-experimental.3",
   inventoryVersion: enhancementInventoryContent.version,
   recipes: [...classGearProfessionsContent.recipes, ...npcRecipes],
+});
+
+const eldoriaOutskirts = "eldoria-outskirts";
+const whisperingThicket = "whispering-thicket";
+
+/**
+ * Nós de coleta da região 2 (M4.06.d): um por profissão de coleta, com material de terceiro patamar. A coleta é atividade
+ * de profissão, independente do combate (D-115); a localidade é só um rótulo.
+ */
+const regionTwoNodes: readonly GatheringNodeDefinition[] = [
+  {
+    id: `${eldoriaOutskirts}:moonbloom-glade`, locationId: eldoriaOutskirts, professionId: "herbalism", minimumLevel: 6,
+    cycleMs: 45_000, yield: { itemId: "moonbloom", quantity: 1 }, experiencePerCycle: 10,
+    bonusDrop: { itemId: "moonbloom", quantity: 1, chanceBps: 1_000 },
+  },
+  {
+    id: `${whisperingThicket}:silver-seam`, locationId: whisperingThicket, professionId: "mining", minimumLevel: 8,
+    cycleMs: 60_000, yield: { itemId: "silver-ore", quantity: 1 }, experiencePerCycle: 14,
+    bonusDrop: { itemId: "silver-ore", quantity: 1, chanceBps: 1_500 },
+  },
+  {
+    id: `${whisperingThicket}:ironwood-copse`, locationId: whisperingThicket, professionId: "woodcutting", minimumLevel: 8,
+    cycleMs: 60_000, yield: { itemId: "ironwood-log", quantity: 1 }, experiencePerCycle: 14,
+    bonusDrop: { itemId: "ironwood-log", quantity: 1, chanceBps: 1_500 },
+  },
+];
+
+/** Receita aprendida por nível (D-101, D-307): `unlockLevel` igual ao `minimumLevel`. */
+function levelRecipe(
+  recipe: Omit<CraftingRecipeDefinition, "unlockLevel" | "origin" | "starter">,
+): CraftingRecipeDefinition {
+  return { ...recipe, unlockLevel: recipe.minimumLevel };
+}
+
+const regionTwoRecipes: readonly CraftingRecipeDefinition[] = [
+  // Alquimia
+  levelRecipe({
+    id: "distill-moonbloom-essence", professionId: "alchemy", minimumLevel: 5, durationMs: 40_000,
+    ingredients: [{ itemId: "moonbloom", quantity: 3 }], goldCost: 0n, experience: 12,
+    product: { kind: "stack", itemId: "moonbloom-essence", quantity: 1 },
+  }),
+  levelRecipe({
+    id: "brew-concentrated-potion", professionId: "alchemy", minimumLevel: 7, durationMs: 60_000,
+    ingredients: [{ itemId: "silverleaf", quantity: 4 }, { itemId: "moonbloom-essence", quantity: 1 }], goldCost: 6n, experience: 30,
+    product: { kind: "stack", itemId: "minor-health-potion", quantity: 6 },
+  }),
+  levelRecipe({
+    id: "brew-potion-reserve", professionId: "alchemy", minimumLevel: 9, durationMs: 120_000,
+    ingredients: [{ itemId: "silverleaf", quantity: 6 }, { itemId: "moonbloom-essence", quantity: 2 }], goldCost: 12n, experience: 45,
+    product: { kind: "stack", itemId: "minor-health-potion", quantity: 10 },
+  }),
+  // Joalheria
+  levelRecipe({
+    id: "cast-thornwood-ring", professionId: "jewelcrafting", minimumLevel: 7, durationMs: 75_000,
+    ingredients: [{ itemId: "silver-ingot", quantity: 2 }, { itemId: "ironwood-plank", quantity: 1 }], goldCost: 40n, experience: 40,
+    product: { kind: "equipment", definitionId: "thornwood-ring", rarity: "uncommon" },
+  }),
+  levelRecipe({
+    id: "carve-bramble-necklace", professionId: "jewelcrafting", minimumLevel: 8, durationMs: 100_000,
+    ingredients: [
+      { itemId: "ironwood-plank", quantity: 2 }, { itemId: "silk-cloth", quantity: 1 }, { itemId: "silver-ingot", quantity: 1 },
+    ],
+    goldCost: 60n, experience: 55,
+    product: { kind: "equipment", definitionId: "bramble-necklace", rarity: "uncommon" },
+  }),
+  levelRecipe({
+    id: "cast-outlaw-signet", professionId: "jewelcrafting", minimumLevel: 9, durationMs: 120_000,
+    ingredients: [
+      { itemId: "silver-ingot", quantity: 4 }, { itemId: "silk-cloth", quantity: 1 }, { itemId: "iron-ingot", quantity: 2 },
+    ],
+    goldCost: 150n, experience: 80,
+    product: { kind: "equipment", definitionId: "outlaw-signet", rarity: "rare" },
+  }),
+  levelRecipe({
+    id: "cut-moonlit-pendant", professionId: "jewelcrafting", minimumLevel: 10, durationMs: 120_000,
+    ingredients: [
+      { itemId: "silver-ingot", quantity: 2 }, { itemId: "moonbloom-essence", quantity: 3 }, { itemId: "linen-cloth", quantity: 1 },
+    ],
+    goldCost: 150n, experience: 100,
+    product: { kind: "equipment", definitionId: "moonlit-pendant", rarity: "rare" },
+  }),
+  levelRecipe({
+    id: "forge-heartwood-amulet", professionId: "jewelcrafting", minimumLevel: 10, durationMs: 180_000,
+    ingredients: [
+      { itemId: "hollow-oak-fragment", quantity: 80 }, { itemId: "silver-ingot", quantity: 3 }, { itemId: "ironwood-plank", quantity: 2 },
+    ],
+    goldCost: 150n, experience: 100,
+    product: { kind: "equipment", definitionId: "heartwood-amulet", rarity: "rare" },
+  }),
+  levelRecipe({
+    id: "forge-heartwood-ring", professionId: "jewelcrafting", minimumLevel: 10, durationMs: 180_000,
+    ingredients: [
+      { itemId: "hollow-oak-fragment", quantity: 80 }, { itemId: "silver-ingot", quantity: 3 }, { itemId: "ironwood-plank", quantity: 2 },
+    ],
+    goldCost: 150n, experience: 100,
+    product: { kind: "equipment", definitionId: "heartwood-ring", rarity: "rare" },
+  }),
+  // Ferraria
+  levelRecipe({
+    id: "smelt-silver-ingot", professionId: "blacksmithing", minimumLevel: 8, durationMs: 40_000,
+    ingredients: [{ itemId: "silver-ore", quantity: 3 }], goldCost: 10n, experience: 18,
+    product: { kind: "stack", itemId: "silver-ingot", quantity: 1 },
+  }),
+  levelRecipe({
+    id: "forge-iron-longsword", professionId: "blacksmithing", minimumLevel: 9, durationMs: 150_000,
+    ingredients: [{ itemId: "iron-ingot", quantity: 4 }, { itemId: "silver-ingot", quantity: 2 }], goldCost: 90n, experience: 70,
+    product: { kind: "equipment", definitionId: "iron-longsword", rarity: "rare" },
+  }),
+  // Marcenaria
+  levelRecipe({
+    id: "saw-ironwood-plank", professionId: "carpentry", minimumLevel: 8, durationMs: 40_000,
+    ingredients: [{ itemId: "ironwood-log", quantity: 2 }], goldCost: 0n, experience: 18,
+    product: { kind: "stack", itemId: "ironwood-plank", quantity: 1 },
+  }),
+  levelRecipe({
+    id: "craft-enchanted-grimoire", professionId: "carpentry", minimumLevel: 9, durationMs: 140_000,
+    ingredients: [
+      { itemId: "ironwood-plank", quantity: 3 }, { itemId: "moonbloom-essence", quantity: 2 }, { itemId: "linen-cloth", quantity: 2 },
+    ],
+    goldCost: 90n, experience: 65,
+    product: { kind: "equipment", definitionId: "enchanted-grimoire", rarity: "rare" },
+  }),
+  // Costura
+  levelRecipe({
+    id: "weave-silk-cloth", professionId: "tailoring", minimumLevel: 7, durationMs: 40_000,
+    ingredients: [{ itemId: "spider-silk", quantity: 3 }], goldCost: 0n, experience: 16,
+    product: { kind: "stack", itemId: "silk-cloth", quantity: 1 },
+  }),
+  levelRecipe({
+    id: "sew-leather-jerkin", professionId: "tailoring", minimumLevel: 9, durationMs: 120_000,
+    ingredients: [
+      { itemId: "bear-hide", quantity: 4 }, { itemId: "silk-cloth", quantity: 2 }, { itemId: "tanned-leather", quantity: 1 },
+    ],
+    goldCost: 30n, experience: 60,
+    product: { kind: "equipment", definitionId: "leather-jerkin", rarity: "rare" },
+  }),
+];
+
+/**
+ * Região 2 (M4.06.d): três nós de coleta e quinze receitas aprendidas por nível (total de 39 receitas), no catálogo de
+ * inventário `.8`. As receitas e os nós anteriores não mudam. Valores experimentais, calibrados na M4.07.
+ */
+export const regionTwoProfessionsContent = freezeFixture<ProfessionContent>({
+  ...npcProfessionsContent,
+  version: "professions-0.1.0-experimental.4",
+  inventoryVersion: regionTwoInventoryContent.version,
+  gatheringNodes: [...npcProfessionsContent.gatheringNodes, ...regionTwoNodes],
+  recipes: [...npcProfessionsContent.recipes, ...regionTwoRecipes],
 });

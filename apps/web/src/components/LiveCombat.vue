@@ -11,7 +11,7 @@ import { useRosterStore } from "../stores/roster";
 import { useSessionStore } from "../stores/session";
 import ReplayStage from "./ReplayStage.vue";
 
-const props = defineProps<{ activityId: string; character?: Character | undefined; party?: Activity["party"] }>();
+const props = defineProps<{ activityId: string; character?: Character | undefined; party?: Activity["party"]; locationId?: string | null | undefined }>();
 const emit = defineEmits<{ finished: [] }>();
 const session = useSessionStore();
 const inventory = useInventoryStore();
@@ -162,7 +162,7 @@ function fighterName(fighter: ReplayCombatant): string {
       </label>
     </div>
     <ReplayStage v-if="!simplified" :replay="timeline" :name-of="nameOf" :speed="1" :playing="fresh && !error && stance !== 'waiting'"
-      :scene-key="encounter ? String(encounter.encounterIndex) : stance" :stance="stance"
+      :scene-key="encounter ? String(encounter.encounterIndex) : stance" :stance="stance" :location-id="locationId"
       @progress="playbackMs = $event" @end="afterEncounter" />
     <figcaption v-if="encounter" class="battle-stats">
       <span v-for="fighter in encounter.combatants" :key="fighter.id">

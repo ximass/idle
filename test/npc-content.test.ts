@@ -49,10 +49,10 @@ function recipeById(content: ProfessionContent, id: string): CraftingRecipeDefin
 }
 
 describe("catálogo de inventário inventory-0.1.0-experimental.7", () => {
-  test("vira o catálogo atual e preserva as definições anteriores além das armas iniciais", () => {
+  test("continua entre os catálogos (o .8 da M4.06.d é o atual) e preserva as definições anteriores além das armas iniciais", () => {
     expect(enhancementInventoryContent.version).toBe("inventory-0.1.0-experimental.7");
-    expect(currentInventoryContent).toBe(enhancementInventoryContent);
-    expect(experimentalInventoryCatalogs.at(-1)).toBe(enhancementInventoryContent);
+    expect(currentInventoryContent).not.toBe(enhancementInventoryContent);
+    expect(experimentalInventoryCatalogs.at(-2)).toBe(enhancementInventoryContent);
     expect(experimentalInventoryCatalogs).toContain(classGearInventoryContent);
     expect(new Set(experimentalInventoryCatalogs.map(({ version }) => version)).size).toBe(experimentalInventoryCatalogs.length);
     expect(enhancementInventoryContent.stackIds).toEqual([...classGearInventoryContent.stackIds, "enhancement-dust"]);

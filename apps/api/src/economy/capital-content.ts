@@ -1,4 +1,6 @@
-import { currentInventoryContent, enhancementRules, npcCatalog, npcProfessionsContent, recyclingRules } from "@medieval-rpg/game-content";
+import {
+  currentInventoryContent, regionTwoEnhancementRules, regionTwoNpcCatalog, regionTwoProfessionsContent, regionTwoRecyclingRules,
+} from "@medieval-rpg/game-content";
 import { validateEnhancementRules, validateNpcCatalog, validateRecyclingRules } from "@medieval-rpg/game-engine";
 import type {
   EnhancementItemCatalog, EnhancementRules, NpcCatalog, ProfessionContent, RecyclingRules,
@@ -55,8 +57,8 @@ export function validateDustSources(dustItemId: string, runners: readonly Activi
 
 export const capitalContent = loadCapitalContent({
   inventory: currentInventoryContent,
-  enhancement: enhancementRules,
-  recycling: recyclingRules,
-  npc: npcCatalog,
-  professions: npcProfessionsContent,
+  enhancement: regionTwoEnhancementRules,
+  recycling: regionTwoRecyclingRules,
+  npc: regionTwoNpcCatalog,
+  professions: regionTwoProfessionsContent,
 });

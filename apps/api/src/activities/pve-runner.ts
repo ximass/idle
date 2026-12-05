@@ -1,23 +1,24 @@
 import type { LiveActivityScene, LocationEncounter, ReplayBarrier, ReplayCast, ReplayEvent } from "@medieval-rpg/contracts";
 import {
   classGearContent, classGearDungeonRules, classGearExpeditionRules, classGearRules,
-  expeditionActivityRules, fangDen, fangDenClassGear, fangDenGear, greenFields, greenFieldsGear, greenFieldsParty, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaPartyRules, mvpAlphaRules,
+  eldoriaOutskirts, expeditionActivityRules, fangDen, fangDenClassGear, fangDenGear, greenFields, greenFieldsGear, greenFieldsParty, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaPartyRules, mvpAlphaRules,
   mvpCombatActivityRules, mvpCombatContent, mvpCombatRules,
   mvpDungeonActivityRules, mvpDungeonContent, mvpDungeonEntryRules, mvpDungeonPacingRules, mvpDungeonRecoveryRules, mvpDungeonRules, mvpDungeonRunResetRules,
   mvpExpeditionActivityRules, mvpExpeditionContent, mvpExpeditionPacingRules, mvpExpeditionRules,
   mvpGearActivityRules, mvpGearContent, mvpGearDungeonActivityRules, mvpGearRules, mvpSkillCatalog,
-  soloReferenceActivityRules, soloReferenceContent, soloReferenceRules,
-  verticalSliceActivityRules, verticalSliceContent, verticalSliceRules,
+  hollowOakClearing, mistHollow, soloReferenceActivityRules, soloReferenceContent, soloReferenceRules,
+  verticalSliceActivityRules, verticalSliceContent, verticalSliceRules, whisperingThicket, worldContent, worldExpeditionRules, worldRules,
 } from "@medieval-rpg/game-content";
 import {
   advanceCombat, advancePveActivity, advancePveParty, type PveActivityDefinition, simulate, startPveActivity, startPveParty, validatePveActivityDefinition,
 } from "@medieval-rpg/game-engine";
 import {
-  type ActivityDrop, BPS_SCALE, type CombatTraceEvent, type MonsterId, type PveSoloInput, type PveTrioInput, PVE_ACTIVITY_SCHEMA_VERSION,
+  type ActivityDrop, BPS_SCALE, type CombatTraceEvent, type LocationDefinition, type MonsterId, type PveSoloInput, type PveTrioInput, PVE_ACTIVITY_SCHEMA_VERSION,
 } from "@medieval-rpg/game-types";
 import { z } from "zod";
 import type { ActivityRunner, ActivityStack, EncounterRecord, PartyActivityRunner, SoloActivityRunner } from "./activity-runner.js";
 import { readEncounterInput } from "./pve-encounter-input.js";
+import { monsterCategory } from "./world-content.js";
 
 type EncounterInput = PveSoloInput | PveTrioInput;
 const skillNames = new Map<string, string>(mvpSkillCatalog.skills.map(({ id, name }) => [id, name]));
@@ -161,10 +162,17 @@ export function describeEncounters({ location, content }: PveActivityDefinition)
   const drops = (entries: readonly ActivityDrop[]) => entries.map((drop) => drop.kind === "stack"
     ? { kind: drop.kind, itemId: drop.itemId, chanceBps: drop.chanceBps, quantity: drop.quantity }
     : { kind: drop.kind, itemId: drop.definitionId, chanceBps: drop.chanceBps, quantity: 1 });
+  const category = (monsterId: MonsterId) => {
+    const found = monsterCategory(monsterId);
+    return found === undefined ? {} : { category: found };
+  };
+  const duration = (maxDurationMs: number | undefined) => maxDurationMs === undefined ? {} : { maxDurationMs };
   if (location.mode === "dungeon") {
     return [...location.stages, location.boss].map((stage, index) => ({
       stage: index + 1,
       ...(stage === location.boss ? { boss: true as const } : {}),
+      ...category(stage.monsterId),
+      ...duration(stage.maxDurationMs),
       chanceBps: BPS_SCALE,
       monsters: [stage.monsterId, ...stage.allies].map(monster),
       experience: 0,
@@ -175,6 +183,8 @@ export function describeEncounters({ location, content }: PveActivityDefinition)
   const totalWeight = location.encounters.reduce((sum, { weight }) => sum + weight, 0);
   return location.encounters.map((encounter) => ({
     chanceBps: Math.floor((encounter.weight * BPS_SCALE) / totalWeight),
+    ...category(encounter.monsterId),
+    ...duration(encounter.maxDurationMs),
     monsters: [encounter.monsterId, ...(encounter.allies ?? [])].map(monster),
     experience: encounter.experience,
     gold: { ...encounter.gold },
@@ -318,3 +328,16 @@ export const greenFieldsClassGearRunner = createPveRunner({
 export const fangDenClassGearRunner = createPartyRunner({
   rules: classGearDungeonRules, location: fangDenClassGear, combatRules: classGearRules, content: classGearContent,
 });
+
+/**
+ * M4.06.c: uma expedição solo por localidade do Bosque de Eldoria, com o conteúdo de combate `.13` (superconjunto do
+ * `.12`: monstros, habilidades e armas anteriores seguem iguais) e as regras `.11`. Campos Verdes e o Covil das Presas não
+ * ganham executor novo: o conteúdo deles não mudou e continuam nos executores `classGear`.
+ */
+const worldRunner = (location: LocationDefinition) =>
+  createPveRunner({ rules: worldExpeditionRules, location, combatRules: worldRules, content: worldContent });
+
+export const eldoriaOutskirtsRunner = worldRunner(eldoriaOutskirts);
+export const whisperingThicketRunner = worldRunner(whisperingThicket);
+export const mistHollowRunner = worldRunner(mistHollow);
+export const hollowOakClearingRunner = worldRunner(hollowOakClearing);

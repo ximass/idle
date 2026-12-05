@@ -1,4 +1,6 @@
-import { currentInventoryContent, enhancementRules, enhancementRulesCatalogs, gearInventoryContent } from "@medieval-rpg/game-content";
+import {
+  currentInventoryContent, enhancementRules, enhancementRulesCatalogs, gearInventoryContent, regionTwoEnhancementRules,
+} from "@medieval-rpg/game-content";
 import { enhancementBonusBps } from "@medieval-rpg/game-engine";
 import { ENHANCEMENT_MAX_LEVEL } from "@medieval-rpg/game-types";
 import { expect, test } from "vitest";
@@ -58,7 +60,7 @@ test("o bônus por nível vem das regras da versão gravada na instância, não 
   expect(at("enhancement-unknown")).toBeUndefined();
 
   // O registro publicado termina nas regras atuais, sem versões repetidas, e é o padrão da resolução.
-  expect(enhancementRulesCatalogs.at(-1)).toBe(enhancementRules);
+  expect(enhancementRulesCatalogs.at(-1)).toBe(regionTwoEnhancementRules);
   expect(new Set(enhancementRulesCatalogs.map(({ version }) => version)).size).toBe(enhancementRulesCatalogs.length);
   const current = { ...axe, enhancementLevel: 3, enhancementRulesVersion: rulesVersion };
   expect(instanceModifiers(current)).toEqual(instanceModifiers(current, enhancementRulesCatalogs));

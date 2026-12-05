@@ -8,9 +8,10 @@ import ActivityStartForm from "../components/ActivityStartForm.vue";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import ClassSigil from "../components/ClassSigil.vue";
 import DungeonStartForm from "../components/DungeonStartForm.vue";
+import EncounterCategory from "../components/EncounterCategory.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import {
-  classPresentation, isDungeon, itemPresentation, locationName, locationPresentation, monsterNames,
+  classPresentation, combatLimitText, type EncounterCategory as Category, isDungeon, itemPresentation, locationName, locationPresentation, monsterNames,
 } from "../content/labels";
 import { formatBps, formatInteger } from "../format";
 import { useActivitiesStore } from "../stores/activities";
@@ -78,10 +79,21 @@ function monsterGroups(encounter: LocationEncounter) {
   }));
 }
 
-function encounterTitle(encounter: LocationEncounter): string {
-  if (encounter.boss) return "Chefe";
+/** Categoria mostrada no chip: o chefe da dungeon é sempre "Chefe"; etapas comuns da dungeon dispensam o chip. */
+function categoryOf(encounter: LocationEncounter): Category | undefined {
+  const category = encounter.boss ? "boss" : encounter.category;
+  return dungeon.value && category === "common" ? undefined : category;
+}
+
+/** Texto ao lado do chip. O chefe é identificado só pelo chip: a parcela de 100% de um chefe único não diz nada. */
+function encounterTitle(encounter: LocationEncounter): string | null {
+  if (categoryOf(encounter) === "boss") return null;
   if (encounter.stage !== undefined) return `Etapa ${encounter.stage}`;
   return `${formatBps(encounter.chanceBps)} dos encontros`;
+}
+
+function encounterName(encounter: LocationEncounter): string {
+  return encounterTitle(encounter) ?? "Chefe";
 }
 
 function gold({ gold: range }: LocationEncounter): string {
@@ -225,11 +237,12 @@ function onStarted(): void {
             : "Cada encontro é sorteado ao fim da busca. Cada vitória sorteia o ouro e cada item de forma independente." }}
         </p>
         <ol class="mt-3 grid gap-3">
-          <li v-for="(encounter, index) in location.encounters" :key="index" class="encounter pixel-frame" :class="{ boss: encounter.boss }">
-            <div class="flex flex-wrap items-baseline justify-between gap-x-3">
-              <p class="font-bold" :class="encounter.boss ? 'text-ember' : 'text-parchment'">
-                <PixelIcon v-if="encounter.boss" name="tusk" :size="12" class="mr-1 inline align-baseline" />
-                {{ encounterTitle(encounter) }}
+          <li v-for="(encounter, index) in location.encounters" :key="index" class="encounter pixel-frame" :class="{ boss: categoryOf(encounter) === 'boss' }"
+            :data-category="encounter.category">
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <p class="flex flex-wrap items-center gap-x-2 font-bold text-parchment">
+                <EncounterCategory :category="categoryOf(encounter)" />
+                <span v-if="encounterTitle(encounter)">{{ encounterTitle(encounter) }}</span>
               </p>
               <p class="text-sm text-ash">
                 <template v-if="encounter.experience > 0">{{ formatInteger(encounter.experience) }} XP · </template>
@@ -243,8 +256,11 @@ function onStarted(): void {
                 <span class="text-sm text-ash"> (nível {{ group.level }})</span>
               </template>
             </p>
+            <p v-if="encounter.maxDurationMs" class="limit mt-1 text-sm" data-testid="combat-limit">
+              O combate {{ categoryOf(encounter) === "boss" ? "do chefe " : "" }}dura {{ combatLimitText(encounter.maxDurationMs) }}.
+            </p>
             <table class="drops mt-2">
-              <caption class="sr-only">Itens de {{ encounterTitle(encounter) }}</caption>
+              <caption class="sr-only">Itens de {{ encounterName(encounter) }}</caption>
               <thead class="sr-only">
                 <tr><th scope="col">Item</th><th scope="col">Chance</th></tr>
               </thead>
@@ -320,6 +336,10 @@ function onStarted(): void {
 
 .encounter.boss {
   --frame-line: var(--color-blood);
+}
+
+.limit {
+  color: var(--color-bone);
 }
 
 .drops {

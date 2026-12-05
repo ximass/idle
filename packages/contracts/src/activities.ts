@@ -47,6 +47,10 @@ export const locationEncounter = z.object({
   stage: z.int().positive().optional(),
   boss: z.literal(true).optional(),
   chanceBps,
+  /** Categoria do encontro na taxonomia de mundo (P-14): a do monstro principal. Ausente quando o catálogo não o classifica. */
+  category: z.enum(["common", "elite", "boss"]).optional(),
+  /** Duração máxima do combate quando o encontro tem limite próprio (chefes); ausente nos demais, que usam o das regras. */
+  maxDurationMs: z.int().positive().optional(),
   monsters: z.array(z.object({ id: z.string(), level: z.int().positive() })).min(1).max(3),
   experience: z.int().nonnegative(),
   gold: z.object({ min: z.int().nonnegative(), max: z.int().nonnegative() }),

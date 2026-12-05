@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { activity as activityDto, trainingMatch, trainingReplay } from "@medieval-rpg/contracts";
 import {
-  currentInventoryContent, enhancementRules, experimentalInventoryCatalogs, gearInventoryContent, soloReferenceActivityRules, starterWeapons,
+  currentInventoryContent, enhancementInventoryContent, enhancementRules, experimentalInventoryCatalogs, gearInventoryContent, soloReferenceActivityRules, starterWeapons,
 } from "@medieval-rpg/game-content";
 import { experienceForLevel } from "@medieval-rpg/game-engine";
 import { Pool } from "pg";
@@ -23,7 +23,8 @@ let app: Awaited<ReturnType<typeof createApp>> | undefined;
 const f = capitalFixture(() => app, pool);
 const { api } = f;
 
-const target = currentInventoryContent.version;
+// A migração 0016 leva as armas iniciais ao catálogo `.7`, que já não é o atual.
+const target = enhancementInventoryContent.version;
 const starterIds = new Set<string>(Object.values(starterWeapons));
 const opponent = { kind: "reference", composition: { front: "paladin", middle: "rogue", rear: "archer" }, level: 6 } as const;
 
@@ -195,7 +196,7 @@ test("D-318: a migração leva as seis armas iniciais ao catálogo novo e preser
 test("as instâncias de armas iniciais criadas depois da migração já nascem no catálogo novo", async () => {
   const { owner, front } = await team(["warrior", "mage", "cleric"]);
   const weapon = (await f.inventoryOf(owner)).equipment.find(({ equipped }) => equipped?.characterId === front);
-  expect(weapon).toMatchObject({ definitionId: starterWeapons.warrior, definitionVersion: target, enhancementLevel: 0 });
+  expect(weapon).toMatchObject({ definitionId: starterWeapons.warrior, definitionVersion: currentInventoryContent.version, enhancementLevel: 0 });
   expect(weapon?.modifiers).toEqual([{ kind: "flat", stat: "physicalAttack", amount: 3 }]);
 });
 

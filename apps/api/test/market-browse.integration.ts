@@ -11,7 +11,9 @@ const url = testDatabaseUrl();
 const pool = new Pool({ connectionString: url, connectionTimeoutMillis: 2_000, max: 10 });
 const dayMs = 24 * 3_600_000;
 // Muito depois do relógio dos outros arquivos de integração: os anúncios deles (no máximo 7 dias) já venceram e não entram na
-// busca. Cada teste começa 30 dias depois do anterior, então os anúncios de um teste também não vazam para o próximo.
+// busca. Cada arquivo do mercado encerra os próprios anúncios no `afterAll`; se uma execução interrompida deixar algum aberto, o
+// `beforeAll` avança o relógio para depois dele. Cada teste começa 30 dias depois do anterior, então os anúncios de um teste
+// não vazam para o próximo.
 let now = Date.UTC(2026, 11, 3) + 100 * dayMs;
 let app: Awaited<ReturnType<typeof createApp>> | undefined;
 const f = capitalFixture(() => app, pool);
@@ -89,6 +91,11 @@ async function gear(owner: Owner, definitionId: string, rarity: "common" | "unco
 
 beforeAll(async () => {
   await migrateTestDatabase(url);
+  const { rows } = await pool.query<{ latest: string | null }>(
+    "select (extract(epoch from max(expires_at)) * 1000)::bigint::text as latest from game.market_listings where status = 'active'",
+  );
+  const latest = rows[0]?.latest;
+  if (latest !== null && latest !== undefined) now = Math.max(now, Number(latest) + dayMs);
   app = await createApp(url, { runners: [], now: () => now });
   await app.init();
 }, 10_000);
@@ -98,7 +105,12 @@ beforeEach(() => {
 });
 
 afterAll(async () => {
-  try { await app?.close(); } finally { await pool.end(); }
+  try {
+    await f.closeMarketListings();
+    await app?.close();
+  } finally {
+    await pool.end();
+  }
 });
 
 test("a busca só mostra o que se pode comprar: vencido, cancelado, recolhido e vendido ficam de fora; parcial aparece com o restante", async () => {

@@ -102,7 +102,7 @@ function clock(iso: string): string {
         </li>
       </ul>
       <LiveCombat v-if="current.stopMs === null" :key="current.id"
-        :activity-id="current.id" :character="character" :party="party" @finished="refreshFinished" />
+        :activity-id="current.id" :character="character" :party="party" :location-id="current.locationId" @finished="refreshFinished" />
       <p class="mt-2 text-sm text-ash">
         Iniciada em {{ clock(current.startedAt) }}.
         <template v-if="party && current.expiresAt"> Limite em {{ clock(current.expiresAt) }}.</template>

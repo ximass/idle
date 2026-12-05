@@ -9,7 +9,7 @@ import { type ActorMotion, type BattleBounds, placeBattleLabel, attackLeadMs, at
 import type { createMage, poseMage } from "./mage-rig";
 import { iceFragments, iceLance, sacredEmission, sacredShield } from "./skill-effects";
 import { paladinEquipmentPose, paladinFrame, spriteMotionFrame, wolfFrame } from "./sprite-motion";
-import { battlefieldTextures, monsterTextureAliases } from "./sprites";
+import { type BattlefieldId, battlefieldOf, battlefieldTextures, monsterTextureAliases, monsterTextures } from "./sprites";
 import { aftermathMs, type BattleTimeline, entranceMs, frameAt, liveAftermathMs, liveEntranceMs, type ReplaySpeed, sacredBarriersAt, startingTime } from "./timeline";
 
 const width = 512;
@@ -25,7 +25,12 @@ export interface BattleFeed {
   key: string;
   stance: Stance;
   live: boolean;
+  /** Localidade da atividade; define o cenário. Sem ela, o cenário vem dos monstros e, por fim, do campo padrão. */
+  locationId?: string | null | undefined;
 }
+
+const battlefieldOfFeed = (feed: BattleFeed): BattlefieldId =>
+  battlefieldOf(feed.locationId, feed.timeline.combatants.map(({ monsterId }) => monsterId));
 
 export interface ReplayCallbacks {
   readonly onReady: () => void;
@@ -68,6 +73,8 @@ class BattleScene extends Phaser.Scene {
   private readonly labels: Phaser.GameObjects.Text[] = [];
   private readonly impacts: Phaser.GameObjects.Image[] = [];
   private ink!: Phaser.GameObjects.Graphics;
+  private background!: Phaser.GameObjects.Image;
+  private battlefield: BattlefieldId;
   private atMs = 0;
   private motionMs = 0;
   private playing = false;
@@ -77,11 +84,13 @@ class BattleScene extends Phaser.Scene {
 
   constructor(private feed: BattleFeed, private readonly callbacks: ReplayCallbacks, private readonly rig: MageRig | null) {
     super("battle");
+    this.battlefield = battlefieldOfFeed(feed);
     this.atMs = feed.stance === "combat" ? startingTime(feed.timeline, feed.live) : 0;
   }
 
   preload(): void {
-    for (const [id, url] of Object.entries({ ...battlefieldTextures, ...characterTextures })) this.load.image(id, url);
+    this.load.image(this.battlefield, battlefieldTextures[this.battlefield]);
+    for (const [id, url] of Object.entries({ ...monsterTextures, ...characterTextures })) this.load.image(id, url);
     this.load.spritesheet("combat-effects", effects, { frameWidth: effectSize, frameHeight: effectSize });
     this.load.spritesheet("paladin-motion", paladinMotion, { frameWidth: paladinFrame.width, frameHeight: paladinFrame.height });
     for (const [id, url] of Object.entries(armorMotionSheets)) {
@@ -92,7 +101,8 @@ class BattleScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.add.image(0, 0, "fields").setOrigin(0);
+    this.background = this.add.image(0, 0, this.battlefield).setOrigin(0);
+    this.showBattlefield(battlefieldOfFeed(this.feed));
     this.ink = this.add.graphics().setDepth(height + 1);
     this.ready = true;
     this.populate();
@@ -168,9 +178,26 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
+  /** Troca o cenário quando a localidade muda; o fundo novo é carregado sob demanda. */
+  private showBattlefield(next: BattlefieldId): void {
+    if (next === this.battlefield) return;
+    this.battlefield = next;
+    const apply = () => {
+      if (next === this.battlefield) this.background.setTexture(next);
+    };
+    if (this.textures.exists(next)) {
+      apply();
+      return;
+    }
+    this.load.image(next, battlefieldTextures[next]);
+    this.load.once(Phaser.Loader.Events.COMPLETE, apply);
+    this.load.start();
+  }
+
   setFeed(next: BattleFeed): void {
     const changed = next.key !== this.feed.key;
     this.feed = next;
+    if (this.ready) this.showBattlefield(battlefieldOfFeed(next));
     if (changed || (next.live && !next.timeline.completed && next.timeline.durationMs - this.atMs > 6_000)) {
       this.atMs = next.stance === "combat" ? startingTime(next.timeline, next.live) : 0;
       this.motionMs = 0;

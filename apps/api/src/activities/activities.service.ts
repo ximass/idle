@@ -20,7 +20,7 @@ import { applyAssetChanges } from "../economy/asset-changes.js";
 import { claimEconomyOperation, lockEconomyAccount } from "../economy/economy-operation.js";
 import { forCharacter, ResultAccumulator, type SettlementSummary, settledEquipmentSchema, settlementSummary } from "./activity-results.js";
 import {
-  type ActivityRunner, advanceRunner, type CombatActivityRunner, isProfessionBatch, type ProfessionActivityDescription, type ProfessionActivityRunner,
+  type ActivityRunner, advanceRunner, type CombatActivityRunner, indexRunners, isProfessionBatch, type ProfessionActivityDescription, type ProfessionActivityRunner,
   replayRunner, simulationFailure, startRunner,
 } from "./activity-runner.js";
 import {
@@ -155,19 +155,18 @@ function defersStop(runner: ActivityRunner | undefined): boolean {
 
 export class ActivitiesService {
   readonly now: () => number;
-  private readonly runners = new Map<string, ActivityRunner>();
-  private readonly locations = new Map<string, CombatActivityRunner>();
-  private readonly professions = new Map<ProfessionActivityRunner["profession"], ProfessionActivityRunner>();
+  private readonly runners: ReadonlyMap<string, ActivityRunner>;
+  private readonly locations: ReadonlyMap<string, CombatActivityRunner>;
+  private readonly professions: ReadonlyMap<ProfessionActivityRunner["profession"], ProfessionActivityRunner>;
 
   constructor(private readonly database: DatabaseService, runtime: ActivityRuntime) {
     this.now = runtime.now ?? Date.now;
-    for (const runner of runtime.runners) {
-      if (this.runners.has(runner.id)) throw new Error("Executor de atividade já registrado.");
-      this.runners.set(runner.id, runner);
-      // O último executor registrado de cada tipo inicia as novas atividades de profissão.
-      if (runner.mode === "profession") this.professions.set(runner.profession, runner);
-      else if (runner.locationId !== undefined && !runner.retired) this.locations.set(runner.locationId, runner);
-    }
+    ({ runners: this.runners, locations: this.locations, professions: this.professions } = indexRunners(runtime.runners));
+  }
+
+  /** Localidade atendida por um executor registrado, inclusive os históricos; ausente para executor desconhecido ou de profissão. */
+  runnerLocation(runnerId: string): string | undefined {
+    return this.runners.get(runnerId)?.locationId;
   }
 
   /** Executor que inicia as novas coletas ou filas de fabricação; ausente quando nenhum foi registrado. */

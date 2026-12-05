@@ -172,8 +172,10 @@ test("coleta em andamento: resultado confirmado e parada agendada para o fim do 
 
 test("coleta encerrando: depois do instante agendado a tela sincroniza sozinha e entrega o ciclo", async ({ page }) => {
   const state = professionsState();
-  // Fim do ciclo em cerca de 1,5 s: a contagem zera e a consulta periódica fecha a coleta sem clique.
-  state.activities = [gatheringActivity(ids.mage, "green-fields:silverleaf-meadow", 10 * minute + 28_500)];
+  // Fim do ciclo de 30 s em cerca de 6 s: a contagem zera e a consulta periódica fecha a coleta sem clique. A margem cobre
+  // o carregamento da página sob carga paralela; se o clique em "Parar coleta" perdesse o fim do ciclo, o encerramento iria
+  // para o ciclo seguinte, 30 s depois, além da espera de 20 s abaixo.
+  state.activities = [gatheringActivity(ids.mage, "green-fields:silverleaf-meadow", 10 * minute + 24_000)];
   await mockApi(page, state);
   await page.goto(`/profissoes?personagem=${ids.mage}`);
   const main = page.getByRole("main");

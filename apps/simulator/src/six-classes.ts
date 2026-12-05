@@ -1,6 +1,7 @@
 import { mvpArenaTraining } from "@medieval-rpg/game-content";
 import {
-  advancePveActivity, calculateCharacterStats, createPvpTrioInput, simulate, simulatePvpMatch, startPveActivity,
+  advancePveActivity, calculateCharacterStats, createPvpTrioInput, type PveActivityDefinition, simulate, simulatePvpMatch,
+  startPveActivity,
 } from "@medieval-rpg/game-engine";
 import {
   type ClassId, type CombatantMetrics, type CombatPosition, type CombatResources, classIds, type PveSoloInput,
@@ -36,6 +37,8 @@ export interface SoloCareerOptions extends BuildOptions {
   /** Encontros isolados por monstro em cada nível de `encounterLevels`; zero omite a amostra. */
   readonly encounterRuns?: number;
   readonly encounterLevels?: readonly number[];
+  /** Expedição solo simulada; o padrão é Campos Verdes da Alpha (`soloExpedition`). */
+  readonly definition?: PveActivityDefinition;
 }
 
 /**
@@ -44,6 +47,7 @@ export interface SoloCareerOptions extends BuildOptions {
  * morte encerra a sessão, e a seguinte começa no mesmo instante, com a recuperação do motor.
  */
 export function simulateSoloCareer(classId: ClassId, options: SoloCareerOptions) {
+  const { definition = soloExpedition } = options;
   const totalMs = options.hours * hourMs;
   const sessionMs = options.sessionMinutes * 60_000;
   const milestones = options.milestones ?? [4, 7, 10];
@@ -56,14 +60,14 @@ export function simulateSoloCareer(classId: ClassId, options: SoloCareerOptions)
   const totals = { victories: 0, defeats: 0, draws: 0, deaths: 0, gold: 0n, experience: 0n, items: 0n };
   while (elapsedMs < totalMs) {
     const untilMs = Math.min(sessionMs, totalMs - elapsedMs);
-    const build = simulatedBuild(classId, level, options, soloExpedition.content);
-    const seed = deriveActivitySeed(options.baseSeed, `${soloExpedition.location.id}:career`,
+    const build = simulatedBuild(classId, level, options, definition.content);
+    const seed = deriveActivitySeed(options.baseSeed, `${definition.location.id}:career`,
       `${classId}:${options.profile}:${options.variant}:${sessions}`);
     const character = {
       id: classId, classId, level, experience, weaponId: build.weaponId, allocated: build.allocated,
       modifiers: build.modifiers, skillLoadout: build.skillLoadout, resources,
     };
-    const batch = advancePveActivity(startPveActivity({ character, seed, reserved: [] }, soloExpedition), soloExpedition,
+    const batch = advancePveActivity(startPveActivity({ character, seed, reserved: [] }, definition), definition,
       { untilMs, closing: true, reserved: [] });
     elapsedMs += batch.endedAtMs ?? untilMs;
     sessions += 1;
@@ -83,7 +87,7 @@ export function simulateSoloCareer(classId: ClassId, options: SoloCareerOptions)
   }
   const hours = elapsedMs / hourMs;
   const encounters = totals.victories + totals.defeats + totals.draws;
-  const finalBuild = simulatedBuild(classId, level, options, soloExpedition.content);
+  const finalBuild = simulatedBuild(classId, level, options, definition.content);
   return {
     classId, sessions, finalLevel: level,
     hoursToLevel: Object.fromEntries(milestones.map((milestone) => {
@@ -111,6 +115,7 @@ function spreadBps(value: number, reference: number): number {
 }
 
 export function compareSoloCareers(options: SoloCareerOptions) {
+  const { definition = soloExpedition } = options;
   const careers = classIds.map((classId) => simulateSoloCareer(classId, options));
   const meanExperience = mean(careers.map(({ experiencePerHour }) => experiencePerHour));
   const meanGold = mean(careers.map(({ goldPerHour }) => goldPerHour));
@@ -118,8 +123,8 @@ export function compareSoloCareers(options: SoloCareerOptions) {
     configuration: {
       kind: "solo-career", seedDerivation: "simulator-activity-seed-v1", baseSeed: options.baseSeed,
       hours: options.hours, sessionMinutes: options.sessionMinutes, profile: options.profile, variant: options.variant,
-      location: soloExpedition.location.id, activityVersion: soloExpedition.rules.version,
-      versions: soloExpedition.combatRules.versions,
+      location: definition.location.id, activityVersion: definition.rules.version,
+      versions: definition.combatRules.versions,
     },
     summary: {
       deaths: careers.reduce((sum, { deaths }) => sum + deaths, 0),
@@ -149,9 +154,10 @@ export function compareSoloCareers(options: SoloCareerOptions) {
  * Os monstros seguem a ordem da localidade; os pesos ficam no relatório.
  */
 export function sampleSoloEncounters(
-  classId: ClassId, level: number, options: BuildOptions & { readonly baseSeed: string; readonly runs: number },
+  classId: ClassId, level: number,
+  options: BuildOptions & { readonly baseSeed: string; readonly runs: number; readonly definition?: PveActivityDefinition },
 ) {
-  const { content, combatRules, location, rules } = soloExpedition;
+  const { content, combatRules, location, rules } = options.definition ?? soloExpedition;
   const definition = content.characters.find(({ id }) => id === classId);
   if (definition === undefined) throw new RangeError(`Classe ausente: ${classId}`);
   const build = simulatedBuild(classId, level, options, content);

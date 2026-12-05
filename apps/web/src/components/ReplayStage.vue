@@ -2,13 +2,17 @@
 import type { ReplayCast } from "@medieval-rpg/contracts";
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import type { BattleFeed, ReplayHandle, Stance } from "../replay/scene";
+import { battlefieldOf, battlefieldTextures } from "../replay/sprites";
 import { type BattleTimeline, type ReplaySpeed, skillName } from "../replay/timeline";
 
-const props = defineProps<{ replay: BattleTimeline; speed: ReplaySpeed; playing: boolean; nameOf: (id: string) => string; sceneKey?: string; stance?: Stance }>();
+const props = defineProps<{ replay: BattleTimeline; speed: ReplaySpeed; playing: boolean; nameOf: (id: string) => string; sceneKey?: string; stance?: Stance; locationId?: string | null | undefined }>();
 const emit = defineEmits<{ progress: [atMs: number]; end: []; ready: [] }>();
 const feed = computed<BattleFeed>(() => ({
   timeline: props.replay, key: props.sceneKey ?? "replay", stance: props.stance ?? "combat", live: props.sceneKey !== undefined,
+  locationId: props.locationId,
 }));
+/** Mesmo cenário do Phaser, já no fundo do contêiner enquanto o canvas carrega. */
+const backdrop = computed(() => ({ backgroundImage: `url("${battlefieldTextures[battlefieldOf(props.locationId, props.replay.combatants.map(({ monsterId }) => monsterId))]}")` }));
 const container = ref<HTMLElement | null>(null);
 const renderState = ref<"loading" | "running" | "paused">("loading");
 const failed = ref(false);
@@ -87,7 +91,7 @@ defineExpose({ seek: (atMs: number) => handle?.seek(atMs) });
 
 <template>
   <div class="stage" :data-render-state="renderState">
-    <div ref="container" class="canvas-host" aria-hidden="true" />
+    <div ref="container" class="canvas-host" :style="backdrop" aria-hidden="true" />
     <ul v-if="recentSkills.length" class="skills" aria-label="Habilidades recentes">
       <li v-for="skill in recentSkills" :key="`${skill.sourceId}:${skill.skillId}:${skill.atMs}:${skill.stage}`">
         <span>{{ nameOf(skill.sourceId) }}</span> · {{ skillName(skill) }}

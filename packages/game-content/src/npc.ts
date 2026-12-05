@@ -1,8 +1,8 @@
 import type { NpcCatalog, NpcEquipmentPurchaseTier } from "@medieval-rpg/game-types";
 import { equipmentTierMinimumLevels } from "./enhancement.js";
 import { freezeFixture } from "./experimental.js";
-import { enhancementInventoryContent } from "./experimental-inventory.js";
-import { npcProfessionsContent } from "./professions.js";
+import { enhancementInventoryContent, regionTwoInventoryContent } from "./experimental-inventory.js";
+import { npcProfessionsContent, regionTwoProfessionsContent } from "./professions.js";
 
 /**
  * Preço de compra de equipamentos pelo Mercador, em ouro por unidade, por patamar e raridade. Heurística experimental
@@ -76,5 +76,38 @@ export const npcCatalog = freezeFixture<NpcCatalog>({
       { recipeId: "forge-iron-cap", priceGold: 100n },
       { recipeId: "forge-chainmail-leggings", priceGold: 150n },
     ],
+  },
+});
+
+/**
+ * Preço de compra pelo Mercador dos materiais da região 2 (M4.06.d, D-335). Matéria-prima do patamar seguinte e drops de
+ * combate a 4 ou 5 de ouro; refinos de 1,33 a 1,67 vez o custo de comprar os insumos. O fragmento do Carvalho Oco não é
+ * comprado, como o fragmento do Covil. O Mercador não vende nenhum material novo.
+ */
+const regionTwoStackPurchases = [
+  { itemId: "silver-ore", priceGold: 5n },
+  { itemId: "silver-ingot", priceGold: 25n },
+  { itemId: "ironwood-log", priceGold: 5n },
+  { itemId: "ironwood-plank", priceGold: 13n },
+  { itemId: "moonbloom", priceGold: 4n },
+  { itemId: "moonbloom-essence", priceGold: 16n },
+  { itemId: "spider-silk", priceGold: 4n },
+  { itemId: "silk-cloth", priceGold: 16n },
+  { itemId: "bear-hide", priceGold: 4n },
+] as const;
+
+/**
+ * Catálogo de NPCs da região 2 (M4.06.d): compra os nove materiais novos e não vende nenhum item novo. Os acessórios novos
+ * (nível mínimo de 12 a 19) ficam no patamar 3 de preços de equipamento (nível 10 em diante), sem patamar novo. As ofertas
+ * do vendedor de receitas e o restante do Mercador não mudam; usa o catálogo `.8` e as profissões `.4`.
+ */
+export const regionTwoNpcCatalog = freezeFixture<NpcCatalog>({
+  ...npcCatalog,
+  version: "npc-0.1.0-experimental.2",
+  inventoryVersion: regionTwoInventoryContent.version,
+  professionsVersion: regionTwoProfessionsContent.version,
+  merchant: {
+    ...npcCatalog.merchant,
+    stackPurchases: [...npcCatalog.merchant.stackPurchases, ...regionTwoStackPurchases],
   },
 });

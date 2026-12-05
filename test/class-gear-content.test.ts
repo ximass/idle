@@ -129,9 +129,9 @@ describe("conteúdo de combate e atividades", () => {
 
 describe("catálogo inventory-0.1.0-experimental.6", () => {
   test("continua entre os catálogos (a M4.02 o substituiu como atual), preserva os IDs anteriores e acrescenta 18 itens", () => {
-    expect(currentInventoryContent.version).toBe("inventory-0.1.0-experimental.7");
+    expect(currentInventoryContent.version).toBe("inventory-0.1.0-experimental.8");
     expect(experimentalInventoryCatalogs).toContain(classGearInventoryContent);
-    expect(experimentalInventoryCatalogs.at(-2)).toBe(classGearInventoryContent);
+    expect(experimentalInventoryCatalogs.at(-3)).toBe(classGearInventoryContent);
     expect(classGearInventoryContent.version).toBe("inventory-0.1.0-experimental.6");
     expect(classGearInventoryContent.stackIds).toEqual(professionsInventoryContent.stackIds);
     expect(classGearInventoryContent.rarityBonusBps).toEqual(professionsInventoryContent.rarityBonusBps);
@@ -206,8 +206,8 @@ describe("raridade arredondada", () => {
 
   test("a versão nova arredonda ao inteiro mais próximo, e as anteriores continuam truncando", () => {
     expect(classGearInventoryContent.rarityRounding).toBe("nearest");
-    // Os catálogos anteriores ao .6 truncam; o .7 (M4.02) mantém o arredondamento do .6.
-    for (const previous of experimentalInventoryCatalogs.slice(0, -2)) expect(previous.rarityRounding, previous.version).toBeUndefined();
+    // Os catálogos anteriores ao .6 truncam; o .7 (M4.02) e o .8 (M4.06.d) mantêm o arredondamento do .6.
+    for (const previous of experimentalInventoryCatalogs.slice(0, -3)) expect(previous.rarityRounding, previous.version).toBeUndefined();
     expect(experimentalInventoryCatalogs.at(-1)?.rarityRounding).toBe("nearest");
     const amounts = (amount: number, rounding?: "nearest") => (["common", "uncommon", "rare", "epic", "legendary"] as const)
       .map((rarity) => {

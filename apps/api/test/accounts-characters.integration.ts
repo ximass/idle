@@ -141,7 +141,9 @@ test("exige username válido e único sem distinção de caixa, preservando a gr
   }
   expect((await register({ ...credentials(), username: 123 })).statusCode).toBe(400);
   expect((await register(loginCredentials(credentials()))).statusCode).toBe(400);
-  const edges = [uniqueUsername(), "abc", "a".repeat(16), "_1_"];
+  // Formatos de borda com sufixo aleatório, para a suíte poder rodar de novo no mesmo banco: 3 e 16 caracteres e sublinhados.
+  const random = (length: number) => randomBytes(length).toString("hex").slice(0, length);
+  const edges = [uniqueUsername(), random(3), `a${random(15)}`, `_${random(4)}_`];
   for (const username of edges) {
     expect((await register({ ...credentials(), username })).statusCode, username).toBe(201);
   }

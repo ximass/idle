@@ -7,11 +7,12 @@ import {
   verticalSliceRules,
 } from "@medieval-rpg/game-content";
 import {
-  createPartyRunner, createPveRunner, greenFieldsExpeditionRunner, greenFieldsGearRunner, greenFieldsMvpAlphaRunner, greenFieldsMvpCombatRunner, greenFieldsPartyRunner, greenFieldsRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsSoloRunner,
-  greenFieldsClassGearRunner,
+  createPartyRunner, createPveRunner, eldoriaOutskirtsRunner, greenFieldsExpeditionRunner, greenFieldsGearRunner, greenFieldsMvpAlphaRunner, greenFieldsMvpCombatRunner, greenFieldsPartyRunner, greenFieldsRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsSoloRunner,
+  greenFieldsClassGearRunner, hollowOakClearingRunner, mistHollowRunner, whisperingThicketRunner,
 } from "../dist/activities/pve-runner.js";
 import {
   classGearCraftingRunner, classGearGatheringRunner, craftingRunner, gatheringRunner, npcCraftingRunner, npcGatheringRunner,
+  regionTwoCraftingRunner, regionTwoGatheringRunner,
 } from "../dist/activities/profession-runner.js";
 import { createApp } from "../dist/app.js";
 import { readApiPort, readDatabaseUrl } from "../dist/config.js";
@@ -55,7 +56,7 @@ const testDungeonRunner = createPartyRunner({
 });
 
 const app = await createApp(databaseUrl, {
-  runners: [greenFieldsRunner, greenFieldsExpeditionRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsMvpCombatRunner, greenFieldsMvpAlphaRunner, greenFieldsPartyRunner, greenFieldsGearRunner, greenFieldsSoloRunner, greenFieldsClassGearRunner, bootsRunner, testDungeonRunner, gatheringRunner, craftingRunner, classGearGatheringRunner, classGearCraftingRunner, npcGatheringRunner, npcCraftingRunner],
+  runners: [greenFieldsRunner, greenFieldsExpeditionRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsMvpCombatRunner, greenFieldsMvpAlphaRunner, greenFieldsPartyRunner, greenFieldsGearRunner, greenFieldsSoloRunner, greenFieldsClassGearRunner, bootsRunner, testDungeonRunner, gatheringRunner, craftingRunner, classGearGatheringRunner, classGearCraftingRunner, npcGatheringRunner, npcCraftingRunner, regionTwoGatheringRunner, regionTwoCraftingRunner, eldoriaOutskirtsRunner, whisperingThicketRunner, mistHollowRunner, hollowOakClearingRunner],
   now: () => Date.now() + offsetMs,
 });
 const fastify = app.getHttpAdapter().getInstance();
