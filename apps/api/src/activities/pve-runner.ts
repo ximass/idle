@@ -1,6 +1,6 @@
 import type { LiveActivityScene, LocationEncounter, ReplayBarrier, ReplayCast, ReplayEvent } from "@medieval-rpg/contracts";
 import {
-  classGearContent, classGearDungeonRules, classGearExpeditionRules, classGearRules,
+  autoPotionDungeonRules, autoPotionExpeditionRules, classGearContent, classGearDungeonRules, classGearExpeditionRules, classGearRules, continuousExpeditionRules, eldoriaLocations,
   eldoriaOutskirts, expeditionActivityRules, fangDen, fangDenClassGear, fangDenGear, greenFields, greenFieldsGear, greenFieldsParty, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaPartyRules, mvpAlphaRules,
   mvpCombatActivityRules, mvpCombatContent, mvpCombatRules,
   mvpDungeonActivityRules, mvpDungeonContent, mvpDungeonEntryRules, mvpDungeonPacingRules, mvpDungeonRecoveryRules, mvpDungeonRules, mvpDungeonRunResetRules,
@@ -13,7 +13,7 @@ import {
   advanceCombat, advancePveActivity, advancePveParty, type PveActivityDefinition, simulate, startPveActivity, startPveParty, validatePveActivityDefinition,
 } from "@medieval-rpg/game-engine";
 import {
-  type ActivityDrop, BPS_SCALE, type CombatTraceEvent, type LocationDefinition, type MonsterId, type PveSoloInput, type PveTrioInput, PVE_ACTIVITY_SCHEMA_VERSION,
+  type ActivityDrop, BPS_SCALE, type CombatTraceEvent, type LocationDefinition, type MonsterId, PVE_ACTIVITY_SCHEMA_VERSION, type PveEncounterRecord, type PveSoloInput, type PveTrioInput,
 } from "@medieval-rpg/game-types";
 import { z } from "zod";
 import type { ActivityRunner, ActivityStack, EncounterRecord, PartyActivityRunner, SoloActivityRunner } from "./activity-runner.js";
@@ -56,6 +56,9 @@ export function publicTrace(trace: readonly CombatTraceEvent[] = []) {
         break;
       case "heal":
         events.push({ kind: "heal", atMs: event.atMs, sourceId: event.sourceId, targetId: event.targetId, amount: event.effectiveHealing });
+        break;
+      case "potion":
+        events.push({ kind: "heal", atMs: event.atMs, sourceId: event.targetId, targetId: event.targetId, amount: event.effectiveHealing });
         break;
       case "knockout":
         events.push({ kind: "knockout", atMs: event.atMs, combatantId: event.combatantId });
@@ -140,15 +143,24 @@ const position = z.looseObject({ seed: z.string(), processedMs: z.int().nonnegat
 
 type RunnerAdvance = ActivityRunner["advance"];
 
-function runnerAdvance<Batch extends { endedAtMs: number | null }>(
+function runnerAdvance<Batch extends { endedAtMs: number | null; lastEncounter: PveEncounterRecord<EncounterInput> | null }>(
   definition: PveActivityDefinition,
   advance: (checkpoint: unknown, definition: PveActivityDefinition, input: Parameters<typeof advancePveActivity>[2]) => Batch,
 ) {
   return ({ checkpoint, seed, fromMs, toMs, closing, reserved }: Parameters<RunnerAdvance>[0]) => {
     const saved = position.parse(checkpoint);
     if (saved.seed !== seed || saved.processedMs !== fromMs) throw new Error("Checkpoint fora da posição liquidada.");
-    const { endedAtMs, ...batch } = advance(checkpoint, definition, { untilMs: toMs, closing, reserved });
-    return { ...batch, ...(endedAtMs === null ? {} : { endedAtMs }) };
+    const { endedAtMs, lastEncounter, ...batch } = advance(checkpoint, definition, { untilMs: toMs, closing, reserved });
+    return {
+      ...batch, ...(endedAtMs === null ? {} : { endedAtMs }),
+      lastEncounter: lastEncounter === null ? null : {
+        ...lastEncounter,
+        input: {
+          ...lastEncounter.input,
+          consumables: lastEncounter.input.consumables.map(({ itemId, quantity }) => ({ itemId, quantity: quantity.toString() })),
+        },
+      },
+    };
   };
 }
 
@@ -204,6 +216,7 @@ function createRunnerBase(definition: PveActivityDefinition) {
     minimumLevel: location.minimumLevel,
     ...(location.mode === "dungeon" ? { dungeonStages: location.stages.length + 1 } : {}),
     reservableItems: [rules.potion.itemId],
+    ...(rules.potion.duringCombat ? { potionThresholdPercent: (rules.potion.hpBelowBps * 100) / BPS_SCALE } : {}),
     encounters: describeEncounters(definition),
     observe: (checkpoint: unknown, toMs: number, reserved: readonly ActivityStack[]) => observeEncounter(definition, checkpoint, toMs, reserved),
     replay: (record: EncounterRecord) => replayEncounter(definition, readEncounterInput(record.input), record),
@@ -334,10 +347,24 @@ export const fangDenClassGearRunner = createPartyRunner({
  * `.12`: monstros, habilidades e armas anteriores seguem iguais) e as regras `.11`. Campos Verdes e o Covil das Presas não
  * ganham executor novo: o conteúdo deles não mudou e continuam nos executores `classGear`.
  */
-const worldRunner = (location: LocationDefinition) =>
-  createPveRunner({ rules: worldExpeditionRules, location, combatRules: worldRules, content: worldContent });
+const worldRunner = (location: LocationDefinition, rules = worldExpeditionRules) =>
+  createPveRunner({ rules, location, combatRules: worldRules, content: worldContent });
 
 export const eldoriaOutskirtsRunner = worldRunner(eldoriaOutskirts);
 export const whisperingThicketRunner = worldRunner(whisperingThicket);
 export const mistHollowRunner = worldRunner(mistHollow);
 export const hollowOakClearingRunner = worldRunner(hollowOakClearing);
+
+export const continuousExpeditionRunners: readonly SoloActivityRunner[] = [
+  createPveRunner({ rules: continuousExpeditionRules, location: greenFieldsGear, combatRules: classGearRules, content: classGearContent }),
+  ...eldoriaLocations.map((location) => worldRunner(location, continuousExpeditionRules)),
+];
+
+export const autoPotionExpeditionRunners: readonly SoloActivityRunner[] = [
+  createPveRunner({ rules: autoPotionExpeditionRules, location: greenFieldsGear, combatRules: classGearRules, content: classGearContent }),
+  ...eldoriaLocations.map((location) => worldRunner(location, autoPotionExpeditionRules)),
+];
+
+export const autoPotionDungeonRunner = createPartyRunner({
+  rules: autoPotionDungeonRules, location: fangDenClassGear, combatRules: classGearRules, content: classGearContent,
+});

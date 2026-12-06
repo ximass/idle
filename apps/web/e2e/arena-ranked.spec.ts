@@ -16,7 +16,7 @@ async function enableRanked(page: Page) {
   const state = populatedState();
   const [warrior] = state.characters;
   if (!warrior) throw new Error("Personagem de referência ausente.");
-  state.characters.push({ ...warrior, id: clericId, classId: "cleric", slot: 3, name: "Irmã Brígida", level: 5 });
+  state.characters.push({ ...warrior, id: clericId, classId: "cleric", slot: 3, level: 5 });
   await mockApi(page, state);
   await page.route((url) => url.pathname === "/api/arena", (route) => route.fulfill({
     json: { configuration: { formation, revision: 1 }, rules: arenaRules, trainingAvailableInMs: 0, rankedEnabled: true },

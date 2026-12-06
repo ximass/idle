@@ -18,7 +18,9 @@ import {
 import {
   captureCheckpointInput,
   decodeCheckpointInput,
+  readAutoPotion,
   readCheckpointInput,
+  readSoloEncounterContinuity,
 } from "./checkpoint-input.js";
 import { completeCast, prepareTrigger, useActionWindow } from "./combat-actions.js";
 import {
@@ -40,6 +42,7 @@ import {
   validateCombatFormation,
 } from "./combat-input.js";
 import { resolveElimination } from "./combat-outcome.js";
+import { useAutoPotion } from "./combat-potions.js";
 import {
   combatAllies,
   CombatEventLimitError,
@@ -59,9 +62,9 @@ import {
   skillEngineVersion,
   supportsAdvancedSkills,
 } from "./combat-versions.js";
-import { integer, NumericLimitError, requireValue } from "./numeric.js";
+import { integer, NumericLimitError, requireValue, validateResidue } from "./numeric.js";
 import { createRandomState } from "./random.js";
-import { regenerateMana } from "./resources.js";
+import { MANA_REGEN_RESIDUE_SCALE, regenerateMana } from "./resources.js";
 import { createTimeline, takeNextTimelineBatch } from "./timeline.js";
 import {
   assertCompatibleVersions,
@@ -207,12 +210,23 @@ function eliminationAt([first, second]: CombatState["teams"]): CombatOutcome | u
 }
 
 function finish(state: CombatState, outcome: CombatOutcome): SimulationResult {
+  const player = state.continuingPlayer;
+  const remaining = (readyAtMs: number) => Math.max(0, readyAtMs - state.timeline.nowMs);
   return {
     status: "completed",
     versions: state.versions,
     outcome,
     durationMs: state.timeline.nowMs,
     finalResources: state.actors.map(({ id, hp, mp }) => ({ combatantId: id, hp, mp })),
+    ...(state.autoPotion === undefined ? {} : { potionsUsed: state.autoPotion.used.toString() }),
+    ...(player === undefined ? {} : {
+      continuity: {
+        manaResidue: player.manaResidue.toString(),
+        nextActionMs: player.nextActionAtMs === undefined ? null : remaining(player.nextActionAtMs),
+        actionsMs: player.actions.map(({ readyAtMs }) => remaining(readyAtMs)),
+        triggersMs: player.triggers.map(({ readyAtMs }) => remaining(readyAtMs)),
+      },
+    }),
     metrics: {
       processedEvents: state.timeline.processedEvents,
       combatants: state.actors.map((actor) => ({
@@ -242,12 +256,15 @@ function finish(state: CombatState, outcome: CombatOutcome): SimulationResult {
 function startCombat(state: CombatState): CombatOutcome | undefined {
   const initialOutcome = eliminationAt(state.teams);
   if (initialOutcome === undefined) {
-    for (const actor of state.actors) scheduleAction(state, actor);
+    for (const actor of state.actors) scheduleAction(state, actor, actor.nextActionAtMs);
   }
   return initialOutcome;
 }
 
 function runCombat(state: CombatState, untilMs: number): CombatOutcome | undefined {
+  if (untilMs > 0 && state.timeline.nowMs === 0 && state.autoPotion !== undefined) {
+    for (const actor of state.teams[0].actors) useAutoPotion(state, actor);
+  }
   while (true) {
     // O segmento limita a leitura da fila. Os agendamentos usam o prazo do encontro.
     const step = takeNextTimelineBatch(state.timeline, untilMs);
@@ -300,7 +317,11 @@ function runCombat(state: CombatState, untilMs: number): CombatOutcome | undefin
     applyEffectBatch(state, intents, readyAgain);
     if (state.timeline.pending[0]?.atMs !== state.timeline.nowMs) {
       const outcome = eliminationAt(state.teams);
-      if (outcome !== undefined) return outcome;
+      if (outcome !== undefined) {
+        const player = state.continuingPlayer;
+        if (player !== undefined && readyAgain.has(player)) scheduleAction(state, player);
+        return outcome;
+      }
     }
     for (const actor of readyAgain) scheduleAction(state, actor);
   }
@@ -340,6 +361,11 @@ function createCombatState<Input extends SimulationInput | DiagnosticDuelInput>(
   );
   const formation = getFormation(input);
   validateCombatFormation(formation, content);
+  let autoPotion: CombatState["autoPotion"];
+  if ("mode" in input && (input.mode === "pve-solo" || input.mode === "pve-trio") && input.autoPotion !== undefined) {
+    const potion = readAutoPotion(input.autoPotion);
+    autoPotion = { ...potion, budget: input.consumables.find(({ itemId }) => itemId === potion.itemId)?.quantity ?? 0n, used: 0n };
+  }
   const [firstTeam, secondTeam] = formation.teams;
   const first = createTeam(firstTeam, content, skillsEnabled);
   const second = createTeam(secondTeam, content, skillsEnabled);
@@ -356,6 +382,23 @@ function createCombatState<Input extends SimulationInput | DiagnosticDuelInput>(
     }
   }
   const actors = [...first.actors, ...second.actors].sort(compareCombatantIds);
+  const continuity = "mode" in input && input.mode === "pve-solo" ? input.continuity : undefined;
+  const continuingPlayer = continuity === undefined ? undefined : first.actors[0];
+  if (continuingPlayer !== undefined && continuity !== null && continuity !== undefined) {
+    const { manaResidue, nextActionMs, actionsMs, triggersMs } = readSoloEncounterContinuity(continuity);
+    const residue = BigInt(manaResidue);
+    validateResidue(residue, MANA_REGEN_RESIDUE_SCALE, "continuity.manaResidue");
+    if (continuingPlayer.mp < continuingPlayer.stats.maxMp) continuingPlayer.manaResidue = residue;
+    requireValue(actionsMs.length === continuingPlayer.actions.length && triggersMs.length === continuingPlayer.triggers.length,
+      "cooldowns", "quantidade incompatível com a build");
+    for (const [index, action] of continuingPlayer.actions.entries()) {
+      action.readyAtMs = integer(actionsMs[index], "cooldowns.actionsMs", 0, action.rank.cooldownMs);
+    }
+    for (const [index, trigger] of continuingPlayer.triggers.entries()) {
+      trigger.readyAtMs = integer(triggersMs[index], "cooldowns.triggersMs", 0, trigger.rule.cooldownMs);
+    }
+    if (nextActionMs !== null) continuingPlayer.nextActionAtMs = nextActionMs;
+  }
   return {
     teams: [first, second],
     actors,
@@ -367,6 +410,8 @@ function createCombatState<Input extends SimulationInput | DiagnosticDuelInput>(
     advancedSkills,
     actorsById: new Map(actors.map((actor) => [actor.id, actor])),
     measureControl: skillsEnabled && options.measureControl === true,
+    continuingPlayer,
+    ...(autoPotion === undefined ? {} : { autoPotion }),
     versions: {
       engineVersion,
       contentVersion: content.contentVersion,

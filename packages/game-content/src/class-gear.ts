@@ -52,6 +52,12 @@ export const classGearDungeonRules = freezeFixture<PveActivityRules>({
   version: "pve-dungeon-0.1.0-experimental.7",
 });
 
+export const autoPotionDungeonRules = freezeFixture<PveActivityRules>({
+  ...classGearDungeonRules,
+  version: "pve-dungeon-0.1.0-experimental.8",
+  potion: { ...classGearDungeonRules.potion, duringCombat: true },
+});
+
 const tierOne = new Set<string>(tierOneArmor);
 
 function withoutTierOneArmor(drops: readonly ActivityDrop[]): ActivityDrop[] {

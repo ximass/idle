@@ -5,7 +5,7 @@ import { ApiRequestError, describeError, request } from "../api/client";
 import PixelIcon from "../components/PixelIcon.vue";
 import ReplayPlayer from "../components/ReplayPlayer.vue";
 import { trainingOutcomeLabels } from "../arena";
-import { classPresentation } from "../content/labels";
+import { characterClassName, classPresentation } from "../content/labels";
 import { useRosterStore } from "../stores/roster";
 import { useSessionStore } from "../stores/session";
 
@@ -41,7 +41,7 @@ const outcomeText = computed(() => (replay.value === null ? "" : trainingOutcome
 function nameOf(id: string): string {
   const combatant = replay.value?.combatants.find((entry) => entry.id === id);
   const className = combatant?.classId ? classPresentation[combatant.classId].name : "Personagem";
-  if (combatant?.side === "player") return roster.find(id)?.name ?? className;
+  if (combatant?.side === "player") return characterClassName(roster.find(id)) ?? className;
   return props.ranked ? className : `${className} de referência`;
 }
 </script>

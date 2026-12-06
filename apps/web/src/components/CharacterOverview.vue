@@ -13,10 +13,10 @@ defineProps<{ character: Character; compact?: boolean }>();
     <ClassSigil :class-id="character.classId" :size="compact ? 'sm' : 'lg'" />
     <div class="min-w-0">
       <h2 class="break-words" :class="compact ? 'text-[clamp(1.45rem,3vw,2rem)] leading-[1.1]' : 'text-title md:text-[2.5rem]'">
-        {{ character.name }}
+        {{ classPresentation[character.classId].name }}
       </h2>
       <p class="text-ash">
-        {{ classPresentation[character.classId].name }}, nível {{ character.level }}
+        Nível {{ character.level }}
         <span class="whitespace-nowrap">({{ formatDecimal(character.experience) }} XP)</span>
       </p>
     </div>

@@ -2,7 +2,7 @@
 import { ENHANCEMENT_MAX_LEVEL } from "@medieval-rpg/contracts";
 import { computed, ref } from "vue";
 import { rarityRank } from "../capital";
-import { itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
+import { characterClassName, itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
 import EnhancementDialog from "../dialogs/EnhancementDialog.vue";
 import { formatModifier } from "../format";
 import { useInventoryStore } from "../stores/inventory";
@@ -29,7 +29,7 @@ const equipmentId = ref<string | null>(null);
 const dialogOpen = ref(false);
 
 function ownerName(characterId: string): string {
-  return roster.find(characterId)?.name ?? "outro personagem";
+  return characterClassName(roster.find(characterId)) ?? "outro personagem";
 }
 
 const rows = computed(() => (inventory.inventory?.equipment ?? []).map((item) => {

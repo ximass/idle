@@ -16,7 +16,7 @@ import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import ClassSigil from "../components/ClassSigil.vue";
 import ItemSummary from "../components/ItemSummary.vue";
 import PixelIcon from "../components/PixelIcon.vue";
-import { classPresentation, itemPresentation, slotPresentation } from "../content/labels";
+import { characterClassName, classPresentation, itemPresentation, slotPresentation } from "../content/labels";
 import { createIntentKeys, eligibility, equippedBy } from "../equipment";
 import { compareModifiers, formatDecimal } from "../format";
 import { useActivitiesStore } from "../stores/activities";
@@ -154,7 +154,7 @@ async function setItem(characterId: string, equipmentId: string | null): Promise
       <section v-if="owner" aria-labelledby="item-owner">
         <h3 id="item-owner" class="font-sans text-base font-bold text-ash">Em uso</h3>
         <p class="mt-1">
-          {{ owner.character?.name ?? "Outro personagem" }}, {{ slotPresentation[owner.slot].name.toLowerCase() }}.
+          {{ characterClassName(owner.character) ?? "Outro personagem" }}, {{ slotPresentation[owner.slot].name.toLowerCase() }}.
         </p>
         <button
           v-if="owner.character"
@@ -163,7 +163,7 @@ async function setItem(characterId: string, equipmentId: string | null): Promise
           :disabled="pending !== null"
           @click="setItem(owner.character.id, null)"
         >
-          {{ pending ? "Removendo…" : `Remover de ${owner.character.name}` }}
+          {{ pending ? "Removendo…" : `Remover de ${classPresentation[owner.character.classId].name}` }}
         </button>
       </section>
 
@@ -173,9 +173,9 @@ async function setItem(characterId: string, equipmentId: string | null): Promise
           <li v-for="wearer in wearers" :key="wearer.character.id" class="flex flex-wrap items-center gap-3 py-3">
             <ClassSigil :class-id="wearer.character.classId" />
             <div class="min-w-0 flex-[1_1_10rem]">
-              <p class="truncate font-bold text-parchment">{{ wearer.character.name }}</p>
+              <p class="truncate font-bold text-parchment">{{ classPresentation[wearer.character.classId].name }}</p>
               <p class="text-sm text-ash">
-                {{ classPresentation[wearer.character.classId].name }}, nível {{ wearer.character.level }}
+                Nível {{ wearer.character.level }}
               </p>
               <p v-if="!wearer.eligibility.ok" class="text-sm text-ember">{{ wearer.eligibility.reason }}</p>
               <p v-else-if="activities.isCombatActive(wearer.character.id)" class="text-sm text-gold">Em atividade; equipar encerra a atividade.</p>

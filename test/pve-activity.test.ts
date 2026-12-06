@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  continuousExpeditionRules,
   expeditionActivityRules,
   greenFields,
   mvpExpeditionActivityRules,
@@ -323,6 +324,113 @@ describe("atividade PvE solo", () => {
 });
 
 describe("expedição contínua", () => {
+  test("consome a reserva no combate e liquida cada poção uma vez ao retomar ou fechar", () => {
+    const activity: PveActivityDefinition = {
+      ...definition,
+      rules: { ...continuousExpeditionRules, potion: { ...continuousExpeditionRules.potion, duringCombat: true } },
+    };
+    const reserved = [{ itemId: potion, quantity: 2n }];
+    const fighter = character("warrior", {
+      resources: { hp: Math.floor(maxima("warrior").maxHp / 2), mp: 0 },
+      skillLoadout: { actions: [], passives: [] },
+    });
+    const initial = startPveActivity({ character: fighter, seed, reserved, potionThresholdBps: 6_000 }, activity);
+    const search = activity.rules.searchMs;
+    const first = advancePveActivity(initial, activity, { untilMs: search + 1, closing: false, reserved });
+    expect(first.checkpoint).toMatchObject({ potionThresholdBps: 6_000, phase: {
+      kind: "fighting", combat: { potionsUsed: "1", initialInput: { autoPotion: { thresholdBps: 6_000 } } },
+    } });
+    expect(first.resources.hp).toBeGreaterThan(fighter.resources?.hp ?? 0);
+    expect(first.consumed).toEqual([{ itemId: potion, quantity: 1n }]);
+
+    const resumed = advancePveActivity(first.checkpoint, activity, {
+      untilMs: search + 2, closing: true, reserved: [{ itemId: potion, quantity: 1n }],
+    });
+    const whole = advancePveActivity(initial, activity, { untilMs: search + 2, closing: true, reserved });
+    expect(resumed.checkpoint).toEqual(whole.checkpoint);
+    expect(resumed.consumed).toEqual([]);
+    expect(whole.consumed).toEqual(first.consumed);
+  });
+
+  test("começa o próximo encontro no instante da vitória com HP, MP e recargas restantes", () => {
+    const activity: PveActivityDefinition = {
+      rules: { ...continuousExpeditionRules, encounterMaxMs: 2_000 },
+      location: { ...greenFields, encounters: [greenFields.encounters[0]] },
+      combatRules: { ...mvpExpeditionRules, hit: { baseChanceBps: 10_000, minChanceBps: 10_000, maxChanceBps: 10_000 } },
+      content: {
+        ...mvpExpeditionContent,
+        weapons: mvpExpeditionContent.weapons.map((weapon) => weapon.id !== "apprentice-staff" ? weapon : {
+          ...weapon, baseAttackIntervalMs: 1_000,
+        }),
+        skills: mvpExpeditionContent.skills.map((skill) => skill.id !== "fireball" || skill.kind !== "active" ? skill : {
+          ...skill, ranks: skill.ranks.map((rank) => ({ ...rank, castTimeMs: 250, cooldownMs: 8_000 })),
+        }),
+        monsters: mvpExpeditionContent.monsters.map((monster) => monster.id !== greenFields.encounters[0].monsterId ? monster : {
+          ...monster, secondaryStats: { ...monster.secondaryStats, maxHp: 1 },
+        }),
+      },
+    };
+    const fighter = character("mage", {
+      level: 3,
+      resources: { hp: 20, mp: maxima("mage", 3).maxMp },
+      skillLoadout: { actions: [{ skillId: "fireball", rank: 2, condition: { kind: "always" } }], passives: [] },
+    });
+    const initial = deepFreeze(startPveActivity({ character: fighter, seed, reserved: [] }, activity));
+    const search = activity.rules.searchMs;
+    const first = advancePveActivity(initial, activity, { untilMs: search + 1_900, closing: false, reserved: [] });
+    const record = first.lastEncounter;
+    if (record === null) throw new Error("Primeiro encontro sem resultado.");
+    const firstReplay = simulate(record.input, activity.combatRules, activity.content, { trace: true });
+    if (firstReplay.status !== "completed") throw new Error("Primeiro encontro sem replay.");
+    const player = firstReplay.finalResources.find(({ combatantId }) => combatantId === fighter.id);
+    const cooldowns = firstReplay.continuity;
+    if (player === undefined || cooldowns?.nextActionMs == null) throw new Error("Recursos ou recargas ausentes.");
+    expect(record).toMatchObject({ encounterIndex: 0, outcome: "victory", startedAtMs: search });
+    expect(cooldowns.actionsMs).toEqual([7_750]);
+    const endedAt = record.startedAtMs + record.durationMs;
+    expect(first.checkpoint.phase).toMatchObject({ kind: "fighting", encounterIndex: 1, startedAtMs: endedAt, combat: {
+      initialInput: {
+        players: [{ resources: { hp: player.hp, mp: player.mp } }],
+        continuity: cooldowns,
+      },
+    } });
+    expect(first.resources.hp).toBeLessThanOrEqual(20);
+    expect(first.resources.mp).toBeLessThan(initial.resources.mp);
+    const second = advancePveActivity(first.checkpoint, activity, { untilMs: endedAt + cooldowns.nextActionMs + 1, closing: false, reserved: [] });
+    if (second.lastEncounter === null) throw new Error("Segundo encontro sem resultado.");
+    const secondReplay = simulate(second.lastEncounter.input, activity.combatRules, activity.content, { trace: true });
+    expect(secondReplay).toMatchObject({ status: "completed", durationMs: cooldowns.nextActionMs });
+    expect(secondReplay).not.toMatchObject({ trace: expect.arrayContaining([expect.objectContaining({ skillId: "fireball" })]) });
+    const whole = runSegments(initial, [search + 7_000], 0n, activity);
+    const split = runSegments(initial, [search + 1_100, search + 1_900, search + 7_000], 0n, activity);
+    expect(split.total).toEqual(whole.total);
+    expect(split.last.checkpoint).toEqual(whole.last.checkpoint);
+    expect(split.last.lastEncounter).toEqual(whole.last.lastEncounter);
+  });
+
+  test("encerra na morte e recupera os recursos apenas ao iniciar manualmente outra expedição", () => {
+    const activity: PveActivityDefinition = {
+      ...definition,
+      rules: { ...expeditionActivityRules, continuousEncounters: true },
+      location: { ...greenFields, encounters: [boarEncounter()] },
+      content: {
+        ...verticalSliceContent,
+        monsters: verticalSliceContent.monsters.map((monster) => monster.id !== "wild-boar" ? monster : {
+          ...monster, secondaryStats: { ...monster.secondaryStats, physicalAttack: 900, maxHp: 100_000 },
+        }),
+      },
+    };
+    const fighter = character("cleric", { resources: { hp: 1, mp: 0 } });
+    const start = startPveActivity({ character: fighter, seed, reserved: [] }, activity);
+    const { last } = runSegments(start, [twelveHours], 0n, activity);
+    expect(last).toMatchObject({ endReason: "death", resources: { hp: 0 }, totals: { defeats: 1, victories: 0 } });
+    expect(last.checkpoint).toMatchObject({ nextEncounterIndex: 1, phase: { kind: "ended" } });
+    const restart = startPveActivity({ character: { ...fighter, resources: last.resources }, seed, reserved: [] }, activity);
+    const { maxHp, maxMp } = maxima("cleric");
+    const entered = advancePveActivity(restart, activity, { untilMs: 1, closing: false, reserved: [] });
+    expect(entered).toMatchObject({ resources: { hp: maxHp, mp: maxMp }, checkpoint: { phase: { kind: "searching" } } });
+  });
+
   test("encerra na primeira morte e permite a recuperação ao iniciar outra expedição", () => {
     const expedition: PveActivityDefinition = {
       ...definition, rules: expeditionActivityRules, location: { ...greenFields, encounters: [boarEncounter()] },

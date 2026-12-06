@@ -3,7 +3,7 @@ import { computed } from "vue";
 import ActivityResultList from "../components/ActivityResultList.vue";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import ClassSigil from "../components/ClassSigil.vue";
-import { locationName } from "../content/labels";
+import { characterClassName, locationName } from "../content/labels";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
 
@@ -29,7 +29,7 @@ const entries = computed(() => (activities.report?.characters ?? []).map((entry)
         <div class="flex items-center gap-3">
           <ClassSigil v-if="entry.character" :class-id="entry.character.classId" />
           <div class="min-w-0">
-            <p class="truncate font-display text-heading text-parchment">{{ entry.character?.name ?? "Personagem dispensado" }}</p>
+            <p class="truncate font-display text-heading text-parchment">{{ characterClassName(entry.character) ?? "Personagem dispensado" }}</p>
             <p v-if="entry.finishedActivities > 0" class="text-sm text-ash">
               {{ entry.finishedActivities === 1 ? "1 atividade encerrada" : `${entry.finishedActivities} atividades encerradas` }}
             </p>

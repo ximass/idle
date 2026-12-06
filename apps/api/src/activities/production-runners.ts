@@ -4,7 +4,7 @@ import {
   regionTwoCraftingRunner, regionTwoGatheringRunner,
 } from "./profession-runner.js";
 import {
-  eldoriaOutskirtsRunner, fangDenClassGearRunner, fangDenEntryRunner, fangDenGearRunner, fangDenNormalRunner, fangDenRecoveryRunner,
+  autoPotionDungeonRunner, autoPotionExpeditionRunners, continuousExpeditionRunners, eldoriaOutskirtsRunner, fangDenClassGearRunner, fangDenEntryRunner, fangDenGearRunner, fangDenNormalRunner, fangDenRecoveryRunner,
   fangDenRunResetRunner, fangDenRunner, greenFieldsClassGearRunner, greenFieldsExpeditionRunner, greenFieldsGearRunner,
   greenFieldsMvpAlphaRunner, greenFieldsMvpCombatRunner, greenFieldsPartyRunner, greenFieldsRunner, greenFieldsSkillExpeditionRunner,
   greenFieldsSoloReferenceRunner, greenFieldsSoloRunner, hollowOakClearingRunner, mistHollowRunner, whisperingThicketRunner,
@@ -28,4 +28,6 @@ export const productionRunners: readonly ActivityRunner[] = Object.freeze([
   regionTwoGatheringRunner, regionTwoCraftingRunner,
   // M4.06.c: expedições solo do Bosque de Eldoria, uma por localidade.
   eldoriaOutskirtsRunner, whisperingThicketRunner, mistHollowRunner, hollowOakClearingRunner,
+  ...continuousExpeditionRunners,
+  ...autoPotionExpeditionRunners, autoPotionDungeonRunner,
 ]);

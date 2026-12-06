@@ -9,7 +9,6 @@ const minuteMs = 60_000;
  * produtos e XP; depois fabricar uma receita inicial com os minérios coletados.
  */
 test("coleta e fabricação de ponta a ponta", async ({ page, request }) => {
-  const name = `Ofício ${test.info().project.name}`;
   await page.goto("/");
   await page.getByRole("tab", { name: "Criar conta" }).click();
   await page.getByLabel("E-mail").fill(`profissoes-${randomUUID()}@example.test`);
@@ -21,9 +20,8 @@ test("coleta e fabricação de ponta a ponta", async ({ page, request }) => {
   await page.goto("/equipe");
   await page.getByRole("button", { name: /Recrutar personagem/ }).first().click();
   const recruit = page.getByRole("dialog", { name: "Recrutar personagem" });
-  await recruit.getByLabel("Nome").fill(name);
   await recruit.getByRole("button", { name: "Recrutar", exact: true }).click();
-  await expect(page.getByRole("heading", { name })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Guerreiro" })).toBeVisible();
 
   // A navegação pela interface cobre o menu Mais no celular e a lateral no desktop.
   if ((page.viewportSize()?.width ?? 0) < 768) {

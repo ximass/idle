@@ -20,6 +20,10 @@ export const classPresentation: Readonly<Record<ClassId, ClassPresentation>> = {
   paladin: { name: "Paladino", summary: "Mitigação, proteção e suporte.", icon: "shield" },
 };
 
+export function characterClassName(character: { readonly classId: ClassId } | null | undefined): string | undefined {
+  return character == null ? undefined : classPresentation[character.classId].name;
+}
+
 export const playableClasses: readonly ClassId[] = ["warrior", "archer", "mage", "rogue", "cleric", "paladin"];
 
 export const slotPresentation: Readonly<Record<EquipmentSlot, { readonly name: string; readonly icon: IconName }>> = {

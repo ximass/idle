@@ -1,6 +1,7 @@
+import type { CreateCharacterRequest } from "@medieval-rpg/contracts";
 import { soloReferenceRules } from "@medieval-rpg/game-content";
 import { earnedFreeAttributePoints, reconcileCombatResources } from "@medieval-rpg/game-engine";
-import { type ClassId, type CombatResources, type PrimaryStats, primaryStatNames } from "@medieval-rpg/game-types";
+import { type CombatResources, type PrimaryStats, primaryStatNames } from "@medieval-rpg/game-types";
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { ActivitiesService } from "../activities/activities.service.js";
@@ -12,22 +13,16 @@ import { activeCharacter } from "./active-character.js";
 import { projectBuild, readLearnedSkills } from "./character-skill-loadout.js";
 import { type CombatProfile, allocatedPoints, calculateAllocatedStats, readCombatProfile, readCombatProfiles, totalAllocated } from "./combat-profile.js";
 
-interface NewCharacter {
-  readonly classId: ClassId;
-  readonly name: string;
-  readonly slot: number;
-}
-
 type CharacterRow = typeof characters.$inferSelect;
 
 // Atributos efetivos com o equipamento; HP e MP ausentes valem o máximo.
 function projectCharacter(character: CharacterRow, profile: Pick<CombatProfile, "modifiers">, resources: CombatResources | null) {
-  const { id, classId, name, slot, level, experience } = character;
+  const { id, classId, slot, level, experience } = character;
   const allocated = allocatedPoints(character);
   const stats = calculateAllocatedStats(classId, level, allocated, profile.modifiers);
   const { maxHp, maxMp } = stats.secondaryStats;
   return {
-    id, classId, name, slot, level,
+    id, classId, slot, level,
     experience: experience.toString(),
     resources: resources === null ? { hp: maxHp, mp: maxMp } : reconcileCombatResources(resources, stats.secondaryStats),
     attributes: {
@@ -57,7 +52,7 @@ export class CharactersService {
     @Inject(ActivitiesService) private readonly activities: ActivitiesService,
   ) {}
 
-  async create(accountId: string, input: NewCharacter) {
+  async create(accountId: string, input: CreateCharacterRequest) {
     return this.database.db.transaction(async (tx) => {
       // A arma inicial é um bem da conta: segue a ordem de locks das mutações econômicas.
       await lockEconomyAccount(tx, accountId);

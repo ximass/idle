@@ -175,7 +175,7 @@ test("o username é imutável pela API e o e-mail só aparece para a própria co
 
   // Nenhuma outra projeção devolve o e-mail da conta.
   const other = await createAccount();
-  const character = await request({ method: "POST", url: "/characters", headers: other.headers, payload: { slot: 1, classId: "warrior", name: "Sem e-mail" } });
+  const character = await request({ method: "POST", url: "/characters", headers: other.headers, payload: { slot: 1, classId: "warrior" } });
   expect(character.statusCode).toBe(201);
   for (const url of ["/characters", "/arena"]) {
     const response = await request({ method: "GET", url, headers: other.headers });
@@ -191,16 +191,20 @@ test("isola os personagens por conta, cria builds distintas e libera slot e clas
   const owner = await createAccount();
   const other = await createAccount();
   const create = (slot: number, classId: string) => request({
-    method: "POST", url: "/characters", headers: owner.headers, payload: { slot, classId, name: "Referência" },
+    method: "POST", url: "/characters", headers: owner.headers, payload: { slot, classId },
   });
   expect((await request({ method: "GET", url: "/characters" })).statusCode).toBe(401);
   expect((await create(4, "warrior")).statusCode).toBe(400);
   expect((await create(1, "unknown")).statusCode).toBe(400);
+  expect((await request({ method: "POST", url: "/characters", headers: owner.headers,
+    payload: { slot: 1, classId: "warrior", name: "Nome antigo" } })).statusCode).toBe(400);
   const contenders = await Promise.all([create(1, "warrior"), create(1, "mage")]);
   expect(contenders.map(({ statusCode }) => statusCode).sort()).toEqual([201, 409]);
   const created = contenders.find(({ statusCode }) => statusCode === 201)?.json();
   const { id, classId } = identity.extend({ classId: z.enum(["warrior", "mage"]) }).parse(created);
   expect(created).toMatchObject({ slot: 1, level: 1, experience: "0", attributes: { availablePoints: 0 } });
+  expect(created).not.toHaveProperty("name");
+  await pool.query("update game.characters set name = $1 where id = $2", ["Nome antigo", id]);
   const builds = z.object({ builds: z.array(identity.extend({
     mode: z.enum(["pve", "pvp"]), revision: z.literal(0), weaponId: z.string(),
     actions: z.tuple([]), passives: z.tuple([]),
@@ -217,6 +221,7 @@ test("isola os personagens por conta, cria builds distintas e libera slot e clas
     { slot: 1 }, { slot: 2 }, { slot: 3 },
   ]);
   expect((await list(other.headers)).json()).toEqual([]);
+  expect((await list(owner.headers)).body).not.toContain("Nome antigo");
 
   const url = `/characters/${id}`;
   const zeros = { strength: 0, intelligence: 0, vitality: 0, agility: 0, spirit: 0 };
@@ -235,8 +240,8 @@ test("isola os personagens por conta, cria builds distintas e libera slot e clas
   expect(replacement.statusCode).toBe(201);
   expect(identity.parse(replacement.json()).id).not.toBe(id);
 
-  await expect(pool.query(`insert into game.characters (account_id, class_id, slot, name)
-    values ($1, 'paladin', 4, 'Referência')`, [owner.id])).rejects.toMatchObject({
+  await expect(pool.query(`insert into game.characters (account_id, class_id, slot)
+    values ($1, 'paladin', 4)`, [owner.id])).rejects.toMatchObject({
     code: "23514", constraint: "characters_slot_range",
   });
 }, 15_000);
@@ -244,7 +249,7 @@ test("isola os personagens por conta, cria builds distintas e libera slot e clas
 test("calcula atributos pelo motor e preserva XP e orçamento de pontos sob concorrência e retry", async () => {
   const owner = await createAccount();
   const response = await request({ method: "POST", url: "/characters", headers: owner.headers,
-    payload: { classId: "warrior", slot: 1, name: "Referência" } });
+    payload: { classId: "warrior", slot: 1 } });
   expect(response.statusCode).toBe(201);
   const { id } = identity.parse(response.json());
   const url = `/characters/${id}/attributes`;

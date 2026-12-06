@@ -5,7 +5,7 @@ import { unitsLabel } from "../activity";
 import { describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import PixelIcon from "../components/PixelIcon.vue";
-import { itemPresentation } from "../content/labels";
+import { classPresentation, itemPresentation } from "../content/labels";
 import { recipeName } from "../content/professions";
 import { createIntentKeys } from "../equipment";
 import { formatDecimal, formatDuration, formatShortDuration } from "../format";
@@ -134,7 +134,7 @@ async function start(): Promise<void> {
 </script>
 
 <template>
-  <AdaptiveDialog v-model:open="open" title="Fila de fabricação" :description="`Fabricante: ${character.name}`">
+  <AdaptiveDialog v-model:open="open" title="Fila de fabricação" :description="`Fabricante: ${classPresentation[character.classId].name}`">
     <p class="text-sm text-ash">A fila é fixa: para alterá-la, encerre a atividade e inicie outra.</p>
 
     <ol class="mt-3 grid gap-2" aria-label="Receitas da fila">

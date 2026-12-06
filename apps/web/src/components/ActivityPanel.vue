@@ -4,7 +4,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { activityEndLabels, activityPlace, battlefieldHash, isProfessionActivity, positionLabels, savedFormation } from "../activity";
 import { describeError } from "../api/client";
-import { isDungeon, locationName } from "../content/labels";
+import { characterClassName, classPresentation, isDungeon, locationName } from "../content/labels";
 import LocationDialog from "../dialogs/LocationDialog.vue";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
@@ -98,7 +98,7 @@ function clock(iso: string): string {
         class="text-sm" aria-label="Formação do trio">
         <li v-for="{ characterId, position } in party" :key="characterId" class="wrap-anywhere">
           <span class="text-ash">{{ positionLabels[position] }}</span>
-          <strong :class="dungeon ? 'text-parchment' : 'ml-1'">{{ roster.find(characterId)?.name ?? "Personagem" }}</strong>
+          <strong :class="dungeon ? 'text-parchment' : 'ml-1'">{{ characterClassName(roster.find(characterId)) ?? "Personagem" }}</strong>
         </li>
       </ul>
       <LiveCombat v-if="current.stopMs === null" :key="current.id"
@@ -112,7 +112,7 @@ function clock(iso: string): string {
       <component :is="dungeon ? 'h3' : 'h4'" class="mt-5 font-bold text-ash">{{ party ? "Resultado do trio" : "Resultado confirmado até agora" }}</component>
       <div class="mt-2">
         <p v-if="dungeon" class="mb-2 text-sm text-ash">Ouro e itens vão para a conta. A dungeon não concede experiência.</p>
-        <p v-else-if="party && character" class="mb-2 text-sm text-ash">Ouro e itens são compartilhados. A experiência exibida é de {{ character.name }}.</p>
+        <p v-else-if="party && character" class="mb-2 text-sm text-ash">Ouro e itens são compartilhados. A experiência exibida é de {{ classPresentation[character.classId].name }}.</p>
         <ActivityResultList :result="current.result" :dungeon="dungeon" />
       </div>
 

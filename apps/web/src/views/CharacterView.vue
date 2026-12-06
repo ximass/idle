@@ -9,6 +9,7 @@ import EquipmentPanel from "../components/EquipmentPanel.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import ProfessionsPanel from "../components/ProfessionsPanel.vue";
 import SkillsPanel from "../components/SkillsPanel.vue";
+import { classPresentation } from "../content/labels";
 import { useRosterStore } from "../stores/roster";
 
 const props = defineProps<{ id: string }>();
@@ -115,17 +116,17 @@ async function dismiss(): Promise<void> {
           Libera a vaga e a classe para outro recrutamento. Os equipamentos voltam ao inventário.
         </p>
         <button type="button" class="btn btn-danger pixel-frame mt-3" @click="openDismiss">
-          Dispensar {{ character.name }}
+          Dispensar {{ classPresentation[character.classId].name }}
         </button>
       </section>
 
       <AdaptiveDialog
         v-model:open="dismissOpen"
-        :title="`Dispensar ${character.name}?`"
+        :title="`Dispensar ${classPresentation[character.classId].name}?`"
         description="Esta ação não pode ser desfeita."
       >
         <ul class="grid list-disc gap-1.5 pl-5">
-          <li>O nível e a experiência de {{ character.name }} não poderão ser recuperados.</li>
+          <li>O nível e a experiência de {{ classPresentation[character.classId].name }} não poderão ser recuperados.</li>
           <li>Os equipamentos voltam ao inventário da conta.</li>
           <li>Uma expedição, dungeon ou fabricação em andamento é encerrada antes, com as recompensas já obtidas.</li>
           <li>Uma coleta em andamento precisa ser encerrada antes: só depois do fim do ciclo atual é possível dispensar.</li>
@@ -134,7 +135,7 @@ async function dismiss(): Promise<void> {
         <template #footer>
           <button type="button" class="btn btn-secondary pixel-frame" @click="dismissOpen = false">Manter na equipe</button>
           <button type="button" class="btn btn-danger pixel-frame" :disabled="dismissing" @click="dismiss">
-            {{ dismissing ? "Dispensando…" : `Dispensar ${character.name}` }}
+            {{ dismissing ? "Dispensando…" : `Dispensar ${classPresentation[character.classId].name}` }}
           </button>
         </template>
       </AdaptiveDialog>

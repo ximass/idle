@@ -3,7 +3,7 @@ import { recyclingBatchLimit, recyclingRuleLimit, type EquipmentInstance, type R
 import { computed, onMounted, ref } from "vue";
 import { describeError } from "../api/client";
 import { rarityRank, ruleSummary } from "../capital";
-import { itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
+import { characterClassName, itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
 import AdaptiveDialog from "./AdaptiveDialog.vue";
 import EnhancementTag from "./EnhancementTag.vue";
 import PixelIcon from "./PixelIcon.vue";
@@ -47,7 +47,7 @@ async function loadRules(): Promise<void> {
 onMounted(loadRules);
 
 function ownerName(characterId: string): string {
-  return roster.find(characterId)?.name ?? "outro personagem";
+  return characterClassName(roster.find(characterId)) ?? "outro personagem";
 }
 
 const rows = computed(() => (inventory.inventory?.equipment ?? []).map((item: EquipmentInstance) => ({

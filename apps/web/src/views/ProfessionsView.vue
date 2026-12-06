@@ -40,7 +40,7 @@ const chosen = computed({
   get: () => selectedId.value ?? "",
   set: (id: string) => void router.replace({ query: { ...route.query, personagem: id } }),
 });
-const chooserOptions = computed(() => characters.value.map(({ id, name }) => ({ id, label: name })));
+const chooserOptions = computed(() => characters.value.map(({ id, classId }) => ({ id, label: classPresentation[classId].name })));
 
 const tab = computed<TabId>(() => tabs.find(({ id }) => id === route.query.aba)?.id ?? "coleta");
 function selectTab(next: TabId): void {
@@ -135,19 +135,19 @@ watch(
         <header class="mt-5 flex items-center gap-3">
           <ClassSigil :class-id="selected.classId" />
           <div class="min-w-0">
-            <h2 class="text-heading wrap-anywhere">{{ selected.name }}</h2>
-            <p class="text-sm text-ash">{{ classPresentation[selected.classId].name }}, nível {{ selected.level }}</p>
+            <h2 class="text-heading wrap-anywhere">{{ classPresentation[selected.classId].name }}</h2>
+            <p class="text-sm text-ash">Nível {{ selected.level }}</p>
             <p class="text-sm font-bold" :class="busy ? 'text-moss' : 'text-ash'">{{ statusText }}</p>
           </div>
         </header>
 
         <div v-if="busy && !busyWithProfession" class="notice mt-5">
           <p class="font-bold text-parchment">
-            {{ selected.name }} está {{ busyCategory === "dungeon" ? "na dungeon" : "em expedição" }}.
+            {{ classPresentation[selected.classId].name }} está {{ busyCategory === "dungeon" ? "na dungeon" : "em expedição" }}.
           </p>
           <p class="mt-1 text-sm">Encerre a atividade atual para coletar ou fabricar: cada personagem tem uma atividade produtiva por vez.</p>
           <RouterLink :to="{ name: 'expedition', params: { id: selected.id } }" class="mt-2 inline-flex min-h-11 items-center font-bold text-gold underline underline-offset-4 hover:text-gold-bright">
-            Ver a atividade de {{ selected.name }}
+            Ver a atividade de {{ classPresentation[selected.classId].name }}
           </RouterLink>
         </div>
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { type ClassId, characterName, characterSlots } from "@medieval-rpg/contracts";
-import { computed, ref, useId, watch } from "vue";
+import { type ClassId, characterSlots } from "@medieval-rpg/contracts";
+import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
@@ -13,37 +13,29 @@ const ui = useUiStore();
 const roster = useRosterStore();
 const router = useRouter();
 
-const name = ref("");
 const classId = ref<ClassId | null>(null);
-const nameTouched = ref(false);
 const pending = ref(false);
 const failure = ref<string | null>(null);
-const nameId = useId();
-const nameHelpId = useId();
 
 const takenClasses = computed(() => new Set((roster.characters ?? []).map((entry) => entry.classId)));
 const slot = computed(() => {
   if (ui.recruitSlot !== null && !roster.bySlot.has(ui.recruitSlot)) return ui.recruitSlot;
   return characterSlots.find((candidate) => !roster.bySlot.has(candidate)) ?? null;
 });
-const nameValid = computed(() => characterName.safeParse(name.value).success);
-const canSubmit = computed(() => nameValid.value && classId.value !== null && slot.value !== null && !pending.value);
+const canSubmit = computed(() => classId.value !== null && !takenClasses.value.has(classId.value) && slot.value !== null && !pending.value);
 
 watch(() => ui.recruitOpen, (open) => {
   if (!open) return;
-  name.value = "";
-  nameTouched.value = false;
   failure.value = null;
   classId.value = playableClasses.find((id) => !takenClasses.value.has(id)) ?? null;
 });
 
 async function submit(): Promise<void> {
-  nameTouched.value = true;
   if (!canSubmit.value || classId.value === null || slot.value === null) return;
   pending.value = true;
   failure.value = null;
   try {
-    const created = await roster.create({ name: name.value, classId: classId.value, slot: slot.value });
+    const created = await roster.create({ classId: classId.value, slot: slot.value });
     ui.recruitOpen = false;
     await router.push({ name: "character", params: { id: created.id } });
   } catch (error) {
@@ -61,24 +53,6 @@ async function submit(): Promise<void> {
     description="Uma vaga por classe na equipe."
   >
     <form id="recruit-form" class="grid gap-5" novalidate @submit.prevent="submit">
-      <div>
-        <label :for="nameId" class="mb-1.5 block font-bold">Nome</label>
-        <input
-          :id="nameId"
-          v-model="name"
-          class="field"
-          maxlength="32"
-          autocomplete="off"
-          autofocus
-          :aria-invalid="nameTouched && !nameValid"
-          :aria-describedby="nameHelpId"
-          @blur="nameTouched = true"
-        >
-        <p :id="nameHelpId" class="mt-1 text-sm" :class="nameTouched && !nameValid ? 'text-ember' : 'text-ash'">
-          {{ nameTouched && !nameValid ? "Informe um nome de 1 a 32 caracteres." : "Até 32 caracteres." }}
-        </p>
-      </div>
-
       <fieldset>
         <legend class="mb-1.5 font-bold">Classe</legend>
         <div class="grid grid-cols-2 gap-2">
@@ -113,7 +87,7 @@ async function submit(): Promise<void> {
 
     <template #footer>
       <button type="button" class="btn btn-secondary pixel-frame" @click="ui.recruitOpen = false">Cancelar</button>
-      <button type="submit" form="recruit-form" class="btn btn-primary pixel-frame" :disabled="pending || slot === null">
+      <button type="submit" form="recruit-form" class="btn btn-primary pixel-frame" :disabled="!canSubmit">
         {{ pending ? "Recrutando…" : "Recrutar" }}
       </button>
     </template>

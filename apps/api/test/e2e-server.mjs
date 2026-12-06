@@ -3,11 +3,11 @@
  * um relógio com deslocamento controlado por `POST /test/clock`. Nunca é carregado por `src/main.ts`.
  */
 import {
-  classGearContent, classGearDungeonRules, classGearRules, expeditionActivityRules, fangDenClassGear, greenFields, verticalSliceContent,
-  verticalSliceRules,
+  classGearContent, classGearDungeonRules, classGearRules, continuousExpeditionRules, expeditionActivityRules,
+  fangDenClassGear, greenFields, greenFieldsGear, verticalSliceContent, verticalSliceRules,
 } from "@medieval-rpg/game-content";
 import {
-  createPartyRunner, createPveRunner, eldoriaOutskirtsRunner, greenFieldsExpeditionRunner, greenFieldsGearRunner, greenFieldsMvpAlphaRunner, greenFieldsMvpCombatRunner, greenFieldsPartyRunner, greenFieldsRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsSoloRunner,
+  continuousExpeditionRunners, createPartyRunner, createPveRunner, eldoriaOutskirtsRunner, greenFieldsExpeditionRunner, greenFieldsGearRunner, greenFieldsMvpAlphaRunner, greenFieldsMvpCombatRunner, greenFieldsPartyRunner, greenFieldsRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsSoloRunner,
   greenFieldsClassGearRunner, hollowOakClearingRunner, mistHollowRunner, whisperingThicketRunner,
 } from "../dist/activities/pve-runner.js";
 import {
@@ -40,6 +40,24 @@ const bootsRunner = createPveRunner({
   },
 });
 
+// Encontro curto e seguro para testar a edição da build durante uma expedição ativa.
+const [skillEncounter] = greenFieldsGear.encounters;
+const skillEnemy = classGearContent.monsters.find(({ id }) => id === skillEncounter.monsterId);
+const skillsRunner = createPveRunner({
+  rules: continuousExpeditionRules,
+  location: { ...greenFieldsGear, id: "test-skills-fields", encounters: [skillEncounter] },
+  combatRules: { ...classGearRules, hit: { baseChanceBps: 10_000, minChanceBps: 10_000, maxChanceBps: 10_000 } },
+  content: {
+    ...classGearContent,
+    monsters: classGearContent.monsters.map((monster) => monster !== skillEnemy ? monster : {
+      ...monster, secondaryStats: { ...monster.secondaryStats, maxHp: 1 },
+    }),
+    weapons: classGearContent.weapons.map((weapon) => weapon.id !== skillEnemy.build.weaponId ? weapon : {
+      ...weapon, baseAttackIntervalMs: 10_000,
+    }),
+  },
+});
+
 // Dungeon de teste: aceita recrutas de nível 1 com monstros enfraquecidos. Registrada por último, atende `fang-den`.
 const dungeonMonsters = new Set(["den-wolf", "bristleback-boar", "ancient-tusk"]);
 const testDungeonRunner = createPartyRunner({
@@ -56,7 +74,7 @@ const testDungeonRunner = createPartyRunner({
 });
 
 const app = await createApp(databaseUrl, {
-  runners: [greenFieldsRunner, greenFieldsExpeditionRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsMvpCombatRunner, greenFieldsMvpAlphaRunner, greenFieldsPartyRunner, greenFieldsGearRunner, greenFieldsSoloRunner, greenFieldsClassGearRunner, bootsRunner, testDungeonRunner, gatheringRunner, craftingRunner, classGearGatheringRunner, classGearCraftingRunner, npcGatheringRunner, npcCraftingRunner, regionTwoGatheringRunner, regionTwoCraftingRunner, eldoriaOutskirtsRunner, whisperingThicketRunner, mistHollowRunner, hollowOakClearingRunner],
+  runners: [greenFieldsRunner, greenFieldsExpeditionRunner, greenFieldsSkillExpeditionRunner, greenFieldsSoloReferenceRunner, greenFieldsMvpCombatRunner, greenFieldsMvpAlphaRunner, greenFieldsPartyRunner, greenFieldsGearRunner, greenFieldsSoloRunner, greenFieldsClassGearRunner, bootsRunner, skillsRunner, testDungeonRunner, gatheringRunner, craftingRunner, classGearGatheringRunner, classGearCraftingRunner, npcGatheringRunner, npcCraftingRunner, regionTwoGatheringRunner, regionTwoCraftingRunner, eldoriaOutskirtsRunner, whisperingThicketRunner, mistHollowRunner, hollowOakClearingRunner, ...continuousExpeditionRunners],
   now: () => Date.now() + offsetMs,
 });
 const fastify = app.getHttpAdapter().getInstance();

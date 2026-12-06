@@ -10,19 +10,18 @@ test("salva o trio da arena, treina e reproduz o combate usando a API real", asy
   await page.getByRole("button", { name: "Criar conta" }).last().click();
   await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
 
-  for (const [className, name] of [["Guerreiro", "Bruna Escudo"], ["Mago", "Ari da Torre"], ["Clérigo", "Frei Tomé"]] as const) {
+  for (const className of ["Guerreiro", "Mago", "Clérigo"] as const) {
     await page.goto("/equipe");
     await page.getByRole("button", { name: /Recrutar personagem/ }).first().click();
     const recruit = page.getByRole("dialog", { name: "Recrutar personagem" });
-    await recruit.getByLabel("Nome").fill(name);
     await recruit.getByText(className, { exact: true }).click();
     await recruit.getByRole("button", { name: "Recrutar", exact: true }).click();
-    await expect(page.getByRole("heading", { name })).toBeVisible();
+    await expect(page.getByRole("heading", { name: className })).toBeVisible();
   }
 
   await page.goto("/arena");
   const formation = page.getByRole("group", { name: "Posições do trio da arena" });
-  await formation.getByLabel("Linha frontal").selectOption({ label: "Bruna Escudo (Guerreiro, nível 1)" });
+  await formation.getByLabel("Linha frontal").selectOption({ label: "Guerreiro, nível 1" });
   await page.getByRole("button", { name: "Salvar formação" }).click();
   await expect(page.getByText("Formação salva.")).toBeVisible();
 
@@ -38,10 +37,11 @@ test("salva o trio da arena, treina e reproduz o combate usando a API real", asy
   await page.getByLabel("Modo simplificado").check();
   const fighters = page.getByRole("region", { name: /Vitória|Derrota|Empate/ }).getByRole("list");
   await expect(fighters.getByRole("listitem")).toHaveCount(6);
-  await expect(fighters.getByRole("listitem").first()).toContainText("Bruna Escudo");
+  await expect(fighters.getByRole("listitem").first()).toContainText("Guerreiro");
   await expect(fighters.getByRole("listitem").last()).toContainText("de referência");
 
   // O treino não muda nível, experiência nem ouro.
   await page.goto("/equipe");
-  await expect(page.getByText("Guerreiro, nível 1").first()).toBeVisible();
+  const warrior = page.getByRole("main").getByRole("link", { name: /^Guerreiro/ });
+  await expect(warrior.getByText("Nível 1", { exact: true })).toBeVisible();
 });

@@ -59,11 +59,28 @@ type CharacterTrio = readonly [CharacterSnapshot, CharacterSnapshot, CharacterSn
 interface PveInputBase extends SimulationInputBase {
   readonly enemies: readonly [MonsterSnapshot, ...MonsterSnapshot[]];
   readonly consumables: readonly ReservedConsumable[];
+  readonly autoPotion?: AutoPotion;
+}
+
+export interface AutoPotion {
+  readonly itemId: ConsumableId;
+  readonly thresholdBps: number;
+  readonly healBps: number;
+}
+
+/** Estado que complementa os recursos no limite entre dois encontros solo. */
+export interface SoloEncounterContinuity {
+  readonly manaResidue: string;
+  readonly nextActionMs: Milliseconds | null;
+  readonly actionsMs: readonly Milliseconds[];
+  readonly triggersMs: readonly Milliseconds[];
 }
 
 export interface PveSoloInput extends PveInputBase {
   readonly mode: "pve-solo";
   readonly players: readonly [CharacterSnapshot];
+  /** `null` habilita a continuidade no primeiro encontro, sem estado herdado. */
+  readonly continuity?: SoloEncounterContinuity | null;
 }
 
 export interface PveTrioInput extends PveInputBase {
@@ -175,6 +192,13 @@ export type CombatTraceEvent =
       readonly durationMs?: Milliseconds;
     }
   | {
+      readonly kind: "potion";
+      readonly atMs: Milliseconds;
+      readonly targetId: CombatantId;
+      readonly itemId: ConsumableId;
+      readonly effectiveHealing: number;
+    }
+  | {
       readonly kind: "knockout";
       readonly atMs: Milliseconds;
       readonly combatantId: CombatantId;
@@ -187,6 +211,8 @@ export type SimulationResult =
       readonly outcome: CombatOutcome;
       readonly durationMs: Milliseconds;
       readonly finalResources: readonly (CombatResources & { readonly combatantId: CombatantId })[];
+      readonly continuity?: SoloEncounterContinuity;
+      readonly potionsUsed?: string;
       readonly metrics: {
         readonly processedEvents: number;
         readonly combatants: readonly CombatantMetrics[];

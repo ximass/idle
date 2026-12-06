@@ -214,8 +214,7 @@ onUnmounted(() => {
           <li v-for="character in roster.characters" :key="character.id" class="flex items-center gap-2.5 py-2.5">
             <ClassSigil :class-id="character.classId" size="xs" />
             <div class="min-w-0">
-              <p class="truncate font-bold text-bone" :title="character.name">{{ character.name }}</p>
-              <p class="text-sm text-ash">{{ classPresentation[character.classId].name }}, nível {{ character.level }}</p>
+              <p class="truncate font-bold text-bone">{{ classPresentation[character.classId].name }}, nível {{ character.level }}</p>
             </div>
           </li>
         </ul>

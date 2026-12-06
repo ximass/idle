@@ -13,14 +13,13 @@ async function register(page: Page, prefix: string): Promise<string> {
   return username;
 }
 
-async function recruit(page: Page, className: string, name: string): Promise<void> {
+async function recruit(page: Page, className: string): Promise<void> {
   await page.goto("/equipe");
   await page.getByRole("button", { name: /Recrutar personagem/ }).first().click();
   const dialog = page.getByRole("dialog", { name: "Recrutar personagem" });
-  await dialog.getByLabel("Nome").fill(name);
   await dialog.getByText(className, { exact: true }).click();
   await dialog.getByRole("button", { name: "Recrutar", exact: true }).click();
-  await expect(page.getByRole("heading", { name })).toBeVisible();
+  await expect(page.getByRole("heading", { name: className })).toBeVisible();
 }
 
 /**
@@ -29,13 +28,13 @@ async function recruit(page: Page, className: string, name: string): Promise<voi
  */
 test("anuncia, outra conta compra e o vendedor vê a venda", async ({ page, browser, baseURL, viewport, isMobile, hasTouch }) => {
   const seller = await register(page, "v");
-  await recruit(page, "Guerreiro", "Bruna Ferro");
+  await recruit(page, "Guerreiro");
 
   // O vendedor desequipa a espada e a anuncia pelo diálogo do item.
   await page.goto("/inventario");
-  await page.getByRole("button", { name: /Espada de treino.*Com Bruna Ferro/ }).click();
+  await page.getByRole("button", { name: /Espada de treino.*Com Guerreiro/ }).click();
   const item = page.getByRole("dialog", { name: "Espada de treino" });
-  await item.getByRole("button", { name: "Remover de Bruna Ferro" }).click();
+  await item.getByRole("button", { name: "Remover de Guerreiro" }).click();
   await expect(item.getByRole("heading", { name: "Equipar em" })).toBeVisible();
   await item.getByRole("button", { name: "Anunciar no Mercado" }).click();
   const listing = page.getByRole("dialog", { name: "Anunciar: Espada de treino" });
@@ -57,12 +56,12 @@ test("anuncia, outra conta compra e o vendedor vê a venda", async ({ page, brow
   try {
     const other = await context.newPage();
     const buyer = await register(other, "c");
-    await recruit(other, "Guerreiro", "Caio Escudo");
-    await recruit(other, "Arqueiro", "Dara Arco");
+    await recruit(other, "Guerreiro");
+    await recruit(other, "Arqueiro");
     await other.goto("/inventario");
-    await other.getByRole("button", { name: /Arco de treino.*Com Dara Arco/ }).click();
+    await other.getByRole("button", { name: /Arco de treino.*Com Arqueiro/ }).click();
     const bow = other.getByRole("dialog", { name: "Arco de treino" });
-    await bow.getByRole("button", { name: "Remover de Dara Arco" }).click();
+    await bow.getByRole("button", { name: "Remover de Arqueiro" }).click();
     await expect(bow.getByRole("heading", { name: "Equipar em" })).toBeVisible();
     await other.keyboard.press("Escape");
 

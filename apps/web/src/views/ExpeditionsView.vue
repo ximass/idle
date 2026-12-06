@@ -10,7 +10,7 @@ import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import ClassSigil from "../components/ClassSigil.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import WorldMap from "../components/WorldMap.vue";
-import { isDungeon } from "../content/labels";
+import { characterClassName, classPresentation, isDungeon } from "../content/labels";
 import LocationDialog from "../dialogs/LocationDialog.vue";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
@@ -130,7 +130,7 @@ function openPlace(id: string | null): void {
           <li v-for="{ character, activity, active } in expeditions" :key="character.id" class="expedition-entry">
             <ClassSigil :class-id="character.classId" size="xs" />
             <div class="min-w-0">
-              <h3 class="text-heading wrap-anywhere">{{ character.name }}</h3>
+              <h3 class="text-heading wrap-anywhere">{{ classPresentation[character.classId].name }}</h3>
               <p class="status text-sm" :class="active ? 'text-moss' : 'text-ash'">
                 <template v-if="active && activity">
                   <span>{{ runningLabel(activity) }}</span>
@@ -148,7 +148,7 @@ function openPlace(id: string | null): void {
                 type="button"
                 class="expedition-action btn btn-primary pixel-frame"
                 aria-haspopup="dialog"
-                :aria-label="`${activity && !isProfessionActivity(activity) ? 'Reiniciar' : 'Iniciar'} atividade de ${character.name}`"
+                :aria-label="`${activity && !isProfessionActivity(activity) ? 'Reiniciar' : 'Iniciar'} atividade de ${classPresentation[character.classId].name}`"
                 @click="openStart(character.id)"
               >
                 {{ activity?.party ? "Iniciar solo" : activity && !isProfessionActivity(activity) ? "Reiniciar atividade" : "Iniciar atividade" }}
@@ -159,7 +159,7 @@ function openPlace(id: string | null): void {
                 :to="activityRoute(activity, character.id)"
                 class="expedition-action"
                 :class="active ? 'btn btn-secondary pixel-frame' : 'inline-flex min-h-11 items-center justify-center font-bold text-gold underline underline-offset-4 hover:text-gold-bright'"
-                :aria-label="`Ver ${activityNoun(activity)} de ${character.name}`"
+                :aria-label="`Ver ${activityNoun(activity)} de ${classPresentation[character.classId].name}`"
               >
                 {{ `Ver ${activityNoun(activity)}` }}
               </RouterLink>
@@ -183,7 +183,7 @@ function openPlace(id: string | null): void {
     <AdaptiveDialog
       v-model:open="startOpen"
       :title="`${restart ? 'Reiniciar' : 'Iniciar'} atividade`"
-      :description="selected?.name ?? ''"
+      :description="characterClassName(selected) ?? ''"
     >
       <ActivityStartForm
         v-if="startOpen && selected"

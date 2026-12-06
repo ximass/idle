@@ -28,9 +28,9 @@ test("tutorial: progresso derivado da conta, próximo passo e ocultação", asyn
   await expect(guide.getByRole("listitem").filter({ hasText: "Envie-o a uma expedição (concluído)" })).toBeVisible();
   const current = guide.locator('[aria-current="step"]');
   await expect(current).toContainText("Distribua pontos de atributo");
-  await expect(current).toContainText("Aldric Pedraferro tem pontos livres");
+  await expect(current).toContainText("Guerreiro tem pontos livres");
   const team = page.getByRole("region", { name: "Sua equipe agora" });
-  await expect(team.getByRole("link", { name: /Lyra, Mago nível 3/ })).toContainText("Campos Verdes");
+  await expect(team.getByRole("link", { name: /Mago, nível 3/ })).toContainText("Campos Verdes");
   await expectNoHorizontalOverflow(page);
   await capture(page, "51-tutorial-progresso");
 

@@ -58,7 +58,7 @@ export function capitalFixture(getApp: () => App | undefined, pool: Pool) {
 
   async function newCharacter(owner: Owner, classId = "warrior", slot = 1) {
     const result = await api().inject({ method: "POST", url: "/characters", headers: owner.headers,
-      payload: { classId, slot, name: `Capital${slot}` } });
+      payload: { classId, slot } });
     expect(result.statusCode).toBe(201);
     return idSchema.parse(result.json()).id;
   }

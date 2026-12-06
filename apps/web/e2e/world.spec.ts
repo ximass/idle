@@ -36,12 +36,12 @@ test("mapa: localidades, encontros e envio de personagem", async ({ page }) => {
   await expect(dialog.getByText("Elite", { exact: true })).toHaveCount(0);
   await expect(dialog.getByTestId("combat-limit")).toHaveCount(0);
   await expect(dialog.getByRole("row", { name: /Botas de treino.*0,5%/ })).toBeVisible();
-  await expect(dialog.getByText("Lyra", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Mago", { exact: true })).toBeVisible();
   await expect(dialog.getByText(/Em expedição: Campos Verdes/)).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Enviar Lyra" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Enviar Mago" })).toHaveCount(0);
   await capture(page, "41-localidade");
 
-  await dialog.getByRole("button", { name: "Enviar Aldric Pedraferro" }).click();
+  await dialog.getByRole("button", { name: "Enviar Guerreiro" }).click();
   await expect(dialog.getByRole("radio", { name: /Campos Verdes/ })).toBeChecked();
   // No início da atividade, cada localidade mostra as categorias dos encontros e o limite do chefe.
   const clearingOption = dialog.getByRole("radio", { name: /Clareira do Carvalho Oco/ });
@@ -53,7 +53,7 @@ test("mapa: localidades, encontros e envio de personagem", async ({ page }) => {
   await capture(page, "42-localidade-envio");
   await dialog.getByRole("button", { name: "Iniciar atividade" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("link", { name: "Ver expedição de Aldric Pedraferro" })).toBeFocused();
+  await expect(page.getByRole("link", { name: "Ver expedição de Guerreiro" })).toBeFocused();
   await expect(map.getByRole("button", { name: /^Campos Verdes: .*2 em atividade/ })).toBeVisible();
 
   await den.click();
@@ -76,7 +76,7 @@ test("mapa: troca a formação por teclado no painel da dungeon", async ({ page 
   const [warrior] = state.characters;
   if (warrior === undefined) throw new Error("Guerreiro ausente na fixture.");
   state.characters = [...state.characters, { ...warrior, id: "019ac9f0-0000-7000-8000-000000000013",
-    name: "Irmã Ione", classId: "cleric", slot: 3 }];
+    classId: "cleric", slot: 3 }];
   await mockApi(page, state);
   await page.goto("/expedicoes");
   await page.getByRole("button", { name: /^Covil das Presas/ }).click();
@@ -87,14 +87,14 @@ test("mapa: troca a formação por teclado no painel da dungeon", async ({ page 
   await front.press("Space");
   await expect(front).toHaveAttribute("aria-pressed", "true");
   await rear.press("Enter");
-  await expect(front).toHaveAccessibleName("Mover Irmã Ione, Linha frontal");
-  await expect(rear).toHaveAccessibleName("Mover Aldric Pedraferro, Retaguarda");
+  await expect(front).toHaveAccessibleName("Mover Clérigo, Linha frontal");
+  await expect(rear).toHaveAccessibleName("Mover Guerreiro, Retaguarda");
   await expect(dungeon.getByLabel("Reservar Poção de vida menor")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await expectNoHorizontalOverflow(page);
   await dungeon.getByRole("button", { name: "Fechar" }).click();
   await page.getByRole("button", { name: /^Covil das Presas/ }).click();
-  await expect(front).toHaveAccessibleName("Mover Aldric Pedraferro, Linha frontal");
+  await expect(front).toHaveAccessibleName("Mover Guerreiro, Linha frontal");
 });
 
 test("mapa: Bosque de Eldoria tem quatro marcadores legíveis e diálogos próprios", async ({ page }) => {

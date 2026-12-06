@@ -55,7 +55,7 @@ As requisições com corpo usam JSON. Envie o `accessToken` retornado pelo login
 | `POST /auth/login` | `email`, `password` | `200` com `accessToken`, `tokenType` e `expiresAt` |
 | `GET /auth/me` | Bearer | `200` com a conta da sessão |
 | `POST /auth/logout` | Bearer | `204` |
-| `POST /characters` | Bearer, `name`, `classId`, `slot` | `201` com personagem e builds |
+| `POST /characters` | Bearer, `classId`, `slot` | `201` com personagem e builds |
 | `GET /characters` | Bearer | `200` com os personagens ativos da conta, em ordem de slot |
 | `GET /characters/:id` | Bearer | `200` com personagem e builds |
 | `PUT /characters/:id/attributes` | Bearer e totais de `strength`, `intelligence`, `vitality`, `agility` e `spirit` | `200` com a distribuição e os atributos atualizados |
@@ -64,7 +64,7 @@ As requisições com corpo usam JSON. Envie o `accessToken` retornado pelo login
 | `PUT /characters/:id/builds/:mode` | Bearer, `revision`, `actions` e `passives` | `200` com a configuração atualizada do modo `pve` ou `pvp` |
 | `DELETE /characters/:id` | Bearer | `204` e liberação de slot e classe |
 
-A Alpha aceita `warrior`, `archer`, `mage`, `rogue`, `cleric` e `paladin` nos slots 1 a 3, com uma vaga por classe na equipe. O personagem começa no nível 1 com XP `"0"` e duas configurações de combate, uma PvE e uma PvP. A API envia XP como string decimal e calcula os atributos pelo Game Engine usando o conteúdo experimental versionado. A rota de atributos recebe o total investido em cada atributo e preserva os pontos já aplicados.
+A Alpha aceita `warrior`, `archer`, `mage`, `rogue`, `cleric` e `paladin` nos slots 1 a 3, com uma vaga por classe na equipe. A interface identifica os personagens pela classe. O personagem começa no nível 1 com XP `"0"` e duas configurações de combate, uma PvE e uma PvP. A API envia XP como string decimal e calcula os atributos pelo Game Engine usando o conteúdo experimental versionado. A rota de atributos recebe o total investido em cada atributo e preserva os pontos já aplicados.
 
 Na aba **Habilidades**, o jogador consulta o catálogo ativo da classe, aprende e aprimora habilidades e ajusta as duas configurações de combate. A Alpha concede um ponto de habilidade inicial e mais um por nível ganho. A migração `0006_character_skills` habilita a persistência de ranks e configurações.
 

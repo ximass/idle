@@ -120,7 +120,7 @@ const steps = computed<StepView[]>(() => {
     {
       id: "attributes", icon: "plus", title: "Distribua pontos de atributo",
       description: holder && holder.attributes.availablePoints > 0
-        ? `${holder.name} tem pontos livres. Cada nível concede cinco pontos automáticos e dois livres.`
+        ? `${classPresentation[holder.classId].name} tem pontos livres. Cada nível concede cinco pontos automáticos e dois livres.`
         : "Cada nível concede dois pontos livres. Volte aqui quando um personagem subir de nível.",
       action: holder && holder.attributes.availablePoints > 0 ? { label: "Distribuir pontos", to: characterTab("atributos") ?? { name: "team" } } : null,
     },
@@ -241,10 +241,10 @@ const idleCount = computed(() => characters.value.filter(({ id }) => !activities
         <ul v-else class="mt-3 divide-y divide-iron border-y border-iron">
           <li v-for="character in characters" :key="character.id">
             <RouterLink :to="activityRoute(activities.byCharacter.get(character.id), character.id)" class="team-row"
-              :aria-label="`${character.name}, ${classPresentation[character.classId].name} nível ${character.level}`">
+              :aria-label="`${classPresentation[character.classId].name}, nível ${character.level}`">
               <ClassSigil :class-id="character.classId" size="xs" />
               <div class="min-w-0 flex-1">
-                <p class="truncate font-bold text-parchment">{{ character.name }}</p>
+                <p class="truncate font-bold text-parchment">{{ classPresentation[character.classId].name }}</p>
                 <ActivityStatus :character-id="character.id" />
               </div>
               <PixelIcon name="back" class="rotate-180 text-ash" />

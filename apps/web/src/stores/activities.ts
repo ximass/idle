@@ -137,9 +137,10 @@ export const useActivitiesStore = defineStore("activities", () => {
 
   async function start(
     characterId: string, locationId: string, reserved: readonly ReservedItem[], idempotencyKey: string,
+    potionThresholdPercent?: number,
   ): Promise<Activity> {
     const started = await request("/activities", activitySchema, {
-      method: "POST", body: { characterId, locationId, reserved }, token: session.token, idempotencyKey,
+      method: "POST", body: { characterId, locationId, reserved, potionThresholdPercent }, token: session.token, idempotencyKey,
     });
     remember(started, true);
     await useInventoryStore().load();
@@ -148,9 +149,10 @@ export const useActivitiesStore = defineStore("activities", () => {
 
   async function startTrio(
     formation: TrioFormation, locationId: string, reserved: readonly ReservedItem[], idempotencyKey: string,
+    potionThresholdPercent?: number,
   ): Promise<Activity> {
     const started = await request("/activities/trio", activitySchema, {
-      method: "POST", body: { formation, locationId, reserved }, token: session.token, idempotencyKey,
+      method: "POST", body: { formation, locationId, reserved, potionThresholdPercent }, token: session.token, idempotencyKey,
     });
     remember(started, true);
     // A sincronização da conta pode atualizar o inventário se esta consulta falhar.

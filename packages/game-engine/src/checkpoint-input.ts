@@ -1,8 +1,11 @@
 import {
   type CharacterSnapshot,
+  type AutoPotion,
+  BPS_SCALE,
   classIds,
   type CombatAdvanceInput,
   type CombatantSnapshot,
+  type SoloEncounterContinuity,
   type CombatCheckpointInput,
   type EquippedAction,
   type MonsterSnapshot,
@@ -44,6 +47,25 @@ export function readDecimal(value: unknown, field: string): string {
     "esperada string decimal canônica não negativa",
   );
   return value;
+}
+
+export function readAutoPotion(value: unknown): AutoPotion {
+  const potion = readRecord(value, "autoPotion");
+  return {
+    itemId: readIdentifier(potion.itemId, "autoPotion.itemId"),
+    thresholdBps: integer(potion.thresholdBps, "autoPotion.thresholdBps", 1, BPS_SCALE),
+    healBps: integer(potion.healBps, "autoPotion.healBps", 1, BPS_SCALE),
+  };
+}
+
+export function readSoloEncounterContinuity(value: unknown): SoloEncounterContinuity {
+  const continuity = readRecord(value, "continuity");
+  return {
+    manaResidue: readDecimal(continuity.manaResidue, "continuity.manaResidue"),
+    nextActionMs: continuity.nextActionMs === null ? null : integer(continuity.nextActionMs, "continuity.nextActionMs"),
+    actionsMs: Array.from(readList(continuity.actionsMs, "continuity.actionsMs"), (ms) => integer(ms, "continuity.actionsMs")),
+    triggersMs: Array.from(readList(continuity.triggersMs, "continuity.triggersMs"), (ms) => integer(ms, "continuity.triggersMs")),
+  };
 }
 
 function readVersions(value: unknown): VersionRef {
@@ -169,7 +191,7 @@ export function readCheckpointInput(value: unknown): CombatCheckpointInput {
     maxDurationMs: integer(input.maxDurationMs, "initialInput.maxDurationMs", 1),
   };
   if (mode === "diagnostic-duel" || mode === "pvp-trio") {
-    requireValue(!("consumables" in input), "initialInput.consumables", "fora do modo PvE");
+    requireValue(!("consumables" in input || "autoPotion" in input), "initialInput.consumables", "fora do modo PvE");
     if (mode === "diagnostic-duel") {
       return {
         ...base,
@@ -200,13 +222,14 @@ export function readCheckpointInput(value: unknown): CombatCheckpointInput {
       quantity: readDecimal(quantity, "consumable.quantity"),
     };
   });
-  if (mode === "pve-trio") {
-    return { ...base, mode, players: readTrio(input.players, "players"), enemies, consumables };
-  }
+  const policy = input.autoPotion === undefined ? {} : { autoPotion: readAutoPotion(input.autoPotion) };
+  if (mode === "pve-trio") return { ...base, mode, players: readTrio(input.players, "players"), enemies, consumables, ...policy };
   const players = readCharacters(input.players, "players");
   const [player] = players;
   requireValue(players.length === 1 && player !== undefined, "players", "esperado um personagem");
-  return { ...base, mode, players: [player], enemies, consumables };
+  return { ...base, mode, players: [player], enemies, consumables, ...policy,
+    ...(input.continuity === undefined ? {} : { continuity: input.continuity === null ? null : readSoloEncounterContinuity(input.continuity) }),
+  };
 }
 
 export function captureCheckpointInput(input: CombatAdvanceInput): CombatCheckpointInput {

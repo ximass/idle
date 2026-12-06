@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { itemPresentation } from "../content/labels";
+import { characterClassName, itemPresentation } from "../content/labels";
 import MarketListingDialog, { type ListingTarget } from "../dialogs/MarketListingDialog.vue";
 import { formatDecimal } from "../format";
 import { asMarketEquipment } from "../market";
@@ -44,7 +44,7 @@ const stacks = computed(() => (inventory.inventory?.stacks ?? []).flatMap((stack
 }).toSorted((a, b) => a.name.localeCompare(b.name, "pt-BR")));
 
 const equipment = computed(() => (filter.value === "all" || filter.value === "equipment" ? inventory.inventory?.equipment ?? [] : [])
-  .map((item) => ({ item, holder: item.equipped === null ? null : roster.find(item.equipped.characterId)?.name ?? "outro personagem" }))
+  .map((item) => ({ item, holder: item.equipped === null ? null : characterClassName(roster.find(item.equipped.characterId)) ?? "outro personagem" }))
   // O mais recente primeiro (UUID v7); livres antes dos equipados.
   .toSorted((a, b) => Number(a.holder !== null) - Number(b.holder !== null) || b.item.id.localeCompare(a.item.id)));
 

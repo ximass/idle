@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
 import {
-  type ActivityKind, combatPosition, equipmentAppearance, offlineActivityLimitMs, type ReplayCombatant, type TrioFormation,
+  type ActivityKind, combatPosition, equipmentAppearance, offlineActivityLimitMs, potionThresholdPercent, type ReplayCombatant, type TrioFormation,
 } from "@medieval-rpg/contracts";
 import { rankSkillLoadout } from "@medieval-rpg/game-engine";
-import type { PveActivityCharacter, PvePartyCharacter } from "@medieval-rpg/game-types";
+import { BPS_SCALE, type PveActivityCharacter, type PvePartyCharacter } from "@medieval-rpg/game-types";
 import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 import { and, desc, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -62,9 +62,10 @@ const startFields = {
   operationKey: z.uuid().transform((value) => value.toLowerCase()),
   reserved: reservedStacks,
 };
-const locationStartInput = z.strictObject({ ...startFields, locationId: locationIdInput, characterId: characterIdInput });
+const locationFields = { ...startFields, locationId: locationIdInput, potionThresholdPercent: potionThresholdPercent.optional() };
+const locationStartInput = z.strictObject({ ...locationFields, characterId: characterIdInput });
 const trioStartInput = z.strictObject({
-  ...startFields, locationId: locationIdInput,
+  ...locationFields,
   formation: z.strictObject({ front: characterIdInput, middle: characterIdInput, rear: characterIdInput })
     .refine((formation) => new Set(Object.values(formation)).size === 3),
 });
@@ -201,6 +202,7 @@ export class ActivitiesService {
   listLocations() {
     return [...this.locations].map(([id, runner]) => ({
       id, mode: runner.mode ?? "solo", minimumLevel: runner.minimumLevel ?? 1, reservableItems: [...(runner.reservableItems ?? [])],
+      ...(runner.potionThresholdPercent === undefined ? {} : { potionThresholdPercent: runner.potionThresholdPercent }),
       ...(runner.dungeonStages === undefined ? {} : { dungeon: { stages: runner.dungeonStages } }),
       encounters: structuredClone(runner.encounters ?? []),
     }));
@@ -286,16 +288,16 @@ export class ActivitiesService {
     const { locationId, ...rest } = parsed.data;
     const runner = this.locations.get(locationId);
     if (runner === undefined || runner.mode === "trio") throw new NotFoundException("Localidade indisponível.");
-    return this.withResult(await this.startActivity(accountId, rest.characterId, runner.id, rest.operationKey, rest.reserved, locationId));
+    return this.withResult(await this.startActivity(accountId, rest.characterId, runner.id, rest.operationKey, rest.reserved, locationId, rest.potionThresholdPercent));
   }
 
   async startTrioAtLocation(accountId: string, input: z.input<typeof trioStartInput>) {
     const parsed = trioStartInput.safeParse(input);
     if (!parsed.success) throw new BadRequestException("Escolha três personagens diferentes, um em cada posição.");
-    const { locationId, formation, operationKey, reserved } = parsed.data;
+    const { locationId, formation, operationKey, reserved, potionThresholdPercent: threshold } = parsed.data;
     const runner = this.locations.get(locationId);
     if (runner?.mode !== "trio") throw new NotFoundException("Localidade em trio indisponível.");
-    return this.withResult(await this.startActivity(accountId, formation, runner.id, operationKey, reserved, locationId));
+    return this.withResult(await this.startActivity(accountId, formation, runner.id, operationKey, reserved, locationId, threshold));
   }
 
   async listActive(accountId: string) {
@@ -413,7 +415,7 @@ export class ActivitiesService {
 
   private startActivity(
     accountId: string, selection: string | TrioFormation, initialRunnerId: string, operationKey: string,
-    stacks: z.output<typeof reservedStacks>, locationId?: string,
+    stacks: z.output<typeof reservedStacks>, locationId?: string, threshold?: number,
   ) {
     const reserved = stacks.toSorted((a, b) => a.itemId.localeCompare(b.itemId, "en"));
     const characterId = typeof selection === "string" ? selection : selection.front;
@@ -434,6 +436,7 @@ export class ActivitiesService {
         payload: {
           ...(typeof selection === "string" ? { characterId } : { formation: selection }), runnerId,
           reserved: reserved.map(({ itemId, quantity }) => [itemId, quantity.toString()]),
+          ...(threshold === undefined ? {} : { potionThresholdPercent: threshold }),
         },
       });
       if (operation.repeated) {
@@ -451,6 +454,9 @@ export class ActivitiesService {
       const allowed = runner.reservableItems;
       if (allowed !== undefined && reserved.some(({ itemId }) => !allowed.includes(itemId))) {
         throw new BadRequestException("Item não pode ser reservado nesta atividade.");
+      }
+      if (threshold !== undefined && runner.potionThresholdPercent === undefined) {
+        throw new BadRequestException("A localidade não aceita limiar de poção.");
       }
 
       const participants = [];
@@ -471,12 +477,13 @@ export class ActivitiesService {
       const [front, middle, rear] = participants;
       if (front === undefined) throw simulationFailure();
       const seed = randomBytes(32).toString("hex");
+      const start = { seed, reserved, ...(threshold === undefined ? {} : { potionThresholdBps: threshold * (BPS_SCALE / 100) }) };
       let checkpoint: ReturnType<typeof startRunner>;
       if (runner.mode === "trio") {
         if (middle === undefined || rear === undefined) throw simulationFailure();
-        checkpoint = startRunner(() => runner.start({ seed, reserved, party: [front.profile, middle.profile, rear.profile] }));
+        checkpoint = startRunner(() => runner.start({ ...start, party: [front.profile, middle.profile, rear.profile] }));
       } else {
-        checkpoint = startRunner(() => runner.start({ seed, reserved, character: front.profile }));
+        checkpoint = startRunner(() => runner.start({ ...start, character: front.profile }));
       }
       const startedAt = new Date(this.now());
       const continuous = runner.continuous ?? false;

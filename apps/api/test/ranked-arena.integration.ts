@@ -59,7 +59,7 @@ async function newTeam(elo = rating, level = 1) {
   const formation = { front: "", middle: "", rear: "" };
   for (const [index, position] of positions.entries()) {
     const result = await app.inject({ method: "POST", url: "/characters", headers: owner.headers,
-      payload: { classId: classes[position], slot: index + 1, name: `Arena ${index + 1}` } });
+      payload: { classId: classes[position], slot: index + 1 } });
     expect(result.statusCode).toBe(201);
     formation[position] = idSchema.parse(result.json()).id;
     if (level > 1) await setLevel(formation[position], level);

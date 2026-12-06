@@ -610,7 +610,7 @@ test("inventário: ação Anunciar no diálogo do item abre o anúncio", async (
   await page.goto("/inventario");
 
   // Equipado: desabilitado, com a dica.
-  await page.getByRole("button", { name: /Espada de treino.*Com Aldric/ }).click();
+  await page.getByRole("button", { name: /Espada de treino.*Com Guerreiro/ }).click();
   const equipped = page.getByRole("dialog", { name: "Espada de treino" });
   await expectAdaptiveDialog(page, equipped);
   await expect(equipped.getByTestId("item-announce-hint")).toHaveText("Desequipe antes de anunciar.");

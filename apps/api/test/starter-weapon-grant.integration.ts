@@ -29,7 +29,7 @@ afterAll(async () => {
 });
 
 function create(owner: Owner, classId: string, slot: number) {
-  return f.post(owner, "/characters", { classId, slot, name: `Starter${slot}` }, null);
+  return f.post(owner, "/characters", { classId, slot }, null);
 }
 
 async function created(owner: Owner, classId: string, slot: number) {

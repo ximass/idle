@@ -57,7 +57,7 @@ const classesBySlot = ["warrior", "mage", "cleric"] as const;
 
 async function newCharacter(owner: Owner, slot = 1) {
   const result = await api().inject({ method: "POST", url: "/characters", headers: owner.headers,
-    payload: { classId: classesBySlot[slot - 1], slot, name: `Oficio${slot}` } });
+    payload: { classId: classesBySlot[slot - 1], slot } });
   expect(result.statusCode).toBe(201);
   return idSchema.parse(result.json()).id;
 }

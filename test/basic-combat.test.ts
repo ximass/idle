@@ -4,7 +4,7 @@ import {
   experimentalPveSolo,
   experimentalRules,
 } from "../packages/game-content/src/index.js";
-import { simulate, simulateDiagnosticDuel } from "../packages/game-engine/src/index.js";
+import { advanceCombat, resumeCombat, simulate, simulateDiagnosticDuel } from "../packages/game-engine/src/index.js";
 import type {
   CharacterSnapshot,
   CombatPosition,
@@ -96,6 +96,71 @@ function completed(result: SimulationResult) {
   if (result.status === "technical-failure") throw new Error(result.message);
   return result;
 }
+
+describe("poções automáticas", () => {
+  const itemId = "minor-health-potion";
+  const autoPotion = { itemId, thresholdBps: 5_000, healBps: 4_000 };
+
+  test("cura no golpe que atinge o limiar, antes do próximo golpe simultâneo", () => {
+    const players = trio("hero");
+    const enemy = (id: string, position: CombatPosition) => {
+      const snapshot = monster(id, position, 1_000);
+      return { ...snapshot, secondaryStats: { ...snapshot.secondaryStats, physicalAttack: 50 } };
+    };
+    const input: PveTrioInput = {
+      ...settings, maxDurationMs: 200, mode: "pve-trio", players,
+      enemies: [enemy("enemy-front", "front"), enemy("enemy-middle", "middle"), enemy("enemy-rear", "rear")],
+      consumables: [{ itemId, quantity: 2n }], autoPotion,
+    };
+    const result = completed(simulate(input, rules, content, { trace: true }));
+    const frontEvents = result.trace?.filter((event) => "targetId" in event && event.targetId === "hero-front");
+    expect(frontEvents).toMatchObject([
+      { kind: "basic-attack", atMs: 100, effectiveDamage: 50 },
+      { kind: "potion", atMs: 100, effectiveHealing: 40, itemId },
+      { kind: "basic-attack", atMs: 100, effectiveDamage: 50 },
+      { kind: "potion", atMs: 100, effectiveHealing: 40, itemId },
+      { kind: "basic-attack", atMs: 100, effectiveDamage: 50 },
+    ]);
+    expect(result.finalResources).toContainEqual({ combatantId: "hero-front", hp: 30, mp: 100 });
+    const { trace, ...withoutTrace } = result;
+    expect(simulate(input, rules, content)).toEqual(withoutTrace);
+
+    const first = advanceCombat(input, rules, content, 100, { trace: true });
+    expect(first).toMatchObject({ status: "in-progress", checkpoint: { potionsUsed: "0" }, trace: [] });
+    if (first.status !== "in-progress") throw new Error("Combate encerrado cedo.");
+    const second = resumeCombat(JSON.parse(JSON.stringify(first.checkpoint)), rules, content, 101, { trace: true });
+    expect(second).toMatchObject({ status: "in-progress", checkpoint: { potionsUsed: "2" }, trace });
+    if (second.status !== "in-progress") throw new Error("Combate encerrado cedo.");
+    expect(resumeCombat(second.checkpoint, rules, content)).toEqual(withoutTrace);
+
+    const lethal = completed(simulate({ ...input, consumables: [{ itemId, quantity: 0n }] }, rules, content, { trace: true }));
+    expect(lethal.potionsUsed).toBe("0");
+    expect(lethal.finalResources).toContainEqual({ combatantId: "hero-front", hp: 0, mp: 100 });
+  });
+
+  test("a reserva do trio atende um aliado ferido na retaguarda antes da primeira ação", () => {
+    const [front, middle, rear] = trio("hero");
+    const result = completed(simulate({
+      ...settings, mode: "pve-trio",
+      players: [front, { ...middle, resources: { hp: 0, mp: 0 } }, { ...rear, resources: { hp: 70, mp: 100 } }],
+      enemies: [monster("enemy", "front", 100)],
+      consumables: [{ itemId, quantity: 2n }], autoPotion: { ...autoPotion, thresholdBps: 10_000 },
+    }, rules, content, { trace: true }));
+    expect(result.trace?.[0]).toEqual({ kind: "potion", atMs: 0, targetId: rear.id, itemId, effectiveHealing: 30 });
+    expect(result.potionsUsed).toBe("1");
+  });
+
+  test("dano letal mantém o nocaute mesmo com uma poção disponível", () => {
+    const enemy = monster("enemy", "front", 1_000);
+    const result = completed(simulate({
+      ...settings, mode: "pve-solo", players: [character("hero")],
+      enemies: [{ ...enemy, secondaryStats: { ...enemy.secondaryStats, physicalAttack: 100 } }],
+      consumables: [{ itemId, quantity: 1n }], autoPotion,
+    }, rules, content, { trace: true }));
+    expect(result.outcome).toEqual({ kind: "victory", winner: "enemies" });
+    expect(result.potionsUsed).toBe("0");
+  });
+});
 
 describe("execução de ataques básicos", () => {
   test("reproduz o encontro experimental congelado com e sem trace", () => {

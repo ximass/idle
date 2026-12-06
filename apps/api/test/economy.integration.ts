@@ -45,7 +45,7 @@ type Account = Awaited<ReturnType<typeof createAccount>>;
 
 async function createCharacter(account: Account, classId: string, slot: number) {
   const result = await api().inject({
-    method: "POST", url: "/characters", headers: account.headers, payload: { name: "Referência", classId, slot },
+    method: "POST", url: "/characters", headers: account.headers, payload: { classId, slot },
   });
   expect(result.statusCode).toBe(201);
   return identity.parse(result.json()).id;

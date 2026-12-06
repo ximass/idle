@@ -1,6 +1,6 @@
 # RPG Idle Medieval — Documento vivo do projeto
 
-> Versão 0.42.0 · 04/12/2026 · Catálogo de conteúdo da M4.06
+> Versão 0.45.0 · 05/12/2026 · Poções automáticas durante o combate PvE
 >
 > Este documento centraliza as decisões do projeto. Deve ser atualizado ao longo das discussões, preservando a distinção entre decisões consolidadas, diretrizes propostas e questões em aberto.
 
@@ -46,7 +46,7 @@ RPG idle online de fantasia medieval clássica, com pixel art 2D, no qual o joga
 
 O jogador toma decisões estratégicas de preparação e gerenciamento. A execução das atividades e combates é automatizada. A progressão offline tem eficiência de 100%. Nas expedições solo, as 12 horas de limite contam por ausência, conforme a seção 9 e D-288. A economia é híbrida, contemplando NPCs e interações econômicas entre jogadores. O mercado inicial utiliza anúncios a preço fixo e taxas ajustáveis. Ouro é a moeda universal e NPCs complementam o comércio (seção 12).
 
-Cada conta poderá criar até três personagens, com todos os slots disponíveis imediatamente e sem reservas. Cada personagem progride individualmente; inventário e economia são compartilhados. No PvE, os personagens podem executar atividades individuais em paralelo ou atuar em um trio. A unicidade de classe é exigida na criação dos personagens da conta. Cada classe possui três caminhos de habilidades combináveis; alterar a classe exige excluir o personagem e criar outro. Combate, coleta e outras atividades idle integram o ciclo de progressão. A arena PvP é independente das atividades PvE.
+Cada conta poderá criar até três personagens, com todos os slots disponíveis imediatamente e sem reservas. Cada personagem progride individualmente; inventário e economia são compartilhados. No PvE, os personagens podem executar atividades individuais em paralelo ou atuar em um trio. A unicidade de classe é exigida na criação dos personagens da conta. O jogador recruta e identifica cada personagem pela classe (D-337). Cada classe possui três caminhos de habilidades combináveis; alterar a classe exige excluir o personagem e criar outro. Combate, coleta e outras atividades idle integram o ciclo de progressão. A arena PvP é independente das atividades PvE.
 
 A interface continuará sendo web responsiva, combinando componentes tradicionais e renderização 2D em perspectiva superior oblíqua, com Warspear Online como referência visual (seção 10). Regras da arena estão consolidadas na seção 14; temporadas de 30 dias e reset parcial serão introduzidos após o MVP, assim como guildas e torneios. O escopo do MVP está consolidado na seção 14D; outras mecânicas não aprovadas permanecem propostas.
 
@@ -347,6 +347,8 @@ As sugestões de modelagem e execução desta seção são diretrizes de investi
 | Classes repetidas | Proibidas já na criação dos personagens da conta |
 
 Estas nove decisões complementam as definições anteriores: até três personagens por conta, sem reservas, progressão individual, PvE solo ou trio, inventário e economia compartilhados, arena independente do PvE. Uma conta não pode manter dois personagens da mesma classe, mesmo em atividades solo. Não há necessidade de criar os três imediatamente. A nova regra de alteração de classe substitui a proposta de troca controlada; esta última não deve ser tratada como funcionalidade aprovada. Profissões independentes significa que a classe não restringe a escolha de profissão; a progressão profissional é individual e independente do combate (seção 9); catálogo, limite e modelo de progressão profissional consolidados na seção 12; fórmulas e parâmetros pendentes.
+
+**Recrutamento por classe (D-337, 05/12/2026).** O jogador escolhe a classe ao recrutar. A interface identifica cada personagem pela classe, inclusive os já recrutados.
 
 Com seis classes distintas, há 20 combinações de trio sem considerar ordem, posicionamento ou builds. Existem 18 caminhos de habilidades no catálogo inicial e até 18 habilidades equipadas em um trio completo (9 ativas, 6 passivas e 3 supremas), excluindo eventual ataque básico, cuja implementação segue aberta.
 
@@ -725,6 +727,8 @@ Efeitos terão dados estruturados de duração, intensidade, periodicidade, orig
 - **D-286.** Na expiração de uma atividade PvE ou no encerramento exigido por uma mudança de build, o servidor processa apenas os eventos anteriores ao corte. Encontros ainda abertos são encerrados sem recompensa. HP, MP e consumos já ocorridos permanecem aplicados. Depois de liquidar a atividade, a renovação manual começa outro período de 12 horas.
 - **D-287.** Parâmetros experimentais do Vertical Slice, versionados no conteúdo e revisáveis por calibração. Campos Verdes é uma localidade solo de nível mínimo 1; o nível mínimo é o único critério de acesso. Cada encontro sorteia um monstro por peso: Lobo Selvagem (nível 1, 70%) e Javali (nível 3, 30%). Antes de cada encontro: com HP zero, recuperação de 120 s até HP e MP máximos; com HP abaixo de 50% e poção reservada, consumo de uma Poção de Vida Menor (40% do HP máximo); com HP abaixo de 70% ou MP abaixo de 30%, descanso até os máximos à taxa de 2% por segundo. A recuperação é linear no tempo, de modo que um corte preserva a parte já regenerada. Depois vêm 5 s de busca e o encontro, limitado a 60 s; empate não concede recompensa. Três derrotas ou empates consecutivos encerram a atividade antes do prazo. Consumíveis são usados somente entre encontros nesta etapa. XP para passar do nível L ao L+1 = 50·L²; o nível novo vale a partir do encontro seguinte e não restaura HP ou MP. Recompensas por vitória: Lobo 10 XP, 1–3 de ouro, pele 25%, poção 3%; Javali 16 XP, 2–5 de ouro, presa 20%, poção 6%, botas de treino 0,5% (+20 HP máximo e +4 de defesa física, nível 2).
 - **D-288.** Nas novas expedições solo, uma conexão autenticada mantém a conta presente, inclusive com aba minimizada. A ausência começa quando a última conexão encerra ou expira. O retorno antes de 12 horas continua a mesma expedição. Ao atingir 12 horas offline, aplica-se o corte de D-286 e a próxima expedição exige novo início manual. A primeira morte encerra a expedição. Empate com sobrevivência permite continuar. Se a expedição começou com poções reservadas, ela encerra quando precisar usar outra e a reserva estiver vazia. É possível começar sem poções. Drops vão ao inventário, e iniciar outra expedição com HP zero aplica a recuperação de D-287. A mudança se aplica ao novo executor. Expedições anteriores preservam seu executor e prazo.
+- **D-338.** Nas novas expedições solo, após a busca inicial, o próximo encontro começa assim que o anterior termina com o personagem vivo. O personagem carrega o HP, o MP e as recargas do ataque básico, das habilidades e das passivas que têm recarga. As poções reservadas são usadas entre encontros conforme D-288. A primeira morte encerra a expedição e preserva os ganhos já obtidos. Ao iniciar outra manualmente com HP zero, o personagem começa com HP e MP máximos. Esta regra substitui o descanso entre encontros e a espera da recuperação da expedição solo. Atividades anteriores continuam com o executor gravado.
+- **D-339.** O jogador configura o limiar de vida ao preparar novas expedições solo e dungeons. Com poções reservadas, um personagem vivo e ferido no limiar ou abaixo dele recebe a cura automaticamente no início do encontro ou logo após sofrer dano, antes do próximo golpe do mesmo instante. A poção não ocupa uma janela de ação. Na dungeon, o limiar e a reserva valem para os três integrantes. Esta regra atualiza o momento do consumo em D-338 e D-300. Os executores anteriores preservam sua regra de consumo.
 
 ### 10.5. Direção visual e responsabilidades técnicas
 
@@ -2108,6 +2112,9 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-334 | 04/12/2026 | Nove monstros novos; chefe Guardião do Carvalho Oco com até 180 s e fragmentos; sem Lendário até a M4.07. | Consolidada |
 | D-335 | 04/12/2026 | 6 acessórios, 10 materiais, 3 nós e 15 receitas por nível; Mercador compra os materiais novos. | Consolidada |
 | D-336 | 04/12/2026 | Dez missões introdutórias em ordem estrita, com as recompensas do catálogo da M4.06. | Consolidada |
+| D-337 | 05/12/2026 | O recrutamento usa a classe e a vaga. A classe identifica o personagem na interface, inclusive os já recrutados. | Consolidada |
+| D-338 | 05/12/2026 | Expedições solo encadeiam encontros com HP, MP e recargas restantes, sem descanso. A primeira morte encerra a expedição e o reinício é manual. | Consolidada |
+| D-339 | 05/12/2026 | Poções reservadas têm limiar de vida configurável por atividade PvE e curam instantaneamente antes do próximo golpe. | Consolidada |
 
 ## 18. Histórico de versões
 
@@ -2160,6 +2167,9 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | 0.40.0 | 03/12/2026 | D-328 concede a arma inicial uma vez por classe por conta. |
 | 0.41.0 | 04/12/2026 | D-329 a D-332 definem a faixa da segunda região, o segundo chefe, os equipamentos e as missões introdutórias da M4.06. |
 | 0.42.0 | 04/12/2026 | D-333 a D-336 aprovam o catálogo de conteúdo da M4.06. |
+| 0.43.0 | 05/12/2026 | D-337 remove a escolha de nome no recrutamento e usa a classe para identificar personagens. |
+| 0.44.0 | 05/12/2026 | D-338 remove o descanso entre encontros de expedições solo e preserva recursos e recargas na transição. |
+| 0.45.0 | 05/12/2026 | D-339 configura o limiar de poção e aplica o consumo durante o combate PvE. |
 
 ## 19. Manutenção deste documento
 

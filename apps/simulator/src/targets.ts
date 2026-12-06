@@ -1,7 +1,7 @@
 import {
-  classGearContent, classGearDungeonRules, classGearExpeditionRules, classGearRules, currentContent, eldoriaLocations, fangDen,
+  autoPotionDungeonRules, autoPotionExpeditionRules, classGearContent, classGearRules, currentContent, eldoriaLocations, fangDen,
   fangDenClassGear, greenFields, greenFieldsGear, type InventoryCatalog, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaRules,
-  mvpDungeonActivityRules, mvpDungeonContent, mvpDungeonRules, worldContent, worldExpeditionRules, worldRules,
+  mvpDungeonActivityRules, mvpDungeonContent, mvpDungeonRules, worldContent, worldRules,
 } from "@medieval-rpg/game-content";
 import type { PveActivityDefinition } from "@medieval-rpg/game-engine";
 
@@ -32,23 +32,20 @@ export const alphaNormalDungeon: PveActivityDefinition = {
 };
 
 /**
- * Definições de produção da M4.06: os últimos executores de `apps/api/src/activities/pve-runner.ts`
- * (`greenFieldsClassGearRunner` e `fangDenClassGearRunner`), que a API usa para iniciar atividades novas.
+ * Definições vigentes para Campos Verdes e o Covil das Presas na API.
  */
 export const classGearSoloExpedition: PveActivityDefinition = {
-  rules: classGearExpeditionRules, location: greenFieldsGear, combatRules: classGearRules, content: classGearContent,
+  rules: autoPotionExpeditionRules, location: greenFieldsGear, combatRules: classGearRules, content: classGearContent,
 };
 export const classGearNormalDungeon: PveActivityDefinition = {
-  rules: classGearDungeonRules, location: fangDenClassGear, combatRules: classGearRules, content: classGearContent,
+  rules: autoPotionDungeonRules, location: fangDenClassGear, combatRules: classGearRules, content: classGearContent,
 };
 
 /**
- * Região 2 (M4.06.c): os executores `eldoriaOutskirtsRunner`, `whisperingThicketRunner`, `mistHollowRunner` e
- * `hollowOakClearingRunner` de `apps/api/src/activities/pve-runner.ts`, todos com `worldExpeditionRules`, `worldRules` e
- * `worldContent`. As localidades vêm de `eldoriaLocations`, a mesma lista de `currentContent.locations`.
+ * Expedições vigentes no Bosque de Eldoria. As localidades vêm de `eldoriaLocations`, como na API.
  */
 export const worldSoloExpeditions: readonly PveActivityDefinition[] = eldoriaLocations.map((location) => ({
-  rules: worldExpeditionRules, location, combatRules: worldRules, content: worldContent,
+  rules: autoPotionExpeditionRules, location, combatRules: worldRules, content: worldContent,
 }));
 
 export const defaultSimulationTargetId = "alpha";

@@ -10,11 +10,7 @@ export const classId = z.enum(classIds);
 export const equipmentSlot = z.enum(equipmentSlots);
 export const weaponFamily = z.enum(weaponFamilies);
 
-export const characterName = z.string().trim().min(1).max(32)
-  .refine((value) => value.isWellFormed() && !/[\p{Cc}]/u.test(value));
-
 export const createCharacterRequest = z.strictObject({
-  name: characterName,
   classId,
   slot: z.int().min(1).max(3),
 });
@@ -52,7 +48,6 @@ export const equipRequest = z.strictObject({ equipmentId: entityId });
 export const character = z.object({
   id: z.uuidv7(),
   classId,
-  name: z.string(),
   slot: z.int().min(1).max(3),
   level: z.int().positive(),
   experience: decimalString,

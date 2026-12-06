@@ -64,6 +64,27 @@ const timeoutRunner = createPveRunner({
   content: verticalSliceContent,
 });
 
+const continuousFixture = {
+  rules: { ...expeditionActivityRules, version: "pve-activity-test-continuous.1", continuousEncounters: true },
+  combatRules: { ...verticalSliceRules, hit: { baseChanceBps: 10_000, minChanceBps: 10_000, maxChanceBps: 10_000 } },
+  location: { ...greenFields, id: "test-continuous-fields", encounters: [greenFields.encounters[0]] },
+  content: {
+    ...verticalSliceContent,
+    monsters: verticalSliceContent.monsters.map((monster) => monster.id !== greenFields.encounters[0].monsterId ? monster : {
+      ...monster, secondaryStats: { ...monster.secondaryStats, maxHp: 1, physicalAttack: 1 },
+    }),
+  },
+} satisfies Parameters<typeof createPveRunner>[0];
+const continuousRunner = createPveRunner(continuousFixture);
+const autoPotionRunner = createPveRunner({
+  ...continuousFixture,
+  location: { ...continuousFixture.location, id: "test-auto-potion-fields" },
+  rules: {
+    ...continuousFixture.rules, version: "pve-activity-test-potions.1",
+    potion: { ...continuousFixture.rules.potion, duringCombat: true },
+  },
+});
+
 function api() {
   if (app === undefined) throw new Error("API de teste indisponível.");
   return app;
@@ -83,7 +104,7 @@ type Owner = Awaited<ReturnType<typeof newAccount>>;
 
 async function newCharacter(owner: Owner, classId = "warrior", slot = 1) {
   const result = await api().inject({ method: "POST", url: "/characters", headers: owner.headers,
-    payload: { classId, slot, name: "Campos" } });
+    payload: { classId, slot } });
   expect(result.statusCode).toBe(201);
   return idSchema.parse(result.json()).id;
 }
@@ -136,7 +157,7 @@ beforeAll(async () => {
   app = await createApp(url, {
     runners: [
       greenFieldsRunner, greenFieldsPartyRunner, fangDenRunner, fangDenGearRunner, fangDenNormalRunner, fangDenRecoveryRunner, fangDenRunResetRunner, fangDenEntryRunner,
-      brutalBoar, timeoutRunner, rareRunner,
+      brutalBoar, timeoutRunner, rareRunner, continuousRunner, autoPotionRunner,
     ],
     now: () => now,
   });
@@ -149,6 +170,86 @@ beforeEach(() => {
 
 afterAll(async () => {
   try { await app?.close(); } finally { await pool.end(); }
+});
+
+test("expedição sem descanso mantém o combate ao vivo e reproduz um encontro encadeado", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner);
+  const response = await startActivity(owner, { characterId, locationId: continuousRunner.locationId });
+  expect(response.statusCode).toBe(201);
+  const { id } = activityDto.parse(response.json());
+  now += 20_000;
+
+  const scene = await api().inject({ method: "GET", url: `/activities/${id}/scene`, headers: owner.headers });
+  expect(scene.statusCode).toBe(200);
+  const current = liveActivityScene.parse(scene.json());
+  expect(current.phase).toBe("combat");
+  if (current.phase !== "combat") throw new Error("Encontro em andamento ausente da cena.");
+  expect(current.encounter.encounterIndex).toBeGreaterThan(1);
+  expect(current.encounter.completed).toBeUndefined();
+
+  const settled = await api().inject({ method: "GET", url: `/activities/${id}`, headers: owner.headers });
+  expect(settled.statusCode).toBe(200);
+  const activity = activityDto.parse(settled.json());
+  expect(activity.finishedAt).toBeNull();
+  expect(activity.result.victories).toBe(current.encounter.encounterIndex);
+
+  const replay = await api().inject({ method: "GET", url: `/activities/${id}/replay`, headers: owner.headers });
+  expect(replay.statusCode).toBe(200);
+  expect(encounterReplay.parse(replay.json())).toMatchObject({
+    encounterIndex: current.encounter.encounterIndex - 1, outcome: "victory",
+  });
+  const storedReplay = await pool.query("select summary -> 'replay' -> 'input' -> 'continuity' as continuity from game.activity_settlements where activity_id = $1", [id]);
+  expect(storedReplay.rows).toContainEqual({ continuity: expect.objectContaining({ nextActionMs: expect.any(Number) }) });
+});
+
+test("persiste o limiar e liquida poção em andamento sem duplicar o consumo ao reproduzir ou parar", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner);
+  const hero = await api().inject({ method: "GET", url: `/characters/${characterId}`, headers: owner.headers });
+  const { maxHp } = characterDetail.parse(hero.json()).attributes.secondaryStats;
+  await pool.query("insert into game.character_resources (character_id, hp, mp) values ($1, $2, 0)",
+    [characterId, Math.floor(maxHp * 6 / 10)]);
+  await grant(owner.id, { stacks: [{ itemId: potion, quantity: 2n }] });
+  const key = randomUUID();
+  const payload = {
+    characterId, locationId: autoPotionRunner.locationId, potionThresholdPercent: 65,
+    reserved: [{ itemId: potion, quantity: "2" }],
+  };
+  expect((await startActivity(owner, { ...payload, potionThresholdPercent: 101 }, key)).statusCode).toBe(400);
+  const started = await startActivity(owner, payload, key);
+  expect(started.statusCode).toBe(201);
+  const { id } = activityDto.parse(started.json());
+  expect((await startActivity(owner, { ...payload, potionThresholdPercent: 60 }, key)).statusCode).toBe(409);
+  const base = now;
+  now += continuousFixture.rules.searchMs + 1;
+  const scene = await api().inject({ method: "GET", url: `/activities/${id}/scene`, headers: owner.headers });
+  expect(scene.statusCode).toBe(200);
+  const healing = { kind: "heal", atMs: 0, sourceId: characterId, targetId: characterId, amount: Math.floor(maxHp * 4 / 10) };
+  expect(liveActivityScene.parse(scene.json())).toMatchObject({ phase: "combat", encounter: { events: [healing] } });
+
+  const settled = await api().inject({ method: "GET", url: `/activities/${id}`, headers: owner.headers });
+  expect(settled.statusCode).toBe(200);
+  expect(activityDto.parse(settled.json()).result.consumed).toEqual([{ itemId: potion, quantity: "1" }]);
+  const checkpointSchema = z.object({
+    potionThresholdBps: z.literal(6_500),
+    phase: z.object({ combat: z.object({
+      potionsUsed: z.literal("1"),
+      combatants: z.array(z.object({ combatantId: z.string(), nextActionAtMs: z.int().optional() })),
+    }) }),
+  });
+  const checkpoint = checkpointSchema.parse((await stored(id)).checkpoint);
+  const nextActionMs = checkpoint.phase.combat.combatants.find(({ combatantId }) => combatantId === characterId)?.nextActionAtMs;
+  if (nextActionMs === undefined) throw new Error("Ataque inicial ausente.");
+  now = base + continuousFixture.rules.searchMs + nextActionMs + 1;
+  const stop = await api().inject({ method: "POST", url: `/activities/${id}/stop`, headers: owner.headers });
+  expect(stop.statusCode).toBe(200);
+  expect(activityDto.parse(stop.json()).result).toMatchObject({
+    victories: 1, consumed: [{ itemId: potion, quantity: "1" }], returned: [{ itemId: potion, quantity: "1" }],
+  });
+  const replay = await api().inject({ method: "GET", url: `/activities/${id}/replay`, headers: owner.headers });
+  expect(replay.statusCode).toBe(200);
+  expect(encounterReplay.parse(replay.json()).events[0]).toEqual(healing);
 });
 
 test("cena e liquidação mantêm o encontro aberto no prazo exato até uma parada no mesmo instante", async () => {

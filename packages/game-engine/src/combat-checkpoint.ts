@@ -55,6 +55,7 @@ function captureCombatant(actor: CombatantState): CombatantCheckpoint {
       barrierRemaining: status.barrierRemaining,
     })),
     nextActionSequence: actor.nextActionSequence ?? null,
+    ...(actor.nextActionAtMs === undefined ? {} : { nextActionAtMs: actor.nextActionAtMs }),
     waitingForStun: actor.waitingForStun,
     cast:
       cast === undefined
@@ -95,6 +96,7 @@ export function captureCombatCheckpoint(
     random: state.random,
     combatants: state.actors.map(captureCombatant),
     measureControl: state.measureControl,
+    ...(state.autoPotion === undefined ? {} : { potionsUsed: state.autoPotion.used.toString() }),
   };
 }
 
@@ -322,8 +324,10 @@ function restoreCombatant(
   saved: Record<string, unknown>,
 ): void {
   const { cutoffMs, timeline } = state;
-  restoreCooldowns(actor.actions, saved.actionReadyAtMs, "checkpoint.actionReadyAtMs", cutoffMs);
-  restoreCooldowns(actor.triggers, saved.triggerReadyAtMs, "checkpoint.triggerReadyAtMs", cutoffMs);
+  const carriesCooldowns = actor === state.continuingPlayer;
+  const cooldownLimit = carriesCooldowns ? Number.MAX_SAFE_INTEGER : cutoffMs;
+  restoreCooldowns(actor.actions, saved.actionReadyAtMs, "checkpoint.actionReadyAtMs", cooldownLimit);
+  restoreCooldowns(actor.triggers, saved.triggerReadyAtMs, "checkpoint.triggerReadyAtMs", cooldownLimit);
   restoreStatuses(state, actor, pending, saved.statuses);
   refreshCombatantStats(actor, state.rules, combatAllies(state, actor));
   actor.hp = integer(saved.hp, "checkpoint.hp", 0, actor.stats.maxHp) + 0;
@@ -347,10 +351,20 @@ function restoreCombatant(
     state.advancedSkills ? bpsScale ** 2n : bpsScale,
     "checkpoint.healResidues",
   );
-  actor.nextActionSequence = matchEvent(pending, saved.nextActionSequence, {
+  const nextAction = matchEvent(pending, saved.nextActionSequence, {
     kind: "action",
     actorId: actor.id,
-  })?.sequence;
+  });
+  actor.nextActionSequence = nextAction?.sequence;
+  delete actor.nextActionAtMs;
+  if (carriesCooldowns) {
+    if (nextAction !== undefined || saved.nextActionAtMs !== undefined) {
+      const atMs = integer(saved.nextActionAtMs, "checkpoint.nextActionAtMs", timeline.nowMs);
+      requireValue(nextAction === undefined ? atMs >= cutoffMs : atMs === nextAction.atMs,
+        "checkpoint.nextActionAtMs", "janela de ação incompatível");
+      actor.nextActionAtMs = atMs;
+    }
+  }
   actor.waitingForStun = readBoolean(saved.waitingForStun, "checkpoint.waitingForStun");
   restoreCast(state, actor, pending, saved.cast);
   requireValue(
@@ -409,6 +423,14 @@ export function restoreCombatCheckpoint(
     "evento fora do prazo do combate",
   );
   state.timeline = timeline;
+  if (state.autoPotion === undefined) {
+    requireValue(checkpoint.potionsUsed === undefined, "checkpoint.potionsUsed", "política incompatível");
+  } else {
+    const used = BigInt(readDecimal(checkpoint.potionsUsed, "checkpoint.potionsUsed"));
+    requireValue(used <= state.autoPotion.budget && (timeline.nowMs > 0 || used === 0n),
+      "checkpoint.potionsUsed", "consumo incompatível com a reserva ou o relógio");
+    state.autoPotion.used = used;
+  }
   const random = readRecord(checkpoint.random, "randomState");
   if (typeof random.algorithm === "string" && random.algorithm !== RANDOM_ALGORITHM) {
     throw new IncompatibleVersionsError("randomState.algorithm: versão incompatível");

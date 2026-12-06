@@ -279,9 +279,9 @@ test("aprimoramento: item equipado em expedição avisa e encerra a atividade", 
 
   const dialog = page.getByRole("dialog", { name: "Aprimorar: Espada de treino" });
   await expectAdaptiveDialog(page, dialog);
-  await expect(dialog.getByText("Equipado em Aldric Pedraferro, mão principal.")).toBeVisible();
+  await expect(dialog.getByText("Equipado em Guerreiro, mão principal.")).toBeVisible();
   await expect(dialog.getByText(
-    "Aprimorar este item encerra a expedição de Aldric Pedraferro em andamento, com ou sem sucesso. As recompensas dos encontros concluídos são mantidas.",
+    "Aprimorar este item encerra a expedição de Guerreiro em andamento, com ou sem sucesso. As recompensas dos encontros concluídos são mantidas.",
   )).toBeVisible();
   await capture(page, "74-aprimoramento-equipado");
 
@@ -304,9 +304,9 @@ test("aprimoramento: coleta e fabricação do dono do item não são encerradas 
   await openCapital(page);
   await page.getByRole("button", { name: "Aprimorar: Cajado de aprendiz" }).click();
   const dialog = page.getByRole("dialog", { name: "Aprimorar: Cajado de aprendiz" });
-  await expect(dialog.getByText("Equipado em Lyra, mão principal.")).toBeVisible();
+  await expect(dialog.getByText("Equipado em Mago, mão principal.")).toBeVisible();
   await expect(dialog.getByText(/encerra a/)).toHaveCount(0);
-  await expect(dialog.getByText("A coleta ou a fabricação de Lyra continua.")).toBeVisible();
+  await expect(dialog.getByText("A coleta ou a fabricação de Mago continua.")).toBeVisible();
   await dialog.getByRole("button", { name: /Tentar aprimorar para \+1/ }).click();
   await expect(dialog.getByRole("status").filter({ has: page.getByRole("heading", { name: "Sucesso" }) })).toBeVisible();
   expect(state.activities[0]?.finishedAt).toBeNull();
@@ -346,11 +346,11 @@ test("reciclagem: seleção manual, prévia do servidor e confirmação", async 
   const list = main.getByRole("list", { name: "Equipamentos da conta" });
 
   // Equipados não são selecionáveis.
-  for (const name of [/Espada de treino/, /Cajado de aprendiz/, /Botas de treino.*Aldric/]) {
+  for (const name of [/Espada de treino/, /Cajado de aprendiz/, /Botas de treino.*Guerreiro/]) {
     const equipped = list.getByRole("listitem").filter({ hasText: name }).filter({ hasText: "não pode ser reciclado" });
     await expect(equipped.first().getByRole("checkbox")).toBeDisabled();
   }
-  await expect(list.getByRole("listitem").filter({ hasText: "Equipado por Aldric Pedraferro" })).toHaveCount(2);
+  await expect(list.getByRole("listitem").filter({ hasText: "Equipado por Guerreiro" })).toHaveCount(2);
   await expect(main.getByTestId("selected-count")).toHaveText("0");
   await expect(main.getByRole("button", { name: "Ver prévia" })).toBeDisabled();
   await expectNoHorizontalOverflow(page);
@@ -397,7 +397,7 @@ test("reciclagem: confirmação recusada porque algo mudou pede nova prévia", a
   const dialog = page.getByRole("dialog", { name: "Reciclar itens escolhidos" });
   await expect(dialog.getByRole("list", { name: "Itens a reciclar" }).getByRole("listitem")).toHaveCount(2);
 
-  // Enquanto a prévia está aberta, a maça é equipada por Lyra.
+  // Enquanto a prévia está aberta, a maça é equipada por Mago.
   state.inventory = {
     ...state.inventory,
     equipment: state.inventory.equipment.map((item) => item.id === ids.mace ? { ...item, equipped: { characterId: ids.mage, slot: item.slot } } : item),

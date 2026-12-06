@@ -8,13 +8,16 @@ import {
   type TimedEffect,
 } from "@medieval-rpg/game-types";
 import { combatReductionBps, damageBonusBps } from "./combat-adjustments.js";
+import { useAutoPotion } from "./combat-potions.js";
 import {
   cancelCombatEvent,
   combatAllies,
   combatStatusKey,
+  cooldownReadyAt,
   type CombatState,
   type CombatantState,
   refreshCombatantStats,
+  scheduleActionWindow,
   scheduleCombatEvent,
   type StatusInstance,
   stunnedUntil,
@@ -345,6 +348,7 @@ function knockout(state: CombatState, actor: CombatantState): void {
   cancelCombatEvent(state, actor.nextActionSequence);
   cancelCombatEvent(state, actor.cast?.sequence);
   actor.nextActionSequence = undefined;
+  delete actor.nextActionAtMs;
   actor.cast = undefined;
   let removedModifier = false;
   for (const status of actor.statuses.values()) {
@@ -372,7 +376,7 @@ function scheduleTriggers(
       targetId: recipient.id,
       index,
     });
-    trigger.readyAtMs = now + Math.min(trigger.rule.cooldownMs, state.cutoffMs - now);
+    trigger.readyAtMs = cooldownReadyAt(state, source, trigger.rule.cooldownMs);
   }
 }
 
@@ -388,8 +392,10 @@ export function applyEffectBatch(
   const dirtyStun = new Set<CombatantState>();
   for (const intent of intents) {
     if (intent.kind !== "damage") continue;
+    const previousHp = intent.target.hp;
     applyDamage(state, intent);
     if (intent.target.hp === 0) damaged.add(intent.target);
+    else if (intent.target.hp < previousHp) useAutoPotion(state, intent.target);
   }
   for (const intent of intents) {
     if (intent.kind !== "heal") continue;
@@ -451,10 +457,7 @@ export function applyEffectBatch(
   for (const actor of dirtyStun) {
     if (!actor.waitingForStun || actor.hp === 0) continue;
     cancelCombatEvent(state, actor.nextActionSequence);
-    actor.nextActionSequence = scheduleCombatEvent(state, Math.max(0, stunnedUntil(actor) - now), {
-      kind: "action",
-      actorId: actor.id,
-    });
+    scheduleActionWindow(state, actor, Math.max(0, stunnedUntil(actor) - now));
   }
   for (const intent of intents) if (intent.kind === "damage") scheduleTriggers(state, intent);
 }

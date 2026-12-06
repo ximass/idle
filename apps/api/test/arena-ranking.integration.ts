@@ -30,18 +30,18 @@ async function newOwner(remoteAddress: string) {
   return { id: idResponse.parse(register.json()).id, headers: { authorization: `Bearer ${accessToken}` } };
 }
 
-async function newTeam(remoteAddress: string, names: readonly [string, string, string]) {
+async function newTeam(remoteAddress: string) {
   const owner = await newOwner(remoteAddress);
-  const create = async (slot: number, classId: string, name: string) => {
+  const create = async (slot: number, classId: string) => {
     const response = await app.inject({ method: "POST", url: "/characters", headers: owner.headers,
-      payload: { slot, classId, name } });
+      payload: { slot, classId } });
     expect(response.statusCode).toBe(201);
     return idResponse.parse(response.json()).id;
   };
   const formation = {
-    front: await create(1, "warrior", names[0]),
-    middle: await create(2, "mage", names[1]),
-    rear: await create(3, "cleric", names[2]),
+    front: await create(1, "warrior"),
+    middle: await create(2, "mage"),
+    rear: await create(3, "cleric"),
   };
   const response = await app.inject({ method: "PUT", url: "/arena/configuration", headers: owner.headers,
     payload: { revision: 0, formation } });
@@ -53,8 +53,8 @@ const path = "/arena/ranked/ranking";
 
 test("liquida a quinta ofensiva uma vez e publica Elo, empate e maior conquista sem dados privados", async () => {
   expect((await app.inject({ method: "GET", url: path })).statusCode).toBe(401);
-  const challenger = await newTeam("127.0.41.1", ["Iria do Norte", "Brás", "Celina"]);
-  const defender = await newTeam("127.0.41.2", ["Edgar", "Lia", "Aurora"]);
+  const challenger = await newTeam("127.0.41.1");
+  const defender = await newTeam("127.0.41.2");
   // Os dois trios só são elegíveis entre si mesmo quando outros testes usam o banco em paralelo.
   const testRating = 2_057_000;
   await pool.query(`insert into game.arena_ranked_accounts (account_id, rating, peak_rating, remaining_attempts, completed_challenges)

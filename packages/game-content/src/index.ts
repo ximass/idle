@@ -2,7 +2,7 @@ export {
   classGearArenaTraining,
   classGearArenaTrainingRules,
   classGearContent,
-  classGearDungeonRules,
+  autoPotionDungeonRules, classGearDungeonRules,
   classGearExpeditionRules,
   classGearRules,
   fangDenClassGear,
@@ -78,7 +78,7 @@ export { marketRules } from "./market.js";
 export { questCatalog, questTexts, type QuestText } from "./quests.js";
 export { worldContent, worldMonsters, worldRules } from "./world-monsters.js";
 export {
-  eldoriaLocations, eldoriaOutskirts, hollowOakBossMaxDurationMs, hollowOakClearing, mistHollow, whisperingThicket,
+  autoPotionExpeditionRules, continuousExpeditionRules, eldoriaLocations, eldoriaOutskirts, hollowOakBossMaxDurationMs, hollowOakClearing, mistHollow, whisperingThicket,
   worldBossRarity, worldCommonRarity, worldEliteRarity, worldExpeditionRules,
 } from "./world-regions.js";
 export { worldCatalog } from "./world-catalog.js";

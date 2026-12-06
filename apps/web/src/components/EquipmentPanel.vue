@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { type Character, type EquipmentSlot, equipmentSlot } from "@medieval-rpg/contracts";
 import { computed, ref } from "vue";
-import { itemPresentation, slotPresentation } from "../content/labels";
+import { classPresentation, itemPresentation, slotPresentation } from "../content/labels";
 import SlotDialog from "../dialogs/SlotDialog.vue";
 import { equippedBy } from "../equipment";
 import { useInventoryStore } from "../stores/inventory";
@@ -42,7 +42,7 @@ function openSlot(slot: EquipmentSlot): void {
     <p class="text-sm text-ash">O equipamento vale para as estratégias de PvE e de arena.</p>
     <div class="equipment-layout mt-3">
       <div class="equipment-preview pixel-frame">
-        <CharacterSprite :class-id="character.classId" :equipment="appearance" :label="`Visual de ${character.name}`" />
+        <CharacterSprite :class-id="character.classId" :equipment="appearance" :label="`Visual de ${classPresentation[character.classId].name}`" />
       </div>
       <ul class="grid min-w-0 gap-2 sm:grid-cols-2">
         <li v-for="entry in slots" :key="entry.slot">

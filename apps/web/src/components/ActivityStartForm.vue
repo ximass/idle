@@ -9,6 +9,7 @@ import { useActivitiesStore } from "../stores/activities";
 import { useInventoryStore } from "../stores/inventory";
 import EncounterCategory from "./EncounterCategory.vue";
 import PixelIcon from "./PixelIcon.vue";
+import PotionThresholdField from "./PotionThresholdField.vue";
 
 const props = defineProps<{ character: Character; restart: boolean; initialLocationId?: string | undefined }>();
 const emit = defineEmits<{ started: [] }>();
@@ -20,6 +21,7 @@ const intents = createIntentKeys();
 const locationId = ref<string | null>(null);
 /** Quantidade reservada por item, restrita aos itens que a localidade selecionada aceita. */
 const reserved = ref(new Map<string, bigint>());
+const threshold = ref<number | "">(50);
 const failure = ref<string | null>(null);
 const locationFailure = ref<string | null>(null);
 const reserveId = useId();
@@ -39,6 +41,9 @@ const options = computed(() => (activities.locations ?? []).filter(({ mode }) =>
   eligible: props.character.level >= location.minimumLevel,
 })));
 const selected = computed(() => options.value.find(({ id }) => id === locationId.value) ?? null);
+watch(() => selected.value?.potionThresholdPercent, (value) => {
+  if (value !== undefined) threshold.value = value;
+}, { immediate: true });
 const reservable = computed(() => (selected.value?.reservableItems ?? []).map((itemId) => ({
   itemId,
   name: itemPresentation(itemId).name,
@@ -92,11 +97,13 @@ async function start(): Promise<void> {
   if (starting.value || activities.isActive(props.character.id) || selected.value === null || !selected.value.eligible) return;
   const reserve = reservable.value.filter(({ quantity }) => quantity > 0n)
     .map(({ itemId, quantity }) => ({ itemId, quantity: quantity.toString() }));
-  const intent = `${props.character.id}:${selected.value.id}:${reserve.map(({ itemId, quantity }) => `${itemId}=${quantity}`).join(",")}`;
+  const trigger = reserve.length > 0 && selected.value.potionThresholdPercent !== undefined && threshold.value !== ""
+    ? threshold.value : undefined;
+  const intent = JSON.stringify([props.character.id, selected.value.id, reserve, trigger]);
   starting.value = true;
   failure.value = null;
   try {
-    await activities.start(props.character.id, selected.value.id, reserve, intents.get(intent));
+    await activities.start(props.character.id, selected.value.id, reserve, intents.get(intent), trigger);
     intents.settle(intent);
     reserved.value = new Map();
     emit("started");
@@ -178,6 +185,13 @@ async function start(): Promise<void> {
         </button>
       </div>
     </div>
+
+    <PotionThresholdField
+      v-if="selected?.potionThresholdPercent !== undefined && reservable.some(({ available }) => available > 0n)"
+      v-model="threshold"
+      class="mt-2"
+      :disabled="starting"
+    />
 
     <p v-if="failure" role="alert" class="mt-3 text-ember">{{ failure }}</p>
     <button

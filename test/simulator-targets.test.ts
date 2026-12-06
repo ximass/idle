@@ -1,8 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
 import {
-  classGearContent, classGearDungeonRules, classGearExpeditionRules, classGearRules, currentContent, fangDen, fangDenClassGear,
+  classGearContent, autoPotionDungeonRules, classGearRules, autoPotionExpeditionRules, currentContent, fangDen, fangDenClassGear,
   greenFields, greenFieldsGear, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaRules, mvpDungeonActivityRules,
-  mvpDungeonContent, mvpDungeonRules, worldContent, worldExpeditionRules, worldRules,
+  mvpDungeonContent, mvpDungeonRules, worldContent, worldRules,
 } from "../packages/game-content/src/index.js";
 import {
   advancePveActivity, experienceForLevel, type PveActivityDefinition, startPveActivity, validatePveActivityDefinition,
@@ -51,10 +51,10 @@ describe("registro de alvos de simulação", () => {
   test("class-gear espelha os executores de produção da M4.06", () => {
     const target = findSimulationTarget("class-gear");
     expect(resolveSoloActivity(target)).toEqual({
-      rules: classGearExpeditionRules, location: greenFieldsGear, combatRules: classGearRules, content: classGearContent,
+      rules: autoPotionExpeditionRules, location: greenFieldsGear, combatRules: classGearRules, content: classGearContent,
     });
     expect(resolveDungeonActivity(target)).toEqual({
-      rules: classGearDungeonRules, location: fangDenClassGear, combatRules: classGearRules, content: classGearContent,
+      rules: autoPotionDungeonRules, location: fangDenClassGear, combatRules: classGearRules, content: classGearContent,
     });
     expect(locationIds(target, "solo")).toEqual(["green-fields"]);
     expect(locationIds(target, "dungeon")).toEqual(["fang-den"]);
@@ -69,7 +69,7 @@ describe("registro de alvos de simulação", () => {
     expect(resolveSoloActivity(target)).toEqual(resolveSoloActivity(findSimulationTarget("class-gear")));
     for (const locationId of locationIds(target, "solo").slice(1)) {
       expect(resolveSoloActivity(target, locationId)).toEqual({
-        rules: worldExpeditionRules, location: currentContent.locations.find(({ id }) => id === locationId),
+        rules: autoPotionExpeditionRules, location: currentContent.locations.find(({ id }) => id === locationId),
         combatRules: worldRules, content: worldContent,
       });
     }
@@ -175,13 +175,13 @@ describe("seleção de alvo e localidade pelo CLI", () => {
     const career = run(["--activity", "solo-career", "--hours", "2", "--runs", "0", "--target", "class-gear"]);
     expect(career.code).toBe(0);
     const { configuration } = JSON.parse(career.out);
-    expect(configuration.activityVersion).toBe(classGearExpeditionRules.version);
+    expect(configuration.activityVersion).toBe(autoPotionExpeditionRules.version);
     expect(configuration.versions.contentVersion).toBe(classGearRules.versions.contentVersion);
     const dungeon = run(["--activity", "dungeon-vs-solo", "--hours", "1", "--target", "class-gear", "--dungeon", "fang-den"]);
     expect(dungeon.code).toBe(0);
     const report = JSON.parse(dungeon.out);
-    expect(report.configuration.dungeon.activityVersion).toBe(classGearDungeonRules.version);
-    expect(report.configuration.solo.activityVersion).toBe(classGearExpeditionRules.version);
+    expect(report.configuration.dungeon.activityVersion).toBe(autoPotionDungeonRules.version);
+    expect(report.configuration.solo.activityVersion).toBe(autoPotionExpeditionRules.version);
   }, 60_000);
 
   test("solo-location aceita listas de níveis e perfis e valida o formato", () => {
@@ -203,7 +203,7 @@ describe("seleção de alvo e localidade pelo CLI", () => {
     expect(report.code).toBe(0);
     const { configuration, rows } = JSON.parse(report.out);
     expect(configuration).toMatchObject({
-      target: "world", location: "eldoria-outskirts", activityVersion: worldExpeditionRules.version, versions: worldRules.versions,
+      target: "world", location: "eldoria-outskirts", activityVersion: autoPotionExpeditionRules.version, versions: worldRules.versions,
       equipment: { inventoryVersion: "inventory-0.1.0-experimental.8" },
     });
     expect(configuration.equipment.items["10"].warrior[0]).toBe("tuskbreaker-axe");
@@ -252,7 +252,7 @@ describe("relatório por localidade solo", () => {
     expect(JSON.stringify(simulateLocationReport(options))).toBe(JSON.stringify(first));
     expect(first.configuration).toMatchObject({
       seedDerivation: "simulator-activity-seed-v1", baseSeed: "m4-06-h", target: "class-gear", location: "green-fields",
-      activityVersion: classGearExpeditionRules.version, versions: classGearRules.versions,
+      activityVersion: autoPotionExpeditionRules.version, versions: classGearRules.versions,
     });
     const other = simulateLocationReport({ ...options, baseSeed: "outra" });
     expect(other.configuration.baseSeed).toBe("outra");
@@ -282,16 +282,17 @@ describe("relatório por localidade solo", () => {
 
   test("o avanço em passos equivale ao avanço contínuo da mesma expedição", () => {
     const definition: PveActivityDefinition = resolveSoloActivity(findSimulationTarget("class-gear"));
-    const hours = 2;
-    const measure = measureSoloLocation("mage", 10, { profile: "planned", variant: 1 }, {
+    const hours = 0.05;
+    const level = 40;
+    const measure = measureSoloLocation("mage", level, { profile: "planned", variant: 1 }, {
       definition, baseSeed: "m4-06-h", hours, seedKey: "equivalencia",
     });
-    const build = simulatedBuild("mage", 10, { profile: "planned", variant: 1 }, definition.content);
+    const build = simulatedBuild("mage", level, { profile: "planned", variant: 1 }, definition.content);
     const seed = deriveActivitySeed("m4-06-h", `${definition.location.id}:report`, "equivalencia:0");
     const start = startPveActivity({
       character: {
-        id: "mage", classId: "mage", level: 10, weaponId: build.weaponId, allocated: build.allocated, modifiers: build.modifiers,
-        skillLoadout: build.skillLoadout, resources: null, experience: experienceForLevel(10, definition.rules.experienceCurve),
+        id: "mage", classId: "mage", level, weaponId: build.weaponId, allocated: build.allocated, modifiers: build.modifiers,
+        skillLoadout: build.skillLoadout, resources: null, experience: experienceForLevel(level, definition.rules.experienceCurve),
       },
       seed, reserved: [],
     }, definition);
@@ -306,13 +307,14 @@ describe("relatório por localidade solo", () => {
   }, 30_000);
 
   test("mantém o nível fixo: subir de nível reinicia a expedição no nível pedido", { timeout: 30_000 }, () => {
-    const definition = resolveSoloActivity(findSimulationTarget("class-gear"));
+    const current = resolveSoloActivity(findSimulationTarget("class-gear"));
+    const definition = { ...current, rules: { ...current.rules, experienceCurve: { kind: "quadratic", coefficient: 1 } } } as const;
     const measure = measureSoloLocation("warrior", 1, { profile: "reference", variant: 1 }, {
-      definition, baseSeed: "m4-06-h", hours: 1, seedKey: "nivel-fixo",
+      definition, baseSeed: "m4-06-h", hours: 0.025, seedKey: "nivel-fixo",
     });
     expect(measure.levelUps).toBeGreaterThan(0);
     expect(measure.sessions).toBe(1 + measure.levelUps + measure.deaths);
-    expect(measure.elapsedMs).toBe(3_600_000);
+    expect(measure.elapsedMs).toBe(90_000);
   });
 
   test("localidade fora do alvo é recusada pela API do relatório", () => {

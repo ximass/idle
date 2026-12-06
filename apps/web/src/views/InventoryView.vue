@@ -3,7 +3,7 @@ import { equipmentRarity, type EquipmentRarity } from "@medieval-rpg/contracts";
 import { computed, ref } from "vue";
 import EnhancementTag from "../components/EnhancementTag.vue";
 import PixelIcon from "../components/PixelIcon.vue";
-import { itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
+import { characterClassName, itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
 import ItemDialog, { type InventoryEntry } from "../dialogs/ItemDialog.vue";
 import { formatDecimal, formatModifier } from "../format";
 import { useInventoryStore } from "../stores/inventory";
@@ -56,7 +56,7 @@ const visible = computed(() => {
 });
 
 function ownerName(characterId: string): string {
-  return roster.find(characterId)?.name ?? "outro personagem";
+  return characterClassName(roster.find(characterId)) ?? "outro personagem";
 }
 
 function describe(entry: InventoryEntry) {

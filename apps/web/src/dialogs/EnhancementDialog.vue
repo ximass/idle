@@ -6,7 +6,7 @@ import { ApiRequestError, describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import EnhancementTag from "../components/EnhancementTag.vue";
 import ItemSummary from "../components/ItemSummary.vue";
-import { itemPresentation, slotPresentation } from "../content/labels";
+import { characterClassName, itemPresentation, slotPresentation } from "../content/labels";
 import { createIntentKeys, outcomeUnknown } from "../equipment";
 import { formatBps, formatDecimal, pairModifiers } from "../format";
 import { useActivitiesStore } from "../stores/activities";
@@ -99,7 +99,7 @@ const holder = computed(() => {
   const character = roster.find(equipped.characterId);
   const current = activities.byCharacter.get(equipped.characterId);
   return {
-    name: character?.name ?? "outro personagem",
+    name: characterClassName(character) ?? "outro personagem",
     slot: slotPresentation[equipped.slot].name.toLowerCase(),
     combat: activities.isCombatActive(equipped.characterId),
     noun: current === undefined ? "atividade" : activityNoun(current),

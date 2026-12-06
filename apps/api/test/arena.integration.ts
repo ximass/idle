@@ -41,7 +41,7 @@ type Owner = Awaited<ReturnType<typeof newAccount>>;
 
 async function newCharacter(owner: Owner, classId: string, slot: number, level = 1) {
   const result = await api().inject({ method: "POST", url: "/characters", headers: owner.headers,
-    payload: { classId, slot, name: `Arena ${slot}` } });
+    payload: { classId, slot } });
   expect(result.statusCode).toBe(201);
   const { id } = idSchema.parse(result.json());
   if (level > 1) {

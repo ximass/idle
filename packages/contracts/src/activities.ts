@@ -12,11 +12,13 @@ const positiveDecimal = z.string().regex(/^[1-9][0-9]{0,18}$/)
   .refine((value) => BigInt(value) <= 9_223_372_036_854_775_807n);
 
 export const activityStack = z.object({ itemId: z.string(), quantity: decimalString });
+export const potionThresholdPercent = z.int().min(1).max(100);
 
 export const startActivityRequest = z.strictObject({
   characterId: z.uuidv7(),
   locationId: z.string().min(1).max(64),
   reserved: z.array(z.strictObject({ itemId: z.string().min(1).max(64), quantity: positiveDecimal })).max(16).default([]),
+  potionThresholdPercent: potionThresholdPercent.optional(),
 });
 
 export const combatPosition = z.enum(["front", "middle", "rear"]);
@@ -62,6 +64,7 @@ export const location = z.object({
   mode: z.enum(["solo", "trio"]),
   minimumLevel: z.int().positive(),
   reservableItems: z.array(z.string()),
+  potionThresholdPercent: potionThresholdPercent.optional(),
   /** Presente nas dungeons em trio (D-290): etapas da run, com o chefe. */
   dungeon: z.object({ stages: z.int().positive() }).optional(),
   encounters: z.array(locationEncounter),

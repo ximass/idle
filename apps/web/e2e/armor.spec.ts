@@ -34,7 +34,7 @@ function dressedState() {
 test("a armadura equipada aparece sobre o corpo e sai ao remover", async ({ page }) => {
   await mockApi(page, dressedState());
   await page.goto(`/equipe/${ids.mage}?aba=equipamento`);
-  const portrait = page.getByRole("img", { name: "Visual de Lyra" });
+  const portrait = page.getByRole("img", { name: "Visual de Mago" });
   for (const layer of ["mage", "armor/arcane-hat--mage", "armor/linen-robe--mage", "armor/linen-trousers--mage", "armor/linen-sandals", "armor/linen-sandals-far"]) {
     await expect(portrait.locator(`[data-layer="${layer}"]`), layer).toBeVisible();
   }
@@ -47,7 +47,7 @@ test("a armadura equipada aparece sobre o corpo e sai ao remover", async ({ page
   await expect(portrait.locator('[data-layer="armor/linen-robe--mage"]')).toBeVisible();
 
   await page.goto(`/equipe/${ids.warrior}?aba=equipamento`);
-  const warrior = page.getByRole("img", { name: "Visual de Aldric Pedraferro" });
+  const warrior = page.getByRole("img", { name: "Visual de Guerreiro" });
   for (const layer of ["armor/battle-helm--warrior", "armor/battle-cuirass--warrior", "armor/chainmail-leggings--warrior", "armor/iron-greaves"]) {
     await expect(warrior.locator(`[data-layer="${layer}"]`), layer).toBeVisible();
   }

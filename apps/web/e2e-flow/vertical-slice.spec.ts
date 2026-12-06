@@ -11,7 +11,6 @@ const hourMs = 3_600_000;
 test("primeiro ciclo jogável completo", async ({ page, request }) => {
   const email = `fluxo-${randomUUID()}@example.test`;
   const password = "uma frase longa para o fluxo completo";
-  const name = `Fluxo ${test.info().project.name}`;
 
   await page.goto("/");
   await page.getByRole("tab", { name: "Criar conta" }).click();
@@ -38,17 +37,16 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
 
   await expeditions.click();
   await page.getByRole("button", { name: "Recrutar personagem", exact: true }).click();
-  await page.getByRole("dialog", { name: "Recrutar personagem" }).getByLabel("Nome").fill(name);
   await page.getByRole("button", { name: "Recrutar", exact: true }).click();
-  await expect(page.getByRole("heading", { name })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Guerreiro" })).toBeVisible();
 
   await expeditions.click();
-  await page.getByRole("button", { name: `Iniciar atividade de ${name}` }).click();
+  await page.getByRole("button", { name: "Iniciar atividade de Guerreiro" }).click();
   const start = page.getByRole("dialog", { name: "Iniciar atividade" });
   await start.getByText("test-boots-fields").click();
   await start.getByRole("button", { name: "Iniciar atividade" }).click();
   await expect(start).toBeHidden();
-  await page.getByRole("link", { name: `Ver expedição de ${name}` }).click();
+  await page.getByRole("link", { name: "Ver expedição de Guerreiro" }).click();
   const panel = page.getByRole("main");
   await expect(panel.getByText("Em expedição", { exact: true })).toBeVisible();
 
@@ -83,14 +81,14 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await page.getByRole("button", { name: "Entrar" }).last().click();
   const report = page.getByRole("dialog", { name: "Resumo de atividades" });
   await expect(report).toBeVisible();
-  await expect(report.getByText(name)).toBeVisible();
+  await expect(report.getByText("Guerreiro")).toBeVisible();
   await expect(report.getByText("Botas de treino")).toBeVisible();
   await report.getByRole("button", { name: "Continuar" }).click();
   await expect(report).toBeHidden();
 
   await page.goto(path);
   await panel.getByRole("link", { name: "Ver último combate" }).click();
-  await expect(page.getByRole("heading", { name: new RegExp(`^${name} contra `) })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Guerreiro contra / })).toBeVisible();
   await page.getByRole("button", { name: "Ir ao resultado" }).click();
   await expect(page.getByRole("heading", { name: /^(Vitória|Derrota|Empate no tempo limite)$/ })).toBeVisible();
 
@@ -103,20 +101,20 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await page.keyboard.press("Escape");
 
   await expeditions.click();
-  await page.getByRole("link", { name: `Ver expedição de ${name}` }).click();
+  await page.getByRole("link", { name: "Ver expedição de Guerreiro" }).click();
   await expect(panel.getByRole("heading", { name: "Última atividade" })).toBeVisible();
   await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Equipe" }).click();
-  await page.getByRole("link", { name: new RegExp(name) }).first().click();
+  await page.getByRole("link", { name: /Guerreiro/ }).first().click();
   await page.getByRole("tab", { name: "Equipamento" }).click();
   await expect(page.getByRole("button", { name: /Pés\s*Botas de treino/ })).toBeVisible();
   await expect(page.locator('[data-layer="training-boots"]')).toBeVisible();
   await expeditions.click();
-  await page.getByRole("button", { name: `Reiniciar atividade de ${name}` }).click();
+  await page.getByRole("button", { name: "Reiniciar atividade de Guerreiro" }).click();
   const restart = page.getByRole("dialog", { name: "Reiniciar atividade" });
   await restart.getByText("Campos Verdes").click();
   await restart.getByRole("button", { name: "Reiniciar atividade" }).click();
   await expect(restart).toBeHidden();
-  await page.getByRole("link", { name: `Ver expedição de ${name}` }).click();
+  await page.getByRole("link", { name: "Ver expedição de Guerreiro" }).click();
   await expect(panel.getByText("Em expedição", { exact: true })).toBeVisible();
   await expect(panel.getByText(/termina em/)).toHaveCount(0);
 });

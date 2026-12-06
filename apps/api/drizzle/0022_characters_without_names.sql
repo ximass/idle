@@ -1,0 +1,1 @@
+ALTER TABLE "game"."characters" ALTER COLUMN "name" DROP NOT NULL;

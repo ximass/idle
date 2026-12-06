@@ -147,8 +147,8 @@ function onStarted(): void {
       <div class="flex items-center gap-3">
         <ClassSigil :class-id="chosen.classId" size="xs" />
         <p class="min-w-0">
-          <span class="block truncate font-bold text-parchment">{{ chosen.name }}</span>
-          <span class="text-sm text-ash">{{ classPresentation[chosen.classId].name }}, nível {{ chosen.level }}</span>
+          <span class="block truncate font-bold text-parchment">{{ classPresentation[chosen.classId].name }}</span>
+          <span class="text-sm text-ash">Nível {{ chosen.level }}</span>
         </p>
       </div>
       <ActivityStartForm
@@ -194,16 +194,16 @@ function onStarted(): void {
             <li v-for="member in members" :key="member.character.id" class="flex flex-wrap items-center gap-3 py-2.5">
               <ClassSigil :class-id="member.character.classId" size="xs" />
               <div class="min-w-0 flex-[1_1_9rem]">
-                <p class="truncate font-bold text-parchment">{{ member.character.name }}</p>
+                <p class="truncate font-bold text-parchment">{{ classPresentation[member.character.classId].name }}</p>
                 <p class="text-sm" :class="member.ready ? 'text-moss' : 'text-ash'">
-                  {{ classPresentation[member.character.classId].name }}, nível {{ member.character.level }} · {{ member.status }}
+                  Nível {{ member.character.level }} · {{ member.status }}
                 </p>
               </div>
               <button
                 v-if="!dungeon && member.ready"
                 type="button"
                 class="btn btn-primary pixel-frame !px-3"
-                :aria-label="`Enviar ${member.character.name}`"
+                  :aria-label="`Enviar ${classPresentation[member.character.classId].name}`"
                 @click="chosenId = member.character.id"
               >Enviar</button>
             </li>

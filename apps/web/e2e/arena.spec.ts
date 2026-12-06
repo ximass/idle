@@ -22,7 +22,7 @@ test("salva o trio da arena, treina contra a referência e reproduz o combate", 
   const state = populatedState();
   const [warrior] = state.characters;
   if (!warrior) throw new Error("Personagem de referência ausente.");
-  state.characters.push({ ...warrior, id: clericId, classId: "cleric", slot: 3, name: "Irmã Brígida", level: 5 });
+  state.characters.push({ ...warrior, id: clericId, classId: "cleric", slot: 3, level: 5 });
   await mockApi(page, state);
   await page.goto("/");
   await openArena(page);
@@ -34,7 +34,7 @@ test("salva o trio da arena, treina contra a referência e reproduz o combate", 
   await expect(train).toBeDisabled();
   await formation.getByLabel("Linha frontal").selectOption(clericId);
   await expect(formation.getByLabel("Retaguarda")).toHaveValue(ids.warrior);
-  await expect(formation.getByRole("link", { name: "Build PvP de Irmã Brígida" }))
+  await expect(formation.getByRole("link", { name: "Build PvP de Clérigo" }))
     .toHaveAttribute("href", `/equipe/${clericId}?aba=habilidades`);
 
   const save = page.waitForRequest((request) => request.url().endsWith("/arena/configuration") && request.method() === "PUT");
@@ -82,7 +82,7 @@ test("salva o trio da arena, treina contra a referência e reproduz o combate", 
   await page.getByLabel("Modo simplificado").check();
   await expect(page.getByRole("heading", { name: "Vitória" })).toBeVisible();
   await expect(page.getByText("Arqueiro de referência caiu.")).toBeVisible();
-  await expect(page.getByText("Irmã Brígida: 284 / 320 de vida")).toBeVisible();
+  await expect(page.getByText("Clérigo: 284 / 320 de vida")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.getByLabel("Modo simplificado").uncheck();
   await page.getByRole("link", { name: "Voltar à arena" }).click();

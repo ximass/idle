@@ -10,6 +10,7 @@ import { useActivitiesStore } from "../stores/activities";
 import { useInventoryStore } from "../stores/inventory";
 import ClassSigil from "./ClassSigil.vue";
 import PixelIcon from "./PixelIcon.vue";
+import PotionThresholdField from "./PotionThresholdField.vue";
 
 const props = defineProps<{
   open: boolean;
@@ -24,6 +25,7 @@ const inventory = useInventoryStore();
 const intents = createIntentKeys();
 const draft = ref<TrioFormation>();
 const quantities = ref<Record<string, string>>({});
+const threshold = ref<number | "">(props.location.potionThresholdPercent ?? 50);
 const pending = defineModel<boolean>("pending", { required: true });
 const failure = ref("");
 const feedback = ref<HTMLElement | null>(null);
@@ -61,6 +63,7 @@ watch(() => props.open, (open) => {
   if (open) {
     draft.value = undefined;
     quantities.value = {};
+    threshold.value = props.location.potionThresholdPercent ?? 50;
     failure.value = "";
     selected.value = undefined;
   }
@@ -131,10 +134,12 @@ async function start(): Promise<void> {
     if (BigInt(quantity) > 0n) reserved.push({ itemId, quantity: BigInt(quantity).toString() });
   }
   const target = props.location.id;
-  const intent = JSON.stringify([target, members, reserved]);
+  const trigger = reserved.length > 0 && props.location.potionThresholdPercent !== undefined && threshold.value !== ""
+    ? threshold.value : undefined;
+  const intent = JSON.stringify([target, members, reserved, trigger]);
   pending.value = true;
   try {
-    const entered = await activities.startTrio(members, target, reserved, intents.get(intent));
+    const entered = await activities.startTrio(members, target, reserved, intents.get(intent), trigger);
     intents.settle(intent);
     emit("started", entered.id);
   } catch (error) {
@@ -158,11 +163,11 @@ async function start(): Promise<void> {
             <ClassSigil :class-id="character.classId" size="xs" />
             <div class="min-w-0 wrap-anywhere">
               <span class="block text-sm text-ash">{{ positionLabels[position] }}</span>
-              <strong class="block leading-tight text-parchment">{{ character.name }}</strong>
-              <span class="text-sm text-ash">{{ classPresentation[character.classId].name }}, nível {{ character.level }}</span>
+              <strong class="block leading-tight text-parchment">{{ classPresentation[character.classId].name }}</strong>
+              <span class="text-sm text-ash">Nível {{ character.level }}</span>
             </div>
             <button type="button" class="grip" :disabled="pending"
-              :aria-label="`Mover ${character.name}, ${positionLabels[position]}`" :aria-pressed="selected === position"
+              :aria-label="`Mover ${classPresentation[character.classId].name}, ${positionLabels[position]}`" :aria-pressed="selected === position"
               @click="select(position, $event)"
               @pointerdown="beginDrag(position, $event)" @pointermove="moveDrag" @pointerup="endDrag"
               @pointercancel="clearDrag" @lostpointercapture="clearDrag">
@@ -182,6 +187,10 @@ async function start(): Promise<void> {
           <input v-model="quantities[itemId]" :disabled="stock === '0'" class="quantity"
             type="text" inputmode="numeric" maxlength="19" placeholder="0" :aria-label="`Reservar ${name}`" @input="failure = ''">
         </label>
+        <PotionThresholdField
+          v-if="props.location.potionThresholdPercent !== undefined && supplies.some(({ stock }) => stock !== '0')"
+          v-model="threshold"
+        />
       </fieldset>
     </template>
     <p v-if="failure" ref="feedback" role="alert" class="text-ember">{{ failure }}</p>

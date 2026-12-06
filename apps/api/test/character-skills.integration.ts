@@ -82,7 +82,7 @@ async function newCharacter(level = 1, classId: ClassId = "mage") {
     method: "POST",
     url: "/characters",
     headers,
-    payload: { name: "Aprendiz", classId, slot: 1 },
+    payload: { classId, slot: 1 },
   });
   expect(created.statusCode).toBe(201);
   const detail = characterDetail.parse(created.json());

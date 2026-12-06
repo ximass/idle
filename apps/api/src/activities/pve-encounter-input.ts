@@ -1,4 +1,4 @@
-import { classIds, type PveSoloInput, type PveTrioInput } from "@medieval-rpg/game-types";
+import { BPS_SCALE, classIds, type PveSoloInput, type PveTrioInput } from "@medieval-rpg/game-types";
 import { z } from "zod";
 
 const count = z.int().nonnegative();
@@ -35,7 +35,8 @@ const combatant = {
 
 export const versionsInput = z.strictObject({ engineVersion: id, contentVersion: id, schemaVersion: z.int().nonnegative() });
 
-const quantity = z.string().regex(/^(0|[1-9][0-9]*)$/).transform(BigInt);
+const decimal = z.string().regex(/^(0|[1-9][0-9]*)$/);
+const quantity = decimal.transform(BigInt);
 
 /**
  * Forma da entrada de PvE gravada na liquidação (JSON puro). A estrutura é validada aqui, na
@@ -43,18 +44,25 @@ const quantity = z.string().regex(/^(0|[1-9][0-9]*)$/).transform(BigInt);
  */
 export const characterSnapshotInput = z.strictObject({ ...combatant, kind: z.literal("character"), classId: z.enum(classIds) });
 const enemy = z.strictObject({ ...combatant, kind: z.literal("monster"), monsterId: id });
-const encounterInput: z.ZodType<PveSoloInput | PveTrioInput, unknown> = z.discriminatedUnion("mode", [
+const positiveBps = z.int().min(1).max(BPS_SCALE);
+const autoPotion = z.strictObject({ itemId: id, thresholdBps: positiveBps, healBps: positiveBps }).optional();
+const encounterInput = z.discriminatedUnion("mode", [
   z.strictObject({
     mode: z.literal("pve-solo"), players: z.tuple([characterSnapshotInput]), enemies: z.tuple([enemy], enemy),
     versions: versionsInput,
     seed: id, maxDurationMs: z.int().positive(),
     consumables: z.array(z.strictObject({ itemId: id, quantity })),
+    autoPotion,
+    continuity: z.strictObject({
+      manaResidue: decimal, nextActionMs: count.nullable(), actionsMs: z.array(count), triggersMs: z.array(count),
+    }).nullable().optional(),
   }),
   z.strictObject({
     mode: z.literal("pve-trio"), players: z.tuple([characterSnapshotInput, characterSnapshotInput, characterSnapshotInput]), enemies: z.tuple([enemy], enemy),
     versions: versionsInput,
     seed: id, maxDurationMs: z.int().positive(),
     consumables: z.array(z.strictObject({ itemId: id, quantity })),
+    autoPotion,
   }),
 ]);
 
@@ -69,5 +77,9 @@ export class InvalidEncounterInputError extends Error {
 export function readEncounterInput(value: unknown): PveSoloInput | PveTrioInput {
   const parsed = encounterInput.safeParse(value);
   if (!parsed.success) throw new InvalidEncounterInputError(z.prettifyError(parsed.error));
-  return parsed.data;
+  const { autoPotion, ...input } = parsed.data;
+  const policy = autoPotion === undefined ? {} : { autoPotion };
+  if (input.mode === "pve-trio") return { ...input, ...policy };
+  const { continuity, ...solo } = input;
+  return { ...solo, ...policy, ...(continuity === undefined ? {} : { continuity }) };
 }

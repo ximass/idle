@@ -3,7 +3,7 @@ import { type Activity, type Character, type LiveActivityScene, liveActivityScen
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { describeError, request } from "../api/client";
 import { useSimplifiedCombat } from "../composables/simplifiedCombat";
-import { classPresentation, monsterNames } from "../content/labels";
+import { characterClassName, classPresentation, monsterNames } from "../content/labels";
 import { equippedBy } from "../equipment";
 import { type BattleTimeline, frameAt } from "../replay/timeline";
 import { useInventoryStore } from "../stores/inventory";
@@ -145,7 +145,7 @@ function nameOf(id: string): string {
 
 function fighterName(fighter: ReplayCombatant): string {
   if (fighter.monsterId) return monsterNames[fighter.monsterId] ?? fighter.monsterId;
-  return roster.find(fighter.id)?.name ?? (fighter.classId ? classPresentation[fighter.classId].name : "Personagem");
+  return characterClassName(roster.find(fighter.id)) ?? (fighter.classId ? classPresentation[fighter.classId].name : "Personagem");
 }
 </script>
 
@@ -153,7 +153,7 @@ function fighterName(fighter: ReplayCombatant): string {
   <figure class="battle mt-3" aria-label="Campo de batalha" :data-phase="stance">
     <div class="battle-heading">
       <div class="min-w-0">
-        <p class="text-sm text-ash">{{ stageLabel ?? (encounter ? `Encontro ${encounter.encounterIndex + 1}` : party ? "Trio" : character?.name) }}</p>
+        <p class="text-sm text-ash">{{ stageLabel ?? (encounter ? `Encontro ${encounter.encounterIndex + 1}` : party ? "Trio" : characterClassName(character)) }}</p>
         <h4 class="font-display text-heading leading-tight text-parchment">{{ title }}</h4>
       </div>
       <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ash">

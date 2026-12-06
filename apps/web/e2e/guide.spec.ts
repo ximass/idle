@@ -112,6 +112,13 @@ test("busca no conteúdo e em palavras-chave, preservando a leitura em telas est
   await expectNoHorizontalOverflow(page);
   await capture(page, "guia-eldoria");
 
+  await search.fill("cooldown");
+  await expect(status).toHaveText("1 seção encontrada.");
+  await expect(expeditions.getByText("Ele mantém a vida, a mana e as recargas restantes.", { exact: false })).toBeVisible();
+  await expect(expeditions.getByText("Se o personagem morrer, ele sai da expedição", { exact: false })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "guia-expedicao-continua");
+
   await search.fill("pau-ferro");
   await expect(status).toHaveText("1 seção encontrada.");
   await expect(page.getByRole("region", { name: "Profissões", exact: true }).getByText("Bosquete de pau-ferro", { exact: false })).toBeVisible();

@@ -19,8 +19,8 @@ const points = computed(() => props.character.attributes.availablePoints);
     <div class="flex items-center gap-3">
       <ClassSigil :class-id="props.character.classId" />
       <div class="min-w-0 flex-1">
-        <p class="truncate font-display text-heading text-parchment">{{ props.character.name }}</p>
-        <p class="text-sm text-ash">{{ className }}, nível {{ props.character.level }}</p>
+        <p class="truncate font-display text-heading text-parchment">{{ className }}</p>
+        <p class="text-sm text-ash">Nível {{ props.character.level }}</p>
       </div>
     </div>
     <div class="mt-3 grid gap-2">

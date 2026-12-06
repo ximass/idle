@@ -13,19 +13,18 @@ test("recruta as três classes novas e usa as habilidades com a API real", async
   await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
 
   const recruits = [
-    { className: "Arqueiro", name: "Dara do Bosque", skill: "Disparo Preciso", passive: "Cadência", ultimate: "Flecha da Ruína" },
-    { className: "Ladino", name: "Rui das Sombras", skill: "Ataque Furtivo", passive: "Toxicologia", ultimate: "Epidemia" },
-    { className: "Paladino", name: "Bento da Aurora", skill: "Escudo Sagrado", passive: "Pureza", ultimate: "Bastião Sagrado" },
+    { className: "Arqueiro", skill: "Disparo Preciso", passive: "Cadência", ultimate: "Flecha da Ruína" },
+    { className: "Ladino", skill: "Ataque Furtivo", passive: "Toxicologia", ultimate: "Epidemia" },
+    { className: "Paladino", skill: "Escudo Sagrado", passive: "Pureza", ultimate: "Bastião Sagrado" },
   ];
   let archerPath = "";
   for (const entry of recruits) {
     await page.goto("/equipe");
     await page.getByRole("button", { name: /Recrutar personagem/ }).first().click();
     const recruit = page.getByRole("dialog", { name: "Recrutar personagem" });
-    await recruit.getByLabel("Nome").fill(entry.name);
     await recruit.getByText(entry.className, { exact: true }).click();
     await recruit.getByRole("button", { name: "Recrutar", exact: true }).click();
-    await expect(page.getByRole("heading", { name: entry.name })).toBeVisible();
+    await expect(page.getByRole("heading", { name: entry.className })).toBeVisible();
     if (entry.className === "Arqueiro") archerPath = new URL(page.url()).pathname;
     await page.getByRole("tab", { name: "Habilidades" }).click();
     await expect(page.getByRole("tabpanel").getByText(entry.skill, { exact: true })).toBeVisible();
@@ -36,9 +35,9 @@ test("recruta as três classes novas e usa as habilidades com a API real", async
 
   const expeditions = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Expedições" });
   await expeditions.click();
-  await page.getByRole("button", { name: "Iniciar atividade de Dara do Bosque" }).click();
+  await page.getByRole("button", { name: "Iniciar atividade de Arqueiro" }).click();
   const start = page.getByRole("dialog", { name: "Iniciar atividade" });
-  await start.getByText("Campos Verdes", { exact: true }).click();
+  await start.getByText("test-skills-fields", { exact: true }).click();
   await start.getByRole("button", { name: "Iniciar atividade" }).click();
   await expect(start).toBeHidden();
   expect((await request.post(`${api}/test/clock`, { data: { advanceMs: 20 * 60_000 } })).ok()).toBe(true);
@@ -67,6 +66,6 @@ test("recruta as três classes novas e usa as habilidades com a API real", async
   await expect(panel.getByText("Nenhuma ação equipada no PvE.")).toBeVisible();
   await expect(panel.getByRole("button", { name: "Aprender Disparo Preciso" })).toBeEnabled();
   await expeditions.click();
-  await page.getByRole("link", { name: "Ver expedição de Dara do Bosque" }).click();
+  await page.getByRole("link", { name: "Ver expedição de Arqueiro" }).click();
   await expect(page.getByRole("heading", { name: "Última atividade" })).toBeVisible();
 });

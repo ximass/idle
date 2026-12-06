@@ -13,6 +13,19 @@ export const worldExpeditionRules = freezeFixture<PveActivityRules>({
   version: "pve-activity-0.1.0-experimental.11",
 });
 
+/** D-338: início com busca e encontros seguintes imediatos, com recargas preservadas. */
+export const continuousExpeditionRules = freezeFixture<PveActivityRules>({
+  ...worldExpeditionRules,
+  version: "pve-activity-0.1.0-experimental.12",
+  continuousEncounters: true,
+});
+
+export const autoPotionExpeditionRules = freezeFixture<PveActivityRules>({
+  ...continuousExpeditionRules,
+  version: "pve-activity-0.1.0-experimental.13",
+  potion: { ...continuousExpeditionRules.potion, duringCombat: true },
+});
+
 /** Pesos de raridade (Comum, Incomum, Raro, Épico, Lendário), por categoria do monstro. */
 export const worldCommonRarity: RarityWeights = [7_000, 2_400, 550, 50, 0];
 export const worldEliteRarity: RarityWeights = [4_500, 3_500, 1_700, 300, 0];

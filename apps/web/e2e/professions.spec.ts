@@ -35,12 +35,12 @@ test("profissões: navegação, níveis individuais e filtros de coleta", async 
 
   const main = page.getByRole("main");
   const chooser = main.getByRole("radiogroup", { name: "Personagem" });
-  await expect(chooser.getByRole("radio", { name: "Aldric Pedraferro" })).toBeChecked();
+  await expect(chooser.getByRole("radio", { name: "Guerreiro" })).toBeChecked();
   await expect(chooser.getByRole("radio")).toHaveCount(2);
   await expect(main.getByRole("heading", { name: "Níveis de coleta" })).toBeVisible();
   await expect(main.getByRole("meter", { name: "Experiência em Mineração" })).toHaveAttribute("aria-valuenow", "120");
   await expect(main.getByRole("meter", { name: "Experiência em Mineração" })).toHaveAttribute("aria-valuemax", "215");
-  await expect(main.getByText("Nível 3", { exact: true })).toBeVisible();
+  await expect(main.getByRole("tabpanel").getByText("Nível 3", { exact: true })).toBeVisible();
   await expect(main.getByRole("meter")).toHaveCount(3);
 
   await expect(main.getByRole("button", { name: "Coletar: Veio de cobre" })).toBeEnabled();
@@ -57,10 +57,10 @@ test("profissões: navegação, níveis individuais e filtros de coleta", async 
   await expect(main.getByRole("button", { name: "Coletar: Veio de cobre" })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 
-  await chooseCharacter(page, "Lyra");
+  await chooseCharacter(page, "Mago");
   await expect(page).toHaveURL(new RegExp(`personagem=${ids.mage}`));
-  await expect(main.getByRole("heading", { name: "Lyra" })).toBeVisible();
-  await expect(main.getByText("Nível 3", { exact: true })).toHaveCount(0);
+  await expect(main.getByRole("heading", { name: "Mago" })).toBeVisible();
+  await expect(main.getByRole("tabpanel").getByText("Nível 3", { exact: true })).toHaveCount(0);
 });
 
 test("profissões: erro ao carregar o catálogo permite tentar de novo", async ({ page }) => {
@@ -194,11 +194,11 @@ test("dispensar personagem com coleta aberta mostra a recusa do servidor e funci
   state.activities = [gatheringActivity(ids.mage, "green-fields:silverleaf-meadow", 10 * minute)];
   await mockApi(page, state);
   await page.goto(`/equipe/${ids.mage}`);
-  await page.getByRole("button", { name: "Dispensar Lyra" }).click();
-  const dialog = page.getByRole("dialog", { name: "Dispensar Lyra?" });
+  await page.getByRole("button", { name: "Dispensar Mago" }).click();
+  const dialog = page.getByRole("dialog", { name: "Dispensar Mago?" });
   await expectAdaptiveDialog(page, dialog);
   await expect(dialog.getByText("Uma coleta em andamento precisa ser encerrada antes")).toBeVisible();
-  await dialog.getByRole("button", { name: "Dispensar Lyra" }).click();
+  await dialog.getByRole("button", { name: "Dispensar Mago" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Encerre a coleta e aguarde o fim do ciclo atual antes de excluir o personagem.");
   await expect(dialog).toBeVisible();
   expect(state.characters.some(({ id }) => id === ids.mage)).toBe(true);
@@ -216,8 +216,8 @@ test("dispensar personagem com coleta aberta mostra a recusa do servidor e funci
   await page.getByRole("main").getByRole("button", { name: "Sincronizar" }).click();
   await expect(page.getByRole("main").getByRole("heading", { name: "Última atividade" })).toBeVisible();
   await page.goto(`/equipe/${ids.mage}`);
-  await page.getByRole("button", { name: "Dispensar Lyra" }).click();
-  await page.getByRole("dialog", { name: "Dispensar Lyra?" }).getByRole("button", { name: "Dispensar Lyra" }).click();
+  await page.getByRole("button", { name: "Dispensar Mago" }).click();
+  await page.getByRole("dialog", { name: "Dispensar Mago?" }).getByRole("button", { name: "Dispensar Mago" }).click();
   await expect(page).toHaveURL(/\/equipe$/);
   expect(state.characters.some(({ id }) => id === ids.mage)).toBe(false);
 });
@@ -254,7 +254,7 @@ test("fabricação: requisitos da receita, nível do fabricante e filtros", asyn
   await expect(main.getByRole("heading", { name: "Fundir lingote de ferro" })).toHaveCount(0);
   await expect(main.getByRole("heading", { name: "Forjar grevas de ferro" })).toHaveCount(0);
 
-  await chooseCharacter(page, "Lyra");
+  await chooseCharacter(page, "Mago");
   await main.getByRole("radiogroup", { name: "Filtrar receitas por disponibilidade" }).getByText("Conhecidas pela conta", { exact: true }).click();
   await expect(ingot.getByText("Conhecida pela conta. Exige Ferraria 3.")).toBeVisible();
   await expect(ingot.getByRole("button", { name: "Adicionar à fila: Fundir lingote de ferro" })).toBeEnabled();
@@ -279,7 +279,7 @@ test("fabricação: fila com cotação insuficiente, ajuste e início confirmado
   await main.getByRole("button", { name: "Abrir fila" }).click();
   const dialog = page.getByRole("dialog", { name: "Fila de fabricação" });
   await expectAdaptiveDialog(page, dialog);
-  await expect(dialog).toHaveAccessibleDescription("Fabricante: Aldric Pedraferro");
+  await expect(dialog).toHaveAccessibleDescription("Fabricante: Guerreiro");
   // No bottom sheet o quadro de regras começa recolhido para deixar a reserva à vista.
   if (isSheetLayout(page)) {
     await expect(dialog.getByText("Produtos intermediários não alimentam")).toBeHidden();
@@ -404,10 +404,10 @@ test("atividades de profissão aparecem na lista, no início e no detalhe sem ce
 
   await page.goto("/");
   const team = page.getByRole("region", { name: "Sua equipe agora" });
-  await expect(team.getByRole("link", { name: /Aldric Pedraferro/ })).toContainText("Coletando");
-  await expect(team.getByRole("link", { name: /Lyra/ })).toContainText("Fabricando");
+  await expect(team.getByRole("link", { name: /Guerreiro/ })).toContainText("Coletando");
+  await expect(team.getByRole("link", { name: /Mago/ })).toContainText("Fabricando");
   await expectNoHorizontalOverflow(page);
-  await team.getByRole("link", { name: /Aldric Pedraferro/ }).click();
+  await team.getByRole("link", { name: /Guerreiro/ }).click();
   await expect(page).toHaveURL(new RegExp(`/profissoes\\?personagem=${ids.warrior}$`));
   await expect(page.getByRole("main").getByRole("heading", { name: "Coletando: Veio de cobre" })).toBeVisible();
 
@@ -446,8 +446,8 @@ test("profissão encerrada libera uma nova expedição pela lista", async ({ pag
   await page.goto("/expedicoes");
   const list = page.getByRole("region", { name: "Expedições" });
   await expect(list.getByText("Fila de fabricação concluída")).toBeVisible();
-  await expect(list.getByRole("link", { name: "Ver fabricação de Lyra" })).toHaveAttribute("href", new RegExp(`/profissoes\\?personagem=${ids.mage}$`));
-  await list.getByRole("button", { name: "Iniciar atividade de Lyra" }).click();
+  await expect(list.getByRole("link", { name: "Ver fabricação de Mago" })).toHaveAttribute("href", new RegExp(`/profissoes\\?personagem=${ids.mage}$`));
+  await list.getByRole("button", { name: "Iniciar atividade de Mago" }).click();
   const start = page.getByRole("dialog", { name: "Iniciar atividade" });
   await expectAdaptiveDialog(page, start);
   await expect(start.getByRole("button", { name: "Iniciar atividade", exact: true })).toBeVisible();
@@ -523,9 +523,9 @@ test("profissões: personagem em expedição precisa encerrar a atividade antes"
   await mockApi(page, state);
   await page.goto(`/profissoes?personagem=${ids.warrior}`);
   const main = page.getByRole("main");
-  await expect(main.getByText("Aldric Pedraferro está em expedição.")).toBeVisible();
+  await expect(main.getByText("Guerreiro está em expedição.")).toBeVisible();
   await expect(main.getByRole("button", { name: /Coletar:/ })).toHaveCount(0);
-  await expect(main.getByRole("link", { name: "Ver a atividade de Aldric Pedraferro" })).toHaveAttribute("href", `/expedicoes/${ids.warrior}`);
+  await expect(main.getByRole("link", { name: "Ver a atividade de Guerreiro" })).toHaveAttribute("href", `/expedicoes/${ids.warrior}`);
   await expectNoHorizontalOverflow(page);
   await capture(page, "60-profissoes-em-expedicao");
 });
@@ -576,7 +576,7 @@ for (const { label, noun, closes, activity } of buildChangeScenarios) {
     await page.getByRole("button", { name: /Botas de treino\s*Comum\s*\+20 Vida máxima, \+4 Defesa física\s*Pés, livre/ }).click();
     const item = page.getByRole("dialog", { name: "Botas de treino" });
     await expectAdaptiveDialog(page, item);
-    const wearer = item.getByRole("listitem").filter({ hasText: "Aldric Pedraferro" });
+    const wearer = item.getByRole("listitem").filter({ hasText: "Guerreiro" });
     await expectWarning(wearer, "Em atividade; equipar encerra a atividade.");
     if (!closes) await expect(wearer.getByText(/Substitui Botas de treino/)).toBeVisible();
     await wearer.getByRole("button", { name: "Equipar" }).click();

@@ -7,7 +7,7 @@ import { trainingOutcomeLabels } from "../arena";
 import ClassSigil from "../components/ClassSigil.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import RankedArena from "../components/RankedArena.vue";
-import { classPresentation, playableClasses } from "../content/labels";
+import { characterClassName, classPresentation, playableClasses } from "../content/labels";
 import { createIntentKeys } from "../equipment";
 import { useArenaStore } from "../stores/arena";
 import { useRosterStore } from "../stores/roster";
@@ -59,7 +59,7 @@ function seconds(ms: number): string {
 }
 
 function characterName(id: string): string {
-  return roster.find(id)?.name ?? "Personagem excluído";
+  return characterClassName(roster.find(id)) ?? "Personagem excluído";
 }
 
 function opponentText({ composition: classes, level: opponentLevel }: { composition: Record<CombatPosition, ClassId>; level: number }) {
@@ -202,7 +202,7 @@ async function train(): Promise<void> {
               <select :id="`${formationId}-${position}`" :value="formation[position]" class="arena-select"
                 @change="changeMember(position, $event)">
                 <option v-for="character in characters" :key="character.id" :value="character.id">
-                  {{ character.name }} ({{ classPresentation[character.classId].name }}, nível {{ character.level }})
+                  {{ classPresentation[character.classId].name }}, nível {{ character.level }}
                 </option>
               </select>
               <RouterLink v-if="formation[position]" class="build-link"

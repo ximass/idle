@@ -65,6 +65,7 @@ export interface CombatantCheckpoint extends CombatResources {
   /** A ordem preserva quais efeitos são consumidos primeiro. */
   readonly statuses: readonly CombatStatusCheckpoint[];
   readonly nextActionSequence: number | null;
+  readonly nextActionAtMs?: Milliseconds;
   readonly waitingForStun: boolean;
   readonly cast: {
     readonly skillId: SkillId;
@@ -85,6 +86,7 @@ export interface CombatCheckpoint {
   readonly random: RandomState;
   readonly combatants: readonly CombatantCheckpoint[];
   readonly measureControl: boolean;
+  readonly potionsUsed?: string;
 }
 
 export type CombatAdvanceResult =

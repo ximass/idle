@@ -124,6 +124,7 @@ interface ActivityRunnerBase<Output extends ActivityBatchOutput> {
   readonly retired?: true;
   /** Itens aceitos em reserva; ausente aceita qualquer pilha. */
   readonly reservableItems?: readonly string[];
+  readonly potionThresholdPercent?: number;
   /** Encontros, ouro e chances de drop publicados no mapa (D-222, seção 13.5). */
   readonly encounters?: readonly LocationEncounter[];
   advance(input: {
@@ -139,7 +140,7 @@ interface ActivityRunnerBase<Output extends ActivityBatchOutput> {
   replay?(record: EncounterRecord): EncounterReplay;
 }
 
-interface StartInput { seed: string; reserved: readonly ActivityStack[] }
+interface StartInput { seed: string; reserved: readonly ActivityStack[]; potionThresholdBps?: number }
 
 export interface SoloActivityRunner extends ActivityRunnerBase<SoloBatchOutput> {
   readonly mode?: "solo";

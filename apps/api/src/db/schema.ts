@@ -62,7 +62,8 @@ export const characters = gameSchema.table("characters", {
   accountId: uuid("account_id").notNull().references(() => accounts.id),
   classId: text("class_id").$type<ClassId>().notNull(),
   slot: integer().notNull(),
-  name: varchar({ length: 32 }).notNull(),
+  // Nomes antigos são preservados durante a migração. Recrutas novos deixam a coluna vazia.
+  name: varchar({ length: 32 }),
   level: integer().notNull().default(1),
   experience: bigint({ mode: "bigint" }).notNull().default(sql`0`),
   strength: bigint("allocated_strength", { mode: "number" }).notNull().default(0),

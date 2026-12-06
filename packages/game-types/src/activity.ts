@@ -1,6 +1,6 @@
 import type { ClassId, MonsterId, RankedSkillLoadout, WeaponId } from "./combat-content.js";
 import type { RandomState } from "./random.js";
-import type { CombatPosition, CombatResources, PveSoloInput, PveTrioInput } from "./simulation.js";
+import type { SoloEncounterContinuity, CombatPosition, CombatResources, PveSoloInput, PveTrioInput } from "./simulation.js";
 import type { EquipmentRarity } from "./equipment.js";
 import type { Bps, Milliseconds, PrimaryStats, StatModifier } from "./stats.js";
 
@@ -79,6 +79,8 @@ export interface PveActivityRules {
   readonly termination?: "death-or-supplies" | "party-consecutive-failures";
   /** Habilita o snapshot de habilidades do personagem nas expedições desta versão. */
   readonly characterSkills?: true;
+  /** Expedição solo sem descanso, com recursos e recargas entre os encontros. */
+  readonly continuousEncounters?: true;
   /** Dungeon: após vitória, só poções reservadas podem alterar os recursos antes do próximo encontro. */
   readonly carryDungeonResourcesAfterVictory?: true;
   /** Restaura HP e MP do trio ao concluir ou falhar uma run. */
@@ -95,6 +97,7 @@ export interface PveActivityRules {
     readonly itemId: string;
     readonly hpBelowBps: Bps;
     readonly healBps: Bps;
+    readonly duringCombat?: true;
   };
 }
 
@@ -159,10 +162,12 @@ export interface PveActivityCheckpoint {
   readonly nextEncounterIndex: number;
   readonly consecutiveFailures: number;
   readonly requiresReservedPotions?: boolean;
+  readonly potionThresholdBps?: Bps;
+  readonly continuity?: SoloEncounterContinuity;
   readonly random: RandomState;
 }
 
-export interface PvePartyCheckpoint extends Omit<PveActivityCheckpoint, "character" | "resources" | "phase" | "requiresReservedPotions"> {
+export interface PvePartyCheckpoint extends Omit<PveActivityCheckpoint, "character" | "resources" | "phase" | "requiresReservedPotions" | "continuity"> {
   /** Somente em dungeons: etapa da run atual, de zero até a do chefe. */
   readonly stageIndex?: number;
   readonly members: readonly {
@@ -225,4 +230,6 @@ export interface PveActivityBatch {
   readonly endReason?: "death" | "supplies";
   readonly totals: PveActivityTotals;
   readonly lastEncounter: PveEncounterRecord | null;
+  /** Resumos ordenados do lote, quando solicitados pelo simulador. */
+  readonly encounters?: readonly Pick<PveEncounterRecord, "monsterId" | "startedAtMs" | "durationMs" | "outcome">[];
 }

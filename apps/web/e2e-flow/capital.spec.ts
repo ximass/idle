@@ -15,19 +15,18 @@ test("vende, recicla e aprimora com a API real", async ({ page }) => {
   await page.getByRole("button", { name: "Criar conta" }).last().click();
   await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
 
-  for (const [className, name] of [["Guerreiro", "Bruna Ferro"], ["Arqueiro", "Dara Arco"], ["Mago", "Ari Cajado"]] as const) {
+  for (const className of ["Guerreiro", "Arqueiro", "Mago"] as const) {
     await page.goto("/equipe");
     await page.getByRole("button", { name: /Recrutar personagem/ }).first().click();
     const recruit = page.getByRole("dialog", { name: "Recrutar personagem" });
-    await recruit.getByLabel("Nome").fill(name);
     await recruit.getByText(className, { exact: true }).click();
     await recruit.getByRole("button", { name: "Recrutar", exact: true }).click();
-    await expect(page.getByRole("heading", { name })).toBeVisible();
+    await expect(page.getByRole("heading", { name: className })).toBeVisible();
   }
 
   // Libera o arco da arqueira e o cajado do mago: as armas iniciais voltam livres ao inventário.
   await page.goto("/inventario");
-  for (const [item, owner] of [["Arco de treino", "Dara Arco"], ["Cajado de aprendiz", "Ari Cajado"]] as const) {
+  for (const [item, owner] of [["Arco de treino", "Arqueiro"], ["Cajado de aprendiz", "Mago"]] as const) {
     await page.getByRole("button", { name: new RegExp(`${item}.*Com ${owner}`) }).click();
     const dialog = page.getByRole("dialog", { name: item });
     await dialog.getByRole("button", { name: `Remover de ${owner}` }).click();
@@ -77,7 +76,7 @@ test("vende, recicla e aprimora com a API real", async ({ page }) => {
   await main.getByRole("radiogroup", { name: "Serviço do Ferreiro" }).getByText("Aprimoramento", { exact: true }).click();
   await main.getByRole("button", { name: "Aprimorar: Espada de treino" }).click();
   const enhance = page.getByRole("dialog", { name: "Aprimorar: Espada de treino" });
-  await expect(enhance.getByText("Equipado em Bruna Ferro, mão principal.")).toBeVisible();
+  await expect(enhance.getByText("Equipado em Guerreiro, mão principal.")).toBeVisible();
   await expect(enhance.getByTestId("enhancement-chance")).toContainText("100%");
   await expect(enhance.getByText("Precisa de 5, tem 6.")).toBeVisible();
   await expect(enhance.getByText("Precisa de 2, tem 3.")).toBeVisible();

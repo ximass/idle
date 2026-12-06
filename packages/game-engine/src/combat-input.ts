@@ -32,7 +32,7 @@ function requireTeamSize(
 }
 
 function requireNoConsumables(input: object): void {
-  requireValue(!("consumables" in input), "consumables", "fora do modo PvE");
+  requireValue(!("consumables" in input || "autoPotion" in input), "consumables", "fora do modo PvE");
 }
 
 function validateConsumables(consumables: readonly ReservedConsumable[]): void {

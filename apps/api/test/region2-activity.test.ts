@@ -1,5 +1,5 @@
 import {
-  classGearContent, currentContent, currentInventoryContent, questCatalog, eldoriaLocations, eldoriaOutskirts, fangDenClassGear, greenFieldsGear, worldCatalog, worldContent,
+  autoPotionExpeditionRules, classGearContent, currentContent, currentInventoryContent, questCatalog, eldoriaLocations, eldoriaOutskirts, fangDenClassGear, greenFieldsGear, worldCatalog, worldContent,
   worldExpeditionRules, worldRules,
 } from "@medieval-rpg/game-content";
 import type { ActivityDrop, LocationDefinition, WorldCatalog } from "@medieval-rpg/game-types";
@@ -8,16 +8,15 @@ import { type ActivityRunner, indexRunners } from "../src/activities/activity-ru
 import { capitalContent } from "../src/economy/capital-content.js";
 import { productionRunners } from "../src/activities/production-runners.js";
 import {
-  describeEncounters, eldoriaOutskirtsRunner, fangDenClassGearRunner, greenFieldsClassGearRunner, hollowOakClearingRunner, mistHollowRunner,
+  autoPotionDungeonRunner, continuousExpeditionRunners, describeEncounters, eldoriaOutskirtsRunner, fangDenClassGearRunner, greenFieldsClassGearRunner, hollowOakClearingRunner, mistHollowRunner,
   whisperingThicketRunner,
 } from "../src/activities/pve-runner.js";
 import { currentLocations, loadWorldContent, monsterCategory, validateLocationDrops } from "../src/activities/world-content.js";
 
 const eldoriaRunners = [eldoriaOutskirtsRunner, whisperingThicketRunner, mistHollowRunner, hollowOakClearingRunner];
-const expectedByLocation = new Map<string, ActivityRunner>([
-  ["green-fields", greenFieldsClassGearRunner], ["fang-den", fangDenClassGearRunner],
-  ["eldoria-outskirts", eldoriaOutskirtsRunner], ["whispering-thicket", whisperingThicketRunner],
-  ["mist-hollow", mistHollowRunner], ["hollow-oak-clearing", hollowOakClearingRunner],
+const expectedByLocation = new Map([
+  ["fang-den", autoPotionDungeonRunner.id],
+  ...[greenFieldsGear, ...eldoriaLocations].map(({ id }) => [id, `pve-solo:${id}:${autoPotionExpeditionRules.version}`] as const),
 ]);
 
 describe("registro dos executores de produção", () => {
@@ -25,8 +24,12 @@ describe("registro dos executores de produção", () => {
 
   test("o último executor de cada localidade vigente inicia as atividades novas, e as seis localidades estão registradas", () => {
     expect([...locations.keys()].toSorted()).toEqual([...expectedByLocation.keys()].toSorted());
-    for (const [locationId, expected] of expectedByLocation) expect(locations.get(locationId)?.id, locationId).toBe(expected.id);
+    for (const [locationId, runnerId] of expectedByLocation) expect(locations.get(locationId)?.id, locationId).toBe(runnerId);
     expect([...locations.keys()].toSorted()).toEqual(currentLocations.map(({ id }) => id).toSorted());
+    for (const previous of [greenFieldsClassGearRunner, fangDenClassGearRunner, ...eldoriaRunners, ...continuousExpeditionRunners]) {
+      expect(runners.get(previous.id)).toBe(previous);
+    }
+    expect([...locations.values()].map((runner) => runner.potionThresholdPercent)).toEqual(Array(6).fill(50));
   });
 
   test("executor aposentado nunca ocupa a localidade, qualquer que seja a posição dele no registro", () => {
@@ -36,7 +39,7 @@ describe("registro dos executores de produção", () => {
     expect(retired.length).toBeGreaterThanOrEqual(3);
     for (const order of [[...current, ...retired], [...retired, ...current], [...current.slice(0, 3), ...retired, ...current.slice(3)]]) {
       const reindexed = indexRunners(order).locations;
-      for (const [locationId, expected] of expectedByLocation) expect(reindexed.get(locationId)?.id, locationId).toBe(expected.id);
+      for (const [locationId, runnerId] of expectedByLocation) expect(reindexed.get(locationId)?.id, locationId).toBe(runnerId);
       for (const runner of reindexed.values()) expect(runner.retired).toBeUndefined();
     }
     // Aposentados continuam registrados para liquidar e reproduzir.

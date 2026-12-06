@@ -3,6 +3,7 @@ import type { Character } from "@medieval-rpg/contracts";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { activityEndLabels, activityPlace, gatheringCycleEndsAt, scheduledStopAt } from "../activity";
 import { describeError } from "../api/client";
+import { classPresentation } from "../content/labels";
 import { professionName, recipeName } from "../content/professions";
 import { formatClock, formatClockTime, formatDecimal, formatShortDuration } from "../format";
 import { useActivitiesStore } from "../stores/activities";
@@ -175,7 +176,7 @@ function endedAt(): string {
           A coleta termina ao fim do ciclo atual, às {{ formatClockTime(stopAt) }} (em {{ formatShortDuration(remainingMs) }}).
           O ciclo será entregue.
         </template>
-        <template v-else>O ciclo atual terminou. Sincronize para ver o resultado e liberar {{ character.name }}.</template>
+        <template v-else>O ciclo atual terminou. Sincronize para ver o resultado e liberar {{ classPresentation[character.classId].name }}.</template>
       </p>
 
       <p class="text-sm text-ash">
@@ -207,8 +208,8 @@ function endedAt(): string {
         v-model:open="stopOpen"
         :title="`Parar a ${noun}?`"
         :description="gathering
-          ? `O ciclo atual será concluído antes de liberar ${character.name}.`
-          : `O servidor liquida o período até agora e libera ${character.name}.`"
+          ? `O ciclo atual será concluído antes de liberar ${classPresentation[character.classId].name}.`
+          : `O servidor liquida o período até agora e libera ${classPresentation[character.classId].name}.`"
       >
         <ul v-if="gathering" class="grid list-disc gap-1.5 pl-5">
           <li>Os ciclos de coleta já concluídos ficam com você, com a experiência de profissão.</li>
@@ -216,7 +217,7 @@ function endedAt(): string {
             A coleta termina ao fim do ciclo atual<template v-if="cycleEndsInMs !== null"> (em {{ formatShortDuration(cycleEndsInMs) }})</template>;
             o ciclo será entregue.
           </li>
-          <li>Até lá {{ character.name }} continua ocupado e não pode ser dispensado.</li>
+          <li>Até lá {{ classPresentation[character.classId].name }} continua ocupado e não pode ser dispensado.</li>
         </ul>
         <ul v-else class="grid list-disc gap-1.5 pl-5">
           <li>As unidades já concluídas ficam com você, com a experiência de profissão.</li>

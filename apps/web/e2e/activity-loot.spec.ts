@@ -25,7 +25,7 @@ for (const mode of ["expedição", "dungeon"] as const) {
       state.trioLocation = true;
       const warrior = state.characters.find(({ id }) => id === ids.warrior);
       if (!warrior) throw new Error("Personagem de referência ausente.");
-      const archer = { ...warrior, id: "019ac9f0-0000-7000-8000-000000000013", classId: "archer" as const, slot: 3, name: "Dara" };
+      const archer = { ...warrior, id: "019ac9f0-0000-7000-8000-000000000013", classId: "archer" as const, slot: 3 };
       state.characters.push(archer);
       const party: NonNullable<Activity["party"]> = [
         { characterId: ids.warrior, position: "front", result: current.result },

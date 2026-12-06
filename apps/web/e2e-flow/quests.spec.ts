@@ -25,10 +25,9 @@ test("recruta o primeiro herói e reivindica a primeira missão", async ({ page 
   await page.goto("/equipe");
   await page.getByRole("button", { name: /Recrutar personagem/ }).first().click();
   const recruit = page.getByRole("dialog", { name: "Recrutar personagem" });
-  await recruit.getByLabel("Nome").fill("Hera Escudo");
   await recruit.getByText("Guerreiro", { exact: true }).click();
   await recruit.getByRole("button", { name: "Recrutar", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Hera Escudo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Guerreiro" })).toBeVisible();
 
   await page.goto("/");
   const gold = page.getByRole("banner").locator("p", { hasText: "Ouro:" });

@@ -15,9 +15,9 @@ export class ActivitiesController {
 
   @Post()
   start(@CurrentSession() { account }: SessionPrincipal, @Body() body: unknown, @Headers("idempotency-key") key: unknown) {
-    const { characterId, locationId, reserved } = readInput(startActivityRequest, body);
+    const { reserved, ...selection } = readInput(startActivityRequest, body);
     return this.activities.startAtLocation(account.id, {
-      characterId, locationId,
+      ...selection,
       reserved: reserved.map(({ itemId, quantity }) => ({ itemId, quantity: BigInt(quantity) })),
       operationKey: readInput(idempotencyKey, key),
     });
@@ -25,9 +25,9 @@ export class ActivitiesController {
 
   @Post("trio")
   startTrio(@CurrentSession() { account }: SessionPrincipal, @Body() body: unknown, @Headers("idempotency-key") key: unknown) {
-    const { formation, locationId, reserved } = readInput(startTrioRequest, body);
+    const { reserved, ...selection } = readInput(startTrioRequest, body);
     return this.activities.startTrioAtLocation(account.id, {
-      formation, locationId,
+      ...selection,
       reserved: reserved.map(({ itemId, quantity }) => ({ itemId, quantity: BigInt(quantity) })),
       operationKey: readInput(idempotencyKey, key),
     });

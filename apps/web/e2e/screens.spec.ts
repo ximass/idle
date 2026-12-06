@@ -67,8 +67,8 @@ test("expedições e expansão da equipe", async ({ page }) => {
   await mockApi(page, state);
   await page.goto("/expedicoes");
   const expeditions = page.getByRole("region", { name: "Expedições" });
-  await expect(expeditions.getByRole("link", { name: "Ver expedição de Aldric Pedraferro" })).toBeVisible();
-  await expect(expeditions.getByRole("button", { name: "Iniciar atividade de Lyra" })).toBeVisible();
+  await expect(expeditions.getByRole("link", { name: "Ver expedição de Guerreiro" })).toBeVisible();
+  await expect(expeditions.getByRole("button", { name: "Iniciar atividade de Mago" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Pendências|Inventário/ })).toHaveCount(0);
   await expect(page.getByRole("banner").getByText("Ouro: 12.480")).toBeVisible();
   const viewport = page.viewportSize();
@@ -111,10 +111,10 @@ test("expedições e expansão da equipe", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(recruit).toBeHidden();
   await expand.click();
-  await team.getByRole("link", { name: /Aldric Pedraferro/ }).click();
+  await team.getByRole("link", { name: /Guerreiro/ }).click();
   await expect(team).toBeHidden();
   await expect(page).toHaveURL(new RegExp(`/equipe/${ids.warrior}$`));
-  await expect(page.getByRole("heading", { name: "Aldric Pedraferro" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Guerreiro" })).toBeVisible();
   await expect(page.getByRole("tab", { name: /Atributos/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tab", { name: "Atividade" })).toHaveCount(0);
   await expect(page.getByRole("figure", { name: "Campo de batalha" })).toHaveCount(0);
@@ -132,20 +132,20 @@ test("recrutar personagem", async ({ page }) => {
   await expect(dialog.getByRole("radio", { name: /Ladino/ })).toBeEnabled();
   await capture(page, "05-recrutar");
 
-  await dialog.getByLabel("Nome").fill("Bento da Aurora");
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
   await dialog.getByText("Paladino", { exact: true }).click();
   await expect(dialog.getByRole("radio", { name: /Paladino/ })).toBeChecked();
   await expectNoHorizontalOverflow(page);
   await capture(page, "05-recrutar-paladino");
   await dialog.getByRole("button", { name: "Recrutar" }).click();
   await expect(page).toHaveURL(/\/equipe\/[0-9a-f-]+$/);
-  await expect(page.getByRole("heading", { name: "Bento da Aurora" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Paladino" })).toBeVisible();
 });
 
 test("personagem: distribuir atributos", async ({ page }) => {
   await mockApi(page, populatedState());
   await page.goto(`/equipe/${ids.warrior}?aba=atributos`);
-  await expect(page.getByRole("heading", { name: "Aldric Pedraferro" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Guerreiro" })).toBeVisible();
   const tabs = page.getByRole("tablist", { name: "Seções do personagem" });
   expect(await tabs.evaluate(async (element) => {
     await document.fonts.ready;
@@ -168,7 +168,7 @@ test("personagem: equipamento e diálogo do espaço", async ({ page }) => {
   await mockApi(page, populatedState());
   await page.goto(`/equipe/${ids.mage}?aba=equipamento`);
   await expect(page.getByRole("tab", { name: "Equipamento" })).toHaveAttribute("aria-selected", "true");
-  const portrait = page.getByRole("img", { name: "Visual de Lyra" });
+  const portrait = page.getByRole("img", { name: "Visual de Mago" });
   await expect(portrait.locator('[data-layer="mage"]')).toBeVisible();
   await expect(portrait.locator('[data-layer="apprentice-staff"]')).toBeVisible();
   const boots = portrait.locator('[data-layer="training-boots"]');
@@ -204,7 +204,7 @@ test("inventário e comparação de item", async ({ page }) => {
   await page.getByRole("button", { name: /Botas de treino\s*Comum\s*\+20 Vida máxima, \+4 Defesa física\s*Pés, livre/ }).click();
   const dialog = page.getByRole("dialog", { name: "Botas de treino" });
   await expectAdaptiveDialog(page, dialog);
-  await expect(dialog.getByText("Aldric Pedraferro")).toBeVisible();
+  await expect(dialog.getByText("Guerreiro")).toBeVisible();
   await capture(page, "10-dialogo-item");
 
   await page.keyboard.press("Escape");
@@ -260,13 +260,13 @@ test("equipamento fora do catálogo aparece como indisponível sem afetar o rest
 test("dispensar personagem pede confirmação", async ({ page }) => {
   await mockApi(page, populatedState());
   await page.goto(`/equipe/${ids.mage}`);
-  await page.getByRole("button", { name: "Dispensar Lyra" }).click();
-  const dialog = page.getByRole("dialog", { name: "Dispensar Lyra?" });
+  await page.getByRole("button", { name: "Dispensar Mago" }).click();
+  const dialog = page.getByRole("dialog", { name: "Dispensar Mago?" });
   await expectAdaptiveDialog(page, dialog);
   await capture(page, "11-dispensar");
-  await dialog.getByRole("button", { name: "Dispensar Lyra" }).click();
+  await dialog.getByRole("button", { name: "Dispensar Mago" }).click();
   await expect(page).toHaveURL(/\/equipe$/);
-  await expect(page.getByText("Lyra")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("link", { name: /^Mago/ })).toHaveCount(0);
 });
 
 test("menu Mais e saída da conta", async ({ page }) => {
@@ -298,13 +298,13 @@ test("navegação principal", async ({ page }) => {
   await openPrimaryNav(page, "Expedições");
   await expect(page).toHaveURL(/\/expedicoes$/);
   await expect(expeditionNav).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: "Ver expedição de Aldric Pedraferro" }).click();
+  await page.getByRole("link", { name: "Ver expedição de Guerreiro" }).click();
   await expect(page).toHaveURL(new RegExp(`/expedicoes/${ids.warrior}$`));
   await expect(expeditionNav).toHaveAttribute("aria-current", "page");
   await expect(main.getByRole("figure", { name: "Campo de batalha" })).toBeVisible();
   await expect(main.getByRole("tab")).toHaveCount(0);
   await main.getByRole("link", { name: "Expedições" }).click();
-  await page.getByRole("link", { name: "Ver expedição de Lyra" }).click();
+  await page.getByRole("link", { name: "Ver expedição de Mago" }).click();
   await expect(page).toHaveURL(new RegExp(`/expedicoes/${ids.mage}$`));
   await expect(main.getByRole("heading", { name: "Última atividade" })).toBeVisible();
   await expect(main.getByRole("radio", { name: /Campos Verdes/ })).toBeChecked();

@@ -1,5 +1,6 @@
 import type {
   ActionSkillDefinition,
+  AutoPotion,
   ActionSkillRankDefinition,
   CombatantId,
   CombatEvent,
@@ -21,6 +22,7 @@ import type {
 } from "@medieval-rpg/game-types";
 import { applySnapshotModifiers } from "./attributes.js";
 import { calculateBasicAttackIntervalMs, type DamagePower } from "./damage.js";
+import { safeNumber } from "./numeric.js";
 import { reconcileCombatResources } from "./resources.js";
 import { cancelTimelineEvent, scheduleTimelineEvent } from "./timeline.js";
 
@@ -80,6 +82,7 @@ export interface CombatantState {
   mp: number;
   manaResidue: bigint;
   nextActionSequence: number | undefined;
+  nextActionAtMs?: number;
   waitingForStun: boolean;
   cast: ActiveCast | undefined;
   lastControlAtMs: number | undefined;
@@ -114,6 +117,8 @@ export interface CombatState {
   readonly skillsEnabled: boolean;
   readonly advancedSkills: boolean;
   readonly measureControl: boolean;
+  readonly continuingPlayer: CombatantState | undefined;
+  readonly autoPotion?: AutoPotion & { readonly budget: bigint; used: bigint };
   timeline: TimelineSnapshot<CombatEvent>;
   random: RandomState;
 }
@@ -171,17 +176,26 @@ export function tauntSource(state: CombatState, actor: CombatantState): Combatan
   return undefined;
 }
 
-export function scheduleAction(state: CombatState, actor: CombatantState): void {
+export function cooldownReadyAt(state: CombatState, actor: CombatantState, delayMs: number): number {
+  const now = state.timeline.nowMs;
+  return actor === state.continuingPlayer
+    ? safeNumber(BigInt(now) + BigInt(delayMs), "cooldown")
+    : now + Math.min(delayMs, state.cutoffMs - now);
+}
+
+export function scheduleActionWindow(state: CombatState, actor: CombatantState, delayMs: number): void {
+  if (actor === state.continuingPlayer) actor.nextActionAtMs = cooldownReadyAt(state, actor, delayMs);
+  actor.nextActionSequence = scheduleCombatEvent(state, delayMs, { kind: "action", actorId: actor.id });
+}
+
+export function scheduleAction(state: CombatState, actor: CombatantState, remainingMs?: number): void {
   if (actor.hp === 0 || actor.cast !== undefined || actor.nextActionSequence !== undefined) return;
-  const interval = calculateBasicAttackIntervalMs(
+  const interval = remainingMs ?? calculateBasicAttackIntervalMs(
     actor.weapon.baseAttackIntervalMs,
     actor.stats.attackSpeedBonusBps,
     state.rules.minBasicAttackIntervalMs,
   );
-  actor.nextActionSequence = scheduleCombatEvent(state, interval, {
-    kind: "action",
-    actorId: actor.id,
-  });
+  scheduleActionWindow(state, actor, interval);
 }
 
 export function combatAllies(state: CombatState, actor: CombatantState): readonly CombatantState[] {

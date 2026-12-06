@@ -67,7 +67,7 @@ test("login, personagem, atividade, retorno, recompensa, equipar e reiniciar", a
   const headers = { authorization: `Bearer ${accessToken}` };
 
   const { id: characterId } = await call(characterDetail, {
-    method: "POST", url: "/characters", headers, payload: { name: "Fluxo", classId: "warrior", slot: 1 },
+    method: "POST", url: "/characters", headers, payload: { classId: "warrior", slot: 1 },
   }, 201);
   const locations = await call(locationList, { method: "GET", url: "/activities/locations", headers });
   expect(locations.map(({ encounters: _, ...rest }) => rest))

@@ -1,7 +1,7 @@
 import {
   advancePveActivity, experienceForLevel, experienceToNextLevel, type PveActivityDefinition, startPveActivity,
 } from "@medieval-rpg/game-engine";
-import { type ClassId, classIds, type PveActivityCharacter, type PveEncounterRecord } from "@medieval-rpg/game-types";
+import { type ClassId, classIds, type PveActivityBatch, type PveActivityCharacter } from "@medieval-rpg/game-types";
 import { deriveActivitySeed } from "./activity.js";
 import { type BuildOptions, type BuildProfile, type BuildVariant, bestEquipment, simulatedBuild } from "./builds.js";
 import { summarizeDurations } from "./experiment.js";
@@ -51,16 +51,8 @@ export interface SoloLocationMeasure {
   readonly encountersByMonster: ReadonlyMap<string, MonsterTally>;
 }
 
-/**
- * O lote do motor só devolve o último encontro concluído (`lastEncounter`). Para obter a duração de cada
- * encontro, a expedição avança em janelas em que no máximo um encontro termina. A janela mínima é `searchMs`:
- * entre dois términos há sempre a busca mais a duração do combate. Como cada validação do motor é cara, a janela
- * cresce até 90% do menor intervalo observado entre términos; se um lote concluir mais de um encontro, a janela
- * encolhe e o lote é refeito a partir do mesmo checkpoint (imutável). O resultado equivale ao avanço contínuo, e
- * a conferência no fim de cada sessão acusa qualquer encontro perdido.
- */
-function stepMsFor(definition: PveActivityDefinition): number {
-  return definition.rules.searchMs > 0 ? definition.rules.searchMs : 1_000;
+function minimumWindowFor({ rules }: PveActivityDefinition): number {
+  return rules.continuousEncounters ? 1 : rules.searchMs;
 }
 
 /**
@@ -76,7 +68,9 @@ export function measureSoloLocation(
   },
 ): SoloLocationMeasure {
   const totalMs = hours * hourMs;
-  const stepMs = stepMsFor(definition);
+  const stepMs = definition.rules.searchMs;
+  const { continuousEncounters } = definition.rules;
+  const minimumWindowMs = minimumWindowFor(definition);
   const { weaponId, allocated, modifiers, skillLoadout } = simulatedBuild(classId, level, build, definition.content);
   const startExperience = experienceForLevel(level, definition.rules.experienceCurve);
   const tallies = new Map<string, MonsterTally>();
@@ -92,7 +86,7 @@ export function measureSoloLocation(
     };
     const seed = deriveActivitySeed(baseSeed, `${definition.location.id}:report`, `${seedKey}:${sessions}`);
     let checkpoint = startPveActivity({ character, seed, reserved: [] }, definition);
-    const recorded: PveEncounterRecord[] = [];
+    const recorded: NonNullable<PveActivityBatch["encounters"]>[number][] = [];
     const session = { victories: 0, defeats: 0, draws: 0 };
     let atMs = 0;
     let windowMs = stepMs;
@@ -101,18 +95,24 @@ export function measureSoloLocation(
     for (;;) {
       const untilMs = Math.min(atMs + windowMs, capMs);
       const closing = untilMs === capMs;
-      const batch = advancePveActivity(checkpoint, definition, { untilMs, closing, reserved: [] });
-      if (batch.totals.victories + batch.totals.defeats + batch.totals.draws > 1 && windowMs > stepMs) {
-        windowMs = Math.max(stepMs, Math.floor(windowMs / 2));
+      const batch = advancePveActivity(checkpoint, definition, { untilMs, closing, reserved: [], collectEncounters: true });
+      const encounters = batch.encounters ?? [];
+      // Mantém as janelas históricas e, no executor novo, reduz só ao atingir outro nível.
+      if (encounters.length > 1 && (!continuousEncounters || batch.level > level) && windowMs > minimumWindowMs) {
+        windowMs = Math.max(minimumWindowMs, Math.floor(windowMs / 2));
         minGapMs = Math.min(minGapMs, windowMs);
         continue;
       }
-      if (batch.lastEncounter !== null) {
-        recorded.push(batch.lastEncounter);
-        const endMs = batch.lastEncounter.startedAtMs + batch.lastEncounter.durationMs;
-        if (lastEndMs !== null) minGapMs = Math.min(minGapMs, endMs - lastEndMs);
-        lastEndMs = endMs;
-        if (Number.isFinite(minGapMs)) windowMs = Math.max(stepMs, Math.floor(minGapMs * 0.9));
+      recorded.push(...encounters);
+      if (continuousEncounters) {
+        windowMs = stepMs;
+      } else {
+        for (const { startedAtMs, durationMs } of encounters) {
+          const endMs = startedAtMs + durationMs;
+          if (lastEndMs !== null) minGapMs = Math.min(minGapMs, endMs - lastEndMs);
+          lastEndMs = endMs;
+        }
+        if (Number.isFinite(minGapMs)) windowMs = Math.max(minimumWindowMs, Math.floor(minGapMs * 0.9));
       }
       session.victories += batch.totals.victories;
       session.defeats += batch.totals.defeats;
@@ -221,7 +221,7 @@ export function simulateLocationReport(options: LocationReportOptions) {
       kind: "solo-location", seedDerivation, baseSeed: options.baseSeed, hours: options.hours,
       levels: options.levels, profiles: options.profiles, variant: options.variant, classes,
       target: target.id, location: definition.location.id, activityVersion: definition.rules.version,
-      versions: definition.combatRules.versions, minWindowMs: stepMsFor(definition),
+      versions: definition.combatRules.versions, minWindowMs: minimumWindowFor(definition),
       equipment: inventory === undefined
         ? "equipped: inventory-0.1.0-experimental.3 (regra histórica, sem arma)"
         : {
@@ -232,7 +232,7 @@ export function simulateLocationReport(options: LocationReportOptions) {
             String(level), Object.fromEntries(classes.map((classId) => [classId, bestEquipment(inventory, classId, level).itemIds])),
           ])),
         },
-      method: "personagem em nível fixo; nova expedição após cada morte; encontros por avanço em janelas com no máximo um término",
+      method: "personagem em nível fixo; nova expedição após cada morte; encontros registrados pelo motor a cada janela",
     },
     rows,
   };

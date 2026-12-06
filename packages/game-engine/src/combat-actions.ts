@@ -7,10 +7,12 @@ import {
 } from "./combat-effects.js";
 import {
   combatAllies,
+  cooldownReadyAt,
   type CombatantState,
   type CombatState,
   type EquippedCombatAction,
   scheduleCombatEvent,
+  scheduleActionWindow,
   stunnedUntil,
   tauntSource,
 } from "./combat-state.js";
@@ -140,14 +142,12 @@ export function useActionWindow(
 ): void {
   if (actor.nextActionSequence !== sequence || actor.cast !== undefined) return;
   actor.nextActionSequence = undefined;
+  delete actor.nextActionAtMs;
   const now = state.timeline.nowMs;
   const stunned = stunnedUntil(actor);
   actor.waitingForStun = stunned > now;
   if (actor.waitingForStun) {
-    actor.nextActionSequence = scheduleCombatEvent(state, stunned - now, {
-      kind: "action",
-      actorId: actor.id,
-    });
+    scheduleActionWindow(state, actor, stunned - now);
     return;
   }
 
@@ -163,7 +163,7 @@ export function useActionWindow(
     actor.mp -= manaCost;
     actor.manaSpent += BigInt(manaCost);
     actor.skillsCast += 1;
-    action.readyAtMs = now + Math.min(action.rank.cooldownMs, state.cutoffMs - now);
+    action.readyAtMs = cooldownReadyAt(state, actor, action.rank.cooldownMs);
     state.trace?.push({
       kind: "skill",
       stage: "start",

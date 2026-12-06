@@ -20,7 +20,6 @@ const token = "mock-token";
 /** Personagem com atributos coerentes com o nível; os valores são fictícios. */
 function makeCharacter(input: {
   id: string;
-  name: string;
   classId: Character["classId"];
   slot: number;
   level: number;
@@ -34,7 +33,6 @@ function makeCharacter(input: {
   return {
     id: input.id,
     classId: input.classId,
-    name: input.name,
     slot: input.slot,
     level: input.level,
     experience: input.experience,
@@ -153,7 +151,7 @@ const eliteGear = (...accessories: ReturnType<typeof gearDrops>) => [
 /** Espelha os encontros solo do Bosque de Eldoria (região 2), publicados pela API (`world-regions.ts`). */
 export const eldoriaLocations = [
   {
-    id: "eldoria-outskirts", mode: "solo", minimumLevel: 10, reservableItems: ["minor-health-potion"],
+    id: "eldoria-outskirts", mode: "solo", minimumLevel: 10, reservableItems: ["minor-health-potion"], potionThresholdPercent: 50,
     encounters: [
       {
         chanceBps: 5_500, category: "common", monsters: [{ id: "forest-bear", level: 10 }], experience: 24, gold: { min: 5, max: 9 },
@@ -170,7 +168,7 @@ export const eldoriaLocations = [
     ],
   },
   {
-    id: "whispering-thicket", mode: "solo", minimumLevel: 14, reservableItems: ["minor-health-potion"],
+    id: "whispering-thicket", mode: "solo", minimumLevel: 14, reservableItems: ["minor-health-potion"], potionThresholdPercent: 50,
     encounters: [
       {
         chanceBps: 6_000, category: "common", monsters: [{ id: "bandit-lurker", level: 14 }], experience: 34, gold: { min: 7, max: 13 },
@@ -187,7 +185,7 @@ export const eldoriaLocations = [
     ],
   },
   {
-    id: "mist-hollow", mode: "solo", minimumLevel: 17, reservableItems: ["minor-health-potion"],
+    id: "mist-hollow", mode: "solo", minimumLevel: 17, reservableItems: ["minor-health-potion"], potionThresholdPercent: 50,
     encounters: [
       {
         chanceBps: 3_000, category: "common", monsters: [{ id: "wandering-wisp", level: 16 }], experience: 38, gold: { min: 8, max: 14 },
@@ -204,7 +202,7 @@ export const eldoriaLocations = [
     ],
   },
   {
-    id: "hollow-oak-clearing", mode: "solo", minimumLevel: 20, reservableItems: ["minor-health-potion"],
+    id: "hollow-oak-clearing", mode: "solo", minimumLevel: 20, reservableItems: ["minor-health-potion"], potionThresholdPercent: 50,
     encounters: [
       {
         chanceBps: 10_000, category: "boss", maxDurationMs: 180_000, monsters: [{ id: "hollow-oak-guardian", level: 20 }], experience: 90, gold: { min: 20, max: 34 },
@@ -342,13 +340,13 @@ export function populatedState(): MockState {
     authenticated: true,
     characters: characterList.parse([
       makeCharacter({
-        id: ids.warrior, name: "Aldric Pedraferro", classId: "warrior", slot: 1, level: 4, experience: "1840",
+        id: ids.warrior, classId: "warrior", slot: 1, level: 4, experience: "1840",
         hp: 286, mp: 40, availablePoints: 3,
         stats: { strength: 22, intelligence: 6, vitality: 20, agility: 11, spirit: 7 },
         secondary: { maxHp: 320, maxMp: 60, physicalAttack: 44, physicalDefense: 26 },
       }),
       makeCharacter({
-        id: ids.mage, name: "Lyra", classId: "mage", slot: 2, level: 3, experience: "960",
+        id: ids.mage, classId: "mage", slot: 2, level: 3, experience: "960",
         hp: 120, mp: 152, availablePoints: 0,
         stats: { strength: 5, intelligence: 24, vitality: 9, agility: 8, spirit: 14 },
         secondary: { maxHp: 170, maxMp: 210, physicalAttack: 12, magicAttack: 48, healingPower: 14 },
@@ -486,13 +484,13 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
     if (method === "GET" && path === "/activities/locations") {
       return json(route, 200, locationList.parse([
         {
-          id: "green-fields", mode: "solo", minimumLevel: 1, reservableItems: state.reservableItems ?? ["minor-health-potion"],
+          id: "green-fields", mode: "solo", minimumLevel: 1, reservableItems: state.reservableItems ?? ["minor-health-potion"], potionThresholdPercent: 50,
           encounters: greenFieldsEncounters,
         },
         ...eldoriaLocations,
         ...(state.trioLocation
           ? [{
-            id: "fang-den", mode: "trio", minimumLevel: state.dungeonMinimumLevel ?? 1, reservableItems: ["minor-health-potion"],
+            id: "fang-den", mode: "trio", minimumLevel: state.dungeonMinimumLevel ?? 1, reservableItems: ["minor-health-potion"], potionThresholdPercent: 50,
             dungeon: { stages: 4 }, encounters: fangDenStages,
           }] : []),
       ]));
@@ -614,7 +612,7 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
       const body = createCharacterRequest.parse(request.postDataJSON());
       const created = makeCharacter({
         id: `019ac9f0-0000-7000-8000-0000000001${String(state.characters.length).padStart(2, "0")}`,
-        name: body.name, classId: body.classId, slot: body.slot, level: 1, experience: "0", hp: 200, mp: 90,
+        classId: body.classId, slot: body.slot, level: 1, experience: "0", hp: 200, mp: 90,
         availablePoints: 0, stats: { strength: 8, intelligence: 8, vitality: 8, agility: 8, spirit: 8 }, secondary: {},
       });
       state.characters = [...state.characters, created].sort((a, b) => a.slot - b.slot);

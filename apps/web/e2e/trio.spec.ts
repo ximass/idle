@@ -11,7 +11,7 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   const [warrior] = state.characters;
   if (!warrior) throw new Error("Personagem de referência ausente.");
   const archerId = "019ac9f0-0000-7000-8000-000000000013";
-  state.characters.push({ ...warrior, id: archerId, classId: "archer", slot: 3, name: "Dara do Bosque" });
+  state.characters.push({ ...warrior, id: archerId, classId: "archer", slot: 3 });
   await mockApi(page, state);
   await page.goto("/expedicoes");
   await page.getByRole("button", { name: "Entrar na dungeon" }).click();
@@ -39,15 +39,18 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
     await page.mouse.move(x, endY, { steps: 5 });
     await page.mouse.up();
   }
-  await expect(front).toHaveAccessibleName("Mover Dara do Bosque, Linha frontal");
-  await expect(rear).toHaveAccessibleName("Mover Aldric Pedraferro, Retaguarda");
+  await expect(front).toHaveAccessibleName("Mover Arqueiro, Linha frontal");
+  await expect(rear).toHaveAccessibleName("Mover Guerreiro, Retaguarda");
   const potion = dialog.getByLabel("Reservar Poção de vida menor");
   await potion.fill("999999");
   await dialog.getByRole("button", { name: "Entrar na dungeon" }).click();
   await expect(dialog.getByRole("alert")).toContainText("dentro do estoque disponível");
   await potion.fill("2");
+  const threshold = dialog.getByRole("spinbutton", { name: "Limiar de vida para usar poção (%)" });
+  await expect(threshold).toHaveValue("50");
+  await threshold.fill("65");
   await expectNoHorizontalOverflow(page);
-  await dialog.getByRole("heading", { name: "Formação do trio" }).evaluate((heading) => heading.scrollIntoView({ block: "start" }));
+  await threshold.scrollIntoViewIfNeeded();
   await capture(page, "27-entrar-na-dungeon");
   const start = page.waitForResponse((response) => response.url().endsWith("/activities/trio") && response.request().method() === "POST");
   await dialog.getByRole("button", { name: "Entrar na dungeon" }).click();
@@ -57,6 +60,7 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   expect(body).toEqual({
     formation: { front: archerId, middle: ids.mage, rear: ids.warrior },
     locationId: "fang-den", reserved: [{ itemId: "minor-health-potion", quantity: "2" }],
+    potionThresholdPercent: 65,
   });
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(`/dungeons/${entered.id}#campo-de-batalha`);
@@ -96,12 +100,12 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   await expect(page.getByRole("heading", { name: "Dungeon", exact: true, level: 1 })).toBeVisible();
   await expect(page).toHaveTitle("Dungeon | RPG Idle Medieval");
   await expect(page.getByRole("heading", { name: "Covil das Presas", level: 2 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Dara do Bosque", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Arqueiro", exact: true })).toHaveCount(0);
   await expect(page.getByText("Vida", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Mana", { exact: true })).toHaveCount(0);
   const formation = page.getByRole("list", { name: "Formação do trio" });
   await expect(formation.getByRole("listitem")).toHaveCount(3);
-  await expect(formation.getByRole("listitem").first()).toContainText("Dara do Bosque");
+  await expect(formation.getByRole("listitem").first()).toContainText("Arqueiro");
   const field = page.getByRole("figure", { name: "Campo de batalha" });
   await expect(field.locator("[data-render-state]")).toHaveAttribute("data-render-state", "running");
   await expect(field.getByText("Presa Ancestral")).toBeVisible();
@@ -148,7 +152,7 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   await capture(page, "29-renovar-trio");
   const renewed = page.waitForRequest((request) => request.url().endsWith("/activities/trio") && request.method() === "POST");
   await renew.getByRole("button", { name: "Renovar trio" }).click();
-  expect(startTrioRequest.parse((await renewed).postDataJSON())).toEqual({ ...body, reserved: [] });
+  expect(startTrioRequest.parse((await renewed).postDataJSON())).toEqual({ formation: body.formation, locationId: body.locationId, reserved: [] });
   await expect(renew).toBeHidden();
   await expect(page).toHaveURL(/\/dungeons\/[^/]+#campo-de-batalha$/);
   await expect(page).not.toHaveURL(`/dungeons/${entered.id}#campo-de-batalha`);
@@ -159,7 +163,7 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   await stop.getByRole("button", { name: "Parar atividade" }).click();
   await expect(stop).toBeHidden();
   await page.getByRole("button", { name: "Repetir dungeon" }).click();
-  await expect(front).toHaveAccessibleName("Mover Dara do Bosque, Linha frontal");
+  await expect(front).toHaveAccessibleName("Mover Arqueiro, Linha frontal");
   await expect(potion).toHaveValue("");
   await dialog.getByRole("button", { name: "Entrar na dungeon" }).click();
   await expect(dialog).toBeHidden();

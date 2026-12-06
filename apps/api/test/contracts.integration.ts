@@ -49,7 +49,7 @@ test("as respostas usadas pela interface seguem os contratos públicos", async (
   expect(account.parse((await api().inject({ method: "GET", url: "/auth/me", headers })).json()).id).toBe(accountId);
 
   const created = await api().inject({
-    method: "POST", url: "/characters", headers, payload: { name: "Contrato", classId: "warrior", slot: 1 },
+    method: "POST", url: "/characters", headers, payload: { classId: "warrior", slot: 1 },
   });
   expect(created.statusCode).toBe(201);
   const { id } = characterDetail.parse(created.json());
@@ -86,7 +86,7 @@ test("as respostas usadas pela interface seguem os contratos públicos", async (
   expect(questClaimResult.parse(claimed.json()).reward.gold).toBe("50");
 
   const conflict = await api().inject({
-    method: "POST", url: "/characters", headers, payload: { name: "Repetido", classId: "warrior", slot: 2 },
+    method: "POST", url: "/characters", headers, payload: { classId: "warrior", slot: 2 },
   });
   expect(conflict.statusCode).toBe(409);
   expect(apiError.parse(conflict.json()).message).toBe("Slot ou classe já ocupado.");

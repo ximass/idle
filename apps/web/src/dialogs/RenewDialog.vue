@@ -4,7 +4,7 @@ import { useRouter } from "vue-router";
 import { battlefieldHash, dungeonRoute, positionLabels, savedFormation } from "../activity";
 import { describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
-import { locationName } from "../content/labels";
+import { characterClassName, classPresentation, locationName } from "../content/labels";
 import { createIntentKeys } from "../equipment";
 import { type RenewalOutcome, useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
@@ -45,7 +45,7 @@ watch(() => ui.renewOpen, async (open) => {
 });
 
 function nameOf(characterId: string): string {
-  return roster.find(characterId)?.name ?? "Personagem";
+  return characterClassName(roster.find(characterId)) ?? "Personagem";
 }
 
 async function renew(): Promise<void> {
@@ -96,7 +96,7 @@ async function renew(): Promise<void> {
         </li>
       </ul>
       <ul v-else-if="idle.length" class="grid list-disc gap-1 pl-5">
-        <li v-for="character in idle" :key="character.id">{{ character.name }}, nível {{ character.level }}</li>
+        <li v-for="character in idle" :key="character.id">{{ classPresentation[character.classId].name }}, nível {{ character.level }}</li>
       </ul>
       <p v-else class="text-ash">Todos os personagens já estão em atividade.</p>
     </template>

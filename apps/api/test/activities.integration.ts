@@ -62,7 +62,7 @@ async function newAccount(remoteAddress = "127.0.0.1") {
 
 async function newCharacter(owner: Awaited<ReturnType<typeof newAccount>>, classId = "mage", slot = 1) {
   const result = await api().inject({ method: "POST", url: "/characters", headers: owner.headers,
-    payload: { classId, slot, name: "Referência" } });
+    payload: { classId, slot } });
   expect(result.statusCode).toBe(201);
   return idSchema.parse(result.json()).id;
 }

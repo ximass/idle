@@ -11,10 +11,19 @@ test("iniciar atividade com poções reservadas e acompanhar o andamento", async
   await expect(panel.getByText("Campos Verdes")).toBeVisible();
   await page.getByRole("button", { name: "Reservar mais: Poção de vida menor" }).click();
   await page.getByRole("button", { name: "Reservar mais: Poção de vida menor" }).click();
+  const threshold = page.getByRole("spinbutton", { name: "Limiar de vida para usar poção (%)" });
+  await expect(threshold).toHaveValue("50");
+  await threshold.fill("101");
+  await page.getByRole("button", { name: "Iniciar atividade" }).click();
+  await expect(threshold).toBeFocused();
+  await threshold.fill("65");
   await expectNoHorizontalOverflow(page);
+  await threshold.scrollIntoViewIfNeeded();
   await capture(page, "20-atividade-iniciar");
 
+  const start = page.waitForRequest((request) => request.url().endsWith("/activities") && request.method() === "POST");
   await page.getByRole("button", { name: "Iniciar atividade" }).click();
+  expect((await start).postDataJSON()).toMatchObject({ potionThresholdPercent: 65 });
   await expect(panel.getByText("Em expedição", { exact: true })).toBeVisible();
   await expect(panel.getByText(/termina em/)).toHaveCount(0);
   await expect(page.getByRole("figure", { name: "Campo de batalha" }).locator("canvas")).toBeVisible();
@@ -87,7 +96,7 @@ test("renovação coletiva informa o resultado de cada personagem", async ({ pag
   await expectAdaptiveDialog(page, dialog);
   await capture(page, "23-renovar");
   await dialog.getByRole("button", { name: "Iniciar 2 atividades" }).click();
-  await expect(dialog.getByText("Aldric Pedraferro:")).toBeVisible();
+  await expect(dialog.getByText("Guerreiro:")).toBeVisible();
   await expect(dialog.getByText("atividade iniciada.")).toHaveCount(2);
   await dialog.getByRole("button", { name: "Concluir" }).click();
   await expect(page.getByText("Em expedição", { exact: true }).first()).toBeAttached();
@@ -104,10 +113,10 @@ test("expedições permitem iniciar e reiniciar atividades pela lista", async ({
   await page.route(/\/api\/activities$/, (route) => route.fulfill({ status: 503 }), { times: 1 });
   await page.goto("/expedicoes");
 
-  await page.getByRole("button", { name: "Iniciar atividade de Lyra" }).click();
+  await page.getByRole("button", { name: "Iniciar atividade de Mago" }).click();
   const start = page.getByRole("dialog", { name: "Iniciar atividade" });
   await expectAdaptiveDialog(page, start);
-  await expect(start).toHaveAccessibleDescription("Lyra");
+  await expect(start).toHaveAccessibleDescription("Mago");
   await expect(start.getByRole("radio", { name: /Campos Verdes/ })).toBeChecked();
   await start.getByRole("button", { name: "Reservar mais: Poção de vida menor" }).click();
   await capture(page, "20-preparar-expedicao");
@@ -117,20 +126,20 @@ test("expedições permitem iniciar e reiniciar atividades pela lista", async ({
   await expect(start.getByRole("alert")).toHaveText(/O servidor está indisponível/);
   await submit.click();
   await expect(start).toBeHidden();
-  await expect(page.getByRole("link", { name: "Ver expedição de Lyra" })).toBeFocused();
+  await expect(page.getByRole("link", { name: "Ver expedição de Mago" })).toBeFocused();
   await expect(page).toHaveURL(/\/expedicoes$/);
   expect(state.inventory.stacks.find(({ itemId }) => itemId === "minor-health-potion")?.quantity).toBe("5");
 
   await expect(page.getByText("Personagem derrotado")).toBeVisible();
-  await page.getByRole("button", { name: "Reiniciar atividade de Aldric Pedraferro" }).click();
+  await page.getByRole("button", { name: "Reiniciar atividade de Guerreiro" }).click();
   const restart = page.getByRole("dialog", { name: "Reiniciar atividade" });
-  await expect(restart).toHaveAccessibleDescription("Aldric Pedraferro");
+  await expect(restart).toHaveAccessibleDescription("Guerreiro");
   await expectAdaptiveDialog(page, restart);
   await capture(page, "20-reiniciar-expedicao");
   await restart.getByRole("button", { name: "Reiniciar atividade", exact: true }).click();
   await expect(restart).toBeHidden();
-  await expect(page.getByRole("link", { name: "Ver expedição de Aldric Pedraferro" })).toBeFocused();
-  await expect(page.getByRole("link", { name: "Ver expedição de Lyra" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ver expedição de Guerreiro" })).toBeFocused();
+  await expect(page.getByRole("link", { name: "Ver expedição de Mago" })).toBeVisible();
   await expect(page).toHaveURL(/\/expedicoes$/);
   await expectNoHorizontalOverflow(page);
   await capture(page, "20-expedicoes-em-andamento");
@@ -146,7 +155,7 @@ test("relatório offline após o retorno", async ({ page }) => {
   await page.goto("/");
   const dialog = page.getByRole("dialog", { name: "Resumo de atividades" });
   await expectAdaptiveDialog(page, dialog);
-  await expect(dialog.getByText("Aldric Pedraferro")).toBeVisible();
+  await expect(dialog.getByText("Guerreiro")).toBeVisible();
   await expect(dialog.getByText("1 atividade encerrada")).toBeVisible();
   await capture(page, "24-relatorio");
   await dialog.getByRole("button", { name: "Continuar" }).click();
@@ -218,7 +227,7 @@ test("replay do último combate: escala, aba oculta e resultado", async ({ page 
     : item);
   await mockApi(page, state);
   await page.goto(`/equipe/${ids.warrior}/combate/${current.id}`);
-  await expect(page.getByRole("heading", { name: "Aldric Pedraferro contra Lobo Selvagem" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Guerreiro contra Lobo Selvagem" })).toBeVisible();
 
   const stage = page.locator("[data-render-state]");
   await expect(stage).toHaveAttribute("data-render-state", "running");
@@ -259,7 +268,7 @@ test("replay do último combate: escala, aba oculta e resultado", async ({ page 
   await page.getByRole("button", { name: "Ir ao resultado" }).click();
   await expect(page.getByRole("heading", { name: "Vitória" })).toBeVisible();
   await expect(page.getByText("Lobo Selvagem: 0 / 60 de vida")).toBeVisible();
-  const animated = await page.getByText(/Aldric Pedraferro: \d+ \/ 320 de vida/).textContent();
+  const animated = await page.getByText(/Guerreiro: \d+ \/ 320 de vida/).textContent();
 
   // O modo simplificado não carrega a cena e mostra o mesmo resultado.
   await page.getByLabel("Modo simplificado").check();
@@ -371,7 +380,7 @@ test("replay do Mago distingue preparação, impacto e dano confirmado", async (
   await expect.poll(() => canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL())).not.toBe(preparing);
   await capture(page, "28-mago-impacto");
   await page.getByLabel("Modo simplificado").check();
-  await expect(page.getByText("Lyra causou 60 de dano crítico.")).toBeVisible();
+  await expect(page.getByText("Mago causou 60 de dano crítico.")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -437,7 +446,7 @@ test("trio mostra as proteções confirmadas, o gelo e os autores fora do campo"
   await page.getByRole("button", { name: "Ir ao resultado" }).click();
   await page.clock.runFor(50);
   const skills = stage.getByRole("list", { name: "Habilidades recentes" });
-  await expect(skills).toContainText("Lyra · Lança de Gelo");
+  await expect(skills).toContainText("Mago · Lança de Gelo");
   await expect(skills).toContainText("Bastião Sagrado");
   await expect(skills).toContainText("Lobo Selvagem · Investida de Presas");
   const canvas = stage.locator("canvas");

@@ -5,7 +5,7 @@ import { dungeonRoute } from "../activity";
 import { ApiRequestError, describeError, request } from "../api/client";
 import PixelIcon from "../components/PixelIcon.vue";
 import ReplayPlayer from "../components/ReplayPlayer.vue";
-import { classPresentation, isDungeon, monsterNames } from "../content/labels";
+import { characterClassName, classPresentation, isDungeon, monsterNames } from "../content/labels";
 import { formatDuration } from "../format";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
@@ -50,7 +50,7 @@ const monster = computed(() => monsterNames[replay.value?.monsterId ?? ""] ?? re
 
 function nameOf(id: string): string {
   const combatant = replay.value?.combatants.find((entry) => entry.id === id);
-  if (combatant?.side === "player") return roster.find(id)?.name ?? (combatant.classId ? classPresentation[combatant.classId].name : "Personagem");
+  if (combatant?.side === "player") return characterClassName(roster.find(id)) ?? (combatant.classId ? classPresentation[combatant.classId].name : "Personagem");
   if (combatant?.monsterId) return monsterNames[combatant.monsterId] ?? combatant.monsterId;
   return monster.value;
 }
@@ -75,7 +75,7 @@ function nameOf(id: string): string {
 
     <template v-else>
       <header class="mt-3">
-        <h2 class="text-title">{{ trio ? "Combate em trio" : `${character?.name ?? "Personagem"} contra ${monster}` }}</h2>
+        <h2 class="text-title">{{ trio ? "Combate em trio" : `${characterClassName(character) ?? "Personagem"} contra ${monster}` }}</h2>
         <p class="text-ash">
           Encontro {{ replay.encounterIndex + 1 }}, aos {{ formatDuration(replay.startedAtMs) }} de atividade.
           Duração de {{ (replay.durationMs / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) }} s.
