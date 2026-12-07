@@ -3,15 +3,14 @@ import { characterSkillProgress } from "@medieval-rpg/contracts";
 import { computed, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { request } from "../api/client";
-import { activityRoute } from "../activity";
-import ActivityStatus from "../components/ActivityStatus.vue";
-import ClassSigil from "../components/ClassSigil.vue";
+import CampScene from "../components/CampScene.vue";
 import type { IconName } from "../components/icons";
 import PixelIcon from "../components/PixelIcon.vue";
 import QuestsCard from "../components/QuestsCard.vue";
 import { classPresentation, isDungeon } from "../content/labels";
 import { useActivitiesStore } from "../stores/activities";
 import { useArenaStore } from "../stores/arena";
+import { useQuestsStore } from "../stores/quests";
 import { useRosterStore } from "../stores/roster";
 import { useSessionStore } from "../stores/session";
 import { useUiStore } from "../stores/ui";
@@ -23,6 +22,7 @@ const session = useSessionStore();
 const roster = useRosterStore();
 const activities = useActivitiesStore();
 const arena = useArenaStore();
+const quests = useQuestsStore();
 const ui = useUiStore();
 
 const storageKey = computed(() => `medieval-rpg.tutorial.${session.account?.id ?? "anonymous"}`);
@@ -158,105 +158,91 @@ function setHidden(hidden: boolean): void {
   writeMemory({ ...memory.value, hidden });
 }
 
-const idleCount = computed(() => characters.value.filter(({ id }) => !activities.isActive(id)).length);
 </script>
 
 <template>
-  <div class="mx-auto grid max-w-3xl gap-8 lg:max-w-5xl">
+  <div class="mx-auto grid max-w-6xl gap-5">
     <p v-if="!ready" role="status" class="text-ash">Carregando sua conta…</p>
 
     <template v-else>
-      <!-- Tutorial e missões lado a lado a partir de 64rem; empilhados abaixo disso. -->
-      <div class="grid items-start gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <section v-if="!memory.hidden && current !== null" class="guide pixel-frame" aria-labelledby="guide-title">
-          <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-            <div class="min-w-0">
-              <h2 id="guide-title" class="text-heading md:text-title">Primeiros passos</h2>
-              <p class="mt-1 text-sm text-ash">O progresso é marcado automaticamente pelo que a sua conta já fez.</p>
-            </div>
-            <button type="button" class="link-button" @click="setHidden(true)">Ocultar guia</button>
-          </div>
-
-          <div class="mt-4 flex items-center gap-3">
-            <div class="progress" role="progressbar" aria-label="Progresso do guia" :aria-valuenow="completed" aria-valuemin="0"
-              :aria-valuemax="steps.length" :aria-valuetext="`${completed} de ${steps.length} passos`">
-              <span v-for="step in steps" :key="step.id" :class="{ filled: done.has(step.id) }" />
-            </div>
-            <p class="shrink-0 text-sm font-bold text-parchment">{{ completed }} de {{ steps.length }}</p>
-          </div>
-
-          <ol class="mt-5 grid gap-2">
-            <li v-for="(step, index) in steps" :key="step.id" class="step" :class="stepState(step.id)"
-              :aria-current="stepState(step.id) === 'current' ? 'step' : undefined">
-              <span class="marker" aria-hidden="true">
-                <PixelIcon v-if="done.has(step.id)" name="check" />
-                <PixelIcon v-else-if="stepState(step.id) === 'current'" :name="step.icon" />
-                <span v-else>{{ index + 1 }}</span>
-              </span>
+      <CampScene />
+      <div class="grid items-start gap-3 lg:grid-cols-2">
+        <details v-if="!memory.hidden" :open="characters.length === 0" class="camp-disclosure">
+          <summary>
+            <PixelIcon name="book" />
+            <span>Primeiros passos</span>
+            <span class="text-ash">{{ completed }} de {{ steps.length }}</span>
+          </summary>
+          <section v-if="current !== null" class="guide pixel-frame" aria-labelledby="guide-title">
+            <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
               <div class="min-w-0">
-                <p class="title">
-                  {{ step.title }}
-                  <span class="sr-only">{{ done.has(step.id) ? "(concluído)" : stepState(step.id) === "current" ? "(próximo passo)" : "(pendente)" }}</span>
-                </p>
-                <template v-if="stepState(step.id) === 'current'">
-                  <p class="mt-1 text-sm text-bone">{{ step.description }}</p>
-                  <template v-if="step.action">
-                    <RouterLink v-if="step.action.to" :to="step.action.to" class="btn btn-primary pixel-frame mt-3">
-                      {{ step.action.label }}
-                    </RouterLink>
-                    <button v-else type="button" class="btn btn-primary pixel-frame mt-3" @click="step.action.run?.()">
-                      {{ step.action.label }}
-                    </button>
+                <h2 id="guide-title" class="text-heading md:text-title">Primeiros passos</h2>
+                  <p class="mt-1 text-sm text-ash">O guia acompanha o que seus heróis já fizeram.</p>
+              </div>
+              <button type="button" class="link-button" @click="setHidden(true)">Ocultar guia</button>
+            </div>
+
+            <div class="mt-4 flex items-center gap-3">
+              <div class="progress" role="progressbar" aria-label="Progresso do guia" :aria-valuenow="completed" aria-valuemin="0"
+                :aria-valuemax="steps.length" :aria-valuetext="`${completed} de ${steps.length} passos`">
+                <span v-for="step in steps" :key="step.id" :class="{ filled: done.has(step.id) }" />
+              </div>
+              <p class="shrink-0 text-sm font-bold text-parchment">{{ completed }} de {{ steps.length }}</p>
+            </div>
+
+            <ol class="mt-5 grid gap-2">
+              <li v-for="(step, index) in steps" :key="step.id" class="step" :class="stepState(step.id)"
+                :aria-current="stepState(step.id) === 'current' ? 'step' : undefined">
+                <span class="marker" aria-hidden="true">
+                  <PixelIcon v-if="done.has(step.id)" name="check" />
+                  <PixelIcon v-else-if="stepState(step.id) === 'current'" :name="step.icon" />
+                  <span v-else>{{ index + 1 }}</span>
+                </span>
+                <div class="min-w-0">
+                  <p class="title">
+                    {{ step.title }}
+                    <span class="sr-only">{{ done.has(step.id) ? "(concluído)" : stepState(step.id) === "current" ? "(próximo passo)" : "(pendente)" }}</span>
+                  </p>
+                  <template v-if="stepState(step.id) === 'current'">
+                    <p class="mt-1 text-sm text-bone">{{ step.description }}</p>
+                    <template v-if="step.action">
+                      <RouterLink v-if="step.action.to" :to="step.action.to" class="btn btn-primary pixel-frame mt-3">
+                        {{ step.action.label }}
+                      </RouterLink>
+                      <button v-else type="button" class="btn btn-primary pixel-frame mt-3" @click="step.action.run?.()">
+                        {{ step.action.label }}
+                      </button>
+                    </template>
                   </template>
-                </template>
-              </div>
-            </li>
-          </ol>
-        </section>
+                </div>
+              </li>
+            </ol>
+          </section>
 
-        <section v-else-if="current === null && !memory.hidden" class="guide pixel-frame" aria-labelledby="guide-title">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex min-w-0 items-center gap-3">
-              <span class="marker done" aria-hidden="true"><PixelIcon name="check" /></span>
-              <div class="min-w-0">
-                <h2 id="guide-title" class="text-heading">Guia concluído</h2>
-                <p class="text-sm text-ash">Você já conhece expedições, estratégia, dungeon e arena.</p>
+          <section v-else class="guide pixel-frame" aria-labelledby="guide-title">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex min-w-0 items-center gap-3">
+                <span class="marker done" aria-hidden="true"><PixelIcon name="check" /></span>
+                <div class="min-w-0">
+                  <h2 id="guide-title" class="text-heading">Guia concluído</h2>
+                  <p class="text-sm text-ash">Você já conhece expedições, estratégia, dungeon e arena.</p>
+                </div>
               </div>
+              <button type="button" class="link-button" @click="setHidden(true)">Ocultar guia</button>
             </div>
-            <button type="button" class="link-button" @click="setHidden(true)">Ocultar guia</button>
-          </div>
-        </section>
+          </section>
 
-        <div :class="{ 'lg:col-span-2': memory.hidden }" class="min-w-0">
+        </details>
+        <button v-else type="button" class="link-button justify-self-start" @click="setHidden(false)">Mostrar primeiros passos</button>
+        <details class="camp-disclosure">
+          <summary>
+            <PixelIcon name="book" />
+            <span>Diário de missões</span>
+            <span v-if="quests.current?.state === 'claimable'" class="text-gold-bright">Recompensa pronta</span>
+          </summary>
           <QuestsCard />
-        </div>
+        </details>
       </div>
-
-      <section aria-labelledby="home-team-title">
-        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 id="home-team-title" class="text-heading">Sua equipe agora</h2>
-          <button v-if="memory.hidden" type="button" class="link-button" @click="setHidden(false)">Mostrar primeiros passos</button>
-        </div>
-        <p v-if="characters.length === 0" class="mt-2 text-ash">Nenhum personagem recrutado ainda.</p>
-        <ul v-else class="mt-3 divide-y divide-iron border-y border-iron">
-          <li v-for="character in characters" :key="character.id">
-            <RouterLink :to="activityRoute(activities.byCharacter.get(character.id), character.id)" class="team-row"
-              :aria-label="`${classPresentation[character.classId].name}, nível ${character.level}`">
-              <ClassSigil :class-id="character.classId" size="xs" />
-              <div class="min-w-0 flex-1">
-                <p class="truncate font-bold text-parchment">{{ classPresentation[character.classId].name }}</p>
-                <ActivityStatus :character-id="character.id" />
-              </div>
-              <PixelIcon name="back" class="rotate-180 text-ash" />
-            </RouterLink>
-          </li>
-        </ul>
-        <button v-if="idleCount > 1" type="button" class="link-button mt-3 inline-flex items-center gap-2" aria-haspopup="dialog"
-          @click="ui.renewOpen = true">
-          <PixelIcon name="party" />
-          Iniciar atividades livres
-        </button>
-      </section>
     </template>
   </div>
 </template>
@@ -363,15 +349,9 @@ const idleCount = computed(() => characters.value.filter(({ id }) => !activities
   font-size: 1.0625rem;
 }
 
-.team-row {
-  display: flex;
-  min-height: 3.75rem;
-  align-items: center;
-  gap: 0.75rem;
-  padding-block: 0.625rem;
-}
-
-.team-row:hover .truncate {
-  color: var(--color-gold-bright);
-}
+.camp-disclosure { min-width: 0; border: 1px solid var(--color-iron); background: var(--color-crypt); }
+.camp-disclosure > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; min-height: 2.75rem; padding: 0.5rem 0.7rem; cursor: pointer; color: var(--color-parchment); font-weight: 700; }
+.camp-disclosure > summary > :last-child:not(:nth-child(2)) { margin-left: auto; font-size: 0.85rem; }
+.camp-disclosure > summary::after { margin-left: auto; content: "+"; color: var(--color-gold); }
+.camp-disclosure[open] > summary::after { content: "−"; }
 </style>

@@ -1,6 +1,6 @@
 import {
   type CapitalCatalog, capitalCatalog, type EnhancementAttempt, type EnhanceRequest, enhancementAttempt, type EnhancementQuote, enhancementQuote,
-  type MerchantPurchaseRequest, merchantPurchaseResult, type MerchantPurchaseResult, type MerchantSaleRequest, merchantSaleResult,
+  type MerchantSaleRequest, merchantSaleResult,
   type MerchantSaleResult, type RecipePurchaseRequest, recipePurchaseResult, type RecipePurchaseResult, type RecyclingConfirmRequest,
   type RecyclingPreview, recyclingPreview, type RecyclingResult, recyclingResult, type RecyclingRule, recyclingRule,
   type RecyclingRuleRequest, recyclingRuleList, type RecyclingSelection,
@@ -123,14 +123,6 @@ export const useCapitalStore = defineStore("capital", () => {
     await loadRules();
   }
 
-  async function purchase(body: MerchantPurchaseRequest, idempotencyKey: string): Promise<MerchantPurchaseResult> {
-    const result = await request("/capital/merchant/purchases", merchantPurchaseResult, {
-      method: "POST", body, token: session.token, idempotencyKey,
-    });
-    await refreshAccount();
-    return result;
-  }
-
   async function sell(body: MerchantSaleRequest, idempotencyKey: string): Promise<MerchantSaleResult> {
     const result = await request("/capital/merchant/sales", merchantSaleResult, {
       method: "POST", body, token: session.token, idempotencyKey,
@@ -156,6 +148,6 @@ export const useCapitalStore = defineStore("capital", () => {
 
   return {
     catalog, rules, loadCatalog, loadRules, quote, enhance, previewRecycling, confirmRecycling, createRule, updateRule,
-    deleteRule, purchase, sell, purchaseRecipe, reset,
+    deleteRule, sell, purchaseRecipe, reset,
   };
 });

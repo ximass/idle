@@ -212,6 +212,18 @@ export interface PvePartyBatch extends Omit<PveActivityBatch, "checkpoint" | "re
   readonly lastEncounter: PveEncounterRecord<PveTrioInput> | null;
   /** Somente em dungeons: runs concluídas com a vitória sobre o chefe. */
   readonly clears?: number;
+  /** Projeção não autoritativa para o balanço; somente a última run concluída e a run aberta no lote. */
+  readonly dungeonRuns?: readonly PveDungeonRunWitness[];
+  readonly dungeonHighestStage?: number;
+}
+
+export interface PveDungeonRunWitness {
+  readonly runStart: number;
+  readonly reachedStage: number;
+  readonly completedStages: readonly number[];
+  readonly outcome?: "victory" | "defeat" | "draw";
+  /** Primeiro encontro deste lote com uma baixa aliada; só a reprodução do trace ordena as quedas. */
+  readonly firstFall?: PveEncounterRecord<PveTrioInput>;
 }
 
 export interface PveActivityBatch {

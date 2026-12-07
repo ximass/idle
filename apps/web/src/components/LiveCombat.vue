@@ -6,6 +6,7 @@ import { useSimplifiedCombat } from "../composables/simplifiedCombat";
 import { characterClassName, classPresentation, monsterNames } from "../content/labels";
 import { equippedBy } from "../equipment";
 import { type BattleTimeline, frameAt } from "../replay/timeline";
+import { useDropsStore } from "../stores/drops";
 import { useInventoryStore } from "../stores/inventory";
 import { useRosterStore } from "../stores/roster";
 import { useSessionStore } from "../stores/session";
@@ -15,6 +16,7 @@ const props = defineProps<{ activityId: string; character?: Character | undefine
 const emit = defineEmits<{ finished: [] }>();
 const session = useSessionStore();
 const inventory = useInventoryStore();
+const drops = useDropsStore();
 const roster = useRosterStore();
 const simplified = useSimplifiedCombat();
 const scene = shallowRef<LiveActivityScene | null>(null);
@@ -25,6 +27,34 @@ let controller: AbortController | null = null;
 const fresh = ref(false);
 let queuedScene: LiveActivityScene | null = null;
 let presentedEncounter: number | undefined;
+let observed: string | null = null;
+let lastSettlementAt = Date.now();
+let settling = false;
+let settlementPending = false;
+
+function loadConfirmedDrops(next: LiveActivityScene, signal: AbortSignal): void {
+  const key = next.phase === "combat" ? `combat:${next.encounter.encounterIndex}:${next.encounter.completed === true}`
+    : `${next.phase}:${next.phase === "finished" ? "" : next.stage?.index ?? ""}`;
+  const terminal = next.phase === "finished" || (next.phase === "combat" && next.encounter.completed === true);
+  if (key !== observed && (observed !== null || terminal)) settlementPending = true;
+  observed = key;
+  const now = Date.now();
+  if (now - lastSettlementAt >= 12_000) settlementPending = true;
+  // Observação pode pular ondas curtas. A liquidação cobre o intervalo inteiro
+  // no servidor, com uma requisição em andamento e cadência limitada.
+  if (!settlementPending || settling || (next.phase !== "finished" && now - lastSettlementAt < 2_500)) return;
+  settling = true;
+  settlementPending = false;
+  lastSettlementAt = now;
+  const token = session.token;
+  const previousDropId = drops.entries[0]?.id;
+  void drops.load(props.activityId, signal).then((updated) => {
+    if (updated && token !== null && token === session.token && previousDropId !== drops.entries[0]?.id) {
+      void inventory.load().catch(() => undefined);
+    }
+    if (!updated) settlementPending = true;
+  }).finally(() => { settling = false; });
+}
 
 function present(next: LiveActivityScene): void {
   const current = scene.value;
@@ -54,6 +84,7 @@ async function refresh(signal: AbortSignal): Promise<void> {
     if (signal.aborted) return;
     fresh.value = true;
     error.value = "";
+    loadConfirmedDrops(next, signal);
     present(next);
     if (next.phase === "finished") return;
     if (next.phase !== "combat") delay = Math.max(150, Math.min(1200, next.remainingMs + 25));
@@ -113,9 +144,6 @@ const timeline = computed<BattleTimeline>(() => {
       fighter.side === "player" && fighter.equipmentAppearance === undefined
         ? { ...fighter, equipmentAppearance: [...equippedBy(inventory.inventory, fighter.id).values()] } : fighter) };
   }
-  const hero = props.character;
-  if (hero === undefined) return { durationMs: 0, events: [], combatants: [] };
-  const equipped = [...equippedBy(inventory.inventory, hero.id).values()];
   if (props.party) {
     const combatants = props.party.flatMap(({ characterId, position }): ReplayCombatant[] => {
       const member = roster.find(characterId);
@@ -128,6 +156,9 @@ const timeline = computed<BattleTimeline>(() => {
     });
     return { durationMs: 0, events: [], combatants };
   }
+  const hero = props.character;
+  if (hero === undefined) return { durationMs: 0, events: [], combatants: [] };
+  const equipped = [...equippedBy(inventory.inventory, hero.id).values()];
   const phase = scene.value;
   const appearance = phase?.phase === "searching" || phase?.phase === "recovering" ? phase.equipmentAppearance : undefined;
   return { durationMs: 0, events: [], combatants: [{

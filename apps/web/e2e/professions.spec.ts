@@ -102,6 +102,7 @@ test("coleta: iniciar mostra o estado só depois da confirmação do servidor", 
   expect(state.activities.map(({ kind }) => kind)).toEqual(["gathering"]);
   await expect(main.getByRole("link", { name: "Ver último combate" })).toHaveCount(0);
   await expect(main.getByRole("figure", { name: "Campo de batalha" })).toHaveCount(0);
+  await expect(main.getByRole("figure", { name: "Cena da profissão" })).toHaveAttribute("data-job", "mining");
   await expect(main.getByRole("tab")).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
   await capture(page, "61-coleta-iniciada");
@@ -384,7 +385,7 @@ test("fabricação em andamento: encerramento devolve insumos e ouro das unidade
   await capture(page, "66-fabricacao-encerrada");
 });
 
-test("atividades de profissão aparecem na lista, no início e no detalhe sem cena nem replay", async ({ page }) => {
+test("atividades de profissão mostram coleta e oficina no detalhe sem canvas de combate nem replay", async ({ page }, info) => {
   const state = professionsState();
   state.activities = [
     gatheringActivity(ids.warrior, "green-fields:copper-vein", 5 * minute),
@@ -404,10 +405,10 @@ test("atividades de profissão aparecem na lista, no início e no detalhe sem ce
 
   await page.goto("/");
   const team = page.getByRole("region", { name: "Sua equipe agora" });
-  await expect(team.getByRole("link", { name: /Guerreiro/ })).toContainText("Coletando");
-  await expect(team.getByRole("link", { name: /Mago/ })).toContainText("Fabricando");
+  await expect(team.getByRole("link", { name: /^Guerreiro, nível/ })).toContainText("Coletando");
+  await expect(team.getByRole("link", { name: /^Mago, nível/ })).toContainText("Fabricando");
   await expectNoHorizontalOverflow(page);
-  await team.getByRole("link", { name: /Guerreiro/ }).click();
+  await team.getByRole("link", { name: /^Guerreiro, nível/ }).click();
   await expect(page).toHaveURL(new RegExp(`/profissoes\\?personagem=${ids.warrior}$`));
   await expect(page.getByRole("main").getByRole("heading", { name: "Coletando: Veio de cobre" })).toBeVisible();
 
@@ -417,6 +418,54 @@ test("atividades de profissão aparecem na lista, no início e no detalhe sem ce
   await expect(main.getByRole("heading", { name: "Coletando: Veio de cobre" })).toBeVisible();
   await expect(main.getByRole("link", { name: "Ver último combate" })).toHaveCount(0);
   await expect(main.getByRole("figure", { name: "Campo de batalha" })).toHaveCount(0);
+  const scene = main.getByRole("figure", { name: "Cena da profissão" });
+  await expect(scene).toHaveAttribute("data-job", "mining");
+  await expect(scene.getByText("Mina", { exact: true })).toBeVisible();
+  await expect(scene).toHaveCSS("--work-art", /mine/);
+  await expect(scene.locator(".working-arm .tool svg")).toBeVisible();
+  await expect(scene.locator(".actor")).toHaveCSS("animation-name", /grip-gesture/);
+  await expect(scene.locator(".working-arm [data-grip='support']")).toBeVisible();
+  await expect(scene.locator("canvas")).toHaveCount(0);
+  await capture(page, "67-cena-mineracao");
+  if (info.project.name === "desktop-1280") {
+    const arm = scene.locator(".working-arm");
+    const pose = (phase: number) => scene.evaluate((element, offset) => {
+      for (const animation of element.getAnimations({ subtree: true })) {
+        const duration = animation.effect?.getTiming().duration;
+        if (typeof duration !== "number") continue;
+        animation.pause();
+        animation.currentTime = duration * offset;
+      }
+    }, phase);
+    await pose(.28);
+    const lift = await arm.evaluate((element) => getComputedStyle(element).rotate);
+    await pose(.47);
+    const hit = await arm.evaluate((element) => getComputedStyle(element).rotate);
+    expect(lift).not.toBe(hit);
+    for (let frame = 0; frame < 18; frame++) {
+      await pose(frame / 18);
+      await scene.screenshot({ path: info.outputPath(`mina-${String(frame).padStart(2, "0")}.png`) });
+    }
+  }
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`/expedicoes/${ids.mage}`);
+  await expect(scene).toHaveAttribute("data-job", "blacksmithing");
+  await expect(scene.getByText("Oficina")).toBeVisible();
+  await expect(scene).toHaveCSS("--work-art", /blacksmithing/);
+  await expect(scene.getByText(/Fundir lingote de cobre/)).toBeVisible();
+  await expect(scene.getByRole("meter", { name: "Unidades concluídas da fila" })).toHaveAttribute("aria-valuemax", "5");
+  await expect(scene.locator(".working-arm")).toHaveCSS("animation-name", "none");
+  await capture(page, "67-cena-ferraria");
+  state.activities = state.activities.map((entry) => entry.characterId === ids.mage && entry.profession?.kind === "crafting"
+    ? { ...entry, processedMs: 60_000, profession: { ...entry.profession, completedUnits: 3 } }
+    : entry);
+  await main.getByRole("button", { name: "Sincronizar" }).click();
+  await expect(scene).toHaveAttribute("data-job", "tailoring");
+  await expect(scene).toHaveCSS("--work-art", /tailoring/);
+  await expect(scene.getByText(/Tecer tecido de linho/)).toBeVisible();
+  await expect(scene.getByRole("meter", { name: "Unidades concluídas da fila" })).toHaveAttribute("aria-valuenow", "3");
+  await capture(page, "67-cena-costura");
   await expectNoHorizontalOverflow(page);
 });
 
@@ -433,7 +482,66 @@ test("fabricação sem descrição do servidor mantém aviso, sincronização e 
   await expect(main.getByRole("button", { name: "Sincronizar" })).toBeVisible();
   await expect(main.getByRole("button", { name: "Parar fabricação" })).toBeEnabled();
   await expect(main.getByRole("figure", { name: "Campo de batalha" })).toHaveCount(0);
+  await expect(main.getByRole("figure", { name: "Cena da profissão" }).getByText("Progresso indisponível")).toBeVisible();
   await expectNoHorizontalOverflow(page);
+});
+
+test("cada ofício carrega sua própria pintura e ferramenta", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "A responsividade da cena é exercitada nas demais verificações.");
+  const state = professionsState();
+  await mockApi(page, state);
+  const scenes = [
+    ["mining", "green-fields:copper-vein", null],
+    ["woodcutting", "green-fields:pine-grove", null],
+    ["herbalism", "green-fields:silverleaf-meadow", null],
+    ["blacksmithing", null, "smelt-copper-ingot"],
+    ["carpentry", null, "saw-pine-plank"],
+    ["tailoring", null, "weave-linen-cloth"],
+    ["jewelcrafting", null, "cast-copper-ring"],
+    ["alchemy", null, "brew-minor-health-potion"],
+  ] as const;
+  const artwork = new Set<string>();
+  for (const [job, nodeId, recipeId] of scenes) {
+    state.activities = [nodeId !== null ? gatheringActivity(ids.warrior, nodeId, 0)
+      : craftingActivity(ids.warrior, [{ recipeId, quantity: 2 }], 0)];
+    await page.goto(`/expedicoes/${ids.warrior}`);
+    const scene = page.getByRole("figure", { name: "Cena da profissão" });
+    await expect(scene).toHaveAttribute("data-job", job);
+    await expect(scene.locator(".working-arm .tool svg")).toBeVisible();
+    if (job === "mining" || job === "woodcutting") {
+      const tool = job === "mining" ? "pickaxe" : "wood-axe";
+      await expect(scene.locator(`.working-arm .tool [data-tool="${tool}"]`)).toBeAttached();
+      for (const [pose, offset] of [["pronta", 0], ["preparo", .28], ["contato", .47]] as const) {
+        await scene.evaluate((element, phase) => {
+          for (const animation of element.getAnimations({ subtree: true })) {
+            const duration = animation.effect?.getTiming().duration;
+            if (typeof duration !== "number") continue;
+            animation.pause();
+            animation.currentTime = duration * phase;
+          }
+        }, offset);
+        const distance = await scene.evaluate((element) => {
+          const hand = element.querySelector("[data-grip='support']")?.getBoundingClientRect();
+          const wrist = element.querySelector(".support-arm .wrist")?.getBoundingClientRect();
+          if (!hand || !wrist) return Infinity;
+          return Math.hypot(hand.x + hand.width / 2 - wrist.x, hand.y + hand.height / 2 - wrist.y);
+        });
+        expect(distance).toBeLessThan(2);
+        await scene.screenshot({ path: info.outputPath(`${tool}-${pose}.png`) });
+      }
+    } else {
+      await expect(scene.locator(".support-arm")).toHaveCount(0);
+    }
+    const url = await scene.evaluate(async (element) => {
+      const art = getComputedStyle(element).getPropertyValue("--work-art").match(/^url\(["']?(.*?)["']?\)$/)?.[1];
+      const css = getComputedStyle(element, "::before").backgroundImage;
+      if (!art || !css.includes(art) || !(await fetch(art)).ok) return null;
+      return art;
+    });
+    expect(url).not.toBeNull();
+    if (url) artwork.add(url);
+  }
+  expect(artwork.size).toBe(8);
 });
 
 test("profissão encerrada libera uma nova expedição pela lista", async ({ page }) => {

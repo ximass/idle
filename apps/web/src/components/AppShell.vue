@@ -1,25 +1,26 @@
 <script setup lang="ts">
-import { characterSlots } from "@medieval-rpg/contracts";
-import { computed, onMounted, onUnmounted, ref, watchEffect } from "vue";
+import type { ActivityDrop, EquipmentInstance } from "@medieval-rpg/contracts";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from "vue";
 import { useRoute } from "vue-router";
 import { describeError } from "../api/client";
 import { connectPresence } from "../api/presence";
 import { activityCategory, isProfessionActivity } from "../activity";
-import { classPresentation } from "../content/labels";
+import { itemPresentation } from "../content/labels";
 import RecruitDialog from "../dialogs/RecruitDialog.vue";
 import RenewDialog from "../dialogs/RenewDialog.vue";
 import ReportDialog from "../dialogs/ReportDialog.vue";
 import { useActivitiesStore } from "../stores/activities";
+import { useDropsStore } from "../stores/drops";
 import { useInventoryStore } from "../stores/inventory";
 import { useMarketStore } from "../stores/market";
 import { useRosterStore } from "../stores/roster";
 import { useSessionStore } from "../stores/session";
 import AdaptiveDialog from "./AdaptiveDialog.vue";
-import ClassSigil from "./ClassSigil.vue";
+import DropDetails from "./DropDetails.vue";
+import DropHistory from "./DropHistory.vue";
 import GoldAmount from "./GoldAmount.vue";
 import type { IconName } from "./icons";
 import PixelIcon from "./PixelIcon.vue";
-import TeamRoster from "./TeamRoster.vue";
 
 const route = useRoute();
 const session = useSessionStore();
@@ -27,10 +28,45 @@ const roster = useRosterStore();
 const inventory = useInventoryStore();
 const market = useMarketStore();
 const activities = useActivitiesStore();
+const drops = useDropsStore();
 
 const moreOpen = ref(false);
-const teamOpen = ref(false);
+const dropsOpen = ref(false);
+const selectedDrop = ref<EquipmentInstance | null>(null);
+const unavailableDrop = ref<string | null>(null);
+const notice = ref<ActivityDrop | null>(null);
 const failure = ref<string | null>(null);
+let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+let selection = 0;
+
+watch(() => drops.newest, (next) => {
+  clearTimeout(noticeTimer);
+  notice.value = next;
+  if (next) noticeTimer = setTimeout(() => { notice.value = null; }, 7_000);
+});
+
+function openDrops(): void {
+  drops.markRead();
+  dropsOpen.value = true;
+  void drops.load();
+}
+
+async function inspectDrop(drop: Extract<ActivityDrop, { kind: "equipment" }>): Promise<void> {
+  const intent = ++selection;
+  const accountId = session.account?.id;
+  // O item pode ter sido equipado, vendido ou aprimorado depois que caiu.
+  const refreshed = await inventory.load().then(() => true, () => false);
+  if (disposed || intent !== selection || accountId !== session.account?.id) return;
+  const item = refreshed ? inventory.inventory?.equipment.find(({ id }) => id === drop.equipmentId) : undefined;
+  dropsOpen.value = false;
+  drops.markRead();
+  await nextTick();
+  if (disposed || intent !== selection) return;
+  if (item) selectedDrop.value = item;
+  else unavailableDrop.value = refreshed
+    ? "A peça deste drop não está mais disponível na sua Bolsa."
+    : "Não foi possível confirmar a peça na sua Bolsa. Tente novamente.";
+}
 
 interface NavItem {
   readonly name: "home" | "expeditions" | "professions" | "capital" | "market" | "arena" | "team" | "inventory" | "guide";
@@ -41,14 +77,14 @@ interface NavItem {
 }
 
 const navItems: readonly NavItem[] = [
-  { name: "home", label: "Início", icon: "keep", tab: true },
-  { name: "expeditions", label: "Expedições", icon: "sword", tab: true },
+  { name: "home", label: "Acampamento", icon: "keep", tab: true },
+  { name: "expeditions", label: "Mundo", icon: "sword", tab: true },
+  { name: "team", label: "Heróis", icon: "party", tab: true },
+  { name: "inventory", label: "Bolsa", icon: "bag", tab: true },
+  { name: "arena", label: "Arena", icon: "target", tab: true },
   { name: "professions", label: "Profissões", icon: "pickaxe", tab: false },
   { name: "capital", label: "Capital", icon: "coin", tab: false },
   { name: "market", label: "Mercado", icon: "scales", tab: false },
-  { name: "arena", label: "Arena", icon: "target", tab: false },
-  { name: "team", label: "Equipe", icon: "party", tab: true },
-  { name: "inventory", label: "Inventário", icon: "bag", tab: true },
   { name: "guide", label: "Guia", icon: "book", tab: false },
 ];
 const tabItems = navItems.filter(({ tab }) => tab);
@@ -138,6 +174,7 @@ onMounted(() => {
 onUnmounted(() => {
   disposed = true;
   clearInterval(timer);
+  clearTimeout(noticeTimer);
   disconnectPresence?.();
   document.removeEventListener("visibilitychange", refresh);
 });
@@ -156,6 +193,7 @@ onUnmounted(() => {
           :key="item.name"
           :to="{ name: item.name }"
           class="rail-link"
+          :class="{ 'rail-secondary': !item.tab, 'rail-divider': item.name === 'professions' }"
           :aria-current="section === item.name ? 'page' : undefined"
         >
           <PixelIcon :name="item.icon" />
@@ -167,7 +205,6 @@ onUnmounted(() => {
       </nav>
       <div class="mt-auto border-t border-iron px-5 py-4">
         <p class="truncate font-bold text-parchment" data-testid="account-username" :title="session.account?.email">{{ session.account?.username }}</p>
-        <p class="truncate text-sm text-ash">{{ session.account?.email }}</p>
         <button type="button" class="mt-2 font-bold text-bone underline decoration-iron-strong underline-offset-4 hover:decoration-gold" @click="logout">
           Sair
         </button>
@@ -182,18 +219,25 @@ onUnmounted(() => {
         >
           {{ title }}
         </h1>
-        <div class="flex items-center gap-3">
+        <div class="flex shrink-0 items-center gap-2">
           <GoldAmount :amount="inventory.inventory?.gold ?? null" />
           <button
             type="button"
-            class="team-shortcut btn btn-secondary pixel-frame px-2.5"
-            aria-label="Expandir equipe"
+            class="drops-shortcut btn btn-secondary pixel-frame px-2.5"
+            aria-label="Ver drops"
             aria-haspopup="dialog"
-            :aria-expanded="teamOpen"
-            @click="teamOpen = true"
+            :aria-expanded="dropsOpen"
+            @click="openDrops"
           >
-            <PixelIcon name="party" />
-            <span class="hidden min-[24rem]:inline">Expandir equipe</span>
+            <PixelIcon name="chest" />
+            <span class="hidden min-[24rem]:inline">Drops</span>
+            <span v-if="drops.hasUnread" class="tab-dot" aria-hidden="true" />
+          </button>
+          <button type="button" class="more-toggle relative grid min-h-11 min-w-11 place-items-center md:hidden"
+            :class="{ current: moreActive }" aria-label="Mais" aria-haspopup="dialog" :aria-expanded="moreOpen"
+            @click="moreOpen = true">
+            <PixelIcon name="more" />
+            <span v-if="market.expiredCount > 0" class="tab-dot" data-testid="market-expired-dot" aria-hidden="true" />
           </button>
         </div>
       </header>
@@ -206,30 +250,19 @@ onUnmounted(() => {
       </main>
     </div>
 
-    <aside class="team-panel hidden p-4 xl:block" aria-labelledby="team-panel-title">
-      <h2 id="team-panel-title" class="text-heading">Equipe</h2>
-      <template v-if="roster.characters">
-        <p class="mt-1 text-sm text-ash">{{ roster.characters.length }} de {{ characterSlots.length }} vagas ocupadas</p>
-        <ul v-if="roster.characters.length" class="mt-4 divide-y divide-iron border-y border-iron">
-          <li v-for="character in roster.characters" :key="character.id" class="flex items-center gap-2.5 py-2.5">
-            <ClassSigil :class-id="character.classId" size="xs" />
-            <div class="min-w-0">
-              <p class="truncate font-bold text-bone">{{ classPresentation[character.classId].name }}, nível {{ character.level }}</p>
-            </div>
-          </li>
-        </ul>
-      </template>
-      <button
-        type="button"
-        class="btn btn-secondary pixel-frame mt-4 w-full px-2.5"
-        aria-haspopup="dialog"
-        :aria-expanded="teamOpen"
-        @click="teamOpen = true"
-      >
-        Expandir equipe
-        <PixelIcon name="back" class="rotate-180 text-gold" />
-      </button>
+    <aside class="drops-panel hidden p-4 xl:block" aria-labelledby="drops-panel-title">
+      <h2 id="drops-panel-title" class="mb-3 flex items-center gap-2 text-heading">
+        <PixelIcon name="chest" class="text-gold" /> Drops recentes
+      </h2>
+      <DropHistory :entries="drops.entries" :loaded="drops.loaded" :failed="drops.failed" :newest-id="notice?.id"
+        @select="inspectDrop" @retry="drops.load" />
     </aside>
+    <p class="sr-only" role="status">{{ notice ? `Novo drop: ${itemPresentation(notice.itemId).name}.` : "" }}</p>
+    <button v-if="notice && !dropsOpen" type="button" class="drop-notice btn btn-secondary pixel-frame"
+      @click="openDrops">
+      <PixelIcon name="spark" class="text-gold" />
+      <span class="min-w-0 break-words">Novo drop: <strong>{{ itemPresentation(notice.itemId).name }}</strong></span>
+    </button>
 
     <nav aria-label="Principal" class="tabbar">
       <RouterLink
@@ -242,11 +275,6 @@ onUnmounted(() => {
         <PixelIcon :name="item.icon" />
         <span>{{ item.label }}</span>
       </RouterLink>
-      <button type="button" class="tab relative" :class="{ current: moreActive }" :aria-expanded="moreOpen" @click="moreOpen = true">
-        <PixelIcon name="more" />
-        <span>Mais</span>
-        <span v-if="market.expiredCount > 0" class="tab-dot" data-testid="market-expired-dot" aria-hidden="true" />
-      </button>
     </nav>
 
     <AdaptiveDialog v-model:open="moreOpen" title="Mais">
@@ -274,8 +302,13 @@ onUnmounted(() => {
       </template>
     </AdaptiveDialog>
 
-    <AdaptiveDialog v-model:open="teamOpen" title="Sua equipe" desktop="side-panel">
-      <TeamRoster v-if="teamOpen" @interact="teamOpen = false" />
+    <AdaptiveDialog v-model:open="dropsOpen" title="Drops recentes">
+      <DropHistory v-if="dropsOpen" :entries="drops.entries" :loaded="drops.loaded" :failed="drops.failed" @select="inspectDrop" @retry="drops.load" />
+    </AdaptiveDialog>
+    <DropDetails :item="selectedDrop" @close="selectedDrop = null" />
+    <AdaptiveDialog :open="unavailableDrop !== null" title="Drop indisponível"
+      @update:open="(open) => { if (!open) unavailableDrop = null; }">
+      <p>{{ unavailableDrop }}</p>
     </AdaptiveDialog>
 
     <RecruitDialog />
@@ -297,13 +330,14 @@ onUnmounted(() => {
     grid-template-columns: 15rem minmax(0, 1fr) 13rem;
   }
 
-  .team-shortcut {
+  .drops-shortcut,
+  .drop-notice {
     display: none;
   }
 }
 
 .rail,
-.team-panel {
+.drops-panel {
   position: sticky;
   top: 0;
   height: 100dvh;
@@ -316,8 +350,21 @@ onUnmounted(() => {
   border-right: 1px solid var(--color-iron);
 }
 
-.team-panel {
+.drops-panel {
   border-left: 1px solid var(--color-iron);
+}
+.drops-shortcut { position: relative; }
+.drop-notice {
+  position: fixed;
+  z-index: 15;
+  right: .7rem;
+  bottom: calc(4rem + env(safe-area-inset-bottom));
+  max-width: min(19rem, calc(100vw - 1.4rem));
+  padding: .45rem .7rem;
+  text-align: left;
+}
+@media (48rem <= width < 80rem) {
+  .drop-notice { bottom: 1rem; }
 }
 
 .rail-link {
@@ -354,6 +401,10 @@ onUnmounted(() => {
 .rail-link:hover {
   color: var(--color-bone);
 }
+
+.rail-secondary { font-size: 0.9rem; min-height: 2.5rem; }
+.rail-divider { margin-top: 0.65rem; border-top: 1px solid var(--color-iron); padding-top: 0.7rem; }
+.more-toggle.current { color: var(--color-gold-bright); }
 
 .rail-link[aria-current="page"] {
   border-left-color: var(--color-gold);
@@ -414,8 +465,12 @@ onUnmounted(() => {
   gap: 0.125rem;
   border-top: 3px solid transparent;
   color: var(--color-ash);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 700;
+}
+
+@media (width < 23rem) {
+  .tab { font-size: 0.6875rem; }
 }
 
 .tab[aria-current="page"],

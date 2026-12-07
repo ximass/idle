@@ -1,31 +1,31 @@
 <script setup lang="ts">
-import { type Character, type EquipmentSlot, equipmentSlot } from "@medieval-rpg/contracts";
+import type { Character, EquipmentSlot } from "@medieval-rpg/contracts";
 import { computed, ref } from "vue";
-import { classPresentation, itemPresentation, slotPresentation } from "../content/labels";
+import { itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
 import SlotDialog from "../dialogs/SlotDialog.vue";
 import { equippedBy } from "../equipment";
 import { useInventoryStore } from "../stores/inventory";
-import CharacterSprite from "./CharacterSprite.vue";
 import EnhancementTag from "./EnhancementTag.vue";
+import HeroPortrait from "./HeroPortrait.vue";
 import PixelIcon from "./PixelIcon.vue";
 
 const props = defineProps<{ character: Character }>();
 const inventory = useInventoryStore();
 
 const equipped = computed(() => equippedBy(inventory.inventory, props.character.id));
-const appearance = computed(() => [...equipped.value.values()]);
+const displaySlots = ["head", "chest", "legs", "feet", "neck", "main-hand", "off-hand", "ring"] as const satisfies readonly EquipmentSlot[];
 function unavailableIn(slot: EquipmentSlot): boolean {
   return (inventory.inventory?.unavailableEquipment ?? [])
     .some(({ equipped: holder }) => holder?.characterId === props.character.id && holder.slot === slot);
 }
 
-const slots = computed(() => equipmentSlot.options.map((slot) => {
+const slots = computed(() => displaySlots.map((slot) => {
   const item = equipped.value.get(slot);
-  if (item === undefined && unavailableIn(slot)) return { slot, itemName: "Item indisponível", icon: slotPresentation[slot].icon, enhancement: 0 };
+  if (item === undefined && unavailableIn(slot)) return { slot, itemName: "Item indisponível", icon: slotPresentation[slot].icon, enhancement: 0, rarity: null };
   const presentation = item === undefined ? null : itemPresentation(item.definitionId);
   return {
     slot, itemName: presentation?.name ?? null, icon: presentation?.icon ?? slotPresentation[slot].icon,
-    enhancement: item?.enhancementLevel ?? 0,
+    enhancement: item?.enhancementLevel ?? 0, rarity: item?.rarity ?? null,
   };
 }));
 const selected = ref<EquipmentSlot | null>(null);
@@ -38,21 +38,19 @@ function openSlot(slot: EquipmentSlot): void {
 </script>
 
 <template>
-  <div>
-    <p class="text-sm text-ash">O equipamento vale para as estratégias de PvE e de arena.</p>
-    <div class="equipment-layout mt-3">
-      <div class="equipment-preview pixel-frame">
-        <CharacterSprite :class-id="character.classId" :equipment="appearance" :label="`Visual de ${classPresentation[character.classId].name}`" />
-      </div>
-      <ul class="grid min-w-0 gap-2 sm:grid-cols-2">
-        <li v-for="entry in slots" :key="entry.slot">
+  <div class="equipment-sheet">
+    <div class="equipment-layout pixel-frame" data-testid="equipment-layout">
+      <HeroPortrait :character="character" variant="equipment" class="equipment-preview" />
+      <ul class="equipment-slots" aria-label="Espaços de equipamento">
+        <li v-for="(entry, index) in slots" :key="entry.slot" class="min-w-0"
+          :style="{ '--slot-column': index < 4 ? 1 : 3, '--slot-row': index % 4 + 1 }">
           <button
             type="button"
-            class="slot pixel-frame flex w-full items-center gap-3 p-2.5 text-left"
+            class="slot pixel-frame"
             :class="{ filled: entry.itemName }"
             @click="openSlot(entry.slot)"
           >
-            <span class="grid size-12 shrink-0 place-items-center bg-ink" :class="entry.itemName ? 'text-parchment' : 'text-iron-strong'">
+            <span class="slot-icon" :class="entry.rarity ? rarityPresentation[entry.rarity].className : entry.itemName ? 'text-parchment' : 'text-ash'">
               <PixelIcon :name="entry.icon" />
             </span>
             <span class="min-w-0 flex-1">
@@ -67,47 +65,32 @@ function openSlot(slot: EquipmentSlot): void {
         </li>
       </ul>
     </div>
+    <p class="mt-3 text-sm text-ash">Selecione um espaço para trocar a peça. O equipamento vale tanto no PvE quanto na Arena.</p>
     <SlotDialog v-model:open="dialogOpen" :character="props.character" :slot-id="selected" />
   </div>
 </template>
 
 <style scoped>
-.equipment-layout { display: grid; align-items: start; gap: .75rem; }
-.equipment-preview {
-  --frame-fill: var(--color-crypt);
-  position: relative;
-  display: grid;
-  min-height: 9rem;
-  place-items: center;
-  padding-block: .25rem .75rem;
-}
-.equipment-preview::after {
-  position: absolute;
-  bottom: .6rem;
-  left: calc(50% - 2.5rem);
-  width: 3.75rem;
-  height: .65rem;
-  border-radius: 50%;
-  background: var(--color-ink);
-  content: "";
-}
-.equipment-preview > * { z-index: 1; }
-@media (width >= 64rem) {
-  .equipment-layout { grid-template-columns: 10.5rem minmax(0, 1fr); }
-  .equipment-preview { min-height: 12rem; }
-  .equipment-preview::after { bottom: 1.95rem; }
-}
+.equipment-sheet { container-type: inline-size; }
+.equipment-layout { display: grid; align-items: stretch; gap: 0.65rem; padding: clamp(0.45rem, 2vw, 1rem); --frame-fill: radial-gradient(ellipse at center, #352e23, var(--color-crypt) 72%); }
+.equipment-slots { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; margin: 0; }
+.slot { display: flex; width: 100%; min-width: 0; min-height: 3.25rem; height: 100%; align-items: center; gap: 0.3rem; padding: 0.36rem; text-align: left; line-height: 1.14; --frame-fill: var(--color-slate); }
+.slot:not(.filled) { --frame-fill: var(--color-crypt); }
+.slot:hover { --frame-line: var(--color-gold); }
+.slot-icon { display: grid; width: 1.55rem; height: 1.8rem; flex-shrink: 0; place-items: center; background: var(--color-ink); }
+.slot-icon svg { width: 1rem; height: 1rem; }
+.slot .text-sm { font-size: 0.75rem; }
+.slot .font-bold { font-size: 0.84rem; }
 
-.slot {
-  --frame-fill: var(--color-slate);
-  min-height: 4rem;
-}
-
-.slot:not(.filled) {
-  --frame-fill: var(--color-crypt);
-}
-
-.slot:hover {
-  --frame-line: var(--color-gold);
+@container (width >= 42rem) {
+  .equipment-layout { grid-template-areas: "layout"; }
+  .equipment-layout > * { grid-area: layout; }
+  .equipment-preview { width: 32%; justify-self: center; pointer-events: none; }
+  .equipment-slots { grid-template-columns: minmax(0, 1fr) 32% minmax(0, 1fr); z-index: 1; }
+  .equipment-slots li { grid-column: var(--slot-column); grid-row: var(--slot-row); }
+  .slot { min-height: 4.15rem; padding: 0.55rem; gap: 0.65rem; }
+  .slot-icon { width: 2.35rem; height: 2.35rem; }
+  .slot-icon svg { width: 1.2rem; height: 1.2rem; }
+  .slot .font-bold { font-size: 0.95rem; }
 }
 </style>

@@ -21,12 +21,12 @@ interface Template {
 const potions = (quantity: string) => ({ itemId: "minor-health-potion", quantity });
 
 const templates: readonly Template[] = [
-  { id: "recruit-first-hero", title: "Primeiro herói", description: "Crie um personagem na tela Início.", objective: { kind: "character-count" }, target: 1, gold: "50", stacks: [potions("5")] },
+  { id: "recruit-first-hero", title: "Primeiro herói", description: "Crie um personagem na tela Acampamento.", objective: { kind: "character-count" }, target: 1, gold: "50", stacks: [potions("5")] },
   { id: "first-expedition", title: "A primeira expedição", description: "Vença um encontro em Campos Verdes.", objective: { kind: "location-victories", locationId: "green-fields" }, target: 1, gold: "60", stacks: [{ itemId: "copper-ore", quantity: "10" }] },
   { id: "spend-attribute-points", title: "Pontos bem gastos", description: "Distribua pontos livres de atributo em um personagem.", objective: { kind: "attribute-points-allocated" }, target: 1, gold: "60", stacks: [{ itemId: "pine-log", quantity: "10" }] },
   { id: "learn-first-skill", title: "Primeira habilidade", description: "Aprenda uma habilidade com um ponto de habilidade.", objective: { kind: "skill-learned" }, target: 1, gold: "60", stacks: [potions("5")] },
   { id: "first-craft", title: "Mãos à obra", description: "Fabrique uma unidade em uma profissão de produção.", objective: { kind: "recipe-crafted" }, target: 1, gold: "80", stacks: [{ itemId: "flax-fiber", quantity: "10" }] },
-  { id: "merchant-visit", title: "Negócio na Capital", description: "Compre ou venda algo ao Mercador.", objective: { kind: "merchant-trade" }, target: 1, gold: "60", stacks: [{ itemId: "silverleaf", quantity: "10" }] },
+  { id: "merchant-visit", title: "Negócio na Capital", description: "Venda um material ou equipamento ao Mercador.", objective: { kind: "merchant-trade" }, target: 1, gold: "60", stacks: [{ itemId: "silverleaf", quantity: "10" }] },
   { id: "first-market-listing", title: "Primeiro anúncio", description: "Anuncie um item no mercado entre jogadores.", objective: { kind: "market-listing" }, target: 1, gold: "80", stacks: [potions("5")] },
   { id: "clear-fang-den", title: "Covil das Presas", description: "Conclua uma run completa do Covil das Presas com o trio.", objective: { kind: "dungeon-clears" }, target: 1, gold: "150", stacks: [potions("10")] },
   { id: "arena-training", title: "Treino de arena", description: "Faça uma partida de treinamento na arena.", objective: { kind: "arena-training-matches" }, target: 1, gold: "100", stacks: [{ itemId: "flax-fiber", quantity: "10" }] },

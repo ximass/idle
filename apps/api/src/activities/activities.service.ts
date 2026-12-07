@@ -1,11 +1,11 @@
 import { randomBytes } from "node:crypto";
 import {
-  type ActivityKind, combatPosition, equipmentAppearance, offlineActivityLimitMs, potionThresholdPercent, type ReplayCombatant, type TrioFormation,
+  type ActivityKind, combatPosition, type DungeonDebrief, equipmentAppearance, offlineActivityLimitMs, potionThresholdPercent, type ReplayCombatant, type TrioFormation,
 } from "@medieval-rpg/contracts";
 import { rankSkillLoadout } from "@medieval-rpg/game-engine";
 import { BPS_SCALE, type PveActivityCharacter, type PvePartyCharacter } from "@medieval-rpg/game-types";
 import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
-import { and, desc, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { readPresenceEnd } from "../auth/presence.service.js";
 import { activeCharacter } from "../characters/active-character.js";
@@ -20,7 +20,7 @@ import { applyAssetChanges } from "../economy/asset-changes.js";
 import { claimEconomyOperation, lockEconomyAccount } from "../economy/economy-operation.js";
 import { forCharacter, ResultAccumulator, type SettlementSummary, settledEquipmentSchema, settlementSummary } from "./activity-results.js";
 import {
-  type ActivityRunner, advanceRunner, type CombatActivityRunner, indexRunners, isProfessionBatch, type ProfessionActivityDescription, type ProfessionActivityRunner,
+  type ActivityRunner, advanceRunner, type CombatActivityRunner, dungeonBatchWitness, dungeonRunWitness, type EncounterRecord, encounterRecord, indexRunners, isProfessionBatch, type ProfessionActivityDescription, type ProfessionActivityRunner,
   replayRunner, simulationFailure, startRunner,
 } from "./activity-runner.js";
 import {
@@ -34,7 +34,13 @@ const conflictLimit = 8;
 const reportWindowMs = 30 * 24 * 60 * 60_000;
 
 /** Resumo sem o registro de replay, que carrega a entrada completa do encontro e só o replay consulta. */
-const summaryWithoutReplay = sql<unknown>`${activitySettlements.summary} - 'replay'`;
+const summaryWithoutReplay = sql<unknown>`${activitySettlements.summary} - 'replay' - 'dungeonRuns' - 'dungeonHighestStage'`;
+
+const debriefSettlement = settlementSummary.pick({ consumed: true, clears: true }).extend({
+  ...dungeonBatchWitness,
+  dungeonRuns: z.array(dungeonRunWitness.omit({ firstFall: true }).extend({ hasFall: z.boolean() })).max(2).nullable(),
+  legacyStage: z.int().nonnegative().nullable(),
+});
 
 /** O UUID da liquidação é a chave da operação que concedeu as instâncias na mesma transação. */
 const settledEquipment = sql<unknown>`(
@@ -377,6 +383,101 @@ export class ActivitiesService {
     });
   }
 
+  /** Leitura do balanço de dungeon: não reconcilia a atividade nem volta a entregar recompensas. */
+  async dungeonDebrief(accountId: string, id: string): Promise<DungeonDebrief> {
+    const [row] = await this.database.db.select().from(activities)
+      .where(and(eq(activities.accountId, accountId), eq(activities.id, id)));
+    const runner = row && this.runners.get(row.runnerId);
+    if (row === undefined || runner?.mode !== "trio" || runner.dungeonStages === undefined) {
+      throw new NotFoundException("Dungeon indisponível.");
+    }
+    const totalStages = runner.dungeonStages;
+    const potionId = runner.reservableItems?.[0];
+    const [rows, reservations] = await Promise.all([
+      this.database.db.select({
+        report: sql<unknown>`(${activitySettlements.summary} - 'replay' - 'dungeonRuns') || jsonb_build_object(
+          'legacyStage', ${activitySettlements.summary} -> 'replay' -> 'stageIndex',
+          'dungeonRuns', case when ${activitySettlements.summary} ? 'dungeonRuns' then coalesce((
+            select jsonb_agg((entry - 'firstFall') || jsonb_build_object('hasFall', entry ? 'firstFall'))
+            from jsonb_array_elements(${activitySettlements.summary} -> 'dungeonRuns') as witnesses(entry)
+          ), '[]'::jsonb) else null end
+        )`,
+      }).from(activitySettlements).where(and(eq(activitySettlements.activityId, id),
+        // Não misturar liquidações posteriores ao snapshot da atividade original.
+        lte(activitySettlements.toMs, row.processedMs), row.finishedAt === null ? eq(activitySettlements.closing, false) : undefined))
+        .orderBy(activitySettlements.toMs, activitySettlements.closing),
+      potionId === undefined ? [] : this.database.db.select({ quantity: inventoryMovements.quantity })
+        .from(inventoryMovements).innerJoin(economyOperations, eq(economyOperations.id, inventoryMovements.operationId))
+        .where(and(eq(economyOperations.accountId, accountId), eq(economyOperations.kind, "assets"),
+          eq(economyOperations.reason, "activity-reserve"), eq(economyOperations.operationKey, id),
+          eq(inventoryMovements.kind, "stack"), eq(inventoryMovements.itemId, potionId))),
+    ]);
+    const parsed = rows.map(({ report }) => debriefSettlement.parse(report));
+    const runs = parsed.flatMap(({ dungeonRuns }) => dungeonRuns ?? []);
+    const terminal = runs.filter(({ outcome }) => outcome !== undefined).sort((a, b) => b.runStart - a.runStart)[0];
+    const lastRun = terminal?.outcome === undefined ? null : { stage: terminal.reachedStage + 1, outcome: terminal.outcome };
+    const furthestStage = parsed.reduce<number | null>((furthest, entry) => {
+      const stage = (entry.clears ?? 0) > 0 ? totalStages : Math.max(entry.dungeonHighestStage ?? -1, entry.legacyStage ?? -1) + 1;
+      return stage > 0 ? Math.max(furthest ?? 0, stage) : furthest;
+    }, null);
+    const progressComplete = furthestStage === totalStages || parsed.every(({ dungeonRuns }) => dungeonRuns !== null);
+    const used = parsed.flatMap(({ consumed }) => consumed).reduce((total, { itemId, quantity }) =>
+      itemId === potionId ? total + quantity : total, 0n);
+    const reserved = reservations.reduce((total, { quantity }) => total - (quantity ?? 0n), 0n);
+    const potions = potionId === undefined || reserved < used ? null : { reserved: reserved.toString(), used: used.toString() };
+    let firstFall: DungeonDebrief["firstFall"] = null;
+    const compatible = runner.versions.engineVersion === row.engineVersion && runner.versions.contentVersion === row.contentVersion
+      && runner.versions.schemaVersion === row.schemaVersion;
+    if (compatible) {
+      const readFall = (record: EncounterRecord, scope: "last-run" | "last-encounter"): DungeonDebrief["firstFall"] => {
+        try {
+          const { combatants, events } = replayRunner(runner, record);
+          const candidates = new Map(combatants.filter(({ side, hp }) => side === "player" && hp > 0).map((entry) => [entry.id, entry]));
+          const falls = events.flatMap((event) => event.kind === "knockout" && candidates.has(event.combatantId) ? [event] : []);
+          if (scope === "last-run" && falls.length === 0) return null;
+          const atMs = Math.min(...falls.map((event) => event.atMs));
+          const ids = new Set(falls.filter((event) => event.atMs === atMs).map((event) => event.combatantId));
+          return {
+            scope, stage: record.stageIndex === undefined ? null : record.stageIndex + 1,
+            characters: [...candidates.values()].filter(({ id }) => ids.has(id)).map(({ id, classId, position }) =>
+              ({ id, classId, ...(position === undefined ? {} : { position }) })),
+          };
+        } catch {
+          return null;
+        }
+      };
+      const eligible = terminal && runs.filter(({ runStart }) => runStart === terminal.runStart);
+      const stages = new Set(eligible ? eligible.flatMap(({ completedStages }) => completedStages) : []);
+      if (terminal && eligible && Array.from({ length: terminal.reachedStage + 1 }, (_, index) => index).every((index) => stages.has(index))) {
+        if (!eligible.some(({ hasFall }) => hasFall)) firstFall = { scope: "last-run", stage: null, characters: [] };
+        else {
+          // Busca só a entrada privada do primeiro encontro com baixa, sem transportar todas as entradas históricas.
+          const witness = sql<unknown>`(
+            select entry -> 'firstFall'
+            from jsonb_array_elements(${activitySettlements.summary} -> 'dungeonRuns') as witnesses(entry)
+            where entry ->> 'runStart' = ${String(terminal.runStart)} and entry ? 'firstFall'
+            limit 1
+          )`;
+          const [earliest] = await this.database.db.select({ encounter: witness }).from(activitySettlements)
+            .where(and(eq(activitySettlements.activityId, id), lte(activitySettlements.toMs, row.processedMs),
+              row.finishedAt === null ? eq(activitySettlements.closing, false) : undefined, sql`${witness} is not null`))
+            .orderBy(activitySettlements.toMs, activitySettlements.closing).limit(1);
+          const record = encounterRecord.safeParse(earliest?.encounter);
+          if (record.success) firstFall = readFall(record.data, "last-run");
+        }
+      } else if (row.finishedAt !== null || terminal !== undefined) {
+        const [latest] = await this.database.db.select({ replay: sql<unknown>`${activitySettlements.summary} -> 'replay'` })
+          .from(activitySettlements).where(and(eq(activitySettlements.activityId, id),
+            lte(activitySettlements.toMs, row.processedMs), row.finishedAt === null ? eq(activitySettlements.closing, false) : undefined,
+            sql`${activitySettlements.summary} -> 'replay' is not null`))
+          .orderBy(desc(activitySettlements.toMs)).limit(1);
+        const record = encounterRecord.safeParse(latest?.replay);
+        if (record.success) firstFall = readFall(record.data, "last-encounter");
+      }
+    }
+    return { totalStages, furthestStage, progressComplete, lastRun, firstFall, potions };
+  }
+
   /** Reproduz no servidor o último encontro concluído e gravado da atividade. */
   async replay(accountId: string, id: string) {
     const [latest] = await this.database.db.select({
@@ -543,6 +644,11 @@ export class ActivitiesService {
 
   async reconcile(accountId: string, id: string) {
     return this.withResult(await this.settle(accountId, id));
+  }
+
+  /** Atualiza o ledger sem montar nem transferir todos os resultados acumulados da atividade. */
+  async settleDrops(accountId: string, id: string): Promise<void> {
+    await this.settle(accountId, id);
   }
 
   private readState(accountId: string, id: string) {

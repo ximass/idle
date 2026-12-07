@@ -13,8 +13,8 @@ import GoldAmount from "./GoldAmount.vue";
 import PixelIcon from "./PixelIcon.vue";
 
 /**
- * Mercador da Capital (D-317): vende básicos por preço fixo e compra materiais e equipamentos livres por menos. Os preços
- * vêm de `GET /capital`; toda operação mostra o total em uma confirmação antes de enviar.
+ * Mercador da Capital (D-317): compra materiais e equipamentos livres. Os preços vêm de `GET /capital`;
+ * o total é confirmado antes de cada venda.
  */
 const capital = useCapitalStore();
 const inventory = useInventoryStore();
@@ -35,41 +35,13 @@ async function load(): Promise<void> {
 onMounted(load);
 
 const merchant = computed(() => capital.catalog?.merchant ?? null);
-const gold = computed(() => BigInt(inventory.inventory?.gold ?? "0"));
 
 function owned(itemId: string): bigint {
   return BigInt(inventory.inventory?.stacks.find((stack) => stack.itemId === itemId)?.quantity ?? "0");
 }
 
-// Compra
-const maxPurchase = computed(() => merchant.value?.maxPurchaseQuantity ?? 999);
-const buyQuantity = ref<Record<string, string>>({});
-
 function digits(value: string, limit: number): string {
   return value.replace(/\D/g, "").slice(0, limit);
-}
-
-const buyRows = computed(() => (merchant.value?.sells ?? []).map(({ itemId, priceGold }) => {
-  const text = buyQuantity.value[itemId] ?? "1";
-  const quantity = /^[1-9][0-9]*$/.test(text) ? Number(text) : null;
-  const valid = quantity !== null && quantity <= maxPurchase.value;
-  const total = valid ? BigInt(priceGold) * BigInt(quantity) : null;
-  const missing = total !== null && total > gold.value ? total - gold.value : null;
-  return { itemId, priceGold, ...itemPresentation(itemId), text, quantity, valid, total, missing, have: owned(itemId) };
-}));
-
-function setBuyQuantity(itemId: string, event: Event): void {
-  if (event.target instanceof HTMLInputElement) {
-    const value = digits(event.target.value, 3);
-    buyQuantity.value = { ...buyQuantity.value, [itemId]: value };
-    event.target.value = value;
-  }
-}
-
-function buy(row: (typeof buyRows.value)[number]): void {
-  if (!row.valid || row.quantity === null || row.missing !== null) return;
-  trade.value = { kind: "buy", itemId: row.itemId, quantity: row.quantity };
-  tradeOpen.value = true;
 }
 
 // Venda de materiais
@@ -144,8 +116,8 @@ function onDone(message: string): void {
 <template>
   <div class="grid gap-6">
     <p class="max-w-[60ch] text-sm text-ash">
-      O Mercador vende o básico por preço fixo e compra materiais e equipamentos livres por bem menos. Cada compra e cada venda
-      mostra o total antes de você confirmar. O pó de aprimoramento não é comprado nem vendido.
+      Venda materiais e equipamentos livres por ouro. O Mercador não vende itens: obtenha os materiais em expedições,
+      dungeons ou coletas. O Mercador não compra Pó de aprimoramento.
     </p>
 
     <p v-if="notice" role="status" class="notice">{{ notice }}</p>
@@ -156,54 +128,6 @@ function onDone(message: string): void {
     <p v-else-if="merchant === null" role="status" class="text-ash">Consultando os preços do Mercador…</p>
 
     <template v-else>
-      <section aria-labelledby="buy-title">
-        <h3 id="buy-title" class="text-heading">Comprar</h3>
-        <ul class="mt-3 grid gap-2" aria-label="Itens à venda">
-          <li v-for="row in buyRows" :key="row.itemId" class="row pixel-frame">
-            <span class="grid size-12 shrink-0 place-items-center bg-ink text-parchment" aria-hidden="true">
-              <PixelIcon :name="row.icon" />
-            </span>
-            <div class="min-w-0 flex-1 basis-40">
-              <p class="font-bold text-parchment wrap-anywhere">{{ row.name }}</p>
-              <p class="flex flex-wrap items-center gap-x-2 text-sm text-ash">
-                <GoldAmount :amount="row.priceGold" /> cada
-              </p>
-              <p class="text-sm text-ash">Você tem {{ formatDecimal(row.have.toString()) }}.</p>
-            </div>
-            <div class="controls">
-              <label class="grid gap-0.5">
-                <span class="text-sm text-ash">Quantidade</span>
-                <input
-                  class="field qty"
-                  type="text"
-                  inputmode="numeric"
-                  autocomplete="off"
-                  :value="row.text"
-                  :aria-label="`Quantidade a comprar: ${row.name}`"
-                  :aria-invalid="!row.valid"
-                  @input="setBuyQuantity(row.itemId, $event)"
-                >
-              </label>
-              <button
-                type="button"
-                class="btn btn-primary pixel-frame"
-                :disabled="!row.valid || row.missing !== null"
-                aria-haspopup="dialog"
-                :aria-label="`Comprar: ${row.name}`"
-                @click="buy(row)"
-              >
-                Comprar
-              </button>
-            </div>
-            <p v-if="!row.valid" class="basis-full text-sm text-ember">Informe uma quantidade de 1 a {{ maxPurchase }}.</p>
-            <p v-else-if="row.missing !== null" class="basis-full text-sm text-ember">
-              Ouro insuficiente: faltam {{ formatDecimal(row.missing.toString()) }}.
-            </p>
-            <p v-else-if="row.total !== null" class="basis-full text-sm text-ash">Total: {{ formatDecimal(row.total.toString()) }} de ouro.</p>
-          </li>
-        </ul>
-      </section>
-
       <section aria-labelledby="sell-stacks-title">
         <h3 id="sell-stacks-title" class="text-heading">Vender materiais</h3>
         <p v-if="stackRows.length === 0" class="mt-2 text-ash">Você não tem materiais que o Mercador compre.</p>

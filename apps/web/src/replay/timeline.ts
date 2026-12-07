@@ -4,7 +4,7 @@ export type BattleTimeline = Pick<EncounterScene, "combatants" | "durationMs" | 
 
 export const entranceMs = 680;
 export const aftermathMs = 1_150;
-export const liveEntranceMs = 240;
+export const liveEntranceMs = 440;
 export const liveAftermathMs = 320;
 export const liveBufferMs = 400;
 

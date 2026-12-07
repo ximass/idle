@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { apiError, questClaimResult, questList } from "@medieval-rpg/contracts";
-import { marketRules, npcCatalog, questCatalog } from "@medieval-rpg/game-content";
+import { marketRules, questCatalog } from "@medieval-rpg/game-content";
 import { professionExperienceForLevel, professionLevelForExperience } from "@medieval-rpg/game-engine";
 import { Pool } from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -197,16 +197,11 @@ test("cada fato da conta é derivado do estado liquidado, inclusive os de jsonb,
   await addTraining(owner.id, 2);
   await addTraining(outsider.id, 5);
 
-  // Mercador (API): duas compras e uma venda; o anúncio cancelado ainda conta, o de outra conta não.
-  const [first, second] = npcCatalog.merchant.sells;
-  if (first === undefined || second === undefined) throw new Error("O Mercador não vende itens.");
+  // Só vendas ao Mercador entram no fluxo atual; uma recusa não gera progresso.
   await f.grant(owner.id, { gold: 100n, stacks: [{ itemId: "copper-ore", quantity: 20n }] });
-  for (const { itemId, priceGold } of [first, second]) {
-    expect((await f.post(owner, "/capital/merchant/purchases", { itemId, quantity: 1, expectedTotalGold: priceGold.toString() })).statusCode).toBe(200);
-  }
-  expect((await f.post(owner, "/capital/merchant/sales", { stacks: [{ itemId: "copper-ore", quantity: "5" }], equipmentIds: [], expectedTotalGold: "5" })).statusCode).toBe(200);
-  const outsiderPurchase = await f.post(outsider, "/capital/merchant/purchases", { itemId: first.itemId, quantity: 1, expectedTotalGold: first.priceGold.toString() });
-  expect(outsiderPurchase.statusCode).toBe(409);
+  const sale = { stacks: [{ itemId: "copper-ore", quantity: "5" }], expectedTotalGold: "5" };
+  expect((await f.post(owner, "/capital/merchant/sales", sale)).statusCode).toBe(200);
+  expect((await f.post(outsider, "/capital/merchant/sales", sale)).statusCode).toBe(409);
   await f.grant(owner.id, { stacks: [{ itemId: "pine-log", quantity: 5n }] });
   await f.grant(outsider.id, { stacks: [{ itemId: "pine-log", quantity: 5n }] });
   const duration = marketRules.listingDurationsMs[0] ?? dayMs;
@@ -228,7 +223,7 @@ test("cada fato da conta é derivado do estado liquidado, inclusive os de jsonb,
     arenaTrainingMatches: 2,
     professionLevels: { mining: professionLevelForExperience(level5, curve), herbalism: professionLevelForExperience(1n, curve) },
     craftedUnits: { "recipe-a": 5, "recipe-b": 1 },
-    merchantPurchases: 2,
+    merchantPurchases: 0,
     merchantSales: 1,
     marketListings: 2,
   });
@@ -309,10 +304,10 @@ test("as dez missões se cumprem e se pagam em ordem, e o ledger fecha com 950 d
   await settle(owner.id, regionTwoCraftingRunner.id, [crafted({ recipeId: "any-recipe", units: 1 })]);
   await pay("first-craft");
 
-  await f.grant(owner.id, { gold: 20n });
-  const [item] = npcCatalog.merchant.sells;
-  if (item === undefined) throw new Error("O Mercador não vende itens.");
-  expect((await f.post(owner, "/capital/merchant/purchases", { itemId: item.itemId, quantity: 1, expectedTotalGold: item.priceGold.toString() })).statusCode).toBe(200);
+  await f.grant(owner.id, { stacks: [{ itemId: "copper-ore", quantity: 1n }] });
+  expect((await f.post(owner, "/capital/merchant/sales", {
+    stacks: [{ itemId: "copper-ore", quantity: "1" }], expectedTotalGold: "1",
+  })).statusCode).toBe(200);
   await pay("merchant-visit");
 
   await f.grant(owner.id, { stacks: [{ itemId: "pine-log", quantity: 3n }] });

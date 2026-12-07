@@ -100,6 +100,23 @@ test("percorre as etapas em ordem fixa, termina no chefe e repete a run sem conc
     .toEqual(start.members.map(({ character }) => character.experience));
 });
 
+test("testemunhas de progresso sobrevivem à troca de lote sem confundir runs diferentes", () => {
+  const start = startPveParty({ party, seed, reserved: [] }, definition);
+  const { batches } = encounters(start, definition, 20 * 60_000);
+  const runs = batches.flatMap((batch) => batch.dungeonRuns ?? []);
+  const terminals = runs.filter(({ outcome }) => outcome === "victory");
+  expect(terminals.length).toBeGreaterThan(1);
+  for (const terminal of terminals) {
+    expect(terminal.reachedStage).toBe(stageOrder.length - 1);
+    const stages = new Set(runs.filter(({ runStart }) => runStart === terminal.runStart).flatMap(({ completedStages }) => completedStages));
+    expect([...stages].sort((a, b) => a - b)).toEqual(stageOrder.map((_, index) => index));
+  }
+  const whole = advancePveParty(start, definition, { untilMs: 20 * 60_000, closing: false, reserved: [] });
+  expect(whole.dungeonRuns?.length).toBeLessThanOrEqual(2);
+  expect(whole.dungeonHighestStage).toBe(stageOrder.length - 1);
+  expect(whole.dungeonRuns?.find(({ outcome }) => outcome !== undefined)?.runStart).toBe(terminals.at(-1)?.runStart);
+});
+
 test("lote único e lotes segmentados produzem o mesmo estado, recompensas e consumo", () => {
   const reserved = [{ itemId: potion, quantity: 6n }];
   const start = startPveParty({ party: [party[0], { ...party[1], resources: { hp: 0, mp: 0 } }, party[2]], seed, reserved }, definition);
@@ -149,6 +166,10 @@ test("eliminação do trio falha a run, recomeça na primeira etapa e só a terc
   expect(checkpoint.consecutiveFailures).toBe(3);
   expect(checkpoint.stageIndex).toBe(0);
   expect(batches.reduce((sum, batch) => sum + (batch.clears ?? 0), 0)).toBe(0);
+  expect(ended?.dungeonRuns).toEqual([expect.objectContaining({
+    runStart: stageOrder.length * 2, reachedStage: stageOrder.length - 1, outcome: "defeat",
+    firstFall: expect.objectContaining({ stageIndex: stageOrder.length - 1, monsterId: "ancient-tusk" }),
+  })]);
   // O nocauteado se recupera antes da etapa seguinte, como no trio da M3.03.
   const afterWipe = batches.find(({ checkpoint: saved }) => saved.consecutiveFailures === 1);
   expect(afterWipe?.checkpoint.phase.kind).toBe("party-recovering");

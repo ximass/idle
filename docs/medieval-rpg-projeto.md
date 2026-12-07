@@ -1,6 +1,6 @@
 # RPG Idle Medieval — Documento vivo do projeto
 
-> Versão 0.45.0 · 05/12/2026 · Poções automáticas durante o combate PvE
+> Versão 0.46.0 · 07/12/2026 · Mercador da Capital só compra itens
 >
 > Este documento centraliza as decisões do projeto. Deve ser atualizado ao longo das discussões, preservando a distinção entre decisões consolidadas, diretrizes propostas e questões em aberto.
 
@@ -852,6 +852,8 @@ Com probabilidade constante p em cada tentativa independente de uma etapa e sem 
 - **D-317.** A Capital tem três NPCs. O Ferreiro aprimora e recicla. O Mercador compra materiais e equipamentos por preço conservador e vende consumíveis e materiais básicos, mas nunca o pó. O Vendedor de receitas vende receitas exclusivas de NPC à conta; fabricar continua exigindo o nível do fabricante. Preços sem ciclo de lucro entre comprar do NPC, fabricar e revender.
 - **D-318.** Uma migração explícita leva todas as armas iniciais existentes para a versão do catálogo com ataque base.
 - **D-319.** Aprimorar item equipado é mudança de equipamento: encerra a expedição ou a dungeon do personagem, como equipar, e não encerra coleta nem crafting. Reciclar ou vender ao NPC exige o item desequipado.
+
+**D-340 (07/12/2026).** O Mercador da Capital não vende itens ou consumíveis. Ele só compra materiais elegíveis e equipamentos livres da conta, pagando em ouro. A oferta de materiais vem das atividades dos jogadores, como expedições, dungeons e coletas, não de estoque do NPC. O Ferreiro, o Vendedor de receitas e o Mercado entre jogadores não mudam. Esta decisão substitui a parte de D-317 que permitia ao Mercador vender.
 
 ### 11.5. Loot, crafting e proteção contra azar
 
@@ -2115,6 +2117,7 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-337 | 05/12/2026 | O recrutamento usa a classe e a vaga. A classe identifica o personagem na interface, inclusive os já recrutados. | Consolidada |
 | D-338 | 05/12/2026 | Expedições solo encadeiam encontros com HP, MP e recargas restantes, sem descanso. A primeira morte encerra a expedição e o reinício é manual. | Consolidada |
 | D-339 | 05/12/2026 | Poções reservadas têm limiar de vida configurável por atividade PvE e curam instantaneamente antes do próximo golpe. | Consolidada |
+| D-340 | 07/12/2026 | O Mercador da Capital só compra itens da conta em troca de ouro; não oferece estoque. Substitui a venda de itens de D-317. | Consolidada |
 
 ## 18. Histórico de versões
 
@@ -2170,6 +2173,7 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | 0.43.0 | 05/12/2026 | D-337 remove a escolha de nome no recrutamento e usa a classe para identificar personagens. |
 | 0.44.0 | 05/12/2026 | D-338 remove o descanso entre encontros de expedições solo e preserva recursos e recargas na transição. |
 | 0.45.0 | 05/12/2026 | D-339 configura o limiar de poção e aplica o consumo durante o combate PvE. |
+| 0.46.0 | 07/12/2026 | D-340 retira a venda de itens do Mercador da Capital. |
 
 ## 19. Manutenção deste documento
 

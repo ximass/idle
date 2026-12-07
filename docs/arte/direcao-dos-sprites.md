@@ -34,3 +34,30 @@ Verificar a leitura no tamanho real da prévia e no campo de batalha, especialme
 - **Monstros.** Cada monstro novo é um PNG estático com transparência, em `apps/web/src/assets/combat/<id-do-monstro>.png`, olhando para a esquerda como `wild-wolf` e `wild-boar`, com o pé encostado na borda inferior (o replay ancora o sprite no centro da base). Registrar o arquivo em `monsterTextures` (`replay/sprites.ts`). Monstro sem arte própria declara o alias em `monsterTextureAliases`, nunca cai no Guerreiro. Escala: comuns próximos de 64 px de largura, humanoides com cerca de 56 px de altura como os heróis (42 × 56), elites de 10 a 25% maiores e o chefe com cerca de duas vezes o tamanho das bases. As criaturas que flutuam (fogo-fátuo e alma penada) levam 5 a 6 px transparentes sob o corpo para a sombra ficar no chão. Translucidez usa pontilhado, sem alfa parcial.
 - **Cenários.** Cada localidade de combate tem um fundo de 512 × 288 em `assets/combat/battlefield-<id-da-localidade>.png`, no estilo de `green-fields.png`: horizonte e copas nos 90 a 110 px superiores, chão calmo e de baixo contraste na faixa onde as formações ficam (cerca de y 120 a 235) e detalhes fortes só nas bordas. `locationBattlefields` mapeia o ID da localidade para o fundo; `green-fields` e `fang-den` usam `green-fields.png` e localidade ausente ou desconhecida cai no mesmo campo. O replay recebe a localidade pela propriedade `locationId` do `ReplayStage`; enquanto uma tela não a informa, o monstro indica o cenário (`battlefieldForMonsters`).
 - **Revisão.** Conferir cada sprite em 4× e em 1× ao lado de lobo, javali e guerreiro, e cada cenário com a formação em campo. Os sprites e cenários desta etapa foram desenhados pixel a pixel por script (elipsoides sombreados com luz no alto à esquerda, rampas de 5 a 7 cores, pontilhado ordenado, sem filtros ou redimensionamento).
+
+### Movimento de ambiente
+
+Manter o chão e a câmera fixos. A luz, as sombras e as partículas distantes ficam atrás dos combatentes; folhas próximas e recortes da arte se movem só nas bordas inferiores, atrás das barras de vida e dos números de dano. As cores acompanham a região: pólen e folhas nos campos e no bosque, névoa fria no Vale, motes dourados na Clareira. Reutilizar as mesmas camadas em combate e replay. Evitar tremores, cortes e partículas brilhantes no centro do campo.
+
+Os perfis em `apps/web/src/replay/ambience.ts` usam as coordenadas dos PNGs de 512 × 288. Ao trocar uma pintura, confira se os recortes inferiores continuam sobre folhagem. O modo simplificado e a preferência por movimento reduzido não exibem efeitos de ambiente. A fogueira do Acampamento também respeita a preferência do sistema.
+
+### Passadas no campo
+
+O relógio da cena determina a posição, e a distância percorrida determina a fase da passada. Na aproximação, busca e deslocamento corpo a corpo, as classes sem folha de caminhada articulam a textura do corpo já vestido, em oito poses guardadas por aparência. A arma e a mão secundária continuam nas âncoras originais; a parte superior das túnicas e capas não abre junto com os pés. Paladino e Lobo mantêm as folhas Aseprite; o Mago usa o rig quando ele estiver disponível e o mesmo procedimento das outras classes no fallback. Sem deslocamento, os pés ficam no chão, sem oscilação lateral da formação.
+
+## Praça dos Ofícios
+
+
+A Capital segue a escala dos heróis, não a estética de mapa ou de ícones. O Ferreiro deriva do Guerreiro; o Mercador, da Arqueira; o Vendedor de receitas, do Clérigo. Os PNGs de 60 × 64 mantêm as bases de 56 px, sem alterar as artes de combate. Avental e martelo de forja, balança e livro tornam os ofícios legíveis mesmo em 320 px. O gerador `geradores/m406/capital_npcs.py` documenta as adaptações e permite regenerar os três sprites.
+
+O cenário é uma pintura raster de 512 × 256, com a mesma linguagem de luz, material e detalhe do Bosque de Eldoria: alvenaria envelhecida, madeira, verde apagado e o foco quente da forja. A faixa inferior de pedra recebe as sombras, os NPCs e as placas; os pontos de ambiente ficam sobre a forja e a lanterna. Ao trocar a pintura, revise a composição e o contraste da praça com os sprites no desktop e em 320 px.
+
+## Cenas das profissões
+
+Cada ofício seleciona uma pintura própria em `apps/web/src/assets/professions/`. Mineração é subterrânea, com trilhos, galerias e lamparinas; Lenhador trabalha na área de corte e Herbologia no horto. As cinco oficinas usam objetos e materiais distintos. Os fundos não trazem personagens, e o chão frontal deve permanecer livre para a camada de trabalho. As pinturas são reproduzíveis com os scripts `profession_mine.py`, `profession_groves.py` e `profession_workshops.py` em `geradores/m406/`.
+
+`ProfessionWorkRig.vue` reaproveita a textura equipada da classe, recorta o braço de trabalho e desenha a ferramenta na mesma transformação, atrás da mão. Os gestos têm ângulos e ritmos por ofício; serrar e verter usam ciclos próprios. Pinte a ferramenta com a empunhadura na origem do `viewBox` e ajuste o ponto de contato do efeito junto da nova arte. As poses e partículas são decorativas e respeitam movimento reduzido. Nenhum impacto informa produção: os resultados continuam confirmados só pelo servidor.
+
+Na Mineração, as duas pontas da picareta devem aparecer para os lados do encaixe, não como uma lâmina curva única. No Lenhador, o cabo termina no olhal, ao lado da lâmina com barba assimétrica. Confira ambas as silhuetas em repouso e no quadro de contato em escala de jogo.
+
+Picareta e machado têm dois pontos de empunhadura. Em `ProfessionWorkRig.vue`, ambas as mãos seguem o cabo; o braço de apoio liga o ombro à mão traseira por meio de um cotovelo calculado a partir do ângulo da ferramenta. O recorte da pose original retira a mão que ficava na cintura. Confira o alinhamento desde o repouso até o impacto. Ferramentas delicadas preservam seus gestos de uma mão.

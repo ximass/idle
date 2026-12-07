@@ -1,5 +1,5 @@
 import {
-  currentInventoryContent, regionTwoEnhancementRules, regionTwoNpcCatalog, regionTwoProfessionsContent, regionTwoRecyclingRules,
+  currentInventoryContent, currentNpcCatalog, regionTwoEnhancementRules, regionTwoProfessionsContent, regionTwoRecyclingRules,
 } from "@medieval-rpg/game-content";
 import { validateEnhancementRules, validateNpcCatalog, validateRecyclingRules } from "@medieval-rpg/game-engine";
 import type {
@@ -25,6 +25,7 @@ export function loadCapitalContent(content: CapitalContent): CapitalContent {
   validateEnhancementRules(enhancement, inventory);
   validateRecyclingRules(recycling, inventory, enhancement);
   validateNpcCatalog(npc, inventory, professions, enhancement);
+  if (npc.merchant.sells.length !== 0) throw new RangeError("O Mercador da Capital não vende itens.");
   if (inventory.version !== currentInventoryContent.version) {
     throw new Error("As regras do Ferreiro e dos NPCs não usam o catálogo de inventário das novas concessões.");
   }
@@ -59,6 +60,6 @@ export const capitalContent = loadCapitalContent({
   inventory: currentInventoryContent,
   enhancement: regionTwoEnhancementRules,
   recycling: regionTwoRecyclingRules,
-  npc: regionTwoNpcCatalog,
+  npc: currentNpcCatalog,
   professions: regionTwoProfessionsContent,
 });

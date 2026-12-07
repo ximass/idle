@@ -9,7 +9,7 @@ async function register(page: Page, prefix: string): Promise<string> {
   await page.getByLabel("Nome de usuário").fill(username);
   await page.getByLabel("Senha", { exact: true }).fill("uma frase longa para testar o mercado");
   await page.getByRole("button", { name: "Criar conta" }).last().click();
-  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
   return username;
 }
 

@@ -18,6 +18,7 @@ const renderState = ref<"loading" | "running" | "paused">("loading");
 const failed = ref(false);
 const recentSkills = shallowRef<readonly ReplayCast[]>([]);
 let handle: ReplayHandle | null = null;
+let motionPreference: MediaQueryList | null = null;
 
 const castHistory = computed(() => {
   const entries: { cast: ReplayCast; until: number }[] = [];
@@ -53,6 +54,10 @@ function onVisibility(): void {
   renderState.value = document.hidden ? "paused" : "running";
 }
 
+function onMotionPreference(event: MediaQueryListEvent): void {
+  handle?.setEnvironmentMotion(!event.matches);
+}
+
 onMounted(async () => {
   const element = container.value;
   if (!element) return;
@@ -60,6 +65,7 @@ onMounted(async () => {
     const scene = await import("../replay/scene");
     const rig = feed.value.timeline.combatants.some(({ classId }) => classId === "mage") ? await scene.loadMageRig() : null;
     if (element !== container.value) return;
+    motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     handle = scene.mountReplay(element, feed.value, {
       onReady: () => {
         handle?.setFeed(feed.value);
@@ -70,7 +76,8 @@ onMounted(async () => {
       },
       onProgress: progress,
       onEnd: () => emit("end"),
-    }, rig);
+    }, rig, !motionPreference.matches);
+    motionPreference.addEventListener("change", onMotionPreference);
     document.addEventListener("visibilitychange", onVisibility);
   } catch {
     failed.value = true;
@@ -79,6 +86,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   document.removeEventListener("visibilitychange", onVisibility);
+  motionPreference?.removeEventListener("change", onMotionPreference);
   handle?.destroy();
   handle = null;
 });

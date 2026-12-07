@@ -3,8 +3,6 @@ import { decimalString, entityId } from "./common.js";
 import { enhancementLevel, equipmentRarity } from "./inventory.js";
 import { professionId } from "./professions.js";
 
-/** Unidades por compra do Mercador (experimental, D-317). */
-export const merchantPurchaseQuantityLimit = 999;
 /** Equipamentos por venda ao Mercador (experimental). */
 export const merchantSaleEquipmentLimit = 100;
 /** Pilhas diferentes por venda ao Mercador (experimental). */
@@ -19,15 +17,13 @@ const positiveQuantity = z.string().refine((value) => /^[1-9][0-9]*$/.test(value
 const price = z.object({ itemId, priceGold: decimalString });
 
 /**
- * Catálogo da Capital para a conta (D-317): o que o Mercador vende e compra, o preço de cada equipamento livre da
+ * Catálogo da Capital para a conta (D-317): o que o Mercador compra, o preço de cada equipamento livre da
  * conta e as receitas do vendedor. Os preços são fixos e experimentais; o aprimoramento não altera o preço de compra.
  */
 export const capitalCatalog = z.object({
   version: z.string(),
   gold: decimalString,
   merchant: z.object({
-    /** Itens que o Mercador vende, por unidade. O pó de aprimoramento nunca é vendido. */
-    sells: z.array(price),
     /** Itens empilháveis que o Mercador compra da conta, por unidade. */
     stackPurchases: z.array(price),
     /** Equipamentos da conta que o Mercador compraria agora; os equipados não entram. */
@@ -38,7 +34,6 @@ export const capitalCatalog = z.object({
       enhancementLevel,
       priceGold: decimalString,
     })),
-    maxPurchaseQuantity: z.literal(merchantPurchaseQuantityLimit),
   }),
   recipeVendor: z.object({
     offers: z.array(z.object({
@@ -53,24 +48,6 @@ export const capitalCatalog = z.object({
       available: z.boolean(),
     })),
   }),
-});
-
-/**
- * Compra do Mercador. `expectedTotalGold` é o total mostrado ao jogador (preço do catálogo × quantidade); qualquer
- * diferença com o preço atual recusa com `409`, sem efeito.
- */
-export const merchantPurchaseRequest = z.strictObject({
-  itemId,
-  quantity: z.int().min(1).max(merchantPurchaseQuantityLimit),
-  expectedTotalGold: decimalString,
-});
-
-export const merchantPurchaseResult = z.object({
-  itemId: z.string(),
-  quantity: z.int().positive(),
-  totalGold: decimalString,
-  /** Saldo de ouro depois da operação. */
-  gold: decimalString,
 });
 
 export const merchantSaleRequest = z.strictObject({
@@ -99,8 +76,6 @@ export const recipePurchaseResult = z.object({
 });
 
 export type CapitalCatalog = z.infer<typeof capitalCatalog>;
-export type MerchantPurchaseRequest = z.input<typeof merchantPurchaseRequest>;
-export type MerchantPurchaseResult = z.infer<typeof merchantPurchaseResult>;
 export type MerchantSaleRequest = z.input<typeof merchantSaleRequest>;
 export type MerchantSaleResult = z.infer<typeof merchantSaleResult>;
 export type RecipePurchaseRequest = z.input<typeof recipePurchaseRequest>;

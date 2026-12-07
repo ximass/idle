@@ -183,7 +183,11 @@ describe("npc-0.1.0-experimental.2", () => {
     expect(regionTwoNpcCatalog.inventoryVersion).toBe(regionTwoInventoryContent.version);
     expect(regionTwoNpcCatalog.professionsVersion).toBe(regionTwoProfessionsContent.version);
     expect(() => validateNpcCatalog(regionTwoNpcCatalog, regionTwoInventoryContent, regionTwoProfessionsContent, regionTwoEnhancementRules)).not.toThrow();
-    expect(capitalContent.npc).toBe(regionTwoNpcCatalog);
+    expect(capitalContent.npc.version).toBe("npc-0.1.0-experimental.3");
+    expect(capitalContent.npc.merchant.sells).toEqual([]);
+    expect(capitalContent.npc.merchant.stackPurchases).toEqual(regionTwoNpcCatalog.merchant.stackPurchases);
+    expect(capitalContent.npc.merchant.equipmentPurchases).toEqual(regionTwoNpcCatalog.merchant.equipmentPurchases);
+    expect(capitalContent.npc.recipeVendor).toEqual(regionTwoNpcCatalog.recipeVendor);
   });
 
   test("o Mercador compra nove materiais novos, não vende nenhum e não compra o fragmento nem o pó", () => {

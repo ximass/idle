@@ -1,7 +1,4 @@
-import {
-  type CapitalCatalog, type MerchantPurchaseRequest, type MerchantPurchaseResult, type MerchantSaleResult,
-  merchantPurchaseQuantityLimit, type RecipePurchaseResult,
-} from "@medieval-rpg/contracts";
+import type { CapitalCatalog, MerchantSaleResult, RecipePurchaseResult } from "@medieval-rpg/contracts";
 import { npcEquipmentPurchasePrice } from "@medieval-rpg/game-engine";
 import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, asc, eq, inArray } from "drizzle-orm";
@@ -19,7 +16,6 @@ import { readEquippedIds } from "../economy/owned-equipment.js";
 const { npc, professions } = capitalContent;
 const readOnly = { isolationLevel: "repeatable read", accessMode: "read only" } as const;
 
-const sellPrices = new Map(npc.merchant.sells.map(({ itemId, priceGold }) => [itemId, priceGold]));
 const purchasePrices = new Map(npc.merchant.stackPurchases.map(({ itemId, priceGold }) => [itemId, priceGold]));
 const offers = new Map(npc.recipeVendor.offers.map((offer) => [offer.recipeId, offer.priceGold]));
 
@@ -74,10 +70,8 @@ export class NpcsService {
         version: npc.version,
         gold: gold.toString(),
         merchant: {
-          sells: npc.merchant.sells.map(({ itemId, priceGold }) => ({ itemId, priceGold: priceGold.toString() })),
           stackPurchases: npc.merchant.stackPurchases.map(({ itemId, priceGold }) => ({ itemId, priceGold: priceGold.toString() })),
           equipmentPurchases,
-          maxPurchaseQuantity: merchantPurchaseQuantityLimit,
         },
         recipeVendor: {
           offers: npc.recipeVendor.offers.flatMap(({ recipeId, priceGold }) => {
@@ -91,28 +85,6 @@ export class NpcsService {
         },
       };
     }, readOnly);
-  }
-
-  buy(accountId: string, input: MerchantPurchaseRequest & { operationKey: string }): Promise<MerchantPurchaseResult> {
-    const { itemId, quantity, expectedTotalGold, operationKey } = input;
-    const price = sellPrices.get(itemId);
-    if (price === undefined) throw new NotFoundException("O Mercador não vende este item.");
-    const total = price * BigInt(quantity);
-    return this.database.db.transaction(async (tx) => {
-      await lockEconomyAccount(tx, accountId);
-      const operation = await claimEconomyOperation(tx, {
-        accountId, kind: "npc-buy", operationKey, reason: "merchant-purchase", payload: { itemId, quantity, expectedTotalGold },
-      });
-      if (operation.repeated) {
-        const effect = await readWalletEffect(tx, operation.id);
-        return { itemId, quantity, totalGold: (-effect.amount).toString(), gold: effect.balanceAfter.toString() };
-      }
-      requireQuotedPrice(total, expectedTotalGold);
-      await requireGold(tx, accountId, total);
-      const gold = await applyWalletDelta(tx, accountId, operation.id, -total);
-      await applyStackDelta(tx, accountId, operation.id, itemId, BigInt(quantity));
-      return { itemId, quantity, totalGold: total.toString(), gold: gold.toString() };
-    });
   }
 
   /** Vende materiais por quantidade e equipamentos por ID; equipado, desconhecido ou não negociável recusa o lote inteiro. */

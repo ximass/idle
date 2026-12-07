@@ -2,10 +2,12 @@
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { describeError } from "../api/client";
+import ActivityStatus from "../components/ActivityStatus.vue";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import AttributesPanel from "../components/AttributesPanel.vue";
 import CharacterOverview from "../components/CharacterOverview.vue";
 import EquipmentPanel from "../components/EquipmentPanel.vue";
+import HeroPortrait from "../components/HeroPortrait.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import ProfessionsPanel from "../components/ProfessionsPanel.vue";
 import SkillsPanel from "../components/SkillsPanel.vue";
@@ -18,8 +20,8 @@ const router = useRouter();
 const roster = useRosterStore();
 
 const tabs = [
-  { id: "atributos", label: "Atributos" },
   { id: "equipamento", label: "Equipamento" },
+  { id: "atributos", label: "Atributos" },
   { id: "habilidades", label: "Habilidades" },
   { id: "profissoes", label: "Profissões" },
 ] as const;
@@ -35,6 +37,7 @@ function selectTab(next: TabId): void {
 // Setas trocam de aba, conforme o padrão de tablist da WAI-ARIA.
 function onTabKey(event: KeyboardEvent): void {
   if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+  event.preventDefault();
   const index = tabs.findIndex((entry) => entry.id === tab.value);
   const next = tabs[(index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
   if (next === undefined) return;
@@ -67,22 +70,30 @@ async function dismiss(): Promise<void> {
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl">
+  <div class="mx-auto max-w-4xl">
     <RouterLink :to="{ name: 'team' }" class="inline-flex min-h-11 items-center gap-1 font-bold text-ash hover:text-bone">
       <PixelIcon name="back" />
-      Equipe
+      Heróis
     </RouterLink>
 
     <p v-if="roster.characters === null" class="mt-4 text-ash">Carregando o personagem…</p>
     <div v-else-if="character === undefined" class="mt-4">
       <h2 class="text-heading">Personagem não encontrado</h2>
-      <p class="mt-2 text-ash">Ele pode ter sido dispensado. Volte à equipe para ver os personagens ativos.</p>
+      <p class="mt-2 text-ash">Ele pode ter sido dispensado. Volte a Heróis para ver os personagens ativos.</p>
     </div>
 
     <template v-else>
-      <CharacterOverview :character="character" />
+      <div class="hero-header pixel-frame mt-2" :class="{ 'with-portrait': tab !== 'equipamento' }">
+        <HeroPortrait v-if="tab !== 'equipamento'" :character="character" />
+        <div class="hero-summary">
+          <CharacterOverview :character="character" compact />
+          <div class="mt-3 border-t border-iron pt-2">
+            <ActivityStatus :character-id="character.id" />
+          </div>
+        </div>
+      </div>
 
-      <div role="tablist" aria-label="Seções do personagem" class="tabs mt-7 flex" @keydown="onTabKey">
+      <div role="tablist" aria-label="Seções do personagem" class="tabs mt-4 flex" @keydown="onTabKey">
         <button
           v-for="entry in tabs"
           :id="`tab-${entry.id}`"
@@ -144,6 +155,22 @@ async function dismiss(): Promise<void> {
 </template>
 
 <style scoped>
+.hero-header {
+  --frame-fill: linear-gradient(105deg, #312b21, var(--color-crypt) 70%);
+  display: grid;
+  align-items: center;
+  min-width: 0;
+}
+
+.hero-header.with-portrait { grid-template-columns: minmax(5.5rem, 25%) minmax(0, 1fr); }
+.hero-summary { min-width: 0; padding: 0.75rem; }
+.hero-header :deep(.profile) { align-self: stretch; }
+
+@media (width < 24rem) {
+  .with-portrait .hero-summary :deep(.grid-cols-2) { grid-template-columns: minmax(0, 1fr); }
+  .with-portrait .hero-summary :deep(header > div:first-child) { display: none; }
+}
+
 .tabs {
   border-bottom: 1px solid var(--color-iron);
   overflow-x: auto;

@@ -73,7 +73,7 @@ export {
   enhancementDustItemId, enhancementRules, enhancementRulesCatalogs, equipmentTierMinimumLevels, recyclingRules, regionTwoEnhancementRules,
   regionTwoRecyclingRules,
 } from "./enhancement.js";
-export { npcCatalog, regionTwoNpcCatalog } from "./npc.js";
+export { currentNpcCatalog, npcCatalog, regionTwoNpcCatalog } from "./npc.js";
 export { marketRules } from "./market.js";
 export { questCatalog, questTexts, type QuestText } from "./quests.js";
 export { worldContent, worldMonsters, worldRules } from "./world-monsters.js";

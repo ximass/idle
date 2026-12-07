@@ -5,6 +5,7 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { isCombatActivity } from "../activity";
 import { describeError, request } from "../api/client";
+import { useDropsStore } from "./drops";
 import { useInventoryStore } from "./inventory";
 import { useRosterStore } from "./roster";
 import { useSessionStore } from "./session";
@@ -130,6 +131,7 @@ export const useActivitiesStore = defineStore("activities", () => {
       byCharacter.value = next;
       loaded.value = true;
       await Promise.all([useRosterStore().load(), useInventoryStore().load()]);
+      void useDropsStore().load();
     } finally {
       syncing.value = false;
     }
@@ -184,6 +186,7 @@ export const useActivitiesStore = defineStore("activities", () => {
   async function stop(id: string): Promise<void> {
     remember(await request(`/activities/${id}/stop`, activitySchema, { method: "POST", token: session.token }));
     await Promise.all([useRosterStore().load(), useInventoryStore().load()]);
+    void useDropsStore().load();
   }
 
   /** Renovação coletiva: cada personagem recebe sucesso ou falha individual (D-216). */

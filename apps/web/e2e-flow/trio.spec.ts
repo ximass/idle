@@ -10,7 +10,7 @@ test("abre o combate da dungeon e renova o trio usando a API real", async ({ pag
   await page.getByLabel("Nome de usuário").fill(`u${randomUUID().replaceAll("-", "").slice(0, 12)}`);
   await page.getByLabel("Senha", { exact: true }).fill("uma frase longa para testar a formação");
   await page.getByRole("button", { name: "Criar conta" }).last().click();
-  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
 
   for (const className of ["Arqueiro", "Mago", "Ladino"] as const) {
     await page.goto("/equipe");
@@ -21,7 +21,7 @@ test("abre o combate da dungeon e renova o trio usando a API real", async ({ pag
     await expect(page.getByRole("heading", { name: className })).toBeVisible();
   }
 
-  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Expedições" }).click();
+  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Mundo" }).click();
   await page.getByRole("button", { name: "Entrar na dungeon" }).click();
   const start = page.getByRole("dialog", { name: "Covil das Presas" });
   await start.getByRole("button", { name: /Mover .*Linha frontal/ }).click();

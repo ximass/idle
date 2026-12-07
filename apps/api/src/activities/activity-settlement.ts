@@ -171,6 +171,8 @@ export async function settleBatch(
         : batch.level === undefined ? {} : { level: batch.level }),
       ...(batch.totals === undefined ? {} : { totals: batch.totals }),
       ...("clears" in batch && batch.clears !== undefined ? { clears: batch.clears } : {}),
+      ...("dungeonRuns" in batch && batch.dungeonRuns !== undefined ? { dungeonRuns: batch.dungeonRuns } : {}),
+      ...("dungeonHighestStage" in batch && batch.dungeonHighestStage !== undefined ? { dungeonHighestStage: batch.dungeonHighestStage } : {}),
       ...(batch.lastEncounter ? { replay: batch.lastEncounter } : {}),
     },
   }).returning({ id: activitySettlements.id });

@@ -27,6 +27,7 @@ import {
   type PveActivityRules,
   type PveActivityStack,
   type PveEncounterRecord,
+  type PveDungeonRunWitness,
   type PveSoloInput,
   type PveTrioInput,
   type PveParty,
@@ -551,6 +552,9 @@ class BatchAccumulator {
   readonly totals = { victories: 0, defeats: 0, draws: 0, interrupted: 0 };
   clears = 0;
   lastEncounter: PveEncounterRecord<EncounterInput> | null = null;
+  dungeonRun: PveDungeonRunWitness | undefined;
+  lastCompletedDungeonRun: PveDungeonRunWitness | undefined;
+  dungeonHighestStage: number | undefined;
   readonly encounters: NonNullable<PveActivityBatch["encounters"]>[number][] | undefined;
 
   constructor(collectEncounters: boolean) {
@@ -847,6 +851,15 @@ function settleCombat(
   combatInput: EncounterInput,
   result: Exclude<CombatAdvanceResult, { status: "technical-failure" }>,
 ) {
+  const stageIndex = state.stageIndex;
+  if (definition.location.mode === "dungeon" && stageIndex !== undefined) {
+    batch.dungeonHighestStage = Math.max(batch.dungeonHighestStage ?? 0, stageIndex);
+    const runStart = fight.encounterIndex - stageIndex;
+    const current = batch.dungeonRun?.runStart === runStart ? batch.dungeonRun : undefined;
+    batch.dungeonRun = {
+      ...current, runStart, reachedStage: stageIndex, completedStages: current?.completedStages ?? [],
+    };
+  }
   if (combatInput.autoPotion !== undefined) {
     const itemId = combatInput.autoPotion.itemId;
     const budget = combatInput.consumables.find((stack) => stack.itemId === itemId)?.quantity ?? 0n;
@@ -883,6 +896,22 @@ function settleCombat(
   for (const member of state.members) member.resources = characterResources(member.character.id, result.finalResources);
   const { location } = definition;
   if (location.mode === "dungeon") {
+    const run = batch.dungeonRun;
+    if (run && combatInput.mode === "pve-trio") {
+      const outcome = encounterSummary.outcome;
+      const fallen = combatInput.players.some(({ id, resources }) =>
+        resources.hp > 0 && characterResources(id, result.finalResources).hp === 0);
+      const terminal = outcome !== "victory" || run.reachedStage === location.stages.length;
+      const updated: PveDungeonRunWitness = {
+        ...run, completedStages: [...run.completedStages, run.reachedStage],
+        ...(terminal ? { outcome } : {}),
+        ...(run.firstFall === undefined && fallen ? { firstFall: { ...batch.lastEncounter, input: combatInput } } : {}),
+      };
+      if (terminal) {
+        batch.lastCompletedDungeonRun = updated;
+        batch.dungeonRun = undefined;
+      } else batch.dungeonRun = updated;
+    }
     settleDungeonStage(state, location, definition, potions, batch, fight, result.outcome, endedAtMs);
     return;
   }
@@ -1097,6 +1126,10 @@ export function advancePveParty(checkpoint: unknown, definition: PveActivityDefi
     })),
     ...(endReason === undefined ? {} : { endReason }),
     lastEncounter: lastEncounter === null ? null : { ...lastEncounter, input: lastEncounter.input },
-    ...(definition.location.mode === "dungeon" ? { clears: batch.clears } : {}),
+    ...(definition.location.mode === "dungeon" ? {
+      clears: batch.clears,
+      dungeonRuns: [batch.lastCompletedDungeonRun, batch.dungeonRun].filter((run) => run !== undefined),
+      ...(batch.dungeonHighestStage === undefined ? {} : { dungeonHighestStage: batch.dungeonHighestStage }),
+    } : {}),
   };
 }

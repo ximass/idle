@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import {
-  activity as activityDto, capitalCatalog, merchantPurchaseQuantityLimit, merchantPurchaseResult, merchantSaleResult, professionCatalog,
+  activity as activityDto, capitalCatalog, merchantSaleResult, professionCatalog,
   recipePurchaseResult,
 } from "@medieval-rpg/contracts";
 import {
-  currentInventoryContent, enhancementDustItemId, regionTwoNpcCatalog as npcCatalog, regionTwoProfessionsContent as npcProfessionsContent,
+  currentInventoryContent, enhancementDustItemId, currentNpcCatalog as npcCatalog, regionTwoProfessionsContent as npcProfessionsContent,
 } from "@medieval-rpg/game-content";
 import { professionExperienceForLevel } from "@medieval-rpg/game-engine";
 import { Pool } from "pg";
@@ -28,15 +28,6 @@ type Owner = Awaited<ReturnType<typeof f.newAccount>>;
 const dust = enhancementDustItemId;
 const merchantUrl = "/capital/merchant";
 
-/** Total de uma compra do Mercador pelo catálogo; um valor qualquer para o que ele não vende (a compra é recusada antes). */
-function purchaseTotal(itemId: string, quantity: number): string {
-  const price = npcCatalog.merchant.sells.find((entry) => entry.itemId === itemId)?.priceGold ?? 1n;
-  return (price * BigInt(Number.isInteger(quantity) && quantity > 0 ? quantity : 1)).toString();
-}
-
-/** Compra com o total que o jogador viu; `expectedTotalGold` sobrescreve para provar o preço desatualizado. */
-const buy = (owner: Owner, itemId: string, quantity: number, key?: string | null, expectedTotalGold: string = purchaseTotal(itemId, quantity)) =>
-  f.post(owner, `${merchantUrl}/purchases`, { itemId, quantity, expectedTotalGold }, key);
 /** Venda: `expectedTotalGold` padrão é zero, que só vale para pedidos recusados antes de o total ser conferido. */
 const sell = (owner: Owner, body: object, key?: string | null) => f.post(owner, `${merchantUrl}/sales`, { expectedTotalGold: "0", ...body }, key);
 function offerPrice(recipeId: string): string {
@@ -92,11 +83,11 @@ test("o catálogo da Capital lista preços fixos, o valor de cada equipamento li
   const response = await f.get(owner, "/capital");
   expect(response.headers["cache-control"]).toBe("no-store");
   const catalog = capitalCatalog.parse(response.json());
-  expect(catalog).toMatchObject({ version: npcCatalog.version, gold: "250", merchant: { maxPurchaseQuantity: merchantPurchaseQuantityLimit } });
-  expect(catalog.merchant.sells).toEqual(npcCatalog.merchant.sells.map(({ itemId, priceGold }) => ({ itemId, priceGold: priceGold.toString() })));
+  expect(catalog).toMatchObject({ version: npcCatalog.version, gold: "250" });
+  expect(response.json()).not.toHaveProperty("merchant.sells");
   expect(catalog.merchant.stackPurchases).toEqual(npcCatalog.merchant.stackPurchases.map(({ itemId, priceGold }) => ({ itemId, priceGold: priceGold.toString() })));
   // O pó de aprimoramento nunca é vendido nem comprado (D-315).
-  for (const entry of [...catalog.merchant.sells, ...catalog.merchant.stackPurchases]) expect(entry.itemId).not.toBe(dust);
+  for (const entry of catalog.merchant.stackPurchases) expect(entry.itemId).not.toBe(dust);
 
   // O preço vem da raridade e do patamar; o aprimoramento não conta e o equipado (a espada inicial) não entra.
   const prices = new Map(catalog.merchant.equipmentPurchases.map((entry) => [entry.definitionId + (entry.equipmentId === enhanced ? "+" : ""), entry]));
@@ -114,84 +105,17 @@ test("o catálogo da Capital lista preços fixos, o valor de cada equipamento li
   expect(catalog.recipeVendor.offers.every(({ known, available }) => !known && available)).toBe(true);
 }, 15_000);
 
-test("comprar do Mercador debita o ouro e credita o estoque uma vez, com saldo exato em BigInt e sem efeitos na recusa", async () => {
+test("a antiga compra do Mercador é indisponível sem alterar ouro, itens ou ledger", async () => {
   const owner = await f.newAccount();
   const large = 9_007_199_254_740_993n;
   await f.grant(owner.id, { gold: large });
-
-  const key = randomUUID();
-  const first = await buy(owner, "copper-ore", 10, key);
-  expect(first.statusCode).toBe(200);
-  expect(merchantPurchaseResult.parse(first.json())).toEqual({ itemId: "copper-ore", quantity: 10, totalGold: "40", gold: (large - 40n).toString() });
-  expect(await f.stackOf(owner, "copper-ore")).toBe(10n);
-  expect(await f.goldOf(owner)).toBe(large - 40n);
-
-  // A repetição devolve o mesmo resultado, sem novo débito; a chave com outro corpo é recusada.
-  const repeated = await buy(owner, "copper-ore", 10, key);
-  expect(repeated.statusCode).toBe(200);
-  expect(repeated.json()).toEqual(first.json());
-  expect(await f.goldOf(owner)).toBe(large - 40n);
-  // O total que o jogador viu precisa ser o de agora: qualquer diferença recusa sem efeito, e a chave com outro total é outra intenção.
-  for (const stale of ["39", "41", "0", "4"]) {
-    const refused = await buy(owner, "pine-log", 10, randomUUID(), stale);
-    expect([stale, refused.statusCode]).toEqual([stale, 409]);
-    expect(refused.json()).toMatchObject({ message: "O preço mudou; confira a operação novamente." });
+  for (const [itemId, expectedTotalGold] of [["copper-ore", "4"], ["minor-health-potion", "8"]] as const) {
+    const result = await f.post(owner, `${merchantUrl}/purchases`, { itemId, quantity: 1, expectedTotalGold });
+    expect(result.statusCode).toBe(404);
+    expect(await f.stackOf(owner, itemId)).toBe(0n);
   }
-  expect(await f.stackOf(owner, "pine-log")).toBe(0n);
-  expect(await f.goldOf(owner)).toBe(large - 40n);
-  expect((await buy(owner, "copper-ore", 10, key, "41")).statusCode).toBe(409);
-  expect((await buy(owner, "copper-ore", 11, key)).statusCode).toBe(409);
-  expect((await buy(owner, "pine-log", 10, key)).statusCode).toBe(409);
-  expect(await f.stackOf(owner, "copper-ore")).toBe(10n);
-
-  const potions = await buy(owner, "minor-health-potion", merchantPurchaseQuantityLimit);
-  expect(potions.statusCode).toBe(200);
-  expect(await f.stackOf(owner, "minor-health-potion")).toBe(BigInt(merchantPurchaseQuantityLimit));
-  expect(await f.goldOf(owner)).toBe(large - 40n - 8n * BigInt(merchantPurchaseQuantityLimit));
-
-  // O que o Mercador não vende, o limite de quantidade e as entradas inválidas.
-  const before = await f.goldOf(owner);
-  for (const itemId of [dust, "iron-ore", "training-material", "inexistente"]) expect((await buy(owner, itemId, 1)).statusCode).toBe(404);
-  for (const quantity of [0, -1, merchantPurchaseQuantityLimit + 1, 1.5]) expect((await buy(owner, "copper-ore", quantity)).statusCode).toBe(400);
-  expect((await f.post(owner, `${merchantUrl}/purchases`, { itemId: "copper-ore", quantity: "5", expectedTotalGold: "20" })).statusCode).toBe(400);
-  expect((await f.post(owner, `${merchantUrl}/purchases`, { itemId: "copper-ore", quantity: 1, expectedTotalGold: "4", price: 0 })).statusCode).toBe(400);
-  // O total esperado é obrigatório e canônico.
-  expect((await f.post(owner, `${merchantUrl}/purchases`, { itemId: "copper-ore", quantity: 1 })).statusCode).toBe(400);
-  for (const expectedTotalGold of ["04", "-4", "4.0", "", 4, null]) {
-    expect([expectedTotalGold, (await f.post(owner, `${merchantUrl}/purchases`, { itemId: "copper-ore", quantity: 1, expectedTotalGold })).statusCode])
-      .toEqual([expectedTotalGold, 400]);
-  }
-  expect((await buy(owner, "copper-ore", 1, null)).statusCode).toBe(400);
-  expect((await buy(owner, "copper-ore", 1, "não-é-uuid")).statusCode).toBe(400);
-  expect(await f.goldOf(owner)).toBe(before);
-  expect(await f.stackOf(owner, dust)).toBe(0n);
-  await f.expectLedgerMatchesBalances(owner.id);
-}, 15_000);
-
-test("a compra sem ouro suficiente recusa sem efeito e compras simultâneas nunca gastam o mesmo ouro duas vezes", async () => {
-  const owner = await f.newAccount();
-  await f.grant(owner.id, { gold: 39n });
-  const poor = await buy(owner, "copper-ore", 10);
-  expect(poor.statusCode).toBe(409);
-  expect(poor.json()).toMatchObject({ message: "Ouro insuficiente." });
-  expect(await f.goldOf(owner)).toBe(39n);
-  expect(await f.stackOf(owner, "copper-ore")).toBe(0n);
+  expect(await f.goldOf(owner)).toBe(large);
   expect(await operationCount(owner.id, "npc-buy")).toBe(0);
-
-  await f.grant(owner.id, { gold: 1n });
-  const race = await Promise.all([buy(owner, "copper-ore", 10), buy(owner, "copper-ore", 10)]);
-  expect(race.map(({ statusCode }) => statusCode).sort()).toEqual([200, 409]);
-  expect(await f.goldOf(owner)).toBe(0n);
-  expect(await f.stackOf(owner, "copper-ore")).toBe(10n);
-
-  // A mesma chave ao mesmo tempo é uma só operação.
-  await f.grant(owner.id, { gold: 100n });
-  const key = randomUUID();
-  const twins = await Promise.all([buy(owner, "pine-log", 5, key), buy(owner, "pine-log", 5, key)]);
-  expect(twins.map(({ statusCode }) => statusCode)).toEqual([200, 200]);
-  expect(twins[0]?.json()).toEqual(twins[1]?.json());
-  expect(await f.goldOf(owner)).toBe(80n);
-  expect(await f.stackOf(owner, "pine-log")).toBe(5n);
   await f.expectLedgerMatchesBalances(owner.id);
 }, 15_000);
 
@@ -316,11 +240,6 @@ test("vendas simultâneas do mesmo equipamento ou do mesmo estoque pagam uma vez
   expect(await f.stackOf(owner, "copper-ore")).toBe(0n);
   expect(await f.goldOf(owner)).toBe(11n);
 
-  // Comprar e vender o mesmo item nunca rende lucro: o Mercador compra abaixo do que vende.
-  await f.grant(owner.id, { gold: 89n });
-  expect((await buy(owner, "pine-log", 25)).statusCode).toBe(200);
-  expect((await sell(owner, { stacks: [{ itemId: "pine-log", quantity: "25" }], expectedTotalGold: "25" })).statusCode).toBe(200);
-  expect(await f.goldOf(owner)).toBe(100n - 25n * 4n + 25n * 1n);
   await f.expectLedgerMatchesBalances(owner.id);
 }, 20_000);
 

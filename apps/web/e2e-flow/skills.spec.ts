@@ -10,7 +10,7 @@ test("recruta as três classes novas e usa as habilidades com a API real", async
   await page.getByLabel("Nome de usuário").fill(`u${randomUUID().replaceAll("-", "").slice(0, 12)}`);
   await page.getByLabel("Senha", { exact: true }).fill("uma frase longa para testar habilidades");
   await page.getByRole("button", { name: "Criar conta" }).last().click();
-  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
 
   const recruits = [
     { className: "Arqueiro", skill: "Disparo Preciso", passive: "Cadência", ultimate: "Flecha da Ruína" },
@@ -33,7 +33,7 @@ test("recruta as três classes novas e usa as habilidades com a API real", async
     await expect(page.getByRole("button", { name: `Aprender ${entry.skill}` })).toBeEnabled();
   }
 
-  const expeditions = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Expedições" });
+  const expeditions = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Mundo" });
   await expeditions.click();
   await page.getByRole("button", { name: "Iniciar atividade de Arqueiro" }).click();
   const start = page.getByRole("dialog", { name: "Iniciar atividade" });

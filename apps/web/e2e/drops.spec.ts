@@ -1,0 +1,99 @@
+import { type ActivityDrop, type EquipmentInstance, encounterScene } from "@medieval-rpg/contracts";
+import { expect, type Page, test } from "@playwright/test";
+import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow } from "./helpers";
+import { ids, mockApi, populatedState, runningActivity, sampleReplay } from "./mock-api";
+
+const actualId = "019ad100-0000-7000-8000-000000000018";
+const anotherId = "019ad100-0000-7000-8000-000000000019";
+const movementId = "019ad100-0000-7000-8000-000000000020";
+const cropId = "019ad100-0000-7000-8000-000000000021";
+
+async function openHistory(page: Page) {
+  if ((page.viewportSize()?.width ?? 0) >= 1280) return page.getByRole("complementary", { name: "Drops recentes" });
+  await page.getByRole("button", { name: "Ver drops", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "Drops recentes" });
+  await expectAdaptiveDialog(page, modal);
+  return modal;
+}
+
+test("o drop compara a instância exata e leva à ficha sem equipar", async ({ page }) => {
+  const state = populatedState();
+  const run = runningActivity(ids.warrior, 6000);
+  const candidate: EquipmentInstance = {
+    id: actualId, rarity: "rare", definitionId: "iron-axe", definitionVersion: "inventory-0.1.0-experimental.2",
+    classes: ["warrior"], slot: "main-hand", minimumLevel: 4,
+    modifiers: [{ kind: "flat", stat: "physicalAttack", amount: 19 }], equipped: null, enhancementLevel: 0,
+  };
+  state.inventory.equipment = [
+    ...state.inventory.equipment.map<EquipmentInstance>((item) => item.id === ids.sword
+      ? { ...item, modifiers: [{ kind: "flat", stat: "physicalAttack", amount: 4 }] } : item),
+    { ...candidate, id: anotherId, modifiers: [{ kind: "flat", stat: "physicalAttack", amount: 8 }] }, candidate,
+  ];
+  state.drops = [
+    { id: movementId, kind: "equipment", equipmentId: candidate.id, itemId: candidate.definitionId,
+      rarity: "rare", quantity: "1", activityId: run.id, locationId: "fang-den", recordedAt: new Date().toISOString() },
+    { id: cropId, kind: "stack", itemId: "wolf-pelt", quantity: "9", activityId: run.id,
+      locationId: "green-fields", recordedAt: new Date().toISOString() },
+  ];
+  let equipped = false;
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && request.url().includes("/equipment/")) equipped = true;
+  });
+  await mockApi(page, state);
+  await page.goto("/expedicoes");
+  const history = await openHistory(page);
+  await expect(history.getByText("Pele de lobo")).toBeVisible();
+  await expect(history.getByText("×9")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "58-drops-recentes");
+  await history.getByRole("button", { name: /Machado de ferro/ }).click();
+  const item = page.getByRole("dialog", { name: "Machado de ferro" });
+  await expectAdaptiveDialog(page, item);
+  const comparison = item.getByRole("table", { name: "Bônus de equipamento de Guerreiro" });
+  await expect(comparison.getByRole("row", { name: /Ataque físico/ })).toContainText("+4");
+  await expect(comparison.getByRole("row", { name: /Ataque físico/ })).toContainText("+19");
+  await expect(comparison.getByText("+8", { exact: true })).toHaveCount(0);
+  await capture(page, "59-drop-comparacao");
+  await item.getByRole("link", { name: "Ver equipamento de Guerreiro" }).click();
+  await expect(page).toHaveURL(`/equipe/${ids.warrior}?aba=equipamento`);
+  expect(equipped).toBe(false);
+
+  state.inventory.equipment = state.inventory.equipment.filter(({ id }) => id !== actualId);
+  await (await openHistory(page)).getByRole("button", { name: /Machado de ferro/ }).click();
+  await expect(page.getByRole("dialog", { name: "Drop indisponível" })).toContainText("não está mais disponível na sua Bolsa");
+  await expect(page.getByRole("table", { name: "Bônus de equipamento de Guerreiro" })).toHaveCount(0);
+});
+
+test("um drop confirmado aparece durante o combate sem duplicar na próxima leitura", async ({ page }) => {
+  const state = populatedState();
+  const run = runningActivity(ids.warrior, 6000);
+  state.activities = [run];
+  state.liveScene = { phase: "searching", remainingMs: 500 };
+  const drop: ActivityDrop = {
+    id: cropId, kind: "stack", itemId: "wolf-pelt", quantity: "3", activityId: run.id,
+    locationId: "green-fields", recordedAt: new Date().toISOString(),
+  };
+  await mockApi(page, state);
+  let terminalServed = false;
+  await page.route((url) => url.pathname === `/api/activity-drops/${run.id}/settle`, (route) => {
+    if (terminalServed) state.drops = [drop];
+    return route.fallback();
+  });
+  await page.goto(`/expedicoes/${ids.warrior}#campo-de-batalha`);
+  await expect(page.getByText("Procurando inimigos")).toBeVisible();
+  const history = await openHistory(page);
+  await expect(history.getByText("Os itens obtidos em expedições e dungeons aparecem aqui.")).toBeVisible();
+  if ((page.viewportSize()?.width ?? 0) < 1280) await page.keyboard.press("Escape");
+
+  const replay = sampleReplay(run.id, ids.warrior);
+  state.liveScene = {
+    phase: "combat",
+    encounter: encounterScene.parse({ ...replay, completed: true, durationMs: 300, events: [] }),
+  };
+  terminalServed = true;
+  await expect(page.getByRole("status").filter({ hasText: "Novo drop: Pele de lobo." })).toHaveCount(1);
+  const recent = await openHistory(page);
+  await expect(recent.getByText("Pele de lobo", { exact: true })).toHaveCount(1);
+  await expect(recent.getByText("×3")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});

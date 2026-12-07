@@ -54,8 +54,9 @@ test("busca no conteúdo e em palavras-chave, preservando a leitura em telas est
   const search = page.getByRole("searchbox", { name: "Buscar no guia" });
   const status = page.getByRole("search").getByRole("status");
   await search.fill("  bÔnus ");
-  await expect(status).toHaveText("1 seção encontrada.");
+  await expect(status).toHaveText("2 seções encontradas.");
   await expect(page.getByRole("region", { name: "Inventário e equipamentos" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Relatórios e replays" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Dungeons" })).toHaveCount(0);
 
   await search.fill("POCOES");
@@ -88,6 +89,7 @@ test("busca no conteúdo e em palavras-chave, preservando a leitura em telas est
   await expect(status).toHaveText("1 seção encontrada.");
   const capitalTopic = page.getByRole("region", { name: "Capital", exact: true });
   await expect(capitalTopic).toBeVisible();
+  await expect(capitalTopic.getByText(/O Mercador não vende itens/)).toBeVisible();
   await expect(capitalTopic.getByRole("link", { name: "Abrir Capital" })).toHaveAttribute("href", "/capital");
   await expectNoHorizontalOverflow(page);
   await capture(page, "guia-capital");
@@ -133,7 +135,7 @@ test("busca no conteúdo e em palavras-chave, preservando a leitura em telas est
   const questsTopic = page.getByRole("region", { name: "Missões", exact: true });
   await expect(questsTopic).toBeVisible();
   await expect(questsTopic.getByText("Nenhuma missão dá equipamento.")).toBeVisible();
-  await expect(questsTopic.getByRole("link", { name: "Abrir Início" })).toHaveAttribute("href", "/");
+  await expect(questsTopic.getByRole("link", { name: "Abrir Acampamento" })).toHaveAttribute("href", "/");
   await expectNoHorizontalOverflow(page);
   await capture(page, "guia-missoes");
 

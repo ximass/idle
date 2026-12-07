@@ -1,5 +1,5 @@
 import {
-  currentInventoryContent, npcProfessionsContent, regionTwoEnhancementRules, regionTwoNpcCatalog, regionTwoProfessionsContent,
+  currentInventoryContent, currentNpcCatalog, npcProfessionsContent, regionTwoEnhancementRules, regionTwoNpcCatalog, regionTwoProfessionsContent,
   regionTwoRecyclingRules,
 } from "@medieval-rpg/game-content";
 import { afterEach, expect, test, vi } from "vitest";
@@ -11,7 +11,7 @@ import { createApp } from "../src/app.js";
 import { type CapitalContent, capitalContent, loadCapitalContent, validateDustSources } from "../src/economy/capital-content.js";
 
 const valid: CapitalContent = {
-  inventory: currentInventoryContent, enhancement: regionTwoEnhancementRules, recycling: regionTwoRecyclingRules, npc: regionTwoNpcCatalog, professions: regionTwoProfessionsContent,
+  inventory: currentInventoryContent, enhancement: regionTwoEnhancementRules, recycling: regionTwoRecyclingRules, npc: currentNpcCatalog, professions: regionTwoProfessionsContent,
 };
 
 test("o conteúdo atual do Ferreiro e dos NPCs passa nas três validações e usa o catálogo das novas concessões", () => {
@@ -32,11 +32,11 @@ test("o boot recusa regras de aprimoramento, de reciclagem e de NPCs inválidas 
   expect(load({ recycling: { ...regionTwoRecyclingRules, investedDustReturnBps: 10_000 } })).toThrow(RangeError);
   // Patamares diferentes dos do aprimoramento não fecham o ciclo pó/ouro.
   expect(load({ recycling: { ...regionTwoRecyclingRules, tiers: [{ minimumLevel: 1, dustMultiplier: 1 }] } })).toThrow(RangeError);
-  // O Mercador não vende pó e não compra acima do que vende.
-  expect(load({ npc: { ...regionTwoNpcCatalog, merchant: { ...regionTwoNpcCatalog.merchant, sells: [...regionTwoNpcCatalog.merchant.sells, { itemId: regionTwoEnhancementRules.dustItemId, priceGold: 1n }] } } })).toThrow(RangeError);
-  expect(load({ npc: { ...regionTwoNpcCatalog, merchant: { ...regionTwoNpcCatalog.merchant, stackPurchases: [{ itemId: "copper-ore", priceGold: 4n }] } } })).toThrow(RangeError);
-  // Receita de NPC sem oferta.
-  expect(load({ npc: { ...regionTwoNpcCatalog, recipeVendor: { offers: regionTwoNpcCatalog.recipeVendor.offers.slice(1) } } })).toThrow(RangeError);
+  expect(load({ npc: regionTwoNpcCatalog })).toThrow(/não vende itens/);
+  expect(load({ npc: { ...currentNpcCatalog, merchant: { ...currentNpcCatalog.merchant, stackPurchases: [
+    { itemId: regionTwoEnhancementRules.dustItemId, priceGold: 1n },
+  ] } } })).toThrow(RangeError);
+  expect(load({ npc: { ...currentNpcCatalog, recipeVendor: { offers: currentNpcCatalog.recipeVendor.offers.slice(1) } } })).toThrow(RangeError);
   // Um catálogo de inventário que não é o das novas concessões.
   expect(load({ inventory: { ...currentInventoryContent, version: "inventory-9.9.9" } })).toThrow(RangeError);
 });

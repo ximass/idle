@@ -8,6 +8,7 @@ const claimButton = (page: Page) => page.getByTestId("quests-card").getByRole("b
 async function open(page: Page, state: MockState): Promise<void> {
   await mockApi(page, state);
   await page.goto("/");
+  await page.getByText("Diário de missões", { exact: true }).click();
   await expect(page.getByRole("region", { name: "Missões" })).toBeVisible();
 }
 
@@ -18,7 +19,7 @@ test("cartão: missão ativa com progresso, recompensa e resumo, ao lado do tuto
   await expect(card.getByRole("progressbar", { name: "Missões concluídas" })).toHaveAttribute("aria-valuenow", "0");
   const current = card.getByRole("article");
   await expect(current.getByRole("heading", { name: "Primeiro herói" })).toBeVisible();
-  await expect(current.getByText("Crie um personagem na tela Início.")).toBeVisible();
+  await expect(current.getByText("Crie um personagem na tela Acampamento.")).toBeVisible();
   await expect(current.getByText("Missão 1 de 10")).toBeVisible();
   await expect(current.getByTestId("quest-progress")).toHaveText("Progresso: 0/1");
   await expect(current.getByRole("progressbar", { name: "Progresso: Primeiro herói" })).toHaveAttribute("aria-valuetext", "0 de 1");
@@ -28,7 +29,8 @@ test("cartão: missão ativa com progresso, recompensa e resumo, ao lado do tuto
   await expect(claimButton(page)).toHaveCount(0);
   await expect(current.getByText(/só avança a missão depois de terminar ou sincronizar/)).toBeVisible();
   await expect(card.getByRole("button", { name: "Ver todas as missões" })).toBeVisible();
-  // O tutorial continua na tela, intacto.
+  // O tutorial permanece disponível sem competir com a primeira dobra.
+  await page.locator("summary").filter({ hasText: "Primeiros passos" }).click();
   await expect(page.getByRole("region", { name: "Primeiros passos" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, "missoes-cartao");
@@ -187,6 +189,7 @@ test("erro de carga: mostra a falha e carrega ao tentar de novo", async ({ page 
     return route.fallback();
   });
   await page.goto("/");
+  await page.getByText("Diário de missões", { exact: true }).click();
   const card = page.getByRole("region", { name: "Missões" });
   await expect(card.getByRole("alert")).toContainText("O servidor falhou ao concluir a ação.");
   await expect(card.getByRole("article")).toHaveCount(0);

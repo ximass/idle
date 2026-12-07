@@ -13,10 +13,10 @@ const inventory = useInventoryStore();
 const roster = useRosterStore();
 
 const filters = [
-  { id: "all", label: "Tudo" },
-  { id: "equipment", label: "Equipamentos" },
-  { id: "material", label: "Materiais" },
-  { id: "consumable", label: "Consumíveis" },
+  { id: "all", label: "Tudo", icon: "bag" },
+  { id: "equipment", label: "Equipamentos", icon: "sword" },
+  { id: "material", label: "Materiais", icon: "ingot" },
+  { id: "consumable", label: "Consumíveis", icon: "potion" },
 ] as const;
 type FilterId = (typeof filters)[number]["id"];
 const filter = ref<FilterId>("all");
@@ -59,17 +59,18 @@ function ownerName(characterId: string): string {
   return characterClassName(roster.find(characterId)) ?? "outro personagem";
 }
 
-function describe(entry: InventoryEntry) {
+function summarizeItem(entry: InventoryEntry) {
   if (entry.kind === "stack") {
     const presentation = itemPresentation(entry.stack.itemId);
-    return { ...presentation, detail: `${formatDecimal(entry.stack.quantity)} unidades`, equipped: false, modifiers: "", rarity: null, enhancement: 0 };
+    const quantity = formatDecimal(entry.stack.quantity);
+    return { ...presentation, quantity, detail: `${quantity} unidades`, equipped: false, modifiers: "", rarity: null, enhancement: 0 };
   }
   if (entry.kind === "unavailable") {
     const holder = entry.item.equipped;
     return {
       name: "Item indisponível", icon: "ingot" as const,
       detail: holder === null ? "Fora do catálogo atual" : `Com ${ownerName(holder.characterId)}`, equipped: holder !== null,
-      modifiers: "", rarity: rarityPresentation[entry.item.rarity], enhancement: entry.item.enhancementLevel,
+      modifiers: "", rarity: rarityPresentation[entry.item.rarity], enhancement: entry.item.enhancementLevel, quantity: null,
     };
   }
   const presentation = itemPresentation(entry.item.definitionId);
@@ -81,8 +82,11 @@ function describe(entry: InventoryEntry) {
     modifiers: entry.item.modifiers.map(formatModifier).join(", "),
     rarity: rarityPresentation[entry.item.rarity],
     enhancement: entry.item.enhancementLevel,
+    quantity: null,
   };
 }
+
+const slots = computed(() => visible.value.map((entry) => ({ entry, summary: summarizeItem(entry) })));
 
 const selected = ref<InventoryEntry | null>(null);
 const dialogOpen = ref(false);
@@ -98,16 +102,17 @@ function openEntry(entry: InventoryEntry): void {
     <p v-if="inventory.inventory === null" class="text-ash">Carregando o inventário…</p>
 
     <template v-else>
-      <p class="max-w-[60ch] text-ash">Itens e ouro são da conta e servem a qualquer personagem que cumpra os requisitos.</p>
+      <p class="max-w-[60ch] text-sm text-ash">Bolsa compartilhada. Escolha um item para ver detalhes e comparar equipamentos.</p>
 
-      <div role="radiogroup" aria-label="Filtrar itens" class="filters mt-5 flex flex-wrap gap-2">
+      <div role="radiogroup" aria-label="Filtrar itens" class="filters mt-4 flex flex-wrap gap-2">
         <label v-for="option in filters" :key="option.id" class="chip" :class="{ active: filter === option.id }">
           <input v-model="filter" class="sr-only" type="radio" name="inventory-filter" :value="option.id">
+          <PixelIcon :name="option.icon" :size="12" />
           {{ option.label }}
         </label>
       </div>
 
-      <div class="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+      <div class="mt-3 flex flex-wrap items-end gap-x-4 gap-y-2">
         <label class="flex max-w-full flex-col gap-1">
           <span class="text-sm leading-tight text-ash">Raridade</span>
           <select v-model="rarityFilter" class="inventory-select">
@@ -124,26 +129,30 @@ function openEntry(entry: InventoryEntry): void {
             <option value="rarity">Maior raridade</option>
           </select>
         </label>
+        <p class="results-count" role="status">{{ slots.length }} {{ slots.length === 1 ? "item exibido" : "itens exibidos" }}</p>
       </div>
 
-      <ul v-if="visible.length" class="grid mt-5 grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2.5">
-        <li v-for="entry in visible" :key="entry.key">
+      <ul v-if="slots.length" class="bag-grid mt-3" aria-label="Itens na bolsa">
+        <li v-for="{ entry, summary } in slots" :key="entry.key" class="min-w-0">
           <button
             type="button"
-            class="tile pixel-frame flex h-full w-full flex-col items-start gap-2 p-3 text-left"
-            :class="{ equipped: describe(entry).equipped, 'has-rarity': entry.kind !== 'stack' }"
+            class="tile pixel-frame"
+            :class="{ equipped: summary.equipped, 'has-rarity': entry.kind !== 'stack' }"
             :style="entry.kind === 'stack' ? undefined : { '--tile-rarity': `var(--color-rarity-${entry.item.rarity})` }"
+            aria-haspopup="dialog"
             @click="openEntry(entry)"
           >
-            <span class="grid size-14 place-items-center bg-ink text-parchment" aria-hidden="true">
-              <PixelIcon :name="describe(entry).icon" :size="36" />
+            <span class="slot-icon" aria-hidden="true">
+              <PixelIcon :name="summary.icon" :size="24" />
             </span>
-            <span class="font-bold leading-tight text-parchment">{{ describe(entry).name }} <EnhancementTag :level="describe(entry).enhancement" /></span>
-            <span v-if="describe(entry).rarity" class="text-sm font-bold leading-tight" :class="describe(entry).rarity?.className">
-              {{ describe(entry).rarity?.name }}
+            <span class="slot-name">{{ summary.name }} <EnhancementTag :level="summary.enhancement" /></span>
+            <span v-if="summary.rarity" class="slot-rarity" :class="summary.rarity.className">
+              {{ summary.rarity.name }}
             </span>
-            <span v-if="describe(entry).modifiers" class="text-sm leading-tight text-moss">{{ describe(entry).modifiers }}</span>
-            <span class="mt-auto text-sm text-ash">{{ describe(entry).detail }}</span>
+            <span v-if="summary.modifiers" class="sr-only">{{ summary.modifiers }}</span>
+            <span class="sr-only">{{ summary.detail }}</span>
+            <span v-if="summary.quantity !== null" class="slot-mark" aria-hidden="true">×{{ summary.quantity }}</span>
+            <span v-else-if="summary.equipped" class="slot-mark equipped-mark" aria-hidden="true">Equipado</span>
           </button>
         </li>
       </ul>
@@ -177,7 +186,8 @@ function openEntry(entry: InventoryEntry): void {
   display: inline-flex;
   min-height: 2.5rem;
   align-items: center;
-  padding: 0 0.875rem;
+  gap: 0.375rem;
+  padding: 0 0.625rem;
   border: 1px solid var(--color-iron-strong);
   color: var(--color-ash);
   font-weight: 700;
@@ -199,11 +209,71 @@ function openEntry(entry: InventoryEntry): void {
   outline-offset: 2px;
 }
 
+.results-count {
+  margin-inline-start: auto;
+  padding-block: 0.35rem;
+  color: var(--color-ash);
+  font-size: 0.875rem;
+}
+
+.bag-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 5.25rem), 1fr));
+  gap: 0.5rem;
+}
+
+@media (width >= 48rem) {
+  .bag-grid { grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); }
+}
+
 .tile {
   --tile-base: var(--color-slate);
   --frame-fill: var(--tile-base);
-  min-height: 9.5rem;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 6.375rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.55rem 0.25rem 0.45rem;
+  text-align: center;
 }
+
+.slot-icon {
+  display: grid;
+  width: 2.125rem;
+  height: 2.125rem;
+  place-items: center;
+  background: var(--color-ink);
+  color: var(--color-parchment);
+}
+
+.slot-name {
+  overflow-wrap: anywhere;
+  color: var(--color-parchment);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.04;
+}
+
+.slot-rarity, .slot-mark {
+  overflow-wrap: anywhere;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.slot-mark {
+  max-width: 100%;
+  margin-block-start: auto;
+  padding: 0.125rem 0.25rem;
+  background: var(--color-ink);
+  color: var(--color-bone);
+  font-variant-numeric: tabular-nums;
+}
+
+.equipped-mark { color: var(--color-moss); }
 
 .tile.equipped {
   --tile-base: var(--color-crypt);

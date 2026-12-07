@@ -13,7 +13,7 @@ import {
   advanceCombat, advancePveActivity, advancePveParty, type PveActivityDefinition, simulate, startPveActivity, startPveParty, validatePveActivityDefinition,
 } from "@medieval-rpg/game-engine";
 import {
-  type ActivityDrop, BPS_SCALE, type CombatTraceEvent, type LocationDefinition, type MonsterId, PVE_ACTIVITY_SCHEMA_VERSION, type PveEncounterRecord, type PveSoloInput, type PveTrioInput,
+  type ActivityDrop, BPS_SCALE, type CombatTraceEvent, type LocationDefinition, type MonsterId, PVE_ACTIVITY_SCHEMA_VERSION, type PveDungeonRunWitness, type PveEncounterRecord, type PveSoloInput, type PveTrioInput,
 } from "@medieval-rpg/game-types";
 import { z } from "zod";
 import type { ActivityRunner, ActivityStack, EncounterRecord, PartyActivityRunner, SoloActivityRunner } from "./activity-runner.js";
@@ -143,23 +143,30 @@ const position = z.looseObject({ seed: z.string(), processedMs: z.int().nonnegat
 
 type RunnerAdvance = ActivityRunner["advance"];
 
-function runnerAdvance<Batch extends { endedAtMs: number | null; lastEncounter: PveEncounterRecord<EncounterInput> | null }>(
+function serializableEncounter(record: PveEncounterRecord<EncounterInput>): EncounterRecord {
+  return { ...record, input: z.json().parse({
+    ...record.input,
+    consumables: record.input.consumables.map(({ itemId, quantity }) => ({ itemId, quantity: quantity.toString() })),
+  }) };
+}
+
+function runnerAdvance<Batch extends {
+  endedAtMs: number | null;
+  lastEncounter: PveEncounterRecord<EncounterInput> | null;
+  dungeonRuns?: readonly PveDungeonRunWitness[];
+}>(
   definition: PveActivityDefinition,
   advance: (checkpoint: unknown, definition: PveActivityDefinition, input: Parameters<typeof advancePveActivity>[2]) => Batch,
 ) {
   return ({ checkpoint, seed, fromMs, toMs, closing, reserved }: Parameters<RunnerAdvance>[0]) => {
     const saved = position.parse(checkpoint);
     if (saved.seed !== seed || saved.processedMs !== fromMs) throw new Error("Checkpoint fora da posição liquidada.");
-    const { endedAtMs, lastEncounter, ...batch } = advance(checkpoint, definition, { untilMs: toMs, closing, reserved });
+    const { endedAtMs, lastEncounter, dungeonRuns, ...batch } = advance(checkpoint, definition, { untilMs: toMs, closing, reserved });
     return {
       ...batch, ...(endedAtMs === null ? {} : { endedAtMs }),
-      lastEncounter: lastEncounter === null ? null : {
-        ...lastEncounter,
-        input: {
-          ...lastEncounter.input,
-          consumables: lastEncounter.input.consumables.map(({ itemId, quantity }) => ({ itemId, quantity: quantity.toString() })),
-        },
-      },
+      lastEncounter: lastEncounter === null ? null : serializableEncounter(lastEncounter),
+      ...(dungeonRuns === undefined ? {} : { dungeonRuns: dungeonRuns.map(({ firstFall, completedStages, ...run }) =>
+        ({ ...run, completedStages: [...completedStages], ...(firstFall === undefined ? {} : { firstFall: serializableEncounter(firstFall) }) })) }),
     };
   };
 }

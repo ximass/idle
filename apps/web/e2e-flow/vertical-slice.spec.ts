@@ -18,8 +18,8 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await page.getByLabel("Nome de usuário").fill(`u${randomUUID().replaceAll("-", "").slice(0, 12)}`);
   await page.getByLabel("Senha", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Criar conta" }).last().click();
-  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
-  const expeditions = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Expedições" });
+  await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
+  const expeditions = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Mundo" });
 
   // Sair e entrar de novo cobre o login com a conta recém-criada.
   if ((page.viewportSize()?.width ?? 0) < 768) {
@@ -103,7 +103,7 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await expeditions.click();
   await page.getByRole("link", { name: "Ver expedição de Guerreiro" }).click();
   await expect(panel.getByRole("heading", { name: "Última atividade" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Equipe" }).click();
+  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Heróis" }).click();
   await page.getByRole("link", { name: /Guerreiro/ }).first().click();
   await page.getByRole("tab", { name: "Equipamento" }).click();
   await expect(page.getByRole("button", { name: /Pés\s*Botas de treino/ })).toBeVisible();

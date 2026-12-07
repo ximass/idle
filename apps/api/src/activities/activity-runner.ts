@@ -29,6 +29,17 @@ export const encounterRecord = z.strictObject({
 
 export type EncounterRecord = z.infer<typeof encounterRecord>;
 
+export const dungeonRunWitness = z.strictObject({
+  runStart: z.int().nonnegative(), reachedStage: z.int().nonnegative(),
+  completedStages: z.array(z.int().nonnegative()),
+  outcome: z.enum(["victory", "defeat", "draw"]).optional(),
+  firstFall: encounterRecord.optional(),
+});
+export const dungeonBatchWitness = {
+  dungeonRuns: z.array(dungeonRunWitness).max(2).optional(),
+  dungeonHighestStage: z.int().nonnegative().optional(),
+};
+
 const resources = z.strictObject({ hp: z.int().nonnegative(), mp: z.int().nonnegative() });
 const level = z.int().positive().max(2_147_483_647);
 
@@ -53,6 +64,7 @@ const batchBase = z.strictObject({
 
 const soloBatch = batchBase.extend({ resources, experience: quantity, level: level.optional(), endReason: z.enum(["death", "supplies"]).optional() });
 const partyBatch = batchBase.extend({
+  ...dungeonBatchWitness,
   members: z.array(z.strictObject({ characterId: z.uuidv7(), resources, experience: quantity, level })).length(3),
   endReason: z.literal("defeat-limit").optional(),
   /** Runs de dungeon concluídas no lote. */

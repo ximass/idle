@@ -48,20 +48,20 @@ test("acesso: entrar e criar conta", async ({ page }) => {
   await username.fill("Aventureiro_01");
   await submit.click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Primeiros passos" })).toBeVisible();
   expect(state.registrations?.at(-1)).toEqual({
     email: "aventura@example.test", username: "Aventureiro_01", password: "uma frase longa de acesso",
   });
   await expectNoHorizontalOverflow(page);
   await capture(page, "03-inicio-vazio");
-  await openPrimaryNav(page, "Expedições");
+  await openPrimaryNav(page, "Mundo");
   await expect(page.getByRole("heading", { name: "Sua equipe começa aqui" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, "03-expedicoes-vazias");
 });
 
-test("expedições e expansão da equipe", async ({ page }) => {
+test("expedições, histórico de drops e ficha acessível por Heróis", async ({ page }) => {
   const state = populatedState();
   state.activities = [runningActivity(ids.warrior, 0)];
   await mockApi(page, state);
@@ -73,49 +73,29 @@ test("expedições e expansão da equipe", async ({ page }) => {
   await expect(page.getByRole("banner").getByText("Ouro: 12.480")).toBeVisible();
   const viewport = page.viewportSize();
   if (viewport === null) throw new Error("Viewport sem geometria.");
-  const summary = page.getByRole("complementary", { name: "Equipe" });
+  const summary = page.getByRole("complementary", { name: "Drops recentes" });
   if (viewport.width >= 1280) {
-    await expect(summary.getByText("Guerreiro, nível 4")).toBeVisible();
-    await expect(summary.getByText(/Vida|Mana|pontos livres/)).toHaveCount(0);
+    await expect(summary.getByText("Os itens obtidos em expedições e dungeons aparecem aqui.")).toBeVisible();
   } else {
     await expect(summary).toBeHidden();
+    const open = page.getByRole("button", { name: "Ver drops", exact: true });
+    await open.click();
+    const drops = page.getByRole("dialog", { name: "Drops recentes" });
+    await expectAdaptiveDialog(page, drops);
+    await expect(drops.getByText("Os itens obtidos em expedições e dungeons aparecem aqui.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drops).toBeHidden();
+    await expect(open).toBeFocused();
   }
   await expectNoHorizontalOverflow(page);
   await capture(page, "04-expedicoes");
 
-  const expand = page.getByRole("button", { name: "Expandir equipe" });
-  await expand.click();
-  const team = page.getByRole("dialog", { name: "Sua equipe" });
-  await expect(team.getByText("3 pontos livres")).toBeVisible();
-  if (isSheetLayout(page)) {
-    await expectAdaptiveDialog(page, team);
-  } else {
-    const box = await team.boundingBox();
-    if (box === null) throw new Error("Painel sem geometria.");
-    expect(box.width).toBeLessThan(viewport.width);
-    expect(Math.abs(viewport.width - box.x - box.width)).toBeLessThanOrEqual(1);
-    expect(box.y).toBe(0);
-    expect(box.height).toBe(viewport.height);
-    await expectNoHorizontalOverflow(page);
-  }
-  await capture(page, "04-equipe-expandida");
-
-  await page.keyboard.press("Escape");
-  await expect(team).toBeHidden();
-  await expect(expand).toBeFocused();
-  await expand.click();
-  await team.getByRole("button", { name: /Recrutar personagem/ }).click();
-  await expect(team).toBeHidden();
-  const recruit = page.getByRole("dialog", { name: "Recrutar personagem" });
-  await expect(recruit).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(recruit).toBeHidden();
-  await expand.click();
-  await team.getByRole("link", { name: /Guerreiro/ }).click();
-  await expect(team).toBeHidden();
-  await expect(page).toHaveURL(new RegExp(`/equipe/${ids.warrior}$`));
+  await expect(page.getByRole("button", { name: "Expandir equipe" })).toHaveCount(0);
+  await openPrimaryNav(page, "Heróis");
+  await page.getByRole("link", { name: /Guerreiro/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/equipe/${ids.warrior}\\?aba=equipamento$`));
   await expect(page.getByRole("heading", { name: "Guerreiro" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: /Atributos/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Equipamento", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tab", { name: "Atividade" })).toHaveCount(0);
   await expect(page.getByRole("figure", { name: "Campo de batalha" })).toHaveCount(0);
 });
@@ -292,10 +272,10 @@ test("navegação principal", async ({ page }) => {
   await mockApi(page, state);
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Principal" });
-  const expeditionNav = nav.getByRole("link", { name: "Expedições" });
+  const expeditionNav = nav.getByRole("link", { name: "Mundo" });
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "Sua equipe agora" })).toBeVisible();
-  await openPrimaryNav(page, "Expedições");
+  await openPrimaryNav(page, "Mundo");
   await expect(page).toHaveURL(/\/expedicoes$/);
   await expect(expeditionNav).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: "Ver expedição de Guerreiro" }).click();
@@ -310,11 +290,11 @@ test("navegação principal", async ({ page }) => {
   await expect(main.getByRole("radio", { name: /Campos Verdes/ })).toBeChecked();
   await expectNoHorizontalOverflow(page);
   await capture(page, "14-expedicao-encerrada");
-  await openPrimaryNav(page, "Equipe");
+  await openPrimaryNav(page, "Heróis");
   await expect(page).toHaveURL(/\/equipe$/);
   await expectNoHorizontalOverflow(page);
   await capture(page, "13-equipe");
-  await openPrimaryNav(page, "Inventário");
+  await openPrimaryNav(page, "Bolsa");
   await expect(page).toHaveURL(/\/inventario$/);
 });
 

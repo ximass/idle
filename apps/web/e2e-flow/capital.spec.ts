@@ -13,7 +13,7 @@ test("vende, recicla e aprimora com a API real", async ({ page }) => {
   await page.getByLabel("Nome de usuário").fill(`u${randomUUID().replaceAll("-", "").slice(0, 12)}`);
   await page.getByLabel("Senha", { exact: true }).fill("uma frase longa para testar a capital");
   await page.getByRole("button", { name: "Criar conta" }).last().click();
-  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
 
   for (const className of ["Guerreiro", "Arqueiro", "Mago"] as const) {
     await page.goto("/equipe");

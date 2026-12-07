@@ -1,20 +1,22 @@
 <script setup lang="ts">
 import { type ClassId, combatPosition, type CombatPosition, type TrioFormation } from "@medieval-rpg/contracts";
 import { computed, onMounted, onUnmounted, ref, useId, watch } from "vue";
-import { positionLabels } from "../activity";
 import { ApiRequestError, describeError } from "../api/client";
 import { trainingOutcomeLabels } from "../arena";
+import ArenaFormationSlot from "../components/ArenaFormationSlot.vue";
 import ClassSigil from "../components/ClassSigil.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import RankedArena from "../components/RankedArena.vue";
 import { characterClassName, classPresentation, playableClasses } from "../content/labels";
-import { createIntentKeys } from "../equipment";
+import { createIntentKeys, equippedBy } from "../equipment";
+import { useInventoryStore } from "../stores/inventory";
 import { useArenaStore } from "../stores/arena";
 import { useRosterStore } from "../stores/roster";
 import { useUiStore } from "../stores/ui";
 
 const arena = useArenaStore();
 const roster = useRosterStore();
+const inventory = useInventoryStore();
 const ui = useUiStore();
 const intents = createIntentKeys();
 const formationId = useId();
@@ -36,6 +38,13 @@ const clock = ref(Date.now());
 let ticker: ReturnType<typeof setInterval> | undefined;
 
 const characters = computed(() => (roster.characters ?? []).toSorted((a, b) => a.slot - b.slot));
+const formationMembers = computed(() => Object.fromEntries(combatPosition.options.map((position) => {
+  const character = roster.find(formation.value[position]);
+  return [position, {
+    classId: character?.classId,
+    equipment: Array.from(equippedBy(inventory.inventory, formation.value[position]).values()),
+  }] as const;
+})));
 const saved = computed(() => arena.overview?.configuration ?? null);
 const savedValid = computed(() => saved.value !== null
   && Object.values(saved.value.formation).every((id) => characters.value.some((character) => character.id === id)));
@@ -164,11 +173,6 @@ async function train(): Promise<void> {
       <PixelIcon name="shield" />
       Ver ranking da arena
     </RouterLink>
-    <p v-if="!arena.overview?.rankedEnabled" class="max-w-[60ch] text-ash">
-      Teste seu trio contra adversários de referência. O treino não altera rating, não concede experiência nem
-      recompensas e não interrompe expedições ou dungeons.
-    </p>
-
     <p v-if="roster.characters === null || (arena.overview === null && !loadFailure)" role="status" class="mt-5 text-ash">
       Carregando a arena…
     </p>
@@ -186,19 +190,20 @@ async function train(): Promise<void> {
     <template v-else>
       <RankedArena v-if="arena.overview?.rankedEnabled" :formation-ready="savedValid && !dirty" />
 
-      <section class="mt-6" aria-labelledby="arena-formation">
+      <section :class="{ 'mt-6': arena.overview?.rankedEnabled }" aria-labelledby="arena-formation">
         <h2 id="arena-formation" class="text-heading">Trio da arena</h2>
         <p class="mt-1 text-sm text-ash">
-          Formação única da conta. Cada personagem usa a build PvP e o equipamento atual.
+          Escolha um herói já em campo para trocar duas posições.
         </p>
         <p v-if="saved !== null && !savedValid" class="mt-2 text-sm text-ember">
           Um personagem da formação salva não está mais disponível. Salve uma nova formação.
         </p>
         <form :id="formationId" class="mt-3 grid" @submit.prevent="saveFormation">
-          <fieldset :disabled="saving" class="grid min-w-0">
+          <fieldset :disabled="saving" class="arena-board">
             <legend class="sr-only">Posições do trio da arena</legend>
-            <div v-for="position in combatPosition.options" :key="position" class="arena-row">
-              <label :for="`${formationId}-${position}`" class="font-bold text-parchment">{{ positionLabels[position] }}</label>
+            <ArenaFormationSlot v-for="position in combatPosition.options" :key="position" :position="position"
+              :control-id="`${formationId}-${position}`" :class-id="formationMembers[position]?.classId"
+              :equipment="formationMembers[position]?.equipment ?? []">
               <select :id="`${formationId}-${position}`" :value="formation[position]" class="arena-select"
                 @change="changeMember(position, $event)">
                 <option v-for="character in characters" :key="character.id" :value="character.id">
@@ -209,7 +214,7 @@ async function train(): Promise<void> {
                 :to="{ name: 'character', params: { id: formation[position] }, query: { aba: 'habilidades' } }">
                 Build PvP de {{ characterName(formation[position]) }}
               </RouterLink>
-            </div>
+            </ArenaFormationSlot>
           </fieldset>
         </form>
         <div class="mt-3 flex flex-wrap items-center gap-3">
@@ -226,20 +231,23 @@ async function train(): Promise<void> {
         <p class="mt-1 text-sm text-ash">
           Adversários fixos do jogo, com builds básicas, sem pontos livres nem equipamento. Todos começam com vida e
           mana cheias, sem consumíveis. A partida empata após {{ maxDurationText }}.
+          O treino não altera o Elo, não dá recompensas e não interrompe atividades PvE.
         </p>
         <form :id="trainingId" class="mt-3 grid" @submit.prevent="train">
           <fieldset :disabled="training" class="grid min-w-0">
             <legend class="sr-only">Trio adversário</legend>
-            <div v-for="position in combatPosition.options" :key="position" class="arena-row">
-              <label :for="`${trainingId}-${position}`" class="font-bold text-parchment">{{ positionLabels[position] }}</label>
-              <select :id="`${trainingId}-${position}`" :value="composition[position]" class="arena-select"
-                @change="changeClass(position, $event)">
-                <option v-for="classId in playableClasses" :key="classId" :value="classId">
-                  {{ classPresentation[classId].name }}
-                </option>
-              </select>
+            <div class="arena-board opponent-board">
+              <ArenaFormationSlot v-for="position in combatPosition.options" :key="position" :position="position"
+                :control-id="`${trainingId}-${position}`" :class-id="composition[position]">
+                <select :id="`${trainingId}-${position}`" :value="composition[position]" class="arena-select"
+                  @change="changeClass(position, $event)">
+                  <option v-for="classId in playableClasses" :key="classId" :value="classId">
+                    {{ classPresentation[classId].name }}
+                  </option>
+                </select>
+              </ArenaFormationSlot>
             </div>
-            <div class="arena-row">
+            <div class="arena-row mt-3">
               <label :for="`${trainingId}-level`" class="font-bold text-parchment">Nível dos adversários</label>
               <input :id="`${trainingId}-level`" v-model="level" class="arena-select" type="text" inputmode="numeric"
                 maxlength="3" :aria-invalid="!levelValid" :aria-describedby="`${trainingId}-level-hint`">
@@ -306,6 +314,29 @@ async function train(): Promise<void> {
 </template>
 
 <style scoped>
+.arena-board {
+  display: grid;
+  min-width: 0;
+  gap: .45rem;
+  padding: .5rem;
+  border: 1px solid var(--color-iron);
+  background:
+    repeating-linear-gradient(135deg, transparent 0 15px, #c19c4810 15px 16px),
+    radial-gradient(ellipse at 50% 35%, #55422155, transparent 72%),
+    var(--color-ink);
+}
+
+.opponent-board {
+  background:
+    repeating-linear-gradient(135deg, transparent 0 15px, #9d514510 15px 16px),
+    radial-gradient(ellipse at 50% 35%, #683b3655, transparent 72%),
+    var(--color-ink);
+}
+
+@media (width >= 45rem) {
+  .arena-board { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 .arena-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);

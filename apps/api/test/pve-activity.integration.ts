@@ -3,7 +3,7 @@ import {
   currentInventoryContent, expeditionActivityRules, greenFields, greenFieldsGear, mvpGearActivityRules, mvpGearContent, mvpGearRules, starterWeapons,
   verticalSliceActivityRules, verticalSliceContent, verticalSliceRules,
 } from "@medieval-rpg/game-content";
-import { activity as activityDto, activityList, characterDetail, encounterReplay, equipmentInstance, liveActivityScene, locationList, offlineReport } from "@medieval-rpg/contracts";
+import { activity as activityDto, activityDropFeed, activityList, capitalCatalog, characterDetail, encounterReplay, equipmentInstance, liveActivityScene, locationList, offlineReport } from "@medieval-rpg/contracts";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
@@ -52,7 +52,10 @@ const rareRunner = createPveRunner({
   combatRules: mvpGearRules,
   location: { ...greenFieldsGear, id: "test-rare-fields", encounters: [{
     ...greenFieldsGear.encounters[0],
-    drops: [{ kind: "equipment", definitionId: "copper-ring", chanceBps: 10_000, rarityWeights: [0, 0, 10_000, 0, 0] }],
+    drops: [
+      { kind: "equipment", definitionId: "copper-ring", chanceBps: 10_000, rarityWeights: [0, 0, 10_000, 0, 0] },
+      { kind: "stack", itemId: "wolf-pelt", chanceBps: 10_000, quantity: 2 },
+    ],
   }] },
   content: mvpGearContent,
 });
@@ -655,6 +658,15 @@ test("liquida a dungeon uma vez, sem XP, preserva formações no replay e encerr
   const result = activityDto.parse(first.json());
   expect(activityDto.parse(parallel.json()).result).toEqual(result.result);
   expect(result.result.victories).toBeGreaterThan(0);
+  const readDebrief = () => api().inject({ method: "GET", url: `/activities/${initial.id}/dungeon-debrief`, headers: owner.headers });
+  const debriefResponse = await readDebrief();
+  expect(debriefResponse.statusCode).toBe(200);
+  expect(debriefResponse.json()).toMatchObject({
+    totalStages: 4, furthestStage: expect.any(Number), progressComplete: true,
+    potions: { reserved: "3", used: result.result.consumed.find(({ itemId }) => itemId === potion)?.quantity ?? "0" },
+  });
+  const stranger = await newAccount();
+  expect((await api().inject({ method: "GET", url: `/activities/${initial.id}/dungeon-debrief`, headers: stranger.headers })).statusCode).toBe(404);
   const replayResponse = await api().inject({ method: "GET", url: `/activities/${initial.id}/replay`, headers: owner.headers });
   const replay = encounterReplay.parse(replayResponse.json());
   expect(replay.combatants).toHaveLength(6);
@@ -669,6 +681,10 @@ test("liquida a dungeon uma vez, sem XP, preserva formações no replay e encerr
   const stopped = activityDto.parse((await reconcile()).json());
   expect(stopped).toMatchObject({ endReason: "stopped", stopMs: now - epoch });
   expect(stopped.finishedAt).not.toBeNull();
+  expect((await readDebrief()).json()).toMatchObject({
+    totalStages: 4,
+    potions: { reserved: "3", used: stopped.result.consumed.find(({ itemId }) => itemId === potion)?.quantity ?? "0" },
+  });
   expect((await pool.query("select count(*)::int as count from game.activity_participants where activity_id = $1 and released_at is not null",
     [initial.id])).rows).toEqual([{ count: 3 }]);
   // D-290: a dungeon concede ouro e itens, nunca XP.
@@ -731,10 +747,27 @@ test("a liquidação concede equipamentos com a raridade sorteada pelo executor"
   await pool.query("update game.characters set level = 6, experience = 1800 where id = $1", [characterId]);
   // Expedição contínua (D-288): sem prazo fixo, por isso o contrato público em vez do esquema local.
   const started = activityDto.parse((await startActivity(owner, { characterId, locationId: rareRunner.locationId })).json());
-  now += 600_000;
+  now += 120_000;
+  const listDrops = async (subject: Owner) => {
+    const response = await api().inject({ method: "GET", url: "/activity-drops", headers: subject.headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    return activityDropFeed.parse(response.json());
+  };
+  // Nem recebimento de arma inicial nem tempo simulado ainda não liquidado aparecem no diário.
+  expect(await listDrops(owner)).toEqual([]);
+  const stranger = await newAccount();
+  const liveUrl = `/activity-drops/${started.id}/settle`;
+  expect((await api().inject({ method: "POST", url: liveUrl, headers: stranger.headers })).statusCode).toBe(404);
+  const live = await api().inject({ method: "POST", url: liveUrl, headers: owner.headers });
+  expect(live.statusCode).toBe(200);
+  const liveDrops = activityDropFeed.parse(live.json());
+  expect(liveDrops.length).toBeGreaterThan(0);
+  const retryLive = await api().inject({ method: "POST", url: liveUrl, headers: owner.headers });
+  expect(retryLive.json()).toEqual(liveDrops);
   const settled = await api().inject({ method: "GET", url: `/activities/${started.id}`, headers: owner.headers });
   const result = activityDto.parse(settled.json());
-  expect(result.processedMs).toBe(600_000);
+  expect(result.processedMs).toBe(120_000);
   const rings = obtained((await inventoryOf(owner)).equipment);
   expect(rings.length).toBeGreaterThan(0);
   const stored = await pool.query<{ rarity: string }>("select rarity from game.equipment_instances where account_id = $1 and definition_id = 'copper-ring'", [owner.id]);
@@ -747,10 +780,52 @@ test("a liquidação concede equipamentos com a raridade sorteada pelo executor"
     quantity: rings.length,
     details: expect.objectContaining({ slot: rings[0]?.slot, modifiers: rings[0]?.modifiers }),
   }]);
+  const drops = await listDrops(owner);
+  expect(drops).toEqual(liveDrops);
+  expect(drops.length).toBe(Math.min(rings.length + 1, 30));
+  const equipmentDrops = drops.filter((drop) => drop.kind === "equipment");
+  expect(equipmentDrops.length).toBeGreaterThan(0);
+  for (const drop of equipmentDrops) {
+    expect(drop).toMatchObject({ activityId: started.id, locationId: rareRunner.locationId, itemId: "copper-ring", quantity: "1", rarity: "rare" });
+    expect(rings.some(({ id }) => id === drop.equipmentId)).toBe(true);
+  }
+  expect(drops.find(({ kind }) => kind === "stack")).toMatchObject({
+    itemId: "wolf-pelt", quantity: result.result.loot.find(({ itemId }) => itemId === "wolf-pelt")?.quantity,
+  });
+  expect(drops.map(({ id }) => id)).toEqual(drops.map(({ id }) => id).toSorted().reverse());
+  expect(await listDrops(stranger)).toEqual([]);
+  expect((await api().inject({ method: "GET", url: "/activity-drops" })).statusCode).toBe(401);
 
   now += 1;
   const response = await api().inject({
     method: "GET", url: `/activities/report?since=${encodeURIComponent(started.startedAt)}`, headers: owner.headers,
   });
   expect(offlineReport.parse(response.json()).characters[0]?.equipmentDrops).toEqual(result.result.equipmentDrops);
+
+  const toSell = equipmentDrops[0];
+  if (toSell === undefined) throw new Error("Queda de referência ausente.");
+  const catalog = capitalCatalog.parse((await api().inject({ method: "GET", url: "/capital", headers: owner.headers })).json());
+  const price = catalog.merchant.equipmentPurchases.find(({ equipmentId }) => equipmentId === toSell.equipmentId)?.priceGold;
+  expect(price).toBeDefined();
+  const sale = await api().inject({
+    method: "POST", url: "/capital/merchant/sales", headers: { ...owner.headers, "idempotency-key": randomUUID() },
+    payload: { equipmentIds: [toSell.equipmentId], expectedTotalGold: price },
+  });
+  expect(sale.statusCode).toBe(200);
+  expect(await listDrops(owner)).toEqual(drops);
+});
+
+test("a devolução de poções reservadas não se apresenta como queda de PvE", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner);
+  await grant(owner.id, { stacks: [{ itemId: potion, quantity: 6n }] });
+  const started = activityDto.parse((await startActivity(owner, {
+    characterId, locationId: greenFields.id, reserved: [{ itemId: potion, quantity: "4" }],
+  })).json());
+  const stop = await api().inject({ method: "POST", url: `/activities/${started.id}/stop`, headers: owner.headers });
+  expect(stop.statusCode).toBe(200);
+  expect(activityDto.parse(stop.json()).result.returned).toEqual([{ itemId: potion, quantity: "4" }]);
+  const list = await api().inject({ method: "GET", url: "/activity-drops", headers: owner.headers });
+  expect(list.statusCode).toBe(200);
+  expect(activityDropFeed.parse(list.json())).toEqual([]);
 });

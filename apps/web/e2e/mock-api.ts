@@ -1,5 +1,5 @@
 import {
-  type Account, account, type Activity, activity as activitySchema, type ActivityResult, attributeAllocationRequest,
+  type Account, account, type Activity, activity as activitySchema, type ActivityDrop, type ActivityResult, attributeAllocationRequest,
   type Character, characterDetail, characterList, createCharacterRequest, type EncounterReplay, encounterReplay,
   type EquipmentInstance, equipRequest, type Inventory, inventory as inventorySchema, locationList, offlineReport,
   combatPosition, type LiveActivityScene, type Location, type LocationEncounter, type OfflineReport, session, startActivityRequest, startTrioRequest,
@@ -94,6 +94,7 @@ export interface MockState {
   activities: Activity[];
   report: OfflineReport["characters"];
   replay: EncounterReplay | null;
+  drops?: ActivityDrop[];
   liveScene?: LiveActivityScene;
   presenceAvailable?: boolean;
   presenceSocket?: WebSocketRoute;
@@ -429,6 +430,8 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
     if (!authorized) return json(route, 401, { statusCode: 401, message: "Sessão inválida." });
 
     if (method === "GET" && path === "/auth/me") return json(route, 200, state.account);
+    if (method === "GET" && path === "/activity-drops") return json(route, 200, state.drops ?? []);
+    if (method === "POST" && /^\/activity-drops\/[^/]+\/settle$/.test(path)) return json(route, 200, state.drops ?? []);
     if (method === "POST" && path === "/auth/logout") {
       state.authenticated = false;
       return route.fulfill({ status: 204 });

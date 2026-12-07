@@ -3,6 +3,7 @@ import { type Activity, activity } from "@medieval-rpg/contracts";
 import { computed, ref, watch } from "vue";
 import { ApiRequestError, describeError, request } from "../api/client";
 import ActivityPanel from "../components/ActivityPanel.vue";
+import DungeonDebrief from "../components/DungeonDebrief.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import { isDungeon } from "../content/labels";
 import { useActivitiesStore } from "../stores/activities";
@@ -49,6 +50,10 @@ watch([() => props.activityId, indexed], async ([id, known], _previous, onCleanu
     <p v-if="failure" role="alert" class="mt-4 text-ember">{{ failure }}</p>
     <p v-else-if="current === null" role="status" class="mt-4 text-ash">Carregando a dungeon…</p>
     <p v-else-if="!isDungeon(current.locationId) || !current.party" role="alert" class="mt-4 text-ember">Dungeon indisponível.</p>
-    <ActivityPanel v-else :key="current.id" :current="current" />
+    <template v-else>
+      <DungeonDebrief v-if="current.finishedAt" :key="current.id + ':closed'" :activity="current" />
+      <ActivityPanel :key="current.id" :current="current" />
+      <DungeonDebrief v-if="!current.finishedAt" :key="current.id + ':active'" :activity="current" />
+    </template>
   </div>
 </template>

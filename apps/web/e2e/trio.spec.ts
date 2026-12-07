@@ -1,7 +1,116 @@
 import { activity, combatPosition, encounterScene, startTrioRequest } from "@medieval-rpg/contracts";
 import { expect, test } from "@playwright/test";
 import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow } from "./helpers";
-import { ids, mockApi, populatedState } from "./mock-api";
+import { emptyResult, ids, mockApi, populatedState, runningActivity } from "./mock-api";
+
+test("balanço da dungeon distingue etapa máxima, primeira queda e potes realmente reservados", async ({ page }) => {
+  const state = populatedState();
+  const [warrior] = state.characters;
+  if (!warrior) throw new Error("Guerreiro ausente.");
+  const paladinId = "019ac9f0-0000-7000-8000-000000000014";
+  state.characters.push({ ...warrior, id: paladinId, classId: "paladin", slot: 3 });
+  const members = [ids.warrior, ids.mage, paladinId];
+  const result = { ...emptyResult, clears: 1, equipmentGrants: ["training-boots", "copper-ring"], equipmentDrops: [
+    { definitionId: "training-boots", definitionVersion: null, rarity: "common", quantity: 1, details: null },
+    { definitionId: "copper-ring", definitionVersion: null, rarity: "rare", quantity: 1, details: null },
+  ] };
+  const current = activity.parse({
+    ...runningActivity(ids.warrior, 90_000), locationId: "fang-den",
+    finishedAt: "2026-12-01T00:01:30.000Z", endReason: "stopped", result,
+    party: combatPosition.options.map((position, index) => ({ position, characterId: members[index], result })),
+  });
+  state.activities = [current];
+  await mockApi(page, state);
+  await page.route(`**/activities/${current.id}/dungeon-debrief`, (route) => route.fulfill({ json: {
+    totalStages: 4, furthestStage: 4, progressComplete: true, lastRun: { stage: 2, outcome: "defeat" },
+    firstFall: { scope: "last-run", stage: 1, characters: [{ id: ids.mage, classId: "mage", position: "middle" }] },
+    potions: { used: "3", reserved: "7" },
+  } }));
+  await page.goto(`/dungeons/${current.id}`);
+  const debrief = page.getByRole("region", { name: "Balanço da dungeon" });
+  await expect(debrief.getByText("4 de 4")).toBeVisible();
+  await expect(debrief.getByText("Derrota · etapa 2")).toBeVisible();
+  await expect(debrief.getByText("3 / 7")).toBeVisible();
+  await expect(debrief.getByText(/Anel de cobre · Raro/)).toBeVisible();
+  await expect(debrief.getByText(/Na última tentativa concluída\s*·\s*etapa 1/)).toBeVisible();
+  await expect(debrief.getByRole("link", { name: "Revisar build de Mago" }))
+    .toHaveAttribute("href", `/equipe/${ids.mage}?aba=habilidades`);
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "29-balanco-dungeon");
+});
+
+test("o trio muda a pose dos pés ao caminhar e planta os pés quando toma posição", async ({ page }, info) => {
+  const state = populatedState();
+  const [warrior] = state.characters;
+  if (!warrior) throw new Error("Guerreiro ausente.");
+  const rogueId = "019ac9f0-0000-7000-8000-000000000016";
+  state.characters.push({ ...warrior, id: rogueId, classId: "rogue", slot: 3 });
+  const members = [ids.warrior, rogueId, ids.mage];
+  const run = activity.parse({
+    ...runningActivity(ids.warrior, 30_000), locationId: "fang-den",
+    party: combatPosition.options.map((position, i) => ({ position, characterId: members[i], result: emptyResult })),
+  });
+  state.activities = [run];
+  state.trioLocation = true;
+  state.liveScene = { phase: "searching", remainingMs: 1800, stage: { index: 0, total: 4 } };
+
+  // Na cena real, registra só as operações de composição das pernas, sem confundir
+  // o efeito de andar com mover o PNG inteiro para o lado.
+  await page.addInitScript(() => {
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, source: CanvasImageSource, ...args: number[]) {
+      if (source instanceof HTMLCanvasElement && source.width === 80 && source.height === 64 && args.length === 8) {
+        const [sx, sy, , sh, dx, dy] = args;
+        if (sy !== undefined && sy > 52 && sh === 1 && dx !== undefined && dy !== undefined && (sx !== dx || sy !== dy)) {
+          const key = `${dx - (sx ?? 0)}:${sy - dy}`;
+          const offsets = new Set((document.documentElement.dataset.walkOffsets ?? "").split(",").filter(Boolean));
+          offsets.add(key);
+          document.documentElement.dataset.walkOffsets = [...offsets].join(",");
+        }
+      }
+      Reflect.apply(draw, this, [source, ...args]);
+    } as typeof draw;
+  });
+  await mockApi(page, state);
+  await page.clock.install();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`/dungeons/${run.id}#campo-de-batalha`);
+  const field = page.getByRole("figure", { name: "Campo de batalha" });
+  const canvas = field.locator("canvas");
+  await expect(field.getByText("Procurando inimigos")).toBeVisible();
+  await field.getByRole("checkbox", { name: "Modo simplificado" }).uncheck();
+  await expect(field.locator("[data-render-state]")).toHaveAttribute("data-render-state", "running");
+  await page.clock.pauseAt(new Date(Date.now() + 800));
+  for (let i = 0; i < 12; i++) {
+    await page.clock.runFor(75);
+    if (info.project.name === "desktop-1280") {
+      await canvas.screenshot({ path: info.outputPath(`passo-${String(i).padStart(2, "0")}.png`), scale: "css" });
+    }
+  }
+  const offsets = await page.locator("html").getAttribute("data-walk-offsets");
+  expect(offsets?.split(",").length).toBeGreaterThan(8);
+  expect(offsets?.split(",").some((offset) => !offset.endsWith(":0"))).toBe(true);
+  const still = () => canvas.evaluate((image: HTMLCanvasElement) => image.toDataURL());
+  state.liveScene = {
+    phase: "combat", stage: { index: 0, total: 4 },
+    encounter: encounterScene.parse({
+      encounterIndex: 1, monsterId: "den-wolf", startedAtMs: 0, durationMs: 2200, events: [],
+      combatants: [
+        ...members.map((id, i) => ({
+          id, position: combatPosition.options[i], side: "player", monsterId: null,
+          classId: state.characters.find((member) => member.id === id)?.classId, level: 6, hp: 100, maxHp: 100, mp: 40, maxMp: 40,
+        })),
+        { id: "enemy-front", position: "front", side: "enemy", classId: null, monsterId: "den-wolf", level: 6, hp: 100, maxHp: 100, mp: 0, maxMp: 0 },
+      ],
+    }),
+  };
+  await page.clock.runFor(1500);
+  await expect(field.getByText("Combate em trio")).toBeVisible();
+  await page.clock.runFor(620);
+  const standing = await still();
+  await page.clock.runFor(320);
+  expect(await still()).toBe(standing);
+});
 
 test("organiza, encerra e renova os três integrantes na mesma dungeon", async ({ page, hasTouch }) => {
   const errors: string[] = [];

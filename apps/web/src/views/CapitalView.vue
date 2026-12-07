@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import plazaArtwork from "../assets/capital-plaza.png";
+import CapitalNpcSprite from "../components/CapitalNpcSprite.vue";
 import EnhancementSection from "../components/EnhancementSection.vue";
 import FilterChips from "../components/FilterChips.vue";
 import MerchantSection from "../components/MerchantSection.vue";
@@ -10,7 +12,7 @@ import RecipeVendorSection from "../components/RecipeVendorSection.vue";
 import RecyclingSection from "../components/RecyclingSection.vue";
 
 /**
- * Capital: os três NPCs da conta (D-317). O Ferreiro aprimora e recicla equipamentos, o Mercador compra e vende o básico e o
+ * Capital: os três NPCs da conta (D-317). O Ferreiro aprimora e recicla equipamentos, o Mercador compra itens em troca de ouro e o
  * Vendedor de receitas vende as receitas de origem NPC. Inventário e ouro são da conta, então a tela não depende de personagem.
  */
 const route = useRoute();
@@ -18,7 +20,7 @@ const router = useRouter();
 
 const npcs: readonly { readonly id: "ferreiro" | "mercador" | "receitas"; readonly label: string; readonly icon: IconName; readonly summary: string }[] = [
   { id: "ferreiro", label: "Ferreiro", icon: "anvil", summary: "Aprimora equipamentos até +10 e recicla itens em pó de aprimoramento." },
-  { id: "mercador", label: "Mercador", icon: "coin", summary: "Vende poções e materiais básicos e compra materiais e equipamentos livres." },
+  { id: "mercador", label: "Mercador", icon: "coin", summary: "Compra materiais e equipamentos livres em troca de ouro." },
   { id: "receitas", label: "Vendedor de receitas", icon: "book", summary: "Vende receitas de profissão que não se aprendem subindo de nível." },
 ];
 type NpcId = (typeof npcs)[number]["id"];
@@ -40,11 +42,14 @@ function selectNpc(next: NpcId): void {
   void router.replace({ query: { ...route.query, npc: next === "ferreiro" ? undefined : next } });
 }
 
-// Setas trocam de aba, conforme o padrão de tablist da WAI-ARIA.
+// Os próprios NPCs da praça são as abas; setas e Home/End percorrem a cena.
 function onTabKey(event: KeyboardEvent): void {
-  if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+  if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+  event.preventDefault();
   const index = npcs.findIndex((entry) => entry.id === npc.value);
-  const next = npcs[(index + (event.key === "ArrowRight" ? 1 : npcs.length - 1)) % npcs.length];
+  const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? npcs.length - 1
+    : (index + (event.key === "ArrowRight" ? 1 : npcs.length - 1)) % npcs.length;
+  const next = npcs[nextIndex];
   if (next === undefined) return;
   selectNpc(next.id);
   document.getElementById(`npc-${next.id}`)?.focus();
@@ -52,33 +57,47 @@ function onTabKey(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl">
-    <p class="max-w-[60ch] text-ash">
-      Na Capital, três NPCs atendem a conta inteira. O ouro e o inventário são compartilhados por todos os personagens.
-    </p>
-
-    <div role="tablist" aria-label="NPCs da Capital" class="tabs mt-4 flex" @keydown="onTabKey">
-      <button
-        v-for="entry in npcs"
-        :id="`npc-${entry.id}`"
-        :key="entry.id"
-        type="button"
-        role="tab"
-        class="tab-button"
-        :aria-selected="npc === entry.id"
-        :aria-controls="`npc-panel-${entry.id}`"
-        :tabindex="npc === entry.id ? 0 : -1"
-        @click="selectNpc(entry.id)"
-      >
-        <PixelIcon :name="entry.icon" />
-        <span>{{ entry.label }}</span>
-      </button>
+  <div class="capital mx-auto">
+    <div class="plaza pixel-frame" :style="{ '--plaza-artwork': 'url(' + plazaArtwork + ')' }">
+      <div class="plaza-caption">
+        <p class="plaza-name">Praça dos Ofícios</p>
+        <p>Escolha um personagem para falar.</p>
+      </div>
+      <div aria-hidden="true" class="atmosphere">
+        <i v-for="spark in 5" :key="spark" :style="{ '--spark': spark }" />
+        <b class="lantern" />
+      </div>
+      <div role="tablist" aria-label="NPCs da Capital" class="npc-lineup" @keydown="onTabKey">
+        <button
+          v-for="entry in npcs"
+          :id="`npc-${entry.id}`"
+          :key="entry.id"
+          type="button"
+          role="tab"
+          class="npc"
+          :class="`npc--${entry.id}`"
+          :aria-selected="npc === entry.id"
+          aria-controls="capital-service"
+          :tabindex="npc === entry.id ? 0 : -1"
+          @click="selectNpc(entry.id)"
+        >
+          <span class="npc-actor"><CapitalNpcSprite :npc="entry.id" /></span>
+          <span class="npc-plaque">
+            <PixelIcon :name="entry.icon" />
+            <span>{{ entry.label }}</span>
+          </span>
+        </button>
+      </div>
     </div>
 
-    <section :id="`npc-panel-${npc}`" role="tabpanel" :aria-labelledby="`npc-${npc}`" class="pt-5">
-      <h2 class="text-heading">{{ current?.label }}</h2>
-      <p class="mt-1 max-w-[60ch] text-sm text-ash">{{ current?.summary }}</p>
-
+    <section id="capital-service" role="tabpanel" tabindex="0" :aria-labelledby="`npc-${npc}`" class="service-panel pt-4">
+      <div class="service-intro">
+        <div v-if="current" class="service-emblem" aria-hidden="true"><PixelIcon :name="current.icon" /></div>
+        <div>
+          <h2 class="text-heading">{{ current?.label }}</h2>
+          <p class="mt-1 max-w-[60ch] text-sm text-ash">{{ current?.summary }}</p>
+        </div>
+      </div>
       <div class="mt-4">
         <template v-if="npc === 'ferreiro'">
           <FilterChips v-model="service" :options="services" label="Serviço do Ferreiro" />
@@ -95,48 +114,144 @@ function onTabKey(event: KeyboardEvent): void {
 </template>
 
 <style scoped>
-.tabs {
-  border-bottom: 1px solid var(--color-iron);
+.capital { width: 100%; max-width: 66rem; container-type: inline-size; }
+.plaza {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  width: 100%;
+  height: clamp(13.5rem, 44cqw, 26rem);
+  --frame-line: #78684a;
+  --frame-fill: linear-gradient(180deg, #14150f76, transparent 33%, transparent 70%, #12120fd1), var(--plaza-artwork) center / 100% 100%;
+  image-rendering: pixelated;
 }
-
-.tab-button {
-  display: inline-flex;
-  min-height: 2.75rem;
-  min-width: 0;
-  flex: 1 1 0;
-  flex-direction: column;
+.plaza-caption {
+  position: absolute;
+  inset: clamp(0.45rem, 2cqw, 1rem) auto auto clamp(0.6rem, 2.2cqw, 1.25rem);
+  color: var(--color-bone);
+  font-size: clamp(0.76rem, 2.1cqw, 0.95rem);
+  line-height: 1.2;
+  text-shadow: 0 1px 2px #12110e, 0 1px 5px #12110e;
+  pointer-events: none;
+}
+.plaza-name {
+  margin-bottom: 0.15rem;
+  color: var(--color-parchment);
+  font-size: clamp(1.2rem, 3.7cqw, 2.1rem);
+  font-weight: 800;
+}
+.npc-lineup { position: absolute; inset: 0; pointer-events: none; }
+.npc {
+  position: absolute;
+  inset: auto auto clamp(0.48rem, 1.8cqw, 1.15rem) var(--npc-x);
+  translate: -50% 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: end;
+  gap: clamp(0.22rem, 0.7cqw, 0.5rem);
+  width: 30%;
+  color: #ffead2;
+  pointer-events: auto;
+  --npc-focus: #f4c884;
+}
+.npc--ferreiro { --npc-x: 18%; }
+.npc--mercador { --npc-x: 49%; --npc-focus: #bbc598; }
+.npc--receitas { --npc-x: 81.5%; --npc-focus: #cfbf9e; }
+.npc--mercador :deep(.npc-sprite) { animation-delay: -1.75s; }
+.npc--receitas :deep(.npc-sprite) { animation-delay: -3.5s; }
+.npc-actor {
+  position: relative;
+  isolation: isolate;
+  width: clamp(2.95rem, 11.4cqw, 6.5rem);
+}
+.npc-actor::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto 15% 0 8%;
+  height: 11%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #161410c0, #16141000 74%);
+}
+.npc-actor :deep(.npc-sprite) { filter: drop-shadow(1px 2px 1px #1c1711c2); }
+.npc:hover .npc-actor :deep(.npc-sprite),
+.npc:focus-visible .npc-actor :deep(.npc-sprite),
+.npc[aria-selected="true"] .npc-actor :deep(.npc-sprite) {
+  filter: drop-shadow(0 1px 0 #211a13) drop-shadow(0 0 5px color-mix(in oklab, var(--npc-focus) 52%, transparent));
+}
+.npc-plaque {
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.125rem;
-  margin-bottom: -1px;
-  padding: 0.375rem 0.25rem;
-  border-bottom: 3px solid transparent;
-  color: var(--color-ash);
-  font-weight: 700;
-  line-height: 1.1;
+  gap: clamp(0.2rem, 0.65cqw, 0.5rem);
+  width: max-content;
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: 0.24rem clamp(0.3rem, 1.3cqw, 0.9rem);
+  border: 1px solid #807154;
+  background: #23221ef2;
+  box-shadow: 0 2px 0 #161410, inset 0 0 0 2px #16141069;
+  font-size: clamp(0.8rem, 2.2cqw, 1.12rem);
+  font-weight: 800;
+  line-height: 1.05;
   text-align: center;
 }
-
-@media (width >= 30rem) {
-  .tab-button {
-    flex-direction: row;
-    gap: 0.5rem;
-    padding: 0 0.875rem;
+.npc-plaque svg { flex: none; width: clamp(0.78rem, 2.2cqw, 1.15rem); color: var(--npc-focus); }
+.npc-plaque span { min-width: 0; overflow-wrap: anywhere; }
+.npc[aria-selected="true"] .npc-plaque {
+  border-color: var(--npc-focus);
+  background: color-mix(in oklab, #23221e 81%, var(--npc-focus));
+  box-shadow: 0 2px 0 #161410, inset 0 -2px var(--npc-focus);
+}
+.npc:hover .npc-plaque { border-color: var(--npc-focus); color: #fff6e6; }
+.npc:focus-visible { outline: none; }
+.npc:focus-visible .npc-plaque { outline: 2px solid #fff5dc; outline-offset: 3px; }
+.atmosphere { position: absolute; inset: 0; pointer-events: none; }
+.atmosphere i {
+  position: absolute;
+  left: calc(17% + var(--spark) * 0.7%);
+  top: 48%;
+  width: 2px;
+  height: 2px;
+  background: #ffce80;
+  box-shadow: 0 0 4px #fb883f;
+}
+.lantern {
+  position: absolute;
+  top: 38%;
+  left: 89.25%;
+  width: clamp(0.65rem, 3cqw, 1.8rem);
+  aspect-ratio: 1;
+  translate: -50% -30%;
+  background: radial-gradient(circle, #ffd38a61, transparent 69%);
+}
+.service-panel { max-width: 48rem; margin-inline: auto; }
+.service-intro { display: flex; align-items: center; gap: 0.65rem; }
+.service-emblem {
+  display: grid;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 1px solid var(--color-iron);
+  background: var(--color-slate);
+  color: var(--color-gold-bright);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .atmosphere i {
+    animation: forge-spark calc(1.8s + var(--spark) * 0.26s) steps(12, end) infinite;
+    animation-delay: calc(var(--spark) * -0.42s);
   }
-}
-
-@media (width >= 48rem) {
-  .tab-button {
-    flex: 0 1 auto;
+  .lantern { animation: lantern-glow 2.8s steps(6, end) infinite alternate; }
+  @keyframes forge-spark {
+    from { opacity: 0; transform: translateY(0); }
+    24% { opacity: 0.95; }
+    to { opacity: 0; transform: translate(calc(var(--spark) * 4px - 14px), -2.15rem); }
   }
+  @keyframes lantern-glow { from { opacity: 0.42; } to { opacity: 0.95; } }
 }
-
-.tab-button:hover {
-  color: var(--color-bone);
-}
-
-.tab-button[aria-selected="true"] {
-  border-bottom-color: var(--color-gold);
-  color: var(--color-parchment);
+@media (prefers-reduced-motion: reduce) {
+  .atmosphere i { display: none; }
 }
 </style>

@@ -1,6 +1,6 @@
 import {
   type CapitalCatalog, capitalCatalog, enhanceRequest, enhancementAttempt, enhancementQuote, type EquipmentInstance,
-  type EquipmentRarity, type EquipmentSlot, type Inventory, merchantPurchaseRequest, merchantPurchaseResult,
+  type EquipmentRarity, type EquipmentSlot, type Inventory,
   merchantSaleRequest, merchantSaleResult, recipePurchaseRequest, recipePurchaseResult, recyclingConfirmRequest,
   type RecyclingRuleCriteria, recyclingPreview, recyclingPreviewRequest, recyclingResult, recyclingRule, recyclingRuleList,
   recyclingRuleRequest, type RecyclingRule, type StatModifier,
@@ -163,21 +163,15 @@ class RuleFailure extends Error {
   }
 }
 
-const merchantSellBase = [
-  { itemId: "minor-health-potion", priceGold: 8n },
-  { itemId: "copper-ore", priceGold: 4n },
-  { itemId: "pine-log", priceGold: 4n },
-] as const;
-
-function merchantSells(mock: CapitalMock): { itemId: string; priceGold: string }[] {
-  return merchantSellBase.map(({ itemId, priceGold }) => ({ itemId, priceGold: (priceGold + mock.bump).toString() }));
-}
 const merchantBuys = [
   { itemId: "copper-ore", priceGold: "1" },
   { itemId: "pine-log", priceGold: "1" },
   { itemId: "boar-tusk", priceGold: "3" },
   { itemId: "wolf-pelt", priceGold: "3" },
 ];
+function merchantPrices(mock: CapitalMock) {
+  return merchantBuys.map(({ itemId, priceGold }) => ({ itemId, priceGold: (BigInt(priceGold) + mock.bump).toString() }));
+}
 const recipeOfferBase = [
   { recipeId: "sew-linen-hood", professionId: "tailoring", minimumLevel: 3, priceGold: 60n },
   { recipeId: "forge-iron-cap", professionId: "blacksmithing", minimumLevel: 4, priceGold: 100n },
@@ -198,13 +192,11 @@ export function capitalOf(state: MockState): CapitalCatalog {
     version: "capital-mock",
     gold: state.inventory.gold,
     merchant: {
-      sells: merchantSells(mock),
-      stackPurchases: merchantBuys,
+      stackPurchases: merchantPrices(mock),
       equipmentPurchases: state.inventory.equipment.filter(({ equipped }) => equipped === null).map((item) => ({
         equipmentId: item.id, definitionId: item.definitionId, rarity: item.rarity, enhancementLevel: item.enhancementLevel,
         priceGold: (salePrice[item.rarity] * tierMultiplier(item.minimumLevel)).toString(),
       })),
-      maxPurchaseQuantity: 999,
     },
     recipeVendor: {
       offers: recipeOffers(mock).map((offer) => ({ ...offer, known: learned.includes(offer.recipeId), available: available.has(offer.recipeId) })),
@@ -355,22 +347,11 @@ function route(
 
   if (method === "GET" && path === "/capital") return { status: 200, body: capitalOf(state) };
 
-  if (method === "POST" && path === "/capital/merchant/purchases") {
-    const { itemId, quantity, expectedTotalGold } = merchantPurchaseRequest.parse(body());
-    const offer = merchantSells(mock).find((entry) => entry.itemId === itemId);
-    if (offer === undefined) throw new RuleFailure(404, "O Mercador não vende este item.");
-    const total = BigInt(offer.priceGold) * BigInt(quantity);
-    if (total.toString() !== expectedTotalGold) throw new RuleFailure(409, "O preço mudou: confira o novo total e confirme de novo.");
-    if (BigInt(state.inventory.gold) < total) throw new RuleFailure(409, "Ouro insuficiente.");
-    state.inventory = withStack(withGold(state.inventory, -total), itemId, BigInt(quantity));
-    return { status: 200, body: merchantPurchaseResult.parse({ itemId, quantity, totalGold: total.toString(), gold: state.inventory.gold }) };
-  }
-
   if (method === "POST" && path === "/capital/merchant/sales") {
     const request = merchantSaleRequest.parse(body());
     let total = 0n;
     for (const { itemId, quantity } of request.stacks) {
-      const price = merchantBuys.find((entry) => entry.itemId === itemId);
+      const price = merchantPrices(mock).find((entry) => entry.itemId === itemId);
       const have = BigInt(state.inventory.stacks.find((stack) => stack.itemId === itemId)?.quantity ?? "0");
       if (price === undefined) throw new RuleFailure(404, "O Mercador não compra este item.");
       if (have < BigInt(quantity)) throw new RuleFailure(409, "Quantidade insuficiente no inventário.");

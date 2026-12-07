@@ -96,7 +96,11 @@ test("capital: navegação e os três NPCs", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Capital", level: 1 })).toBeVisible();
 
   const tabs = main.getByRole("tablist", { name: "NPCs da Capital" });
+  await expect(main.getByText("Praça dos Ofícios")).toBeVisible();
   await expect(tabs.getByRole("tab")).toHaveCount(3);
+  await expect.poll(() => tabs.locator("img.npc-sprite").evaluateAll((sprites) =>
+    sprites.filter((sprite) => sprite instanceof HTMLImageElement && sprite.naturalHeight === 64).length,
+  )).toBe(3);
   await expect(tabs.getByRole("tab", { name: "Ferreiro" })).toHaveAttribute("aria-selected", "true");
   await expect(main.getByRole("heading", { name: "Ferreiro", level: 2 })).toBeVisible();
   await expect(main.getByRole("radiogroup", { name: "Serviço do Ferreiro" })).toBeVisible();
@@ -104,13 +108,15 @@ test("capital: navegação e os três NPCs", async ({ page }) => {
   await expectNoHorizontalOverflow(page);
   await capture(page, "70-capital-ferreiro");
 
-  await tabs.getByRole("tab", { name: "Mercador" }).click();
+  // Clicar no próprio personagem funciona, além da placa com seu nome.
+  await tabs.getByRole("tab", { name: "Mercador" }).locator(".npc-sprite").click();
   await expect(page).toHaveURL(/npc=mercador/);
-  await expect(main.getByRole("heading", { name: "Comprar" })).toBeVisible();
+  await expect(main.getByRole("tabpanel", { name: "Mercador" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Vender materiais" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, "71-capital-mercador");
 
-  await tabs.getByRole("tab", { name: "Vendedor de receitas" }).click();
+  await tabs.getByRole("tab", { name: "Vendedor de receitas" }).locator(".npc-sprite").click();
   await expect(page).toHaveURL(/npc=receitas/);
   await expect(main.getByRole("list", { name: "Receitas à venda" }).getByRole("listitem")).toHaveCount(3);
   await expectNoHorizontalOverflow(page);
@@ -121,6 +127,25 @@ test("capital: navegação e os três NPCs", async ({ page }) => {
   await page.keyboard.press("ArrowRight");
   await expect(tabs.getByRole("tab", { name: "Ferreiro" })).toHaveAttribute("aria-selected", "true");
   await expect(tabs.getByRole("tab", { name: "Ferreiro" })).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(tabs.getByRole("tab", { name: "Vendedor de receitas" })).toBeFocused();
+  await expect(main.getByRole("tabpanel", { name: "Vendedor de receitas" })).toBeVisible();
+  await page.keyboard.press("Home");
+  await expect(tabs.getByRole("tab", { name: "Ferreiro" })).toBeFocused();
+  await expect(main.getByRole("tabpanel", { name: "Ferreiro" })).toBeVisible();
+});
+
+test("capital: a praça continua interativa com movimento reduzido", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockApi(page, capitalState());
+  await openCapital(page, "?npc=receitas");
+  const tabs = page.getByRole("tablist", { name: "NPCs da Capital" });
+  await expect(tabs.getByRole("tab", { name: "Vendedor de receitas" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".atmosphere i").first()).toBeHidden();
+  await expect(tabs.locator(".npc-sprite").first()).toHaveCSS("animation-name", "none");
+  await tabs.getByRole("tab", { name: "Ferreiro" }).locator(".npc-sprite").click();
+  await expect(page.getByRole("tabpanel", { name: "Ferreiro" })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 });
 
 test("aprimoramento: chance, custo, atributos, falha sem perder nível e sucesso", async ({ page }) => {
@@ -515,57 +540,29 @@ test("reciclagem: limite de 10 regras e lote truncado", async ({ page }) => {
   await capture(page, "82-reciclagem-truncada");
 });
 
-test("mercador: compra com total confirmado e preço que mudou", async ({ page }) => {
+test("mercador: somente venda, com nova confirmação quando o preço muda", async ({ page }) => {
   const state = capitalState();
   await mockApi(page, state);
   await openCapital(page, "?npc=mercador");
   const main = page.getByRole("main");
-  const potion = main.getByRole("listitem").filter({ has: page.getByText("Poção de vida menor", { exact: true }) }).first();
-  await expect(potion.getByText("Você tem 6.")).toBeVisible();
-
-  const quantity = potion.getByLabel("Quantidade a comprar: Poção de vida menor");
-  await quantity.fill("0");
-  await expect(potion.getByText("Informe uma quantidade de 1 a 999.")).toBeVisible();
-  await expect(potion.getByRole("button", { name: "Comprar: Poção de vida menor" })).toBeDisabled();
-  await quantity.fill("3");
-  await expect(potion.getByText("Total: 24 de ouro.")).toBeVisible();
-  await expectNoHorizontalOverflow(page);
-  await capture(page, "83-mercador-comprar");
-
-  await potion.getByRole("button", { name: "Comprar: Poção de vida menor" }).click();
-  const dialog = page.getByRole("dialog", { name: "Confirmar compra" });
+  await expect(main.getByRole("heading", { name: "Comprar", exact: true })).toHaveCount(0);
+  await expect(main.getByRole("list", { name: "Itens à venda" })).toHaveCount(0);
+  await expect(main.getByText(/O Mercador não vende itens/)).toBeVisible();
+  const ore = main.getByRole("listitem").filter({ hasText: "Minério de cobre" });
+  await ore.getByRole("button", { name: "Vender: Minério de cobre" }).click();
+  const dialog = page.getByRole("dialog", { name: "Confirmar venda" });
   await expectAdaptiveDialog(page, dialog);
-  await expect(dialog.getByText("3 × Poção de vida menor")).toBeVisible();
-  await expect(dialog.getByTestId("merchant-total")).toHaveText("24 de ouro");
-  await expect(dialog.getByText("Ouro depois")).toBeVisible();
-  await capture(page, "84-mercador-confirmar-compra");
-
-  // O preço sobe depois da cotação: o servidor recusa sem cobrar e o diálogo mostra o novo total.
+  await expect(dialog.getByTestId("merchant-total")).toHaveText("1 de ouro");
   if (state.capital) state.capital.bump = 1n;
-  await dialog.getByRole("button", { name: "Confirmar compra" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("O preço mudou");
-  await expect(dialog.getByText("Nada foi cobrado. Os preços foram atualizados")).toBeVisible();
-  await expect(dialog.getByTestId("merchant-total")).toHaveText("27 de ouro");
+  await dialog.getByRole("button", { name: "Confirmar venda" }).click();
+  await expect(dialog.getByText(/Nenhum item foi vendido/)).toBeVisible();
+  await expect(dialog.getByTestId("merchant-total")).toHaveText("2 de ouro");
   expect(state.inventory.gold).toBe("500");
-
-  await dialog.getByRole("button", { name: "Confirmar compra" }).click();
+  await dialog.getByRole("button", { name: "Confirmar venda" }).click();
   await expect(dialog).toBeHidden();
-  await expect(main.getByRole("status").filter({ hasText: "Compra concluída: 3 × Poção de vida menor por 27 de ouro." })).toBeVisible();
-  expect(bodyOf(state, "/capital/merchant/purchases")).toEqual({ itemId: "minor-health-potion", quantity: 3, expectedTotalGold: "27" });
-  expect(state.inventory.gold).toBe("473");
-  await expect(page.getByRole("banner").getByText("Ouro: 473")).toBeVisible();
-  await expect(potion.getByText("Você tem 9.")).toBeVisible();
-});
-
-test("mercador: ouro insuficiente bloqueia a compra", async ({ page }) => {
-  const state = capitalState();
-  state.inventory = { ...state.inventory, gold: "10" };
-  await mockApi(page, state);
-  await openCapital(page, "?npc=mercador");
-  const potion = page.getByRole("main").getByRole("listitem").filter({ has: page.getByText("Poção de vida menor", { exact: true }) }).first();
-  await potion.getByLabel("Quantidade a comprar: Poção de vida menor").fill("2");
-  await expect(potion.getByText("Ouro insuficiente: faltam 6.")).toBeVisible();
-  await expect(potion.getByRole("button", { name: "Comprar: Poção de vida menor" })).toBeDisabled();
+  await expect(page.getByRole("banner").getByText("Ouro: 502")).toBeVisible();
+  await expect(ore.getByText("Você tem 11.")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 });
 
 test("mercador: vende materiais por quantidade e equipamentos livres, com aviso de aprimorados", async ({ page }) => {

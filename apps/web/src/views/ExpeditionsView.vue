@@ -109,6 +109,10 @@ function openPlace(id: string | null): void {
           <p>Escolha uma localidade no mapa.</p>
         </header>
       </WorldMap>
+      <div class="flex flex-wrap gap-2 border-b border-iron py-3" aria-label="Destinos do mundo">
+        <RouterLink :to="{ name: 'capital' }" class="btn btn-secondary pixel-frame"><PixelIcon name="keep" /> Visitar Capital</RouterLink>
+        <RouterLink :to="{ name: 'professions' }" class="btn btn-secondary pixel-frame"><PixelIcon name="pickaxe" /> Profissões</RouterLink>
+      </div>
       <div v-if="locationFailure" class="mt-3 flex flex-wrap items-center gap-3">
         <p role="alert" class="text-ember">{{ locationFailure }}</p>
         <button type="button" class="btn btn-secondary pixel-frame" @click="loadLocations">Tentar de novo</button>

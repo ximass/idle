@@ -34,12 +34,12 @@ export const router = createRouter({
       path: "/",
       component: () => import("./components/AppShell.vue"),
       children: [
-        { path: "", name: "home", component: () => import("./views/HomeView.vue"), meta: { title: "Início" } },
+        { path: "", name: "home", component: () => import("./views/HomeView.vue"), meta: { title: "Acampamento" } },
         {
           path: "expedicoes",
           name: "expeditions",
           component: () => import("./views/ExpeditionsView.vue"),
-          meta: { title: "Expedições" },
+          meta: { title: "Mundo" },
         },
         {
           path: "expedicoes/:id",
@@ -73,13 +73,13 @@ export const router = createRouter({
           component: () => import("./views/MarketView.vue"),
           meta: { title: "Mercado" },
         },
-        { path: "equipe", name: "team", component: () => import("./views/TeamView.vue"), meta: { title: "Equipe" } },
+        { path: "equipe", name: "team", component: () => import("./views/TeamView.vue"), meta: { title: "Heróis" } },
         {
           path: "equipe/:id",
           name: "character",
           component: () => import("./views/CharacterView.vue"),
           props: true,
-          meta: { title: "Personagem" },
+          meta: { title: "Ficha" },
         },
         {
           path: "expedicoes/:id/combate/:activityId",
@@ -121,7 +121,7 @@ export const router = createRouter({
           path: "inventario",
           name: "inventory",
           component: () => import("./views/InventoryView.vue"),
-          meta: { title: "Inventário" },
+          meta: { title: "Bolsa" },
         },
         {
           path: "guia",

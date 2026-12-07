@@ -1,6 +1,7 @@
 import type { ReplayCombatant } from "@medieval-rpg/contracts";
 import { expect, test } from "vitest";
 import { attackLeadMs, attackMotion, attackRecoveryMs, formationFor, motionAt, placeBattleLabel } from "./choreography";
+import { walkFrame } from "./walk-pose";
 import { type BattleTimeline, entranceMs, liveBufferMs, liveEntranceMs, startingTime } from "./timeline";
 
 const fighter: ReplayCombatant = {
@@ -30,14 +31,31 @@ test("o golpe aproxima o atacante do alvo e sua recuperação é contínua", () 
   expect(attackMotion(source, target, 0, true).x - source.x).toBe(7);
 });
 
-test("o ritmo visual continua entre ataques e preserva o início de encontros curtos", () => {
+test("entre ataques os pés ficam plantados; a aproximação e a busca têm uma passada que acompanha a distância", () => {
   const home = formationFor(fighter, 0);
   const resting = motionAt(home, "combat", 1700, 0);
   const pacing = motionAt(home, "combat", 1700, 500);
-  expect(Math.abs(resting.x - pacing.x) + Math.abs(resting.y - pacing.y)).toBeGreaterThan(8);
+  expect(pacing).toEqual(resting);
+  expect(resting.walkDistance).toBeNull();
+  const movement = [-570, -450, -320, -210].map((at) => motionAt(home, "combat", at, 0));
+  expect(new Set(movement.map(({ walkDistance }) => walkFrame(walkDistance ?? 0))).size).toBeGreaterThanOrEqual(3);
+  const searching = motionAt(home, "searching", 0, 1000);
+  expect(searching.walkDistance).toBeGreaterThan(30);
+  expect(motionAt(home, "searching", 0, 2500).facing).toBe(-1);
   expect(startingTime({ combatants: [fighter], durationMs: 0, events: [] }, true)).toBe(-liveEntranceMs);
   expect(motionAt(home, "combat", -entranceMs, 0, pacing)).toMatchObject({ x: pacing.x, y: pacing.y });
   expect(motionAt(home, "searching", 0, 0, pacing)).toMatchObject({ x: pacing.x, y: pacing.y });
+});
+
+test("avançar e recuar num golpe corpo a corpo alterna os pés sem mudar o impacto de um ataque à distância", () => {
+  const source = motionAt(formationFor(fighter, 0), "combat", 0, 100);
+  const target = { x: source.x + 70, y: source.y };
+  const approach = attackMotion(source, target, -120, false);
+  const contact = attackMotion(source, target, 0, false);
+  const retreat = attackMotion(source, target, 200, false);
+  expect(approach.walkDistance).toBeLessThan(contact.walkDistance ?? 0);
+  expect(retreat.walkDistance).toBeGreaterThan(contact.walkDistance ?? 0);
+  expect(attackMotion(source, target, -120, true).walkDistance).toBeNull();
 });
 
 test("a entrada ao vivo é mais curta e um encontro já concluído exibe o desfecho sem repetir o combate", () => {

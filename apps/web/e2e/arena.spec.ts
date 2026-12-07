@@ -1,20 +1,12 @@
 import { arenaConfigurationRequest, startTrainingRequest } from "@medieval-rpg/contracts";
 import { expect, type Page, test } from "@playwright/test";
-import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, isSheetLayout } from "./helpers";
+import { capture, expectNoHorizontalOverflow } from "./helpers";
 import { ids, mockApi, populatedState } from "./mock-api";
 
 const clericId = "019ac9f0-0000-7000-8000-000000000014";
 
 async function openArena(page: Page): Promise<void> {
-  if (isSheetLayout(page)) {
-    await page.getByRole("navigation", { name: "Principal" }).getByRole("button", { name: "Mais" }).click();
-    const more = page.getByRole("dialog", { name: "Mais" });
-    await expectAdaptiveDialog(page, more);
-    await more.getByRole("link", { name: "Arena" }).click();
-    await expect(more).toBeHidden();
-  } else {
-    await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Arena" }).click();
-  }
+  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Arena" }).click();
   await expect(page.getByRole("heading", { name: "Arena", level: 1 })).toBeVisible();
 }
 
@@ -30,10 +22,17 @@ test("salva o trio da arena, treina contra a referência e reproduz o combate", 
 
   const formation = page.getByRole("group", { name: "Posições do trio da arena" });
   const train = page.getByRole("button", { name: "Treinar", exact: true });
+  await expect(formation.locator(".slot-front [data-layer='warrior']")).toBeVisible();
+  await expect(formation.locator(".slot-middle [data-layer='mage']")).toBeVisible();
+  await expect(formation.locator(".slot-rear [data-layer='cleric']")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "30-arena-tabuleiro");
   await expect(page.getByText("Salve a formação antes de treinar.")).toBeVisible();
   await expect(train).toBeDisabled();
   await formation.getByLabel("Linha frontal").selectOption(clericId);
   await expect(formation.getByLabel("Retaguarda")).toHaveValue(ids.warrior);
+  await expect(formation.locator(".slot-front [data-layer='cleric']")).toBeVisible();
+  await expect(formation.locator(".slot-rear [data-layer='warrior']")).toBeVisible();
   await expect(formation.getByRole("link", { name: "Build PvP de Clérigo" }))
     .toHaveAttribute("href", `/equipe/${clericId}?aba=habilidades`);
 
@@ -49,6 +48,7 @@ test("salva o trio da arena, treina contra a referência e reproduz o combate", 
   await expect(opponent.getByLabel("Nível dos adversários")).toHaveValue("4");
   await opponent.getByLabel("Linha frontal").selectOption("archer");
   await expect(opponent.getByLabel("Retaguarda")).toHaveValue("paladin");
+  await expect(opponent.locator(".slot-front [data-layer='archer']")).toBeVisible();
   await opponent.getByLabel("Nível dos adversários").fill("0");
   await expect(page.getByText("Informe um nível válido.")).toBeVisible();
   await expect(train).toBeDisabled();
@@ -102,10 +102,6 @@ test("treino removido do histórico mostra aviso", async ({ page }) => {
   await mockApi(page, populatedState());
   await page.goto("/arena/treinos/019ad200-0000-7000-8000-000000000099");
   await expect(page.getByRole("heading", { name: "Treino indisponível" })).toBeVisible();
-  if (isSheetLayout(page)) {
-    await expect(page.getByRole("button", { name: "Mais" })).toHaveClass(/current/);
-  } else {
-    await expect(page.getByRole("link", { name: "Arena", exact: true })).toHaveAttribute("aria-current", "page");
-  }
+  await expect(page.getByRole("link", { name: "Arena", exact: true })).toHaveAttribute("aria-current", "page");
   await expectNoHorizontalOverflow(page);
 });

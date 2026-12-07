@@ -1,5 +1,5 @@
 import {
-  idempotencyKey, merchantPurchaseRequest, merchantSaleRequest, recipePurchaseRequest,
+  idempotencyKey, merchantSaleRequest, recipePurchaseRequest,
 } from "@medieval-rpg/contracts";
 import { Body, Controller, Get, Header, Headers, HttpCode, Inject, Post, UseGuards } from "@nestjs/common";
 import type { SessionPrincipal } from "../auth/auth.service.js";
@@ -17,12 +17,6 @@ export class NpcsController {
   @Header("Cache-Control", "no-store")
   catalog(@CurrentSession() { account }: SessionPrincipal) {
     return this.npcs.catalog(account.id);
-  }
-
-  @Post("merchant/purchases")
-  @HttpCode(200)
-  buy(@CurrentSession() { account }: SessionPrincipal, @Body() body: unknown, @Headers("idempotency-key") key: unknown) {
-    return this.npcs.buy(account.id, { ...readInput(merchantPurchaseRequest, body), operationKey: readInput(idempotencyKey, key) });
   }
 
   @Post("merchant/sales")

@@ -15,7 +15,7 @@ test("coleta e fabricação de ponta a ponta", async ({ page, request }) => {
   await page.getByLabel("Nome de usuário").fill(`u${randomUUID().replaceAll("-", "").slice(0, 12)}`);
   await page.getByLabel("Senha", { exact: true }).fill("uma frase longa para testar profissões");
   await page.getByRole("button", { name: "Criar conta" }).last().click();
-  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
 
   await page.goto("/equipe");
   await page.getByRole("button", { name: /Recrutar personagem/ }).first().click();

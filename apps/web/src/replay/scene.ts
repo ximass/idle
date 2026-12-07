@@ -5,15 +5,16 @@ import paladinMotion from "../assets/combat/paladin-motion.png";
 import wolfMotion from "../assets/combat/wolf-motion.png";
 import { armorMotionSheets, characterLayers, characterTextures, spriteFrame } from "../content/character-sprite";
 import { skillPresentation } from "../content/skills";
+import { battleHeight as height, battleWidth as width } from "./ambience";
+import { BattlefieldAmbience } from "./battlefield-ambience";
 import { type ActorMotion, type BattleBounds, placeBattleLabel, attackLeadMs, attackMotion, attackRecoveryMs, type Formation, formationFor, motionAt, type Point, type Stance } from "./choreography";
 import type { createMage, poseMage } from "./mage-rig";
 import { iceFragments, iceLance, sacredEmission, sacredShield } from "./skill-effects";
 import { paladinEquipmentPose, paladinFrame, spriteMotionFrame, wolfFrame } from "./sprite-motion";
 import { type BattlefieldId, battlefieldOf, battlefieldTextures, monsterTextureAliases, monsterTextures } from "./sprites";
 import { aftermathMs, type BattleTimeline, entranceMs, frameAt, liveAftermathMs, liveEntranceMs, type ReplaySpeed, sacredBarriersAt, startingTime } from "./timeline";
+import { paintWalkPose, strideLength, walkFrame } from "./walk-pose";
 
-const width = 512;
-const height = 288;
 const effectSize = 32;
 const effectFrames = 5;
 const effectFrameMs = 42;
@@ -74,15 +75,19 @@ class BattleScene extends Phaser.Scene {
   private readonly impacts: Phaser.GameObjects.Image[] = [];
   private ink!: Phaser.GameObjects.Graphics;
   private background!: Phaser.GameObjects.Image;
+  private ambience!: BattlefieldAmbience;
   private battlefield: BattlefieldId;
   private atMs = 0;
   private motionMs = 0;
+  private atmosphereMs = 0;
   private playing = false;
+  private walkBody: HTMLCanvasElement | undefined;
   private ready = false;
   private speed: ReplaySpeed = 1;
   private ended = false;
 
-  constructor(private feed: BattleFeed, private readonly callbacks: ReplayCallbacks, private readonly rig: MageRig | null) {
+  constructor(private feed: BattleFeed, private readonly callbacks: ReplayCallbacks, private readonly rig: MageRig | null,
+    private environmentMotion: boolean) {
     super("battle");
     this.battlefield = battlefieldOfFeed(feed);
     this.atMs = feed.stance === "combat" ? startingTime(feed.timeline, feed.live) : 0;
@@ -101,7 +106,9 @@ class BattleScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.background = this.add.image(0, 0, this.battlefield).setOrigin(0);
+    this.background = this.add.image(0, 0, this.battlefield).setOrigin(0).setDepth(-30);
+    this.ambience = new BattlefieldAmbience(this, this.environmentMotion);
+    this.ambience.setField(this.battlefield);
     this.showBattlefield(battlefieldOfFeed(this.feed));
     this.ink = this.add.graphics().setDepth(height + 1);
     this.ready = true;
@@ -125,8 +132,30 @@ class BattleScene extends Phaser.Scene {
     const texture = this.textures.createCanvas(id, size.width, size.height);
     if (texture === null) return "warrior";
     texture.context.imageSmoothingEnabled = false;
+    const walking = pose === undefined && frame > 0;
+    let bodyContext: CanvasRenderingContext2D | null = null;
+    if (walking) {
+      this.walkBody ??= document.createElement("canvas");
+      this.walkBody.width = size.width;
+      this.walkBody.height = size.height;
+      bodyContext = this.walkBody.getContext("2d");
+    }
+    let bodyStarted = false;
+    let painted = false;
+    const paintBody = () => {
+      if (!painted && this.walkBody && bodyContext) {
+        paintWalkPose(texture.context, this.walkBody, frame - 1, fighter.classId === "cleric" || fighter.classId === "mage");
+        painted = true;
+      }
+    };
     for (const layer of layers) {
-      if (pose && layer.texture === "paladin") {
+      const clothing = layer.texture === fighter.classId || layer.texture.startsWith("armor/") || layer.texture.startsWith("training-boots");
+      if (bodyContext && clothing) {
+        bodyStarted = true;
+        const source = this.textures.getFrame(layer.texture, layer.frame);
+        if (source?.source.image) bodyContext.drawImage(source.source.image, source.cutX, source.cutY, source.cutWidth, source.cutHeight,
+          layer.x, layer.y, source.cutWidth, source.cutHeight);
+      } else if (pose && layer.texture === "paladin") {
         texture.drawFrame("paladin-motion", frame, 0, 0, false);
       } else if (layer.rotation) {
         const { pivot: [x, y], degrees } = layer.rotation;
@@ -136,9 +165,11 @@ class BattleScene extends Phaser.Scene {
         texture.drawFrame(layer.texture, undefined, layer.x - x, layer.y - y, false);
         texture.context.restore();
       } else {
+        if (bodyStarted) paintBody();
         texture.drawFrame(layer.texture, layer.frame, layer.x, layer.y, false);
       }
     }
+    paintBody();
     texture.update();
     return id;
   }
@@ -183,7 +214,10 @@ class BattleScene extends Phaser.Scene {
     if (next === this.battlefield) return;
     this.battlefield = next;
     const apply = () => {
-      if (next === this.battlefield) this.background.setTexture(next);
+      if (next !== this.battlefield) return;
+      this.background.setTexture(next);
+      this.ambience.setField(next);
+      this.drawAmbience();
     };
     if (this.textures.exists(next)) {
       apply();
@@ -206,21 +240,15 @@ class BattleScene extends Phaser.Scene {
       this.atMs = Math.max(this.atMs, startingTime(next.timeline, true));
     }
     if (this.ready) {
-      if (changed) this.populate();
+      const combatants = next.timeline.combatants;
+      if (changed || combatants.length !== this.actors.size || combatants.some(({ id }) => !this.actors.has(id))) this.populate();
       else {
-        for (const fighter of next.timeline.combatants) {
+        for (const fighter of combatants) {
           const actor = this.actors.get(fighter.id);
           if (!actor) continue;
           actor.fighter = fighter;
-          if (actor.animation) {
-            actor.animationFrame = -1;
-            continue;
-          }
-          const texture = this.textureFor(fighter);
-          if (texture !== actor.sprite.texture.key) {
-            actor.sprite.setTexture(texture);
-            if (actor.mage) this.rig?.equipMage(actor.mage, fighter.equipmentAppearance);
-          }
+          actor.animationFrame = -1;
+          if (actor.mage) this.rig?.equipMage(actor.mage, fighter.equipmentAppearance);
         }
       }
       this.draw();
@@ -237,11 +265,11 @@ class BattleScene extends Phaser.Scene {
   private drawActor(actor: Actor, fall: number, hitAge: number): void {
     const { sprite, shadow, motion, home } = actor;
     const recoil = hitAge < 260 ? Math.sin((1 - hitAge / 260) * Math.PI / 2) : 0;
-    const step = actor.animation ? 0 : Math.abs(motion.stride);
-    const bob = (1 - fall) * step * 3.5;
+    const step = actor.animation || actor.mage ? 0 : Math.abs(motion.stride);
+    const bob = (1 - fall) * step * 1.4;
     sprite.setPosition(Math.round(motion.x - motion.facing * recoil * 11), Math.round(motion.y - bob)).setDepth(motion.y);
     const facing = actor.monster ? -motion.facing : motion.facing;
-    sprite.setScale(facing * (1 + step * 0.035), 1 - step * 0.045);
+    sprite.setScale(facing, 1);
     sprite.setAngle((actor.animation ? 0 : motion.angle) - home.direction * (fall * 68 + recoil * 12)).setAlpha(1 - fall * 0.58).clearTint();
     if (recoil > 0.6) sprite.setTint(0xffb1a3);
     shadow.setPosition(sprite.x, motion.y - 2).setAlpha(0.42 - bob * 0.05);
@@ -383,6 +411,7 @@ class BattleScene extends Phaser.Scene {
   }
 
   private draw(): void {
+    this.drawAmbience();
     const { timeline, stance, live } = this.feed;
     const { combatants } = frameAt(timeline, this.atMs);
     const casts = new Map<string, ReplayCast>();
@@ -438,21 +467,21 @@ class BattleScene extends Phaser.Scene {
       const castAge = cast ? this.atMs - cast.atMs : Infinity;
       const hit = liveHits.get(id) ?? Infinity;
       actor.motion = target && !down ? attackMotion(base, target, age, actor.home.ranged, actor.animation ? 43 : 25) : base;
-      const moving = stance === "searching" || (stance === "combat" && this.atMs < 0);
+      const distance = down ? null : actor.motion.walkDistance;
+      const walkMs = distance === null ? null : distance / strideLength * 660;
       if (actor.animation) {
-        const walkMs = moving && !down
-          ? Math.max(0, stance === "combat" ? this.atMs + (live ? liveEntranceMs : entranceMs) : ambient)
-          : null;
         const raisingShield = actor.animation === "paladin" && !down && !target && cast?.stage === "complete"
           && (cast.skillId === "holy-shield" || cast.skillId === "holy-bastion") && castAge < 360;
         const frame = raisingShield ? (castAge < 240 ? 10 : 9) : spriteMotionFrame(walkMs, target && !down ? age : null);
         this.drawSpriteFrame(actor, frame);
+      } else if (!actor.monster) {
+        this.drawSpriteFrame(actor, !actor.mage && distance !== null ? 1 + walkFrame(distance) : 0);
       }
       actor.pose = target && !down ? { name: "release", elapsedMs: age + attackLeadMs }
         : cast?.stage === "start" && !down ? { name: "prepare", elapsedMs: castAge }
         : cast?.stage === "complete" && castAge < 280 && !down ? { name: "release", elapsedMs: castAge }
         : hit < 160 ? { name: "hit", elapsedMs: hit }
-        : { name: moving ? "walk" : "idle", elapsedMs: Math.max(0, ambient) };
+        : walkMs === null ? { name: "idle", elapsedMs: Math.max(0, ambient) } : { name: "walk", elapsedMs: walkMs };
       const fall = down ? Phaser.Math.Clamp((this.atMs - (knockedOut.get(id) ?? -300)) / 240, 0, 1) : 0;
       this.drawActor(actor, fall, hit);
     }
@@ -478,7 +507,14 @@ class BattleScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
-    if (!this.playing) return;
+    if (!this.playing) {
+      if (this.feed.live && this.feed.stance === "waiting" && this.environmentMotion) {
+        this.atmosphereMs += delta;
+        this.drawAmbience();
+      }
+      return;
+    }
+    if (this.feed.live) this.atmosphereMs += delta;
     const elapsed = delta * this.speed;
     this.motionMs += elapsed;
     const { timeline, stance, live } = this.feed;
@@ -492,6 +528,17 @@ class BattleScene extends Phaser.Scene {
       if (!live) this.playing = false;
       this.callbacks.onEnd();
     }
+  }
+
+  private drawAmbience(): void {
+    this.ambience.draw(this.feed.live ? this.atmosphereMs : this.atMs);
+  }
+
+  setEnvironmentMotion(enabled: boolean): void {
+    this.environmentMotion = enabled;
+    if (!this.ready) return;
+    this.ambience.setEnabled(enabled);
+    this.drawAmbience();
   }
 
   play(): void {
@@ -516,8 +563,8 @@ export async function loadMageRig(): Promise<MageRig | null> {
   return null;
 }
 
-export function mountReplay(parent: HTMLElement, feed: BattleFeed, callbacks: ReplayCallbacks, rig: MageRig | null) {
-  const scene = new BattleScene(feed, callbacks, rig);
+export function mountReplay(parent: HTMLElement, feed: BattleFeed, callbacks: ReplayCallbacks, rig: MageRig | null, environmentMotion: boolean) {
+  const scene = new BattleScene(feed, callbacks, rig, environmentMotion);
   const game = new Phaser.Game({
     type: Phaser.CANVAS, parent, width, height, pixelArt: true, roundPixels: true,
     backgroundColor: "#253b2c", banner: false, audio: { noAudio: true }, scene,
@@ -528,6 +575,7 @@ export function mountReplay(parent: HTMLElement, feed: BattleFeed, callbacks: Re
     play: () => scene.play(), pause: () => scene.pause(),
     setSpeed: (speed: ReplaySpeed) => scene.setSpeed(speed), seek: (atMs: number) => scene.seek(atMs),
     setFeed: (next: BattleFeed) => scene.setFeed(next),
+    setEnvironmentMotion: (enabled: boolean) => scene.setEnvironmentMotion(enabled),
     sleep: () => game.loop.sleep(), wake: () => game.loop.wake(), destroy: () => game.destroy(true),
   };
 }

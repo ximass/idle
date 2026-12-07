@@ -10,6 +10,7 @@ import { useActivitiesStore } from "../stores/activities";
 import ActivityResultList from "./ActivityResultList.vue";
 import AdaptiveDialog from "./AdaptiveDialog.vue";
 import ItemChips from "./ItemChips.vue";
+import ProfessionWorkScene from "./ProfessionWorkScene.vue";
 
 /** Coleta ou fabricação do personagem: andamento confirmado, encerramento e resultado (D-305, D-306). */
 const props = defineProps<{ character: Character }>();
@@ -26,11 +27,6 @@ const gatheringInfo = computed(() => info.value?.kind === "gathering" ? info.val
 // Reserva remanescente persistida pelo servidor, não derivada da fila: cai a cada unidade concluída.
 const reserved = computed(() => crafting.value?.reserved ?? null);
 const hasReservation = computed(() => reserved.value !== null && (reserved.value.stacks.length > 0 || reserved.value.gold !== "0"));
-const progressRatio = computed(() => {
-  const queue = crafting.value;
-  return queue === null || queue.units === 0 ? 0 : Math.min(1, queue.completedUnits / queue.units);
-});
-
 const stopOpen = ref(false);
 const stopping = ref(false);
 const stopFailure = ref<string | null>(null);
@@ -59,7 +55,7 @@ function tick(): void {
     void sync();
   }
 }
-watch(() => gathering.value && open.value && (closing.value || stopOpen.value), (running) => {
+watch(open, (running) => {
   clearInterval(ticker);
   ticker = undefined;
   if (!running) return;
@@ -107,6 +103,8 @@ function endedAt(): string {
         <p class="font-bold text-moss">{{ current.stopMs === null ? "Em andamento" : "Encerrando atividade" }}</p>
       </div>
 
+      <ProfessionWorkScene :activity="current" :character="character" :gathering="gathering" :now-ms="nowMs" />
+
       <p v-if="!info" role="status" class="border border-iron p-2.5 text-sm">
         O servidor não conseguiu descrever o andamento desta {{ noun }}. Sincronize mais tarde; parar a atividade
         continua disponível.
@@ -140,16 +138,6 @@ function endedAt(): string {
       </dl>
 
       <template v-if="crafting">
-        <div
-          class="bar"
-          role="meter"
-          aria-label="Unidades concluídas da fila"
-          :aria-valuenow="crafting.completedUnits"
-          aria-valuemin="0"
-          :aria-valuemax="crafting.units"
-        >
-          <div class="fill" :style="{ width: `${progressRatio * 100}%` }" />
-        </div>
         <ol class="grid gap-1 text-sm" aria-label="Fila de fabricação">
           <li v-for="(entry, index) in crafting.queue" :key="`${entry.recipeId}-${index}`">
             <span class="text-ash">{{ index + 1 }}.</span> {{ recipeName(entry.recipeId) }}
@@ -248,17 +236,3 @@ function endedAt(): string {
     </template>
   </section>
 </template>
-
-<style scoped>
-.bar {
-  height: 8px;
-  border: 1px solid var(--color-iron);
-  background: var(--color-ink);
-}
-
-.fill {
-  height: 100%;
-  background-color: var(--color-moss);
-  background-image: repeating-linear-gradient(90deg, transparent 0 3px, rgb(0 0 0 / 0.28) 3px 4px);
-}
-</style>

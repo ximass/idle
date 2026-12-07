@@ -80,12 +80,12 @@ export interface QuestText {
  * rótulos: a API os publica em `GET /quests`. Um teste exige uma entrada por missão e nenhuma sobrando.
  */
 export const questTexts: Readonly<Record<string, QuestText>> = freezeFixture({
-  "recruit-first-hero": { title: "Primeiro herói", description: "Crie um personagem na tela Início." },
+  "recruit-first-hero": { title: "Primeiro herói", description: "Crie um personagem na tela Acampamento." },
   "first-expedition": { title: "A primeira expedição", description: "Vença um encontro em Campos Verdes." },
   "spend-attribute-points": { title: "Pontos bem gastos", description: "Distribua pontos livres de atributo em um personagem." },
   "learn-first-skill": { title: "Primeira habilidade", description: "Aprenda uma habilidade com um ponto de habilidade." },
   "first-craft": { title: "Mãos à obra", description: "Fabrique uma unidade em uma profissão de produção." },
-  "merchant-visit": { title: "Negócio na Capital", description: "Compre ou venda algo ao Mercador." },
+  "merchant-visit": { title: "Negócio na Capital", description: "Venda um material ou equipamento ao Mercador." },
   "first-market-listing": { title: "Primeiro anúncio", description: "Anuncie um item no mercado entre jogadores." },
   "clear-fang-den": { title: "Covil das Presas", description: "Conclua uma run completa do Covil das Presas com o trio." },
   "arena-training": { title: "Treino de arena", description: "Faça uma partida de treinamento na arena." },

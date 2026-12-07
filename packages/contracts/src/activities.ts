@@ -138,6 +138,21 @@ export const activity = z.object({
 
 export const activityList = z.array(activity);
 
+/** Balanço calculado sobre liquidações confirmadas. Nulo significa que a informação não pôde ser verificada. */
+export const dungeonDebrief = z.object({
+  totalStages: z.int().positive(),
+  furthestStage: z.int().positive().nullable(),
+  progressComplete: z.boolean(),
+  lastRun: z.object({ stage: z.int().positive(), outcome: z.enum(["victory", "defeat", "draw"]) }).nullable(),
+  firstFall: z.object({
+    scope: z.enum(["last-run", "last-encounter"]),
+    stage: z.int().positive().nullable(),
+    characters: z.array(z.object({ id: z.string(), classId: classId.nullable(), position: combatPosition.optional() })).max(3),
+  }).nullable(),
+  potions: z.object({ reserved: decimalString, used: decimalString }).nullable(),
+});
+export type DungeonDebrief = z.infer<typeof dungeonDebrief>;
+
 export const offlineReport = z.object({
   since: z.iso.datetime(),
   generatedAt: z.iso.datetime(),

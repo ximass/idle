@@ -74,6 +74,12 @@ export class ActivitiesController {
     return this.activities.replay(account.id, readInput(activityId, id));
   }
 
+  @Get(":id/dungeon-debrief")
+  @Header("Cache-Control", "no-store")
+  dungeonDebrief(@CurrentSession() { account }: SessionPrincipal, @Param("id") id: unknown) {
+    return this.activities.dungeonDebrief(account.id, readInput(activityId, id));
+  }
+
   @Post(":id/stop")
   @HttpCode(200)
   stop(@CurrentSession() { account }: SessionPrincipal, @Param("id") id: unknown) {

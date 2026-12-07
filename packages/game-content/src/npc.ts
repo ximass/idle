@@ -111,3 +111,10 @@ export const regionTwoNpcCatalog = freezeFixture<NpcCatalog>({
     stackPurchases: [...npcCatalog.merchant.stackPurchases, ...regionTwoStackPurchases],
   },
 });
+
+/** Catálogo atual: o Mercador só compra. Preserva preços de compra e receitas das versões anteriores. */
+export const currentNpcCatalog = freezeFixture<NpcCatalog>({
+  ...regionTwoNpcCatalog,
+  version: "npc-0.1.0-experimental.3",
+  merchant: { ...regionTwoNpcCatalog.merchant, sells: [] },
+});
