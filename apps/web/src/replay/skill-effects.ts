@@ -7,11 +7,10 @@ const rim = [[-7, -10], [0, -15], [10, -10], [9, 2], [5, 10], [0, 15], [-6, 7]]
 type Ink = Phaser.GameObjects.Graphics;
 
 /** O cristal cresce na ponta do cajado e percorre o eixo até o ponto de contato. */
-export function iceLance(ink: Ink, from: Point, to: Point, progress: number): void {
-  const flight = Math.max(0, (progress - 0.28) / 0.72);
+export function iceLance(ink: Ink, from: Point, to: Point, flight: number, charge: number): void {
   const x = from.x + (to.x - from.x) * flight;
   const y = from.y + (to.y - from.y) * flight;
-  const size = Math.min(1, 0.2 + progress * 3);
+  const size = Math.min(1, 0.2 + charge * 3);
   ink.save().translateCanvas(x, y).rotateCanvas(Math.atan2(to.y - from.y, to.x - from.x)).scaleCanvas(size, size);
   ink.fillStyle(0x365481).fillTriangle(-29, -2, -18, -6, 2, 0).fillTriangle(-29, -2, 2, 0, -19, 6);
   ink.fillStyle(0x80daff).fillTriangle(-26, -2, -18, -4, 0, 0);
@@ -55,4 +54,39 @@ export function sacredEmission(ink: Ink, source: Point, facing: number, age: num
     .lineBetween(x, y - span, x, y + span);
   if (collective) ink.lineStyle(2, 0xe4b668, 1 - progress)
     .strokeEllipse(source.x, source.y - 3, 12 + progress * 76, 4 + progress * 22);
+}
+
+/** O arco alcança o alvo no instante confirmado e se desfaz pela cauda. */
+export function meleeTrail(ink: Ink, from: Point, to: Point, age: number, monster: boolean): void {
+  const direction = Math.sign(to.x - from.x);
+  const startX = from.x + direction * 14;
+  const endX = to.x - direction * 8;
+  const progress = Math.min(1, 1 + age / 90);
+  const fade = Math.max(0, age / 135);
+  const point = (t: number) => ({
+    x: Math.round(startX + (endX - startX) * t),
+    y: Math.round(from.y - 25 + (to.y - from.y) * t - Math.sin(t * Math.PI) * (monster ? 7 : 13)),
+  });
+  let previous = point(fade);
+  for (let i = 1; i <= 8; i++) {
+    const next = point(fade + (progress - fade) * i / 8);
+    const alpha = (1 - fade) * i / 8;
+    ink.lineStyle(4, monster ? 0xf69a50 : 0x83cdff, alpha * 0.55).lineBetween(previous.x, previous.y, next.x, next.y);
+    ink.lineStyle(2, 0xfff2cf, alpha).lineBetween(previous.x, previous.y, next.x, next.y);
+    previous = next;
+  }
+}
+
+/** Terra levantada pelo apoio das patas ou raízes, sem deslocar câmera ou alvo. */
+export function groundImpact(ink: Ink, feet: Point, direction: number, age: number, oak: boolean): void {
+  const t = age / 260;
+  const x = feet.x + direction * (oak ? 44 : 16);
+  const y = feet.y - 3;
+  const spread = oak ? 43 : 23;
+  ink.lineStyle(1, 0xe5b974, (1 - t) * 0.75).strokeEllipse(x, y, spread * (0.4 + 1.6*t), 3 + t*9);
+  for (const i of [-3,-2,-1,1,2,3]) {
+    const dx = Math.round(spread * (i / 3) * (0.3 + 0.8*t));
+    const dy = Math.round(4*t*(1-t) * (5 + (Math.abs(i) % 3)*4) * (oak ? 1.6 : 1));
+    ink.fillStyle(i % 2 ? 0xffda92 : 0xa77543, 1-t).fillRect(x+dx, y-dy, 3, 2);
+  }
 }

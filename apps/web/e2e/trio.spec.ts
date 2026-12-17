@@ -9,6 +9,11 @@ test("Covil v2 carrega Paladino, Mago e Ladino equipados no combate ao vivo", as
     id, bytes: readFileSync(new URL(`../src/assets/characters/hero-game/${id}.png`, import.meta.url)).toString("base64"),
   }));
   await page.addInitScript((arts) => {
+    const paint = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth) {
+      if (text.startsWith("Absorvido")) document.documentElement.dataset.absorption = text;
+      paint.call(this, text, x, y, maxWidth);
+    };
     const draw = CanvasRenderingContext2D.prototype.drawImage;
     const seen = new Set<string>();
     const inspected = new WeakSet<HTMLImageElement>();
@@ -56,7 +61,15 @@ test("Covil v2 carrega Paladino, Mago e Ladino equipados no combate ao vivo", as
     party: [paladin, mage, rogue].map(({ id }, index) => ({ position: combatPosition.options[index], characterId: id, result: emptyResult })) });
   state.activities = [run];
   state.liveScene = { phase: "combat", stage: { index: 0, total: 4 }, encounter: encounterScene.parse({
-    encounterIndex: 1, monsterId: "den-wolf", startedAtMs: 0, durationMs: 8000, events: [],
+    encounterIndex: 1, monsterId: "den-wolf", startedAtMs: 0, durationMs: 2400,
+    events: [
+      ...combatPosition.options.map((position) => ({
+        kind: "attack", sourceId: `wolf-${position}`, targetId: paladin.id, atMs: 900,
+        hit: true, critical: false, blocked: false, damage: 0, absorbedDamage: 7,
+      })),
+      { kind: "attack", sourceId: rogue.id, targetId: "wolf-front", atMs: 900,
+        hit: true, critical: false, blocked: false, damage: 21 },
+    ],
     combatants: [
       ...[paladin, mage, rogue].map(({ id, classId }, index) => ({ id, classId, side: "player", monsterId: null,
         position: combatPosition.options[index], level: 6, hp: 100, maxHp: 100, mp: 40, maxMp: 40,
@@ -70,7 +83,7 @@ test("Covil v2 carrega Paladino, Mago e Ladino equipados no combate ao vivo", as
     ],
   }) };
   await mockApi(page, state);
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
   await page.goto(`/dungeons/${run.id}#campo-de-batalha`);
   const field = page.getByRole("figure", { name: "Campo de batalha" });
   await field.getByRole("checkbox", { name: "Modo simplificado" }).uncheck();
@@ -78,6 +91,9 @@ test("Covil v2 carrega Paladino, Mago e Ladino equipados no combate ao vivo", as
   await expect(canvas).toBeVisible();
   await expect(field.locator("[data-render-state]")).toHaveAttribute("data-render-state", "running");
   await expect(page.locator("html")).toHaveAttribute("data-drawn-heroes", "mage,paladin,rogue");
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 2000)));
+  await page.clock.runFor(1400);
+  await expect(page.locator("html")).toHaveAttribute("data-absorption", "Absorvido ×3");
   await expectNoHorizontalOverflow(page);
   await canvas.screenshot({ path: info.outputPath("covil-v2-trio-equipado.png"), scale: "css" });
 });

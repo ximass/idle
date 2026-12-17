@@ -130,6 +130,7 @@ const stance = computed(() => {
   return !phase || phase === "finished" ? "waiting" : phase;
 });
 const title = computed(() => {
+  if (encounter.value?.dungeonCleared && (simplified.value || playbackMs.value >= encounter.value.durationMs)) return "Dungeon concluída";
   if (encounter.value && props.party) return "Combate em trio";
   if (encounter.value) return monsterNames[encounter.value.monsterId] ?? encounter.value.monsterId;
   if (scene.value?.phase === "recovering") return "Recuperando forças";

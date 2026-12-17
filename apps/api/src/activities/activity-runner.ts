@@ -1,5 +1,5 @@
 import type {
-  LiveActivityScene, LocationEncounter, ProfessionActivityInfo, ReplayCast, ReplayCombatant, ReplayEvent,
+  LiveActivityScene, LocationEncounter, ProfessionActivityInfo, ReplayAffliction, ReplayBarrier, ReplayCast, ReplayCombatant, ReplayEvent,
 } from "@medieval-rpg/contracts";
 import {
   equipmentRarities, type PveActivityCharacter, type PveParty, type ProfessionContent, professionIds, type VersionRef,
@@ -117,9 +117,12 @@ export type ActivityCheckpoint = z.infer<typeof json>;
 
 /** Eventos públicos de um encontro reproduzido com trace. */
 export interface EncounterReplay {
+  readonly dungeonCleared?: true;
   readonly combatants: readonly ReplayCombatant[];
   readonly events: readonly ReplayEvent[];
   readonly casts?: readonly ReplayCast[];
+  readonly barriers?: readonly ReplayBarrier[];
+  readonly afflictions?: readonly ReplayAffliction[];
 }
 
 interface ActivityRunnerBase<Output extends ActivityBatchOutput> {

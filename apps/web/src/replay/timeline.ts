@@ -1,6 +1,6 @@
-import type { EncounterScene, ReplayBarrier, ReplayEvent } from "@medieval-rpg/contracts";
+import type { EncounterScene, ReplayAffliction, ReplayBarrier, ReplayEvent } from "@medieval-rpg/contracts";
 
-export type BattleTimeline = Pick<EncounterScene, "combatants" | "durationMs" | "events" | "casts" | "barriers" | "completed">;
+export type BattleTimeline = Pick<EncounterScene, "combatants" | "durationMs" | "events" | "casts" | "barriers" | "afflictions" | "completed" | "dungeonCleared">;
 
 export const entranceMs = 680;
 export const aftermathMs = 1_150;
@@ -19,6 +19,18 @@ export function startingTime(timeline: BattleTimeline, live: boolean): number {
 export function skillName(cast: Pick<NonNullable<BattleTimeline["casts"]>[number], "name" | "skillId">): string {
   if (cast.skillId === "bristleback-gore" && !cast.name) return "Investida de Presas";
   return cast.name ?? cast.skillId.replaceAll("-", " ").replace(/^./, (letter) => letter.toUpperCase());
+}
+
+/** Reconstrução pelo cursor, inclusive após pausa ou salto para trás. */
+export function afflictionsAt(events: readonly ReplayAffliction[], atMs: number) {
+  const active = new Map<string, ReplayAffliction>();
+  for (const event of events) {
+    if (event.atMs > atMs) break;
+    const key = `${event.effect}:${event.targetId}`;
+    if (event.active) active.set(key, event);
+    else active.delete(key);
+  }
+  return active.values();
 }
 
 /** Uma placa por alvo, mesmo com proteções de mais de um conjurador. */
@@ -46,6 +58,7 @@ export interface ReplayFrame {
   /** Quantidade de eventos com `atMs` menor ou igual ao instante. */
   readonly applied: number;
   readonly combatants: ReadonlyMap<string, CombatantFrame>;
+  readonly knockedOut: ReadonlyMap<string, number>;
 }
 
 /**
@@ -56,13 +69,15 @@ export function frameAt(replay: BattleTimeline, atMs: number): ReplayFrame {
   const combatants = new Map<string, CombatantFrame>(
     replay.combatants.map(({ id, hp, maxHp }) => [id, { hp, maxHp, knockedOut: hp === 0 }]),
   );
+  const knockedOut = new Map<string, number>();
   let applied = 0;
   for (const event of replay.events) {
     if (event.atMs > atMs) break;
     applied += 1;
+    if (event.kind === "knockout") knockedOut.set(event.combatantId, event.atMs);
     apply(combatants, event);
   }
-  return { applied, combatants };
+  return { applied, combatants, knockedOut };
 }
 
 function apply(combatants: Map<string, CombatantFrame>, event: ReplayEvent): void {

@@ -124,3 +124,16 @@ test("sem localidade, o monstro indica o cenário; a localidade sempre prevalece
   expect(battlefieldOf("fang-den", ["forest-bear"])).toBe("fang-den");
   expect(battlefieldOf(undefined, ["ancient-tusk"])).toBe("fang-den");
 });
+
+test("as folhas de combate comportam 23 quadros com margem de 20 px para a articulação", () => {
+  const motion = new URL("creatures-v2/motion/", combat);
+  const frames = JSON.parse(readFileSync(new URL("frames.json", motion), "utf8"));
+  const bases = { ...monsterSizes, "wild-wolf": [80, 45] as const };
+  expect(Object.keys(frames).sort()).toEqual(Object.keys(bases).sort());
+  for (const [id,[width,height]] of Object.entries(bases)) {
+    const file = `creatures-v2/motion/${id}.png`;
+    expect(frames[id]).toEqual({ frameWidth: width + 40, frameHeight: height + 20 });
+    expect(size(file), id).toEqual([(width + 40) * 23, height + 20]);
+    expect(colorType(file), id).toBe(6);
+  }
+});

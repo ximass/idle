@@ -214,6 +214,14 @@ export const replayBarrier = z.object({
   change: z.enum(["applied", "expired", "dispelled", "replaced", "depleted"]),
 });
 
+/** Só transições visuais confirmadas. A última remoção encerra o efeito no alvo. */
+export const replayAffliction = z.object({
+  atMs: count,
+  targetId: z.string(),
+  effect: z.enum(["poison", "burn", "freeze"]),
+  active: z.boolean(),
+});
+
 export const replayCast = z.object({
   atMs: count,
   sourceId: z.string(),
@@ -221,6 +229,7 @@ export const replayCast = z.object({
   skillId: z.string().min(1),
   name: z.string().min(1).optional(),
   stage: z.enum(["start", "complete", "fizzle", "interrupted"]),
+  ultimate: z.literal(true).optional(),
 });
 
 /** Eventos confirmados de um encontro, reproduzidos pelo servidor; o cliente não recalcula o resultado. */
@@ -233,6 +242,8 @@ export const encounterScene = z.object({
   events: z.array(replayEvent),
   casts: z.array(replayCast).optional(),
   barriers: z.array(replayBarrier).optional(),
+  afflictions: z.array(replayAffliction).optional(),
+  dungeonCleared: z.literal(true).optional(),
   completed: z.literal(true).optional(),
 });
 
@@ -264,6 +275,7 @@ export type Activity = z.infer<typeof activity>;
 export type OfflineReport = z.infer<typeof offlineReport>;
 export type ReplayCombatant = z.infer<typeof replayCombatant>;
 export type ReplayEvent = z.infer<typeof replayEvent>;
+export type ReplayAffliction = z.infer<typeof replayAffliction>;
 export type ReplayBarrier = z.infer<typeof replayBarrier>;
 export type ReplayCast = z.infer<typeof replayCast>;
 export type EncounterReplay = z.infer<typeof encounterReplay>;

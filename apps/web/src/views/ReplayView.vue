@@ -42,7 +42,7 @@ const inDungeon = computed(() => props.dungeon || isDungeon(knownActivity.value?
 const trio = computed(() => replay.value?.combatants.filter(({ side }) => side === "player").length === 3);
 const outcomeText = computed(() => {
   const outcome = replay.value?.outcome;
-  if (outcome === "victory") return "Vitória";
+  if (outcome === "victory") return replay.value?.dungeonCleared ? "Dungeon concluída" : "Vitória";
   if (outcome === "defeat") return "Derrota";
   return trio.value ? "Empate" : "Empate no tempo limite";
 });

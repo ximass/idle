@@ -19,7 +19,7 @@ export const battlefieldMoods = {
     edges: [[0, 243, 107, 45], [413, 224, 99, 64]] },
   "fang-den": { light: "#bcd7ce", shade: "#18283a", mote: 0xb6d8c6, leaf: 0x789d92, mist: true,
     edges: [[0, 243, 107, 45], [413, 224, 99, 64]] },
-  "eldoria-outskirts": { light: "#e7efae", shade: "#182e27", mote: 0xdde7aa, leaf: 0xa6b56a, mist: false, edges: [] },
+  "eldoria-outskirts": { light: "#e7efae", shade: "#182e27", mote: 0xdde7aa, leaf: 0xa6b56a, mist: false, edges: [[0, 224, 90, 64], [432, 224, 80, 64]] },
   "whispering-thicket": { light: "#d5e290", shade: "#1b291d", mote: 0xcbd587, leaf: 0x8db369, mist: false,
     edges: [[0, 234, 95, 54], [419, 231, 93, 57]] },
   "mist-hollow": { light: "#a0bdd1", shade: "#142637", mote: 0xa8ced2, leaf: 0x8db5c1, mist: true, edges: [] },

@@ -1,4 +1,4 @@
-import type { LiveActivityScene, LocationEncounter, ReplayBarrier, ReplayCast, ReplayEvent } from "@medieval-rpg/contracts";
+import type { LiveActivityScene, LocationEncounter, ReplayAffliction, ReplayBarrier, ReplayCast, ReplayEvent } from "@medieval-rpg/contracts";
 import {
   autoPotionDungeonRules, autoPotionExpeditionRules, classGearContent, classGearDungeonRules, classGearExpeditionRules, classGearRules, continuousExpeditionRules, eldoriaLocations,
   eldoriaOutskirts, expeditionActivityRules, fangDen, fangDenClassGear, fangDenGear, greenFields, greenFieldsGear, greenFieldsParty, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaPartyRules, mvpAlphaRules,
@@ -21,13 +21,23 @@ import { readEncounterInput } from "./pve-encounter-input.js";
 import { monsterCategory } from "./world-content.js";
 
 type EncounterInput = PveSoloInput | PveTrioInput;
-const skillNames = new Map<string, string>(mvpSkillCatalog.skills.map(({ id, name }) => [id, name]));
+const skills = new Map(mvpSkillCatalog.skills.map((skill) => [skill.id, skill]));
+
+function visualAffliction({ effect, skillId }: Extract<CombatTraceEvent, { kind: "status" }>): ReplayAffliction["effect"] | undefined {
+  if (effect === "control" && (skillId === "ice-prison" || skillId === "blizzard")) return "freeze";
+  if (effect !== "periodic") return undefined;
+  if (skillId === "fireball" || skillId === "meteor") return "burn";
+  if (skillId === "poisoned-blade" || skillId === "epidemic" || skillId === "weaver-web") return "poison";
+}
+
 const completedEncounterWindowMs = 800;
 
 export function publicTrace(trace: readonly CombatTraceEvent[] = []) {
   const events: ReplayEvent[] = [];
   const casts: ReplayCast[] = [];
   const barriers: ReplayBarrier[] = [];
+  const afflictions: ReplayAffliction[] = [];
+  const stacks = new Map<string, number>();
   for (const event of trace) {
     switch (event.kind) {
       case "basic-attack":
@@ -41,19 +51,32 @@ export function publicTrace(trace: readonly CombatTraceEvent[] = []) {
         break;
       case "skill":
         if (event.stage !== "trigger") {
-          const name = skillNames.get(event.skillId);
+          const skill = skills.get(event.skillId);
           casts.push({
             atMs: event.atMs, sourceId: event.actorId, targetId: event.targetId, skillId: event.skillId, stage: event.stage,
-            ...(name === undefined ? {} : { name }),
+            ...(skill ? { name: skill.name } : {}),
+            ...(skill?.kind === "ultimate" ? { ultimate: true as const } : {}),
           });
         }
         break;
-      case "status":
-        if (event.effect === "barrier" && event.change !== "resisted") {
+      case "status": {
+        if (event.change === "resisted") break;
+        if (event.effect === "barrier") {
           const { atMs, sourceId, targetId, skillId, change } = event;
           barriers.push({ atMs, sourceId, targetId, skillId, change });
+          break;
+        }
+        const effect = visualAffliction(event);
+        if (!effect) break;
+        const key = `${effect}:${event.targetId}`;
+        const before = stacks.get(key) ?? 0;
+        const after = Math.max(0, before + (event.change === "applied" ? 1 : -1));
+        stacks.set(key, after);
+        if ((before > 0) !== (after > 0)) {
+          afflictions.push({ atMs: event.atMs, targetId: event.targetId, effect, active: after > 0 });
         }
         break;
+      }
       case "heal":
         events.push({ kind: "heal", atMs: event.atMs, sourceId: event.sourceId, targetId: event.targetId, amount: event.effectiveHealing });
         break;
@@ -65,16 +88,19 @@ export function publicTrace(trace: readonly CombatTraceEvent[] = []) {
         break;
     }
   }
-  return { events, ...(casts.length > 0 ? { casts } : {}), ...(barriers.length > 0 ? { barriers } : {}) };
+  return { events, ...(casts.length > 0 ? { casts } : {}), ...(barriers.length > 0 ? { barriers } : {}),
+    ...(afflictions.length > 0 ? { afflictions } : {}) };
 }
 
 /** Reproduz o encontro gravado e confere duração e desfecho antes de expor os eventos. */
-function replayEncounter(definition: PveActivityDefinition, input: EncounterInput, record: Pick<EncounterRecord, "durationMs" | "outcome">) {
+function replayEncounter(definition: PveActivityDefinition, input: EncounterInput, record: Pick<EncounterRecord, "durationMs" | "outcome" | "stageIndex">) {
   const result = simulate(input, definition.combatRules, definition.content, { trace: true });
   if (result.status !== "completed") throw new Error("Replay sem resultado.");
   const outcome = result.outcome.kind === "draw" ? "draw" : result.outcome.winner === "players" ? "victory" : "defeat";
   if (result.durationMs !== record.durationMs || outcome !== record.outcome) throw new Error("Replay divergente.");
-  return { combatants: publicCombatants(input), ...publicTrace(result.trace) };
+  const { location } = definition;
+  const cleared = location.mode === "dungeon" && outcome === "victory" && record.stageIndex === location.stages.length;
+  return { combatants: publicCombatants(input), ...publicTrace(result.trace), ...(cleared ? { dungeonCleared: true as const } : {}) };
 }
 
 function publicCombatants(input: EncounterInput) {

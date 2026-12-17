@@ -188,7 +188,7 @@ function armorLayers(classId: ClassId, equipment: EquipmentAppearance, body: Bod
 }
 
 export function characterLayers(classId: ClassId, equipment: EquipmentAppearance = [], pose?: {
-  weaponAngle?: number; guardAngle?: number; walking?: boolean;
+  weaponAngle?: number; guardAngle?: number; armAngle?: number; torsoAngle?: number; walking?: boolean;
 }): Layer[] {
   const body = bodyFor(classId);
 
@@ -196,16 +196,17 @@ export function characterLayers(classId: ClassId, equipment: EquipmentAppearance
   const weapon = grips.get(weaponId);
   const angle = pose?.weaponAngle ?? 0;
   const shoulder = tilePoint(classId, heroLayout[classId].shoulder);
-  const armAngle = Math.round(angle * .7);
+  const armAngle = pose?.armAngle ?? Math.round(angle * .7);
   const walking = pose?.walking === true;
-  const armor = armorLayers(classId, equipment, body, walking);
-  const layers = walking ? [
+  const articulated = pose?.torsoAngle !== undefined;
+  const armor = armorLayers(classId, equipment, body, walking || articulated);
+  const layers = walking || articulated ? [
     { ...layer(`gait/${classId}-lower`, body.body), steps: true },
     ...armor.filter((piece) => piece.steps),
-    layer(`gait/${classId}-upper`, body.body), ...armor.filter((piece) => !piece.steps),
+    layer(articulated ? `swing/${classId}-body` : `gait/${classId}-upper`, body.body), ...armor.filter((piece) => !piece.steps),
   ] : [layer(armAngle ? `swing/${classId}-body` : body.texture, body.body), ...armor];
   let hand = body.hand;
-  if (armAngle) {
+  if (armAngle || articulated) {
     const [x,y] = shoulder, [dx,dy] = [body.hand[0] - x, body.hand[1] - y];
     const a = armAngle * Math.PI / 180;
     hand = [Math.round(x + dx * Math.cos(a) - dy * Math.sin(a)), Math.round(y + dx * Math.sin(a) + dy * Math.cos(a))];

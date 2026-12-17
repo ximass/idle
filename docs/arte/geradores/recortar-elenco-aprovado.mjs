@@ -202,6 +202,13 @@ for(const [id,anchors] of Object.entries(layout)) {
     body.rgba.copy(arm.rgba,i,i,i+4);
     torso.rgba.fill(0,i,i+4);
   }
+  if(id==='paladin') {
+    // A capa continua por trás do braço articulado até a dobra sobre as botas.
+    poly(torso,[[21,33],[25,34],[25,43],[20,48],[13,49],[15,43]],ink);
+    poly(torso,[[21,35],[24,35],[24,42],[19,47],[14,48],[17,42]],0x192855ff);
+    poly(torso,[[21,36],[22,37],[18,46],[15,47]],0x3355a6ff);
+    poly(torso,[[21,36],[18,44],[15,47]],0x5181caff);
+  }
   const [x,y]=anchors.shoulder;
   poly(torso,[[x-3,y-2],[x+2,y-2],[x+4,y+1],[x+2,y+4],[x-3,y+4]],ink);
   poly(torso,[[x-2,y-1],[x+2,y-1],[x+3,y+1],[x+1,y+3],[x-2,y+3]],colors[id][0]);

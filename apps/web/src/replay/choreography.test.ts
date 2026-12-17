@@ -1,6 +1,6 @@
 import type { ReplayCombatant } from "@medieval-rpg/contracts";
 import { expect, test } from "vitest";
-import { attackLeadMs, attackMotion, attackRecoveryMs, formationFor, motionAt, placeBattleLabel } from "./choreography";
+import { attackLeadMs, attackMotion, attackRecoveryMs, formationFor, meleeMotion, motionAt, placeBattleLabel } from "./choreography";
 import { walkFrame } from "./walk-pose";
 import { type BattleTimeline, entranceMs, liveBufferMs, liveEntranceMs, startingTime } from "./timeline";
 
@@ -81,4 +81,32 @@ test("impactos simultâneos no canto ficam separados e dentro do campo", () => {
       || other.y + other.height <= box.y || box.y + box.height <= other.y)).toBe(true);
     occupied.push(box);
   }
+});
+
+test("investidas espelhadas preservam as três pistas e sustentam a pose no contato", () => {
+  const positions = ["front", "middle", "rear"] as const;
+  const charge = (side: "player" | "enemy", age: number) => positions.map((position, index) => {
+    const home = formationFor({ ...fighter, side, position }, index);
+    const target = formationFor({ ...fighter, side: side === "player" ? "enemy" : "player" }, 0);
+    return meleeMotion(motionAt(home, "combat", 0, 0), home, target, age);
+  });
+  expect(charge("player", 0)).toEqual(charge("player", 64));
+  for (let age = -attackLeadMs; age <= attackRecoveryMs; age += 10) {
+    const allies = charge("player", age);
+    const enemies = charge("enemy", age);
+    for (const [i, ally] of allies.entries()) {
+      expect(enemies[i]?.x).toBeCloseTo(512 - ally.x);
+      expect(enemies[i]?.y).toBe(ally.y);
+      expect(ally.x).toBeLessThanOrEqual(235);
+      for (const other of allies.slice(i + 1)) {
+        expect(Math.hypot(other.x - ally.x, other.y - ally.y)).toBeGreaterThan(42);
+      }
+    }
+  }
+});
+
+test("a cura desvia lateralmente de um atacante que cruza a pista acima do alvo", () => {
+  const box = placeBattleLabel({ x: 225, y: 94 }, 30, 18, [{ x: 202, y: 32, width: 46, height: 76 }]);
+  expect(box?.y).toBe(76);
+  expect(box?.x).toBe(170);
 });

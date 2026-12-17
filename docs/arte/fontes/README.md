@@ -9,7 +9,8 @@ node docs/arte/geradores/rematerializar-corpos-v2.mjs
 node docs/arte/geradores/desenhar-equipamentos-v2.mjs --sync-mage-rig
 node docs/arte/geradores/redesenhar-armaduras-v2.mjs --sync-mage-rig --include-body
 node docs/arte/geradores/integrar-silhuetas-v2.mjs
+node docs/arte/geradores/animar-criaturas.mjs
 node docs/arte/geradores/recortar-elenco-aprovado.mjs
 ```
 
-O penúltimo passo gera criaturas, iluminação do Covil e o atlas da avaliação Spine. O último recorta os personagens aprovados, ajusta as armaduras e atualiza os NPCs em `apps/web/src/assets/`. Não se deve importar daqui nem copiar arte de classe com arma ou armadura pintada para o corpo equipável.
+O quarto passo gera as bases das criaturas, a iluminação do Covil e o atlas da avaliação Spine. O quinto monta as folhas de movimento em `combat/creatures-v2/motion/` e o arquivo de dimensões `frames.json`. O último recorta os personagens aprovados, ajusta as armaduras e atualiza os NPCs em `apps/web/src/assets/`. Não se deve importar daqui nem copiar arte de classe com arma ou armadura pintada para o corpo equipável.

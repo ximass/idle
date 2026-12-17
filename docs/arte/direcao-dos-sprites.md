@@ -21,6 +21,12 @@ Esta folha aprovada em 30/11/2026 orienta o desenho dos combatentes de D-302. As
 
 A amostra registra a primeira versão das bases com as armas iniciais. Hoje as bases equipáveis usam [as silhuetas e rampas v2](personagens-v2.md). O Lobo do Covil reutiliza a folha animada do lobo; o Javali Cerdas-de-Ferro e a Presa Ancestral têm variantes próprias da base do javali.
 
+## Movimento dos monstros
+
+O gerador [animar-criaturas.mjs](geradores/animar-criaturas.mjs) articula os recortes das bases v2. As coordenadas são locais, com o focinho ou rosto voltado para a esquerda. O quadro tem 20 px de margem superior e de cada lado. O chão continua na última linha. Mantenha a sombra e os efeitos de contato fora da folha.
+
+A sequência é repouso (0), caminhada (1 a 8), ataque (9 a 15, contato em 12), reação (16 a 18) e queda (19 a 22). Os lobos compartilham a folha e conservam os 16 quadros originais. Confira as máscaras sempre que a silhueta da base mudar, em particular as presas, os pés, a arma dos humanoides e os galhos do Guardião. Para regenerar, siga [Fontes de arte](fontes/README.md). Confira o resultado com `apps/web/e2e/monster-motion.spec.ts` e o trio ao vivo em `trio.spec.ts`.
+
 ## Preparação para o cliente
 
 Exportar PNG com transparência e contornos limpos. Na prévia, montar cada corpo no quadro lógico de 80 × 64 px. A arma, a mão secundária, as peças de armadura e os pés são camadas de equipamento. Conferir as âncoras em `apps/web/src/content/character-sprite.ts` com a arma equipada e sem ela.
@@ -42,6 +48,10 @@ Verificar a leitura no tamanho real da prévia e no campo de batalha, especialme
 Manter o chão e a câmera fixos. A luz, as sombras e as partículas distantes ficam atrás dos combatentes; folhas próximas e recortes da arte se movem só nas bordas inferiores, atrás das barras de vida e dos números de dano. As cores acompanham a região: pólen e folhas nos campos e no bosque, névoa fria no Vale, motes dourados na Clareira. Reutilizar as mesmas camadas em combate e replay. Evitar tremores, cortes e partículas brilhantes no centro do campo.
 
 Os perfis em `apps/web/src/replay/ambience.ts` usam as coordenadas dos PNGs de 512 × 288. Ao trocar uma pintura, confira se os recortes inferiores continuam sobre folhagem. O modo simplificado e a preferência por movimento reduzido não exibem efeitos de ambiente. A fogueira do Acampamento também respeita a preferência do sistema.
+
+No Covil, concentre o brilho azul na estátua. No Vale, deixe a névoa passar sobre as lápides e mantenha o brilho violeta à entrada da cripta. Na Clareira, alinhe as fagulhas âmbar à cavidade no tronco. Em Campos Verdes, na Orla e no Matagal, use feixes suaves sob as copas. O Vale não tem folhagem nas bordas inferiores.
+
+As luzes de habilidade acompanham a preparação, o projétil e o impacto. Mantenha até três focos separados no chão e uma única sombra projetada por combatente, a partir do quadro equipado. As rajadas chegam primeiro à borda próxima ao impacto. Direção, intensidade e duração são ajustes visuais experimentais em `replay/field-light.ts`.
 
 ### Passadas no campo
 
