@@ -12,6 +12,14 @@ export const useUiStore = defineStore("ui", () => {
   }
 
   const renewOpen = ref(false);
+  /** Diário de missões aberto pelo HUD. */
+  const questsOpen = ref(false);
+  /** Pedido de abrir os drops recentes vindo de outro componente (ex.: relatório de retorno); o shell reage ao contador. */
+  const dropsRequest = ref(0);
 
-  return { recruitOpen, recruitSlot, openRecruit, renewOpen };
+  function requestDrops(): void {
+    dropsRequest.value += 1;
+  }
+
+  return { recruitOpen, recruitSlot, openRecruit, renewOpen, questsOpen, dropsRequest, requestDrops };
 });

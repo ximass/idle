@@ -18,7 +18,8 @@ import { useInventoryStore } from "../stores/inventory";
 import { useProfessionsStore } from "../stores/professions";
 import ProfessionWorkRig from "./ProfessionWorkRig.vue";
 
-const props = defineProps<{ activity: Activity; character: Character; nowMs: number; gathering: boolean }>();
+const emit = defineEmits<{ backdrop: [url: string | null] }>();
+const props = defineProps<{ activity: Activity; character: Character; nowMs: number; gathering: boolean; stage?: boolean }>();
 const inventory = useInventoryStore();
 const professions = useProfessionsStore();
 const info = computed(() => props.activity.profession ?? null);
@@ -42,7 +43,10 @@ const job = computed(() => collection.value?.professionId
 const presentation = computed(() => job.value ? professionPresentation[job.value] : null);
 const stages = { mining, woodcutting, herbalism, blacksmithing, carpentry, tailoring, jewelcrafting, alchemy } as const;
 const gatheringPlace = { mining: "Mina", woodcutting: "Área de corte", herbalism: "Horto" } as const;
-const background = computed(() => job.value ? `url(${stages[job.value]})` : "none");
+const art = computed(() => job.value ? stages[job.value] : null);
+const background = computed(() => art.value ? `url(${art.value})` : "none");
+// O palco usa a mesma pintura, escurecida, para preencher a sobra ao redor da cena.
+watch(art, (url) => emit("backdrop", url), { immediate: true });
 const sceneTitle = computed(() => props.gathering
   ? (job.value === "mining" || job.value === "woodcutting" || job.value === "herbalism") ? gatheringPlace[job.value] : "Frente de coleta"
   : "Oficina");
@@ -64,7 +68,7 @@ const moving = computed(() => {
 </script>
 
 <template>
-  <figure class="work-scene pixel-frame" aria-label="Cena da profissão"
+  <figure class="work-scene pixel-frame" :class="{ 'scene-fit': stage }" aria-label="Cena da profissão"
     :data-job="job ?? 'workshop'" :style="{ '--work-art': background }">
     <div class="scene-label">
       <p class="scene-kicker">{{ sceneTitle }}</p>
@@ -99,11 +103,10 @@ const moving = computed(() => {
 .work-scene {
   container-type: inline-size;
   isolation: isolate;
-  position: relative;
   display: grid;
   grid-template-rows: 1fr auto;
   align-items: start;
-  min-height: clamp(13.75rem, 28vw, 20rem);
+  margin: 0;
   --frame-line: #756547;
   --frame-fill: linear-gradient(165deg, #151714bf, #15171425 42%, transparent 65%), var(--work-art) center 57% / cover #1c201b;
   image-rendering: pixelated;
@@ -113,6 +116,14 @@ const moving = computed(() => {
 .scene-title { color: var(--color-parchment); font-size: clamp(1.3rem, 4.2cqw, 2.35rem); font-weight: 800; }
 .scene-detail { color: var(--color-bone); font-size: .85rem; overflow-wrap: anywhere; }
 .tableau { position: absolute; z-index: 2; inset: 0 0 2.5rem; pointer-events: none; }
+/* Em painel (Profissões): altura própria. No palco: caixa 16:9 que acompanha a tela. */
+.work-scene:not(.scene-fit) { position: relative; min-height: clamp(13.75rem, 28vw, 20rem); }
+.work-scene.scene-fit { min-height: 13.75rem; aspect-ratio: auto; }
+@media (width >= 48rem) { .scene-fit .tableau :deep(.rig) { scale: 1.3; } }
+@media (width >= 64rem) {
+  .work-scene.scene-fit { min-height: 0; aspect-ratio: 16 / 9; }
+  .scene-fit .tableau :deep(.rig) { scale: 1.9; }
+}
 .scene-hud {
   z-index: 3; display: grid; min-height: 2.45rem; align-content: center; gap: .25rem; position: relative;
   padding: .35rem .72rem; background: #151911ed; border-top: 1px solid #71624d;

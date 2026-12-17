@@ -44,6 +44,19 @@
   --breakpoint-xl: 80rem;
 }
 
+/* Espaços que o HUD reserva sobre o palco: faixa superior e dock inferior. */
+:root {
+  --hud-top-h: calc(3.75rem + env(safe-area-inset-top, 0px));
+  --dock-h: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (width >= 48rem) {
+  :root {
+    --hud-top-h: 5rem;
+    --dock-h: 5.5rem;
+  }
+}
+
 @layer base {
   html {
     color-scheme: dark;
@@ -193,6 +206,54 @@
   .pixelated {
     image-rendering: pixelated;
     shape-rendering: crispEdges;
+  }
+
+  /*
+   * Caixa 16:9 da cena dentro do palco. Acima de 64rem ela é "contain" no espaço do `StageFrame` (que é um contêiner de
+   * tamanho); abaixo, ocupa a largura e fica fixa sob o HUD enquanto o restante rola.
+   */
+  .scene-fit {
+    position: sticky;
+    z-index: 3;
+    /* O recuo do HUD já é o padding do palco, e o deslocamento do sticky parte da caixa de conteúdo. */
+    top: 0;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+  }
+
+  @media (width >= 64rem) {
+    .scene-fit {
+      position: relative;
+      top: auto;
+      width: min(100cqw, 100cqh * 16 / 9);
+    }
+  }
+
+  /* Painel escuro semitransparente: legível sobre qualquer cena. Use junto de `pixel-frame`. */
+  .hud-card {
+    --frame-fill: rgb(21 25 29 / 0.88);
+    --frame-line: var(--color-iron-strong);
+    color: var(--color-bone);
+  }
+
+  /* Faixas de sobreposição sobre a cena (`StageFrame`): topo e base, sem bloquear o canvas entre elas. */
+  .stage-overlay-top,
+  .stage-overlay-bottom {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem;
+    pointer-events: none;
+  }
+
+  .stage-overlay-top > *,
+  .stage-overlay-bottom > * {
+    pointer-events: auto;
+  }
+
+  .stage-overlay-bottom {
+    align-items: flex-end;
   }
 }
 

@@ -113,13 +113,26 @@ defineExpose({ seek: (atMs: number) => handle?.seek(atMs) });
 </template>
 
 <style scoped>
+/* A cena preenche a caixa 16:9 do palco (`scene-fit`); o canvas de 512x288 só escala por CSS. */
 .stage {
-  position: relative;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
-  border: 1px solid var(--color-iron);
   background: var(--color-ink);
 }
+/* A moldura fica por cima: o canvas ocupa a caixa inteira e mantém a proporção 16:9 exata. */
+.stage::after {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border: 1px solid var(--color-iron);
+  content: "";
+  pointer-events: none;
+}
 .skills {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -130,13 +143,14 @@ defineExpose({ seek: (atMs: number) => handle?.seek(atMs) });
   text-align: center;
   font-size: .875rem;
   font-weight: 700;
-  background: var(--color-ink);
+  background: rgb(21 25 29 / .82);
+  pointer-events: none;
 }
 .skills li { min-width: 0; overflow-wrap: anywhere; }
 .skills span { color: var(--color-ash); }
 .canvas-host {
-  width: 100%;
-  aspect-ratio: 16 / 9;
+  position: absolute;
+  inset: 0;
   background: url("../assets/combat/green-fields.png") center / cover;
   image-rendering: pixelated;
 }

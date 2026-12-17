@@ -4,7 +4,7 @@ import { computed, ref, watch } from "vue";
 import { ApiRequestError, describeError, request } from "../api/client";
 import ActivityPanel from "../components/ActivityPanel.vue";
 import DungeonDebrief from "../components/DungeonDebrief.vue";
-import PixelIcon from "../components/PixelIcon.vue";
+import StageMessage from "../components/StageMessage.vue";
 import { isDungeon } from "../content/labels";
 import { useActivitiesStore } from "../stores/activities";
 import { useSessionStore } from "../stores/session";
@@ -41,19 +41,23 @@ watch([() => props.activityId, indexed], async ([id, known], _previous, onCleanu
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl">
-    <RouterLink :to="{ name: 'expeditions' }" class="inline-flex min-h-11 items-center gap-1 font-bold text-ash hover:text-bone">
-      <PixelIcon name="back" />
-      Expedições
-    </RouterLink>
-
-    <p v-if="failure" role="alert" class="mt-4 text-ember">{{ failure }}</p>
-    <p v-else-if="current === null" role="status" class="mt-4 text-ash">Carregando a dungeon…</p>
-    <p v-else-if="!isDungeon(current.locationId) || !current.party" role="alert" class="mt-4 text-ember">Dungeon indisponível.</p>
-    <template v-else>
-      <DungeonDebrief v-if="current.finishedAt" :key="current.id + ':closed'" :activity="current" />
-      <ActivityPanel :key="current.id" :current="current" />
-      <DungeonDebrief v-if="!current.finishedAt" :key="current.id + ':active'" :activity="current" />
+  <StageMessage v-if="failure" role="alert">
+    <p class="text-ember">{{ failure }}</p>
+    <RouterLink :to="{ name: 'expeditions' }" class="btn btn-secondary pixel-frame mt-3">Escolher local</RouterLink>
+  </StageMessage>
+  <StageMessage v-else-if="current === null" role="status">
+    <p class="text-ash">Carregando a dungeon…</p>
+  </StageMessage>
+  <StageMessage v-else-if="!isDungeon(current.locationId) || !current.party" role="alert">
+    <p class="text-ember">Dungeon indisponível.</p>
+    <RouterLink :to="{ name: 'expeditions' }" class="btn btn-secondary pixel-frame mt-3">Escolher local</RouterLink>
+  </StageMessage>
+  <ActivityPanel v-else :key="current.id" :current="current">
+    <template v-if="current.finishedAt" #details-top>
+      <DungeonDebrief :key="current.id + ':closed'" :activity="current" />
     </template>
-  </div>
+    <template v-else #details-bottom>
+      <DungeonDebrief :key="current.id + ':active'" :activity="current" />
+    </template>
+  </ActivityPanel>
 </template>

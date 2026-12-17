@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { activity, combatPosition, encounterScene, startTrioRequest } from "@medieval-rpg/contracts";
 import { expect, test } from "@playwright/test";
-import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow } from "./helpers";
+import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, panelOf } from "./helpers";
 import { emptyResult, ids, mockApi, populatedState, runningActivity } from "./mock-api";
 
 test("Covil v2 carrega Paladino, Mago e Ladino equipados no combate ao vivo", async ({ page }, info) => {
@@ -347,14 +347,15 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   await stop.getByRole("button", { name: "Parar atividade" }).click();
   await expect(stop).toBeHidden();
 
-  await page.getByRole("main").getByRole("link", { name: "Expedições", exact: true }).click();
-  await expect(page.getByText("Atividade interrompida", { exact: true })).toHaveCount(3);
-  const links = page.getByRole("link", { name: /^Ver dungeon de/ });
+  await page.getByRole("navigation", { name: "Principal" }).filter({ visible: true }).getByRole("link", { name: "Mundo" }).click();
+  const expeditions = panelOf(page);
+  await expect(expeditions.getByText("Atividade interrompida", { exact: true })).toHaveCount(3);
+  const links = expeditions.getByRole("link", { name: /^Ver dungeon de/ });
   await expect(links).toHaveCount(3);
   for (const link of await links.all()) {
     await expect(link).toHaveAttribute("href", `/dungeons/${entered.id}`);
   }
-  await page.getByRole("button", { name: "Iniciar atividades livres" }).click();
+  await expeditions.getByRole("button", { name: "Iniciar atividades livres" }).click();
   const renew = page.getByRole("dialog", { name: "Iniciar atividades livres" });
   await expectAdaptiveDialog(page, renew);
   await capture(page, "29-renovar-trio");

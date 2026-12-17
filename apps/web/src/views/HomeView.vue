@@ -3,6 +3,7 @@ import { characterSkillProgress } from "@medieval-rpg/contracts";
 import { computed, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { request } from "../api/client";
+import CampCommand from "../components/CampCommand.vue";
 import CampScene from "../components/CampScene.vue";
 import type { IconName } from "../components/icons";
 import PixelIcon from "../components/PixelIcon.vue";
@@ -161,12 +162,15 @@ function setHidden(hidden: boolean): void {
 </script>
 
 <template>
-  <div class="mx-auto grid max-w-6xl gap-5">
-    <p v-if="!ready" role="status" class="text-ash">Carregando sua conta…</p>
+  <div class="camp-stage">
+    <CampScene />
+    <p v-if="!ready" role="status" class="loading hud-card pixel-frame">Carregando sua conta…</p>
 
-    <template v-else>
-      <CampScene />
-      <div class="grid items-start gap-3 lg:grid-cols-2">
+    <div v-else class="camp-overlay" :class="{ fresh: characters.length === 0 }">
+      <div class="camp-left">
+        <CampCommand />
+      </div>
+      <div class="camp-right">
         <details v-if="!memory.hidden" :open="characters.length === 0" class="camp-disclosure">
           <summary>
             <PixelIcon name="book" />
@@ -243,7 +247,7 @@ function setHidden(hidden: boolean): void {
           <QuestsCard />
         </details>
       </div>
-    </template>
+    </div>
   </div>
 </template>
 
@@ -349,7 +353,33 @@ function setHidden(hidden: boolean): void {
   font-size: 1.0625rem;
 }
 
-.camp-disclosure { min-width: 0; border: 1px solid var(--color-iron); background: var(--color-crypt); }
+.camp-stage { position: absolute; inset: 0; }
+.loading { position: absolute; z-index: 3; top: 50%; left: 50%; translate: -50% -50%; padding: 0.75rem 1.25rem; color: var(--color-ash); }
+.camp-overlay {
+  position: absolute;
+  z-index: 3;
+  /* Abaixo do título da cena: os cartões rolam por dentro e nunca o cobrem. */
+  inset: var(--camp-label-bottom, var(--hud-top-h)) 0 var(--dock-h);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: none;
+}
+.camp-overlay > * { pointer-events: auto; }
+.camp-left { order: 2; }
+/* Conta nova: o recrutamento vem primeiro, acima do guia aberto. */
+.fresh .camp-left { order: 0; }
+.camp-right { order: 1; display: grid; gap: 0.5rem; margin-top: auto; align-items: start; }
+@media (width >= 48rem) {
+  /* A coluna direita começa abaixo do atalho de missão pendurado no HUD. */
+  .camp-overlay { inset-block-start: var(--hud-top-h); display: grid; grid-template-columns: minmax(0, 28rem) minmax(0, 1fr) minmax(0, 24rem); align-items: end; padding: 0.5rem 1rem 0.75rem; overflow: hidden; }
+  .camp-left { order: 0; grid-column: 1; max-height: calc(100% - (var(--camp-label-bottom, var(--hud-top-h)) - var(--hud-top-h))); overflow-y: auto; }
+  .camp-right { order: 0; grid-column: 3; align-self: start; max-height: 100%; overflow-y: auto; margin-top: 0; padding-top: 2.75rem; }
+}
+.camp-disclosure { min-width: 0; border: 1px solid var(--color-iron-strong); background: rgb(21 25 29 / 0.9); }
 .camp-disclosure > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; min-height: 2.75rem; padding: 0.5rem 0.7rem; cursor: pointer; color: var(--color-parchment); font-weight: 700; }
 .camp-disclosure > summary > :last-child:not(:nth-child(2)) { margin-left: auto; font-size: 0.85rem; }
 .camp-disclosure > summary::after { margin-left: auto; content: "+"; color: var(--color-gold); }

@@ -1,6 +1,6 @@
 import { offlineReport } from "@medieval-rpg/contracts";
 import { expect, type Page, test } from "@playwright/test";
-import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, isSheetLayout } from "./helpers";
+import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, isSheetLayout, panelOf } from "./helpers";
 import { ids, mockApi, populatedState, runningActivity } from "./mock-api";
 import { craftingActivity, emptyProfessionsMock, gatheringActivity } from "./professions-fixture";
 
@@ -33,7 +33,7 @@ test("profissões: navegação, níveis individuais e filtros de coleta", async 
   await expect(page).toHaveURL(/\/profissoes$/);
   await expect(page.getByRole("heading", { name: "Profissões", level: 1 })).toBeVisible();
 
-  const main = page.getByRole("main");
+  const main = panelOf(page);
   const chooser = main.getByRole("radiogroup", { name: "Personagem" });
   await expect(chooser.getByRole("radio", { name: "Guerreiro" })).toBeChecked();
   await expect(chooser.getByRole("radio")).toHaveCount(2);
@@ -68,7 +68,7 @@ test("profissões: erro ao carregar o catálogo permite tentar de novo", async (
   let unavailable = true;
   await page.route(/\/api\/professions$/, (route) => unavailable ? route.fulfill({ status: 503 }) : route.fallback());
   await page.goto("/profissoes");
-  const main = page.getByRole("main");
+  const main = panelOf(page);
   await expect(main.getByRole("alert").filter({ hasText: "O servidor está indisponível" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   unavailable = false;
@@ -87,7 +87,7 @@ test("coleta: iniciar mostra o estado só depois da confirmação do servidor", 
     await route.fallback();
   });
   await page.goto(`/profissoes?personagem=${ids.warrior}`);
-  const main = page.getByRole("main");
+  const main = panelOf(page);
   const start = main.getByRole("button", { name: "Coletar: Veio de cobre" });
   await start.click();
   await expect(main.getByRole("button", { name: "Coletar: Veio de cobre" })).toContainText("Iniciando…");
@@ -115,7 +115,7 @@ test("coleta em andamento: resultado confirmado e parada agendada para o fim do 
   state.activities = [gatheringActivity(ids.mage, "green-fields:silverleaf-meadow", 10 * minute)];
   await mockApi(page, state);
   await page.goto(`/profissoes?personagem=${ids.mage}`);
-  const main = page.getByRole("main");
+  const main = panelOf(page);
   await expect(main.getByRole("heading", { name: "Coletando: Campo de folha-de-prata" })).toBeVisible();
   await expect(main.getByRole("heading", { name: "Coletando: Campo de folha-de-prata" })).not.toBeFocused();
   await expect(main.getByText("Ciclos confirmados")).toBeVisible();
@@ -157,9 +157,9 @@ test("coleta em andamento: resultado confirmado e parada agendada para o fim do 
   await expectNoHorizontalOverflow(page);
   await capture(page, "62-coleta-encerrando");
 
-  // Depois do instante agendado, sincronizar mostra o resultado, com o ciclo que terminava no encerramento.
+  // Depois do instante agendado, atualizar mostra o resultado, com o ciclo que terminava no encerramento.
   professions.advanceMs = 2 * minute;
-  await main.getByRole("button", { name: "Sincronizar" }).click();
+  await main.getByRole("button", { name: /^Atualiz/ }).click();
   await expect(main.getByRole("heading", { name: "Última atividade" })).toBeVisible();
   await expect(main.getByText("Atividade interrompida", { exact: true })).toBeVisible();
   const cycles = scheduled / 30_000;
@@ -179,7 +179,7 @@ test("coleta encerrando: depois do instante agendado a tela sincroniza sozinha e
   state.activities = [gatheringActivity(ids.mage, "green-fields:silverleaf-meadow", 10 * minute + 24_000)];
   await mockApi(page, state);
   await page.goto(`/profissoes?personagem=${ids.mage}`);
-  const main = page.getByRole("main");
+  const main = panelOf(page);
   await main.getByRole("button", { name: "Parar coleta" }).click();
   await page.getByRole("dialog", { name: "Parar a coleta?" }).getByRole("button", { name: "Parar coleta" }).click();
   await expect(main.getByText(/A coleta termina ao fim do ciclo atual, às/)).toBeVisible();
@@ -210,12 +210,12 @@ test("dispensar personagem com coleta aberta mostra a recusa do servidor e funci
   state.activities = [gatheringActivity(ids.mage, "green-fields:silverleaf-meadow", 10 * minute)];
   professions.advanceMs = 0;
   await page.goto(`/profissoes?personagem=${ids.mage}`);
-  await page.getByRole("main").getByRole("button", { name: "Parar coleta" }).click();
+  await panelOf(page).getByRole("button", { name: "Parar coleta" }).click();
   await page.getByRole("dialog", { name: "Parar a coleta?" }).getByRole("button", { name: "Parar coleta" }).click();
-  await expect(page.getByRole("main").getByText(/A coleta termina ao fim do ciclo atual, às/)).toBeVisible();
+  await expect(panelOf(page).getByText(/A coleta termina ao fim do ciclo atual, às/)).toBeVisible();
   professions.advanceMs = 2 * minute;
-  await page.getByRole("main").getByRole("button", { name: "Sincronizar" }).click();
-  await expect(page.getByRole("main").getByRole("heading", { name: "Última atividade" })).toBeVisible();
+  await panelOf(page).getByRole("button", { name: /^Atualiz/ }).click();
+  await expect(panelOf(page).getByRole("heading", { name: "Última atividade" })).toBeVisible();
   await page.goto(`/equipe/${ids.mage}`);
   await page.getByRole("button", { name: "Dispensar Mago" }).click();
   await page.getByRole("dialog", { name: "Dispensar Mago?" }).getByRole("button", { name: "Dispensar Mago" }).click();
@@ -231,7 +231,7 @@ test("fabricação: requisitos da receita, nível do fabricante e filtros", asyn
   };
   await mockApi(page, state);
   await page.goto(`/profissoes?personagem=${ids.warrior}&aba=fabricacao`);
-  const main = page.getByRole("main");
+  const main = panelOf(page);
   await expect(main.getByRole("tab", { name: "Fabricação" })).toHaveAttribute("aria-selected", "true");
   await expect(main.getByRole("heading", { name: "Níveis de fabricação" })).toBeVisible();
   await expect(main.getByRole("meter")).toHaveCount(5);
@@ -267,7 +267,7 @@ test("fabricação: fila com cotação insuficiente, ajuste e início confirmado
   state.inventory = { ...state.inventory, stacks: [...state.inventory.stacks, { itemId: "copper-ore", quantity: "4" }] };
   await mockApi(page, state);
   await page.goto(`/profissoes?personagem=${ids.warrior}&aba=fabricacao`);
-  const main = page.getByRole("main");
+  const main = panelOf(page);
   const add = main.getByRole("button", { name: "Adicionar à fila: Fundir lingote de cobre" });
   await expect(main.getByText("Vazia. Adicione receitas abaixo.")).toBeVisible();
   await expect(main.getByRole("button", { name: "Abrir fila" })).toBeDisabled();
@@ -324,7 +324,7 @@ test("fabricação: fila acima de 12 horas bloqueia o início e o servidor recus
   const state = professionsState();
   await mockApi(page, state);
   await page.goto(`/profissoes?personagem=${ids.warrior}&aba=fabricacao`);
-  const main = page.getByRole("main");
+  const main = panelOf(page);
   await main.getByRole("button", { name: "Adicionar à fila: Fundir lingote de cobre" }).click();
   await main.getByRole("button", { name: "Abrir fila" }).click();
   const dialog = page.getByRole("dialog", { name: "Fila de fabricação" });
@@ -351,7 +351,7 @@ test("fabricação em andamento: encerramento devolve insumos e ouro das unidade
   state.professions = { ...emptyProfessionsMock(), reservations: { [current.id]: { stacks: [{ itemId: "silverleaf", quantity: 15n }], gold: 10n } } };
   await mockApi(page, state);
   await page.goto(`/profissoes?personagem=${ids.mage}`);
-  const main = page.getByRole("main");
+  const main = panelOf(page);
   await expect(main.getByRole("heading", { name: "Fabricando: Preparar poção de vida menor, 5 unidades" })).toBeVisible();
   await expect(main.getByRole("meter", { name: "Unidades concluídas da fila" })).toHaveAttribute("aria-valuemax", "5");
   await expect(main.getByRole("list", { name: "Fila de fabricação" })).toContainText(/Preparar poção de vida menor\s*×5/);
@@ -460,7 +460,7 @@ test("atividades de profissão mostram coleta e oficina no detalhe sem canvas de
   state.activities = state.activities.map((entry) => entry.characterId === ids.mage && entry.profession?.kind === "crafting"
     ? { ...entry, processedMs: 60_000, profession: { ...entry.profession, completedUnits: 3 } }
     : entry);
-  await main.getByRole("button", { name: "Sincronizar" }).click();
+  await main.getByRole("button", { name: /^Atualiz/ }).click();
   await expect(scene).toHaveAttribute("data-job", "tailoring");
   await expect(scene).toHaveCSS("--work-art", /tailoring/);
   await expect(scene.getByText(/Tecer tecido de linho/)).toBeVisible();
@@ -469,7 +469,7 @@ test("atividades de profissão mostram coleta e oficina no detalhe sem canvas de
   await expectNoHorizontalOverflow(page);
 });
 
-test("fabricação sem descrição do servidor mantém aviso, sincronização e parada", async ({ page }) => {
+test("fabricação sem descrição do servidor mantém aviso, indicador de atualização e parada", async ({ page }) => {
   const state = professionsState();
   // O servidor omite `profession` quando não consegue ler o checkpoint; o tipo continua em `kind`.
   const { profession: _omitted, ...unreadable } = craftingActivity(ids.mage, [{ recipeId: "smelt-copper-ingot", quantity: 3 }], 0);
@@ -479,7 +479,7 @@ test("fabricação sem descrição do servidor mantém aviso, sincronização e 
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "Fabricando", exact: true })).toBeVisible();
   await expect(main.getByRole("status").filter({ hasText: "O servidor não conseguiu descrever o andamento desta fabricação." })).toBeVisible();
-  await expect(main.getByRole("button", { name: "Sincronizar" })).toBeVisible();
+  await expect(main.getByRole("button", { name: /^Atualiz/ })).toBeVisible();
   await expect(main.getByRole("button", { name: "Parar fabricação" })).toBeEnabled();
   await expect(main.getByRole("figure", { name: "Campo de batalha" })).toHaveCount(0);
   await expect(main.getByRole("figure", { name: "Cena da profissão" }).getByText("Progresso indisponível")).toBeVisible();
@@ -644,7 +644,7 @@ test("profissões: conta sem personagens convida ao recrutamento", async ({ page
   await mockApi(page, state);
   await page.goto("/profissoes");
   await expect(page.getByRole("heading", { name: "Profissões esperam sua equipe" })).toBeVisible();
-  await page.getByRole("button", { name: "Recrutar personagem" }).click();
+  await panelOf(page).getByRole("button", { name: "Recrutar personagem" }).click();
   await expectAdaptiveDialog(page, page.getByRole("dialog", { name: "Recrutar personagem" }));
 });
 

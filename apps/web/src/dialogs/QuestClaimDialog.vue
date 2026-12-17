@@ -3,9 +3,8 @@ import { computed, ref, watch } from "vue";
 import { ApiRequestError, describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import QuestReward from "../components/QuestReward.vue";
-import { itemPresentation } from "../content/labels";
 import { createIntentKeys, outcomeUnknown } from "../equipment";
-import { formatDecimal } from "../format";
+import { questRewardMessage } from "../quests";
 import { useQuestsStore } from "../stores/quests";
 
 /**
@@ -34,14 +33,6 @@ watch(open, (value) => {
   }
 });
 
-function rewardMessage(result: Awaited<ReturnType<typeof quests.claim>>): string {
-  const parts = [
-    ...(result.reward.gold === "0" ? [] : [`${formatDecimal(result.reward.gold)} de ouro`]),
-    ...result.reward.stacks.map(({ itemId, quantity }) => `${formatDecimal(quantity)} × ${itemPresentation(itemId).name}`),
-  ];
-  return `Recompensa recebida: ${parts.join(", ")}.`;
-}
-
 async function confirm(): Promise<void> {
   const current = quest.value;
   if (current === null || pending.value || !claimable.value) return;
@@ -53,7 +44,7 @@ async function confirm(): Promise<void> {
     const result = await quests.claim(current.id, intents.get(intent));
     intents.settle(intent);
     open.value = false;
-    emit("done", rewardMessage(result));
+    emit("done", questRewardMessage(result));
   } catch (error) {
     failure.value = describeError(error);
     if (!outcomeUnknown(error)) intents.settle(intent);

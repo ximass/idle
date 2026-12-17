@@ -38,7 +38,9 @@ Introduzir cada componente quando sua tarefa e dependências justificarem. Não 
 
 - Antes de criar ou alterar arte, animação, cena ou layout, siga a [regra visual compartilhada](harness/rules/visual.md). Para personagens novos/refatorados, use o primeiro Paladino como referência v2; isso não autoriza substituir o elenco existente nem apagar as camadas de equipamento.
 - Toda tela funciona a partir de 320 px de largura, sem rolagem horizontal da página.
-- Menus e janelas usam diálogo adaptativo: modal centralizado a partir de 48rem e bottom sheet abaixo disso. Reutilizar `apps/web/src/components/AdaptiveDialog.vue`.
+- Layout de jogo, não de site: a atividade central (acampamento, combate, coleta, fabricação, dungeon, replay) é o palco em tela cheia, com HUD (retratos, ouro, drops, conta) e dock de navegação sobre a cena. Rotas têm `meta.layer`: `stage` para o palco e `panel` para seções. O `AppShell.vue` mantém a última rota de palco montada enquanto um painel está aberto: a cena não reinicia. Componentes do palco leem a rota por `useStage()` (`src/stage.ts`).
+- Seções (Mundo, Heróis, Bolsa, Profissões, Capital, Mercado, Arena, Guia) abrem em `GamePanel.vue`: modal grande sobre o palco a partir de 48rem e tela cheia abaixo disso. A rolagem é interna ao painel (`[data-panel-scroll]`). O palco mostra um herói por vez; o Mundo continua sendo escolha de local. Celular apenas em retrato.
+- Diálogos e janelas menores usam diálogo adaptativo: modal centralizado a partir de 48rem e bottom sheet abaixo disso. Reutilizar `apps/web/src/components/AdaptiveDialog.vue`.
 - Ao criar ou alterar telas, cobrir essas regras em `pnpm --filter @medieval-rpg/web test:e2e` e revisar as capturas das larguras de referência.
 
 ## Invariantes do jogo

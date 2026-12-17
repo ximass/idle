@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, isSheetLayout } from "./helpers";
+import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, isSheetLayout, panelOf } from "./helpers";
 import { mockApi, populatedState } from "./mock-api";
 
 test("abre o guia pelo menu e navega por links diretos para as seções", async ({ page }) => {
@@ -41,8 +41,9 @@ test("abre o guia pelo menu e navega por links diretos para as seções", async 
   await expect(heading).toBeInViewport();
   await expect.poll(async () => {
     const topic = await heading.boundingBox();
-    const topbar = await page.getByRole("banner").boundingBox();
-    return topic !== null && topbar !== null && topic.y >= topbar.y + topbar.height;
+    // O tópico fica dentro da área rolável do painel, nunca sob o cabeçalho dele.
+    const scroller = await panelOf(page).boundingBox();
+    return topic !== null && scroller !== null && topic.y >= scroller.y;
   }).toBe(true);
   await dungeon.getByRole("link", { name: "Ver Covil das Presas no mapa" }).click();
   await expect(page).toHaveURL(/\/expedicoes$/);

@@ -1,41 +1,31 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { battlefieldHash, dungeonRoute, positionLabels, savedFormation } from "../activity";
+import { battlefieldHash, dungeonRoute, positionLabels } from "../activity";
 import { describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import { characterClassName, classPresentation, locationName } from "../content/labels";
-import { createIntentKeys } from "../equipment";
-import { type RenewalOutcome, useActivitiesStore } from "../stores/activities";
+import { useRestart } from "../composables/restart";
+import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
 import { useUiStore } from "../stores/ui";
+import type { RestartResult } from "../composables/restart";
 
 const router = useRouter();
 const ui = useUiStore();
 const roster = useRosterStore();
 const activities = useActivitiesStore();
-const intents = createIntentKeys();
+const restart = useRestart();
 const pending = ref(false);
-const outcomes = ref<RenewalOutcome[] | null>(null);
+const outcomes = ref<RestartResult[] | null>(null);
 const failure = ref("");
 
-const idle = computed(() => (roster.characters ?? []).filter((character) => {
-  const current = activities.byCharacter.get(character.id);
-  return current === undefined || current.finishedAt !== null;
-}));
-const lastParty = computed(() => {
-  if (idle.value.length !== 3) return;
-  const current = activities.byCharacter.get(idle.value[0]?.id ?? "");
-  if (current?.party && current.finishedAt !== null && idle.value.every(({ id }) => activities.byCharacter.get(id)?.id === current.id)) {
-    return current;
-  }
-});
+const idle = computed(() => (roster.characters ?? []).filter(({ id }) => restart.restartable.value.includes(id)));
 // D-290: só a dungeon aceita novos trios; um trio anterior de Campos Verdes volta à renovação solo.
-const formation = computed(() => activities.locations?.some(({ id, mode }) => id === lastParty.value?.locationId && mode === "trio")
-  ? savedFormation(lastParty.value?.party) : undefined);
-const locationId = computed(() => formation.value
-  ? lastParty.value?.locationId ?? null
-  : activities.locations?.find(({ mode }) => mode === "solo")?.id ?? null);
+const trio = computed(() => idle.value.length === 3 ? restart.trioPlan(idle.value[0]?.id ?? "") : null);
+const lastParty = computed(() => trio.value === null ? undefined : activities.byCharacter.get(idle.value[0]?.id ?? ""));
+const formation = computed(() => trio.value?.formation);
+const canStart = computed(() => trio.value !== null || Boolean(activities.locations?.some(({ mode }) => mode === "solo")));
 
 watch(() => ui.renewOpen, async (open) => {
   if (!open) return;
@@ -49,23 +39,17 @@ function nameOf(characterId: string): string {
 }
 
 async function renew(): Promise<void> {
-  if (locationId.value === null || pending.value) return;
-  const target = locationId.value;
-  const party = formation.value;
+  if (!canStart.value || pending.value) return;
   pending.value = true;
   failure.value = "";
   try {
-    if (party) {
-      const intent = JSON.stringify([target, party, lastParty.value?.id]);
-      const entered = await activities.startTrio(party, target, [], intents.get(intent));
-      intents.settle(intent);
+    const run = await restart.restartMany(idle.value.map(({ id }) => id));
+    if (run.trio !== undefined && run.results.every(({ ok }) => ok)) {
       ui.renewOpen = false;
-      await router.push(dungeonRoute(entered.id, battlefieldHash));
+      await router.push(dungeonRoute(run.trio.id, battlefieldHash));
       return;
     }
-    const results = await activities.renew(idle.value.map(({ id }) => id), target, (id) => intents.get(`${id}:${target}`));
-    for (const result of results) if (result.ok) intents.settle(`${result.characterId}:${target}`);
-    outcomes.value = results;
+    outcomes.value = run.results;
   } catch (error) {
     failure.value = describeError(error);
   } finally {
@@ -79,13 +63,14 @@ async function renew(): Promise<void> {
     v-model:open="ui.renewOpen"
     title="Iniciar atividades livres"
     :description="formation
-      ? `${locationName(locationId)}. A formação é mantida por até 12 horas, sem reserva de poções.`
-      : 'Cada personagem disponível inicia uma expedição solo, sem reserva de poções. As expedições continuam por até 12 horas offline.'"
+      ? `${locationName(trio?.locationId ?? null)}. A formação é mantida por até 12 horas, sem reserva de poções.`
+      : 'Cada personagem disponível inicia uma expedição solo com a última configuração lembrada (local e poções reservadas, limitadas ao estoque). As expedições continuam por até 12 horas offline.'"
   >
     <ul v-if="outcomes" class="grid gap-2" aria-live="polite">
       <li v-for="outcome in outcomes" :key="outcome.characterId" class="flex flex-wrap gap-x-2">
         <span class="font-bold">{{ nameOf(outcome.characterId) }}:</span>
         <span :class="outcome.ok ? 'text-moss' : 'text-ember'">{{ outcome.ok ? "atividade iniciada." : outcome.message }}</span>
+        <span v-if="outcome.ok && outcome.note" class="text-sm text-ash">{{ outcome.note }}</span>
       </li>
     </ul>
     <template v-else>
@@ -99,6 +84,11 @@ async function renew(): Promise<void> {
         <li v-for="character in idle" :key="character.id">{{ classPresentation[character.classId].name }}, nível {{ character.level }}</li>
       </ul>
       <p v-else class="text-ash">Todos os personagens já estão em atividade.</p>
+      <p v-if="restart.professionIdle.value.length" class="mt-3 text-sm text-ash">
+        {{ restart.professionIdle.value.length === 1 ? "1 personagem terminou" : `${restart.professionIdle.value.length} personagens terminaram` }}
+        uma coleta ou fabricação e não entra aqui: reinicie em
+        <RouterLink :to="{ name: 'professions' }" class="font-bold text-gold underline underline-offset-4" @click="ui.renewOpen = false">Profissões</RouterLink>.
+      </p>
     </template>
     <p v-if="failure" class="mt-3 text-ember" role="alert">{{ failure }}</p>
     <template #footer>
@@ -109,7 +99,7 @@ async function renew(): Promise<void> {
         v-if="!outcomes"
         type="button"
         class="btn btn-primary pixel-frame"
-        :disabled="pending || idle.length === 0 || locationId === null"
+        :disabled="pending || idle.length === 0 || !canStart"
         @click="renew"
       >
         {{ pending ? "Iniciando…" : formation ? "Renovar trio" : `Iniciar ${idle.length === 1 ? "1 atividade" : `${idle.length} atividades`}` }}

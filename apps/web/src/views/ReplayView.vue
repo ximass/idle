@@ -5,6 +5,7 @@ import { dungeonRoute } from "../activity";
 import { ApiRequestError, describeError, request } from "../api/client";
 import PixelIcon from "../components/PixelIcon.vue";
 import ReplayPlayer from "../components/ReplayPlayer.vue";
+import StageMessage from "../components/StageMessage.vue";
 import { characterClassName, classPresentation, isDungeon, monsterNames } from "../content/labels";
 import { formatDuration } from "../format";
 import { useActivitiesStore } from "../stores/activities";
@@ -46,6 +47,8 @@ const outcomeText = computed(() => {
   if (outcome === "defeat") return "Derrota";
   return trio.value ? "Empate" : "Empate no tempo limite";
 });
+const back = computed(() => inDungeon.value ? dungeonRoute(props.activityId) : { name: "expedition", params: { id: props.id } });
+const backLabel = computed(() => inDungeon.value ? "Voltar à dungeon" : "Voltar à expedição");
 const monster = computed(() => monsterNames[replay.value?.monsterId ?? ""] ?? replay.value?.monsterId ?? "");
 
 function nameOf(id: string): string {
@@ -57,31 +60,29 @@ function nameOf(id: string): string {
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl">
-    <RouterLink
-      :to="inDungeon ? dungeonRoute(activityId) : { name: 'expedition', params: { id } }"
-      class="inline-flex min-h-11 items-center gap-1 font-bold text-ash hover:text-bone"
-    >
-      <PixelIcon name="back" />
-      {{ inDungeon ? "Voltar à dungeon" : "Voltar à expedição" }}
-    </RouterLink>
-
-    <p v-if="failure" role="alert" class="mt-4 text-ember">{{ failure }}</p>
-    <div v-else-if="empty" class="mt-4">
-      <h2 class="text-heading">Nenhum combate concluído ainda</h2>
-      <p class="mt-2 text-ash">O último encontro aparece aqui depois que o servidor liquidar o primeiro trecho da atividade.</p>
-    </div>
-    <p v-else-if="replay === null" class="mt-4 text-ash">Carregando o combate…</p>
-
-    <template v-else>
-      <header class="mt-3">
-        <h2 class="text-title">{{ trio ? "Combate em trio" : `${characterClassName(character) ?? "Personagem"} contra ${monster}` }}</h2>
-        <p class="text-ash">
-          Encontro {{ replay.encounterIndex + 1 }}, aos {{ formatDuration(replay.startedAtMs) }} de atividade.
-          Duração de {{ (replay.durationMs / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) }} s.
-        </p>
-      </header>
-      <ReplayPlayer :replay="replay" :outcome-text="outcomeText" :name-of="nameOf" :location-id="knownActivity?.locationId" />
+  <StageMessage v-if="failure" role="alert">
+    <p class="text-ember">{{ failure }}</p>
+    <RouterLink :to="back" class="btn btn-secondary pixel-frame mt-3">{{ backLabel }}</RouterLink>
+  </StageMessage>
+  <StageMessage v-else-if="empty">
+    <h2 class="text-heading">Nenhum combate concluído ainda</h2>
+    <p class="mt-2 text-ash">O último encontro aparece aqui depois que o servidor liquidar o primeiro trecho da atividade.</p>
+    <RouterLink :to="back" class="btn btn-secondary pixel-frame mt-3">{{ backLabel }}</RouterLink>
+  </StageMessage>
+  <StageMessage v-else-if="replay === null" role="status">
+    <p class="text-ash">Carregando o combate…</p>
+  </StageMessage>
+  <ReplayPlayer v-else :replay="replay" :outcome-text="outcomeText" :name-of="nameOf" :location-id="knownActivity?.locationId">
+    <template #header>
+      <RouterLink :to="back" class="inline-flex min-h-11 items-center gap-1 font-bold text-ash hover:text-bone">
+        <PixelIcon name="back" />
+        {{ backLabel }}
+      </RouterLink>
+      <h2 class="text-heading">{{ trio ? "Combate em trio" : `${characterClassName(character) ?? "Personagem"} contra ${monster}` }}</h2>
+      <p class="text-sm text-ash">
+        Encontro {{ replay.encounterIndex + 1 }}, aos {{ formatDuration(replay.startedAtMs) }} de atividade.
+        Duração de {{ (replay.durationMs / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) }} s.
+      </p>
     </template>
-  </div>
+  </ReplayPlayer>
 </template>

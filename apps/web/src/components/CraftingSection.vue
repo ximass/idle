@@ -229,7 +229,7 @@ function add(recipeId: string): void {
   --frame-fill: var(--color-crypt);
   --frame-line: var(--color-gold);
   position: sticky;
-  top: 3.5rem;
+  top: 0;
   z-index: 5;
   display: flex;
   flex-wrap: wrap;

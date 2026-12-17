@@ -12,7 +12,7 @@ async function open(page: Page, state: MockState): Promise<void> {
   await expect(page.getByRole("region", { name: "Missões" })).toBeVisible();
 }
 
-test("cartão: missão ativa com progresso, recompensa e resumo, ao lado do tutorial", async ({ page }) => {
+test("cartão: missão ativa com progresso, recompensa e resumo, abaixo do tutorial", async ({ page }) => {
   await open(page, populatedState());
   const card = page.getByRole("region", { name: "Missões" });
   await expect(card.getByTestId("quests-summary")).toHaveText("0 de 10 concluídas");
@@ -35,16 +35,11 @@ test("cartão: missão ativa com progresso, recompensa e resumo, ao lado do tuto
   await expectNoHorizontalOverflow(page);
   await capture(page, "missoes-cartao");
 
-  // Lado a lado a partir de 64rem; empilhados abaixo disso.
+  // No palco do Acampamento os dois cartões ficam empilhados na mesma coluna, em qualquer largura: guia acima, missões abaixo.
   const guide = await page.getByRole("region", { name: "Primeiros passos" }).boundingBox();
   const quests = await card.boundingBox();
   if (guide === null || quests === null) throw new Error("Cartões sem geometria.");
-  if ((page.viewportSize()?.width ?? 0) >= 1024) {
-    expect(quests.x).toBeGreaterThanOrEqual(guide.x + guide.width);
-    expect(Math.abs(quests.y - guide.y)).toBeLessThanOrEqual(1);
-  } else {
-    expect(quests.y).toBeGreaterThanOrEqual(guide.y + guide.height);
-  }
+  expect(quests.y).toBeGreaterThanOrEqual(guide.y + guide.height - 1);
 });
 
 test("reivindicação: confirma no diálogo, atualiza o ouro e ativa a próxima missão", async ({ page }) => {
@@ -180,7 +175,8 @@ test("lista completa: diálogo adaptativo com estados, progresso e missões bloq
 
 test("erro de carga: mostra a falha e carrega ao tentar de novo", async ({ page }) => {
   await mockApi(page, populatedState());
-  let failures = 1;
+  // O shell lê a cadeia para o atalho do HUD e o cartão lê de novo: as duas primeiras leituras falham.
+  let failures = 2;
   await page.route("**/api/quests", (route) => {
     if (failures > 0) {
       failures -= 1;

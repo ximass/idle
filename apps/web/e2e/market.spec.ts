@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, isSheetLayout } from "./helpers";
+import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, goldBalance, isSheetLayout } from "./helpers";
 import { equipmentListing, emptyMarketMock, type MarketMock, type MockListing, repriceListing, stackListing } from "./market-fixture";
 import { ids, type MockState, mockApi, populatedState } from "./mock-api";
 
@@ -236,7 +236,7 @@ test("comprar: pilha parcial com total em BigInt, saldo e histórico", async ({ 
   expect(lastBody(mock, "/purchase")).toEqual({ quantity: "5", expectedUnitPriceGold: "4" });
   expect(mock.requests.at(-1)?.key).toMatch(/^[0-9a-f-]{36}$/);
   await expect(page.getByTestId("market-notice")).toContainText("Compra concluída: 5 × Presa de javali por 20 de ouro.");
-  await expect(page.getByRole("banner").getByText("Ouro: 4.980")).toBeVisible();
+  await expect(goldBalance(page, "4.980")).toBeVisible();
   await expect(row).toContainText("Restam 35 de 40");
   expect(state.inventory.stacks.find(({ itemId }) => itemId === "boar-tusk")?.quantity).toBe("19");
   await expectNoHorizontalOverflow(page);
@@ -277,7 +277,7 @@ test("comprar: equipamento tem quantidade fixa e vai ao inventário", async ({ p
   await expect(dialog).toBeHidden();
 
   expect(lastBody(mock, "/purchase")).toEqual({ quantity: "1", expectedUnitPriceGold: "250" });
-  await expect(page.getByRole("banner").getByText("Ouro: 4.750")).toBeVisible();
+  await expect(goldBalance(page, "4.750")).toBeVisible();
   await expect(rows(page)).toHaveCount(8);
   await expect(page.locator(`[data-listing="${refs.cap.listing.id}"]`)).toHaveCount(0);
 
@@ -302,7 +302,7 @@ test("comprar: preço alterado (409) relê o anúncio e a confirmação seguinte
   await expect(dialog.getByText("Nada foi cobrado.")).toBeVisible();
   await expect(dialog.getByTestId("purchase-unit-price")).toHaveText("7 de ouro");
   await expect(dialog.getByTestId("purchase-total")).toHaveText("70 de ouro");
-  await expect(page.getByRole("banner").getByText("Ouro: 5.000")).toBeVisible();
+  await expect(goldBalance(page, "5.000")).toBeVisible();
   await expectAdaptiveDialog(page, dialog);
   await capture(page, "86-mercado-compra-preco-mudou");
 
@@ -314,7 +314,7 @@ test("comprar: preço alterado (409) relê o anúncio e a confirmação seguinte
   ]);
   // Cada confirmação com valores diferentes é uma ação nova e leva outra chave idempotente.
   expect(new Set(purchases.map(({ key }) => key)).size).toBe(2);
-  await expect(page.getByRole("banner").getByText("Ouro: 4.930")).toBeVisible();
+  await expect(goldBalance(page, "4.930")).toBeVisible();
 
   // Anúncio encerrado por outro comprador enquanto o diálogo estava aberto.
   await page.locator(`[data-listing="${refs.pelt.listing.id}"]`).getByRole("button", { name: "Comprar: Pele de lobo" }).click();

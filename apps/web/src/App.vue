@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { describeError } from "./api/client";
 import { useActivitiesStore } from "./stores/activities";
+import { useBadgesStore } from "./stores/badges";
 import { useCapitalStore } from "./stores/capital";
 import { useInventoryStore } from "./stores/inventory";
 import { useMarketStore } from "./stores/market";
@@ -34,6 +35,7 @@ watch(() => session.status, async (status, previous) => {
     useCapitalStore().reset();
     useMarketStore().reset();
     useQuestsStore().reset();
+    useBadgesStore().reset();
     await router.replace({ name: "auth" });
   } else if (status === "authenticated" && previous === "restoring") {
     const target = router.currentRoute.value;

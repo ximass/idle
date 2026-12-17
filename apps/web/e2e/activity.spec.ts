@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow } from "./helpers";
+import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, panelOf } from "./helpers";
 import { ids, mockApi, populatedState, runningActivity, sampleReplay, sampleResult } from "./mock-api";
 
 const hourMs = 3_600_000;
@@ -91,7 +91,7 @@ test("renovação coletiva informa o resultado de cada personagem", async ({ pag
   await mockApi(page, populatedState());
   await page.goto("/expedicoes");
   await expect(page.getByText("Sem atividade", { exact: true })).toHaveCount(2);
-  await page.getByRole("button", { name: "Iniciar atividades livres" }).click();
+  await panelOf(page).getByRole("button", { name: "Iniciar atividades livres" }).click();
   const dialog = page.getByRole("dialog", { name: "Iniciar atividades livres" });
   await expectAdaptiveDialog(page, dialog);
   await capture(page, "23-renovar");
@@ -130,7 +130,7 @@ test("expedições permitem iniciar e reiniciar atividades pela lista", async ({
   await expect(page).toHaveURL(/\/expedicoes$/);
   expect(state.inventory.stacks.find(({ itemId }) => itemId === "minor-health-potion")?.quantity).toBe("5");
 
-  await expect(page.getByText("Personagem derrotado")).toBeVisible();
+  await expect(panelOf(page).getByText("Personagem derrotado")).toBeVisible();
   await page.getByRole("button", { name: "Reiniciar atividade de Guerreiro" }).click();
   const restart = page.getByRole("dialog", { name: "Reiniciar atividade" });
   await expect(restart).toHaveAccessibleDescription("Guerreiro");
@@ -453,7 +453,9 @@ test("trio mostra as proteções confirmadas, o gelo e os autores fora do campo"
   const field = await canvas.boundingBox();
   const list = await skills.boundingBox();
   if (!field || !list) throw new Error("Campo ou histórico oculto.");
-  expect(list.y).toBeGreaterThanOrEqual(field.y + field.height - 1);
+  // O histórico de habilidades é uma faixa sobre a base do campo (o canvas ocupa o palco), nunca sobre a ação central.
+  expect(list.y).toBeGreaterThanOrEqual(field.y + field.height * 0.5);
+  expect(list.y + list.height).toBeLessThanOrEqual(field.y + field.height + 1);
   await expectNoHorizontalOverflow(page);
   // A cruz clara no centro de cada escudo aparece nas três pistas da formação.
   await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => {

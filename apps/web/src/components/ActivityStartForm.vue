@@ -7,6 +7,8 @@ import { createIntentKeys } from "../equipment";
 import { formatDecimal } from "../format";
 import { useActivitiesStore } from "../stores/activities";
 import { useInventoryStore } from "../stores/inventory";
+import { useSessionStore } from "../stores/session";
+import { limitConfig, readRemembered, writeRemembered } from "../restart";
 import EncounterCategory from "./EncounterCategory.vue";
 import PixelIcon from "./PixelIcon.vue";
 import PotionThresholdField from "./PotionThresholdField.vue";
@@ -16,6 +18,7 @@ const emit = defineEmits<{ started: [] }>();
 const starting = defineModel<boolean>("starting", { default: false });
 const activities = useActivitiesStore();
 const inventory = useInventoryStore();
+const session = useSessionStore();
 const intents = createIntentKeys();
 
 const locationId = ref<string | null>(null);
@@ -25,6 +28,8 @@ const threshold = ref<number | "">(50);
 const failure = ref<string | null>(null);
 const locationFailure = ref<string | null>(null);
 const reserveId = useId();
+// Última configuração deste herói (local, reservas e limiar), lida uma vez; o servidor revalida tudo ao iniciar.
+const remembered = readRemembered(session.account?.id, props.character.id);
 
 function available(itemId: string): bigint {
   return BigInt(inventory.inventory?.stacks.find((stack) => stack.itemId === itemId)?.quantity ?? "0");
@@ -41,8 +46,11 @@ const options = computed(() => (activities.locations ?? []).filter(({ mode }) =>
   eligible: props.character.level >= location.minimumLevel,
 })));
 const selected = computed(() => options.value.find(({ id }) => id === locationId.value) ?? null);
+// Limiar padrão da localidade; no local lembrado do herói, o limiar que ele usou da última vez.
 watch(() => selected.value?.potionThresholdPercent, (value) => {
-  if (value !== undefined) threshold.value = value;
+  if (value === undefined) return;
+  const own = remembered?.locationId === selected.value?.id ? remembered?.potionThresholdPercent ?? null : null;
+  threshold.value = own ?? value;
 }, { immediate: true });
 const reservable = computed(() => (selected.value?.reservableItems ?? []).map((itemId) => ({
   itemId,
@@ -62,10 +70,23 @@ async function loadLocations(): Promise<void> {
 
 onMounted(loadLocations);
 
+// Escolha explícita do mapa primeiro; depois o último local liberado do herói; por fim o primeiro liberado.
 watch(options, (list) => {
   if (locationId.value !== null) return;
-  const preferred = list.find(({ id, eligible }) => id === props.initialLocationId && eligible);
+  const preferred = list.find(({ id, eligible }) => id === props.initialLocationId && eligible)
+    ?? list.find(({ id, eligible }) => id === remembered?.locationId && eligible);
   locationId.value = (preferred ?? list.find(({ eligible }) => eligible) ?? list[0])?.id ?? null;
+}, { immediate: true });
+
+// As reservas lembradas valem para o mesmo local, limitadas ao estoque e aos itens aceitos, assim que o inventário chega.
+let rememberedApplied = remembered === null;
+watch([selected, () => inventory.inventory], () => {
+  const location = selected.value;
+  if (rememberedApplied || remembered === null || location === null || inventory.inventory === null) return;
+  rememberedApplied = true;
+  if (remembered.locationId !== location.id || !location.eligible) return;
+  const limited = limitConfig(remembered, location, available);
+  reserved.value = new Map(limited.reserved.map(({ itemId, quantity }) => [itemId, BigInt(quantity)]));
 }, { immediate: true });
 
 // Outra localidade aceita outros itens; o estoque também pode diminuir após uma sincronização.
@@ -103,8 +124,11 @@ async function start(): Promise<void> {
   starting.value = true;
   failure.value = null;
   try {
+    const remember = { locationId: selected.value.id, reserved: reserve, potionThresholdPercent: typeof threshold.value === "number"
+      && Number.isInteger(threshold.value) && threshold.value >= 1 && threshold.value <= 100 ? threshold.value : null };
     await activities.start(props.character.id, selected.value.id, reserve, intents.get(intent), trigger);
     intents.settle(intent);
+    writeRemembered(session.account?.id, props.character.id, remember);
     reserved.value = new Map();
     emit("started");
   } catch (error) {

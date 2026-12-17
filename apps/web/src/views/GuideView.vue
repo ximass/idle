@@ -194,7 +194,7 @@ function clearSearch(): void {
 
   .guide-index {
     position: sticky;
-    top: 5.25rem;
+    top: 1rem;
     grid-column: 2;
     grid-row: 1;
   }

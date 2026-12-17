@@ -2,7 +2,9 @@
 import { computed, ref, watch } from "vue";
 import { useSimplifiedCombat } from "../composables/simplifiedCombat";
 import { type BattleTimeline, frameAt, type ReplaySpeed, replaySpeeds } from "../replay/timeline";
+import { battlefieldOf, battlefieldTextures } from "../replay/sprites";
 import ReplayStage from "./ReplayStage.vue";
+import StageFrame from "./StageFrame.vue";
 
 /** Controles, cena, resultado e registro de um combate confirmado pelo servidor. */
 const props = defineProps<{
@@ -24,6 +26,8 @@ watch(simplified, () => {
   playing.value = false;
 });
 
+/** Cenário do combate: preenche a sobra ao redor da cena e, sem o canvas, a própria caixa. */
+const backdrop = computed(() => battlefieldTextures[battlefieldOf(props.locationId, props.replay.combatants.map(({ monsterId }) => monsterId))]);
 const finalFrame = computed(() => frameAt(props.replay, props.replay.durationMs));
 
 const log = computed(() => props.replay.events.map((event, index) => {
@@ -61,62 +65,90 @@ function onEnd(): void {
 </script>
 
 <template>
-  <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
-    <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 font-bold">
-      <input v-model="simplified" type="checkbox" class="size-5 accent-[var(--color-gold)]">
-      Modo simplificado
-    </label>
-    <template v-if="!simplified">
-      <button type="button" class="btn btn-primary pixel-frame" @click="toggle">
-        {{ playing ? "Pausar" : ended ? "Repetir" : atMs > 0 ? "Continuar" : "Reproduzir" }}
-      </button>
-      <div role="radiogroup" aria-label="Velocidade" class="flex gap-1">
-        <label v-for="option in replaySpeeds" :key="option" class="speed" :class="{ active: speed === option }">
-          <input v-model="speed" class="sr-only" type="radio" name="replay-speed" :value="option">
-          {{ option }}x
-        </label>
+  <StageFrame :backdrop="backdrop" drawer-label="Eventos do combate">
+    <template #scene>
+      <div class="replay-frame scene-fit" :style="simplified ? { backgroundImage: `url(&quot;${backdrop}&quot;)` } : undefined">
+        <ReplayStage
+          v-if="!simplified"
+          ref="stage"
+          :replay="replay"
+          :name-of="nameOf"
+          :speed="speed"
+          :playing="playing"
+          :location-id="locationId"
+          @progress="atMs = $event"
+          @end="onEnd"
+        />
+        <div v-if="!simplified" class="progress-line" aria-hidden="true">
+          <div class="h-full bg-gold" :style="{ width: `${(atMs / Math.max(1, replay.durationMs)) * 100}%` }" />
+        </div>
       </div>
-      <button type="button" class="btn btn-secondary pixel-frame" :disabled="ended" @click="skip">Ir ao resultado</button>
     </template>
-  </div>
 
-  <div v-if="!simplified" class="mt-4">
-    <ReplayStage
-      ref="stage"
-      :replay="replay"
-      :name-of="nameOf"
-      :speed="speed"
-      :playing="playing"
-      :location-id="locationId"
-      @progress="atMs = $event"
-      @end="onEnd"
-    />
-    <div class="mt-1 h-1 bg-iron" aria-hidden="true">
-      <div class="h-full bg-gold" :style="{ width: `${(atMs / Math.max(1, replay.durationMs)) * 100}%` }" />
-    </div>
-  </div>
+    <template #overlay>
+      <div class="replay-header hud-card pixel-frame">
+        <slot name="header" />
+        <section v-if="simplified || ended" aria-labelledby="replay-result" aria-live="polite" class="mt-2 border-t border-iron pt-2">
+          <h3 id="replay-result" class="text-heading">{{ outcomeText }}</h3>
+          <ul class="mt-1 grid gap-0.5 text-sm">
+            <li v-for="combatant in replay.combatants" :key="combatant.id">
+              {{ nameOf(combatant.id) }}: {{ finalFrame.combatants.get(combatant.id)?.hp ?? 0 }} / {{ combatant.maxHp }} de vida
+            </li>
+          </ul>
+        </section>
+      </div>
+    </template>
 
-  <section v-if="simplified || ended" class="mt-5" aria-labelledby="replay-result" aria-live="polite">
-    <h3 id="replay-result" class="text-heading">{{ outcomeText }}</h3>
-    <ul class="mt-2 grid gap-1 text-sm">
-      <li v-for="combatant in replay.combatants" :key="combatant.id">
-        {{ nameOf(combatant.id) }}: {{ finalFrame.combatants.get(combatant.id)?.hp ?? 0 }} / {{ combatant.maxHp }} de vida
-      </li>
-    </ul>
-  </section>
+    <template #bar>
+      <div class="replay-controls hud-card pixel-frame">
+        <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 font-bold">
+          <input v-model="simplified" type="checkbox" class="size-5 accent-[var(--color-gold)]">
+          Modo simplificado
+        </label>
+        <template v-if="!simplified">
+          <button type="button" class="btn btn-primary pixel-frame" @click="toggle">
+            {{ playing ? "Pausar" : ended ? "Repetir" : atMs > 0 ? "Continuar" : "Reproduzir" }}
+          </button>
+          <div role="radiogroup" aria-label="Velocidade" class="flex gap-1">
+            <label v-for="option in replaySpeeds" :key="option" class="speed" :class="{ active: speed === option }">
+              <input v-model="speed" class="sr-only" type="radio" name="replay-speed" :value="option">
+              {{ option }}x
+            </label>
+          </div>
+          <button type="button" class="btn btn-secondary pixel-frame" :disabled="ended" @click="skip">Ir ao resultado</button>
+        </template>
+      </div>
+    </template>
 
-  <section v-if="simplified" class="mt-5" aria-labelledby="replay-log">
-    <h3 id="replay-log" class="text-heading">Eventos</h3>
-    <ol class="mt-2 divide-y divide-iron border-y border-iron text-sm">
-      <li v-for="entry in log" :key="entry.key" class="flex gap-3 py-1.5">
-        <span class="w-14 shrink-0 text-ash">{{ entry.time }}</span>
-        <span class="min-w-0">{{ entry.text }}</span>
-      </li>
-    </ol>
-  </section>
+    <template v-if="simplified" #drawer>
+      <section class="drawer-card hud-card pixel-frame" aria-labelledby="replay-log">
+        <h3 id="replay-log" class="text-heading">Eventos</h3>
+        <ol class="mt-2 divide-y divide-iron border-y border-iron text-sm">
+          <li v-for="entry in log" :key="entry.key" class="flex gap-3 py-1.5">
+            <span class="w-14 shrink-0 text-ash">{{ entry.time }}</span>
+            <span class="min-w-0">{{ entry.text }}</span>
+          </li>
+        </ol>
+      </section>
+    </template>
+  </StageFrame>
 </template>
 
 <style scoped>
+.replay-frame { overflow: hidden; background: var(--color-slate) center / cover; border: 1px solid var(--color-iron); }
+.progress-line { position: absolute; inset: auto 0 0; z-index: 2; height: 4px; background: var(--color-iron); }
+.replay-header { width: 100%; padding: 0.625rem 0.875rem; }
+.replay-controls {
+  display: flex;
+  width: min(100%, 52rem);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 0.875rem;
+}
+.drawer-card { padding: 0.875rem; }
+
 .speed {
   display: inline-grid;
   min-width: 2.75rem;

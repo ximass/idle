@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import { ApiRequestError, describeError, request } from "../api/client";
 import PixelIcon from "../components/PixelIcon.vue";
 import ReplayPlayer from "../components/ReplayPlayer.vue";
+import StageMessage from "../components/StageMessage.vue";
 import { trainingOutcomeLabels } from "../arena";
 import { characterClassName, classPresentation } from "../content/labels";
 import { useRosterStore } from "../stores/roster";
@@ -47,32 +48,33 @@ function nameOf(id: string): string {
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl">
-    <RouterLink :to="{ name: 'arena' }" class="inline-flex min-h-11 items-center gap-1 font-bold text-ash hover:text-bone">
-      <PixelIcon name="back" />
-      Voltar à arena
-    </RouterLink>
-
-    <p v-if="failure" role="alert" class="mt-4 text-ember">{{ failure }}</p>
-    <div v-else-if="missing" class="mt-4">
-      <h2 class="text-heading">{{ ranked ? "Partida indisponível" : "Treino indisponível" }}</h2>
-      <p v-if="!ranked" class="mt-2 text-ash">A arena guarda apenas os treinos mais recentes da conta.</p>
-    </div>
-    <p v-else-if="replay === null" class="mt-4 text-ash">Carregando o combate…</p>
-
-    <template v-else>
-      <header class="mt-3">
-        <h2 class="text-title">{{ "side" in replay ? "Partida ranqueada" : "Treino contra trio de referência" }}</h2>
-        <p class="text-ash">
-          <template v-if="'side' in replay">
-            {{ replay.side === "offense" ? "Ataque" : "Defesa" }} · Elo {{ replay.ratingBefore }} → {{ replay.ratingAfter }}.
-          </template>
-          <template v-else>Adversários de nível {{ replay.opponent.level }}.</template>
-          Duração de {{ (replay.durationMs / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) }} s.
-          Vida e mana começam cheias, sem consumíveis.
-        </p>
-      </header>
-      <ReplayPlayer :replay="replay" :outcome-text="outcomeText" :name-of="nameOf" />
+  <StageMessage v-if="failure" role="alert">
+    <p class="text-ember">{{ failure }}</p>
+    <RouterLink :to="{ name: 'arena' }" class="btn btn-secondary pixel-frame mt-3">Voltar à arena</RouterLink>
+  </StageMessage>
+  <StageMessage v-else-if="missing">
+    <h2 class="text-heading">{{ ranked ? "Partida indisponível" : "Treino indisponível" }}</h2>
+    <p v-if="!ranked" class="mt-2 text-ash">A arena guarda apenas os treinos mais recentes da conta.</p>
+    <RouterLink :to="{ name: 'arena' }" class="btn btn-secondary pixel-frame mt-3">Voltar à arena</RouterLink>
+  </StageMessage>
+  <StageMessage v-else-if="replay === null" role="status">
+    <p class="text-ash">Carregando o combate…</p>
+  </StageMessage>
+  <ReplayPlayer v-else :replay="replay" :outcome-text="outcomeText" :name-of="nameOf">
+    <template #header>
+      <RouterLink :to="{ name: 'arena' }" class="inline-flex min-h-11 items-center gap-1 font-bold text-ash hover:text-bone">
+        <PixelIcon name="back" />
+        Voltar à arena
+      </RouterLink>
+      <h2 class="text-heading">{{ "side" in replay ? "Partida ranqueada" : "Treino contra trio de referência" }}</h2>
+      <p class="text-sm text-ash">
+        <template v-if="'side' in replay">
+          {{ replay.side === "offense" ? "Ataque" : "Defesa" }} · Elo {{ replay.ratingBefore }} → {{ replay.ratingAfter }}.
+        </template>
+        <template v-else>Adversários de nível {{ replay.opponent.level }}.</template>
+        Duração de {{ (replay.durationMs / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) }} s.
+        Vida e mana começam cheias, sem consumíveis.
+      </p>
     </template>
-  </div>
+  </ReplayPlayer>
 </template>

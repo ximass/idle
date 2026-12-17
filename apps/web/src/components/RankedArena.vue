@@ -5,12 +5,14 @@ import { describeError, request } from "../api/client";
 import { trainingOutcomeLabels } from "../arena";
 import { classPresentation } from "../content/labels";
 import { createIntentKeys } from "../equipment";
+import { useBadgesStore } from "../stores/badges";
 import { useSessionStore } from "../stores/session";
 import ClassSigil from "./ClassSigil.vue";
 import PixelIcon from "./PixelIcon.vue";
 
 const props = defineProps<{ formationReady: boolean }>();
 const session = useSessionStore();
+const badges = useBadgesStore();
 const intent = createIntentKeys();
 const overview = ref<RankedArenaOverview | null>(null);
 const history = ref<RankedMatch[]>([]);
@@ -47,6 +49,7 @@ async function load(): Promise<void> {
     ]);
     clock.value = Date.now();
     overview.value = state;
+    badges.setRanked(state);
     nextAttemptAt.value = state.nextAttemptInMs === null ? null : clock.value + state.nextAttemptInMs;
     history.value = matches;
     loadFailure.value = "";

@@ -9,11 +9,16 @@ import { formatClock, formatClockTime, formatDecimal, formatShortDuration } from
 import { useActivitiesStore } from "../stores/activities";
 import ActivityResultList from "./ActivityResultList.vue";
 import AdaptiveDialog from "./AdaptiveDialog.vue";
+import CharacterOverview from "./CharacterOverview.vue";
 import ItemChips from "./ItemChips.vue";
+import PlainFrame from "./PlainFrame.vue";
 import ProfessionWorkScene from "./ProfessionWorkScene.vue";
+import StageFrame from "./StageFrame.vue";
+import SyncStamp from "./SyncStamp.vue";
 
 /** Coleta ou fabricação do personagem: andamento confirmado, encerramento e resultado (D-305, D-306). */
-const props = defineProps<{ character: Character }>();
+const props = defineProps<{ character: Character; stage?: boolean }>();
+const backdrop = ref<string | null>(null);
 const activities = useActivitiesStore();
 
 const current = computed(() => activities.byCharacter.get(props.character.id) ?? null);
@@ -94,104 +99,145 @@ function endedAt(): string {
 </script>
 
 <template>
-  <section v-if="current" aria-labelledby="profession-activity" class="grid gap-3">
-    <template v-if="open">
-      <div class="flex flex-wrap items-baseline justify-between gap-x-4">
-        <h3 id="profession-activity" tabindex="-1" class="text-heading">
-          {{ gathering ? "Coletando" : "Fabricando" }}<template v-if="info">: {{ activityPlace(current) }}</template>
-        </h3>
-        <p class="font-bold text-moss">{{ current.stopMs === null ? "Em andamento" : "Encerrando atividade" }}</p>
-      </div>
-
-      <ProfessionWorkScene :activity="current" :character="character" :gathering="gathering" :now-ms="nowMs" />
-
-      <p v-if="!info" role="status" class="border border-iron p-2.5 text-sm">
-        O servidor não conseguiu descrever o andamento desta {{ noun }}. Sincronize mais tarde; parar a atividade
-        continua disponível.
-      </p>
-
-      <dl class="grid grid-cols-2 gap-px border border-iron bg-iron min-[30rem]:grid-cols-4">
-        <div v-if="gatheringInfo" class="bg-ink p-2.5">
-          <dt class="text-sm text-ash">Profissão</dt>
-          <dd class="font-bold">{{ professionName(gatheringInfo.professionId) }}</dd>
+  <section v-if="current" aria-labelledby="profession-activity" :class="stage ? 'profession-stage' : 'grid gap-3'">
+    <component :is="stage ? StageFrame : PlainFrame" v-if="open" :backdrop="backdrop ?? undefined" drawer-label="Detalhes da atividade">
+      <template v-if="!stage" #overlay>
+        <div class="flex flex-wrap items-baseline justify-between gap-x-4">
+          <h3 id="profession-activity" tabindex="-1" class="text-heading">
+            {{ gathering ? "Coletando" : "Fabricando" }}<template v-if="info">: {{ activityPlace(current) }}</template>
+          </h3>
+          <p class="font-bold text-moss">{{ current.stopMs === null ? "Em andamento" : "Encerrando atividade" }}</p>
         </div>
-        <div v-if="gatheringInfo" class="bg-ink p-2.5">
-          <dt class="text-sm text-ash">Ciclos confirmados</dt>
-          <dd class="font-bold">{{ gatheringInfo.completedCycles.toLocaleString("pt-BR") }}</dd>
-        </div>
-        <div v-if="crafting" class="bg-ink p-2.5">
-          <dt class="text-sm text-ash">Unidades confirmadas</dt>
-          <dd class="font-bold">{{ crafting.completedUnits.toLocaleString("pt-BR") }} de {{ crafting.units.toLocaleString("pt-BR") }}</dd>
-        </div>
-        <div v-if="crafting" class="bg-ink p-2.5">
-          <dt class="text-sm text-ash">Duração da fila</dt>
-          <dd class="font-bold">{{ formatShortDuration(crafting.durationMs) }}</dd>
-        </div>
-        <div class="bg-ink p-2.5">
-          <dt class="text-sm text-ash">Iniciada em</dt>
-          <dd class="font-bold">{{ formatClock(current.startedAt) }}</dd>
-        </div>
-        <div class="bg-ink p-2.5">
-          <dt class="text-sm text-ash">Limite em</dt>
-          <dd class="font-bold">{{ current.expiresAt ? formatClock(current.expiresAt) : "12 horas" }}</dd>
-        </div>
-      </dl>
-
-      <template v-if="crafting">
-        <ol class="grid gap-1 text-sm" aria-label="Fila de fabricação">
-          <li v-for="(entry, index) in crafting.queue" :key="`${entry.recipeId}-${index}`">
-            <span class="text-ash">{{ index + 1 }}.</span> {{ recipeName(entry.recipeId) }}
-            <span class="font-bold">×{{ entry.quantity.toLocaleString("pt-BR") }}</span>
-          </li>
-        </ol>
-        <section v-if="reserved" aria-labelledby="profession-reserved" class="grid gap-1.5">
-          <h4 id="profession-reserved" class="font-bold text-ash">Reservado</h4>
-          <template v-if="hasReservation">
-            <ItemChips v-if="reserved.stacks.length" :entries="reserved.stacks" label="Insumos ainda reservados" />
-            <p v-if="reserved.gold !== '0'" class="text-sm">
-              Ouro reservado: <span class="font-bold text-gold">{{ formatDecimal(reserved.gold) }}</span>
-            </p>
-            <p class="text-sm text-ash">
-              Cada unidade só consome o que precisa quando termina. O que sobrar da reserva volta à conta ao encerrar.
-            </p>
-          </template>
-          <p v-else class="text-sm text-ash">Nada mais reservado: os insumos e o ouro da fila já foram consumidos.</p>
-        </section>
       </template>
 
-      <p v-if="closing && stopAt !== null" id="profession-closing" class="border border-moss p-2.5 text-sm">
-        <template v-if="remainingMs > 0">
-          A coleta termina ao fim do ciclo atual, às {{ formatClockTime(stopAt) }} (em {{ formatShortDuration(remainingMs) }}).
-          O ciclo será entregue.
-        </template>
-        <template v-else>O ciclo atual terminou. Sincronize para ver o resultado e liberar {{ classPresentation[character.classId].name }}.</template>
-      </p>
+      <template #scene>
+        <ProfessionWorkScene :activity="current" :character="character" :gathering="gathering" :now-ms="nowMs" :stage="stage"
+          @backdrop="backdrop = $event" />
+      </template>
 
-      <p class="text-sm text-ash">
-        Progresso confirmado pelo servidor na última sincronização. A atividade continua enquanto o servidor a processa, também offline, até o limite.
-      </p>
+      <template v-if="stage" #bar>
+        <div class="stage-bar hud-card pixel-frame">
+          <CharacterOverview :character="character" hud />
+          <div class="min-w-0">
+            <h3 id="profession-activity" tabindex="-1" class="text-heading leading-tight">
+              {{ gathering ? "Coletando" : "Fabricando" }}<template v-if="info">: {{ activityPlace(current) }}</template>
+            </h3>
+            <p class="text-sm font-bold text-moss">{{ current.stopMs === null ? "Em andamento" : "Encerrando atividade" }}</p>
+          </div>
+          <p v-if="closing && stopAt !== null" class="text-sm text-bone">
+            <template v-if="remainingMs > 0">Encerra ao fim do ciclo, em {{ formatShortDuration(remainingMs) }}.</template>
+            <template v-else>O ciclo atual terminou. Atualize para liberar.</template>
+          </p>
+          <p v-if="syncFailure" role="alert" class="text-ember">{{ syncFailure }}</p>
+          <div class="flex flex-wrap gap-2">
+            <SyncStamp />
+            <button
+              type="button"
+              class="btn btn-danger pixel-frame"
+              aria-haspopup="dialog"
+              :disabled="closing"
+              :aria-describedby="closing ? 'profession-closing' : undefined"
+              @click="stopOpen = true"
+            >
+              Parar {{ noun }}
+            </button>
+          </div>
+        </div>
+      </template>
 
-      <h4 class="mt-2 font-bold text-ash">Resultado confirmado até agora</h4>
-      <ActivityResultList :result="current.result" />
+      <template #drawer>
+        <div class="grid gap-3" :class="{ 'hud-card pixel-frame p-3': stage }">
+          <p v-if="!info" role="status" class="border border-iron p-2.5 text-sm">
+            O servidor não conseguiu descrever o andamento desta {{ noun }}. Atualize mais tarde; parar a atividade
+            continua disponível.
+          </p>
 
-      <p v-if="syncFailure" role="alert" class="text-ember">{{ syncFailure }}</p>
-      <div class="flex flex-wrap gap-3">
-        <button type="button" class="btn btn-secondary pixel-frame" :disabled="activities.syncing" @click="sync">
-          {{ activities.syncing ? "Sincronizando…" : "Sincronizar" }}
-        </button>
-        <button
-          type="button"
-          class="btn btn-danger pixel-frame"
-          aria-haspopup="dialog"
-          :disabled="closing"
-          :aria-describedby="closing ? 'profession-closing' : undefined"
-          @click="stopOpen = true"
-        >
-          Parar {{ noun }}
-        </button>
-      </div>
-      <p class="text-sm text-ash">Trocar equipamento, atributos ou habilidades não interrompe a {{ noun }}.</p>
+          <dl class="grid grid-cols-2 gap-px border border-iron bg-iron min-[30rem]:grid-cols-4">
+            <div v-if="gatheringInfo" class="bg-ink p-2.5">
+              <dt class="text-sm text-ash">Profissão</dt>
+              <dd class="font-bold">{{ professionName(gatheringInfo.professionId) }}</dd>
+            </div>
+            <div v-if="gatheringInfo" class="bg-ink p-2.5">
+              <dt class="text-sm text-ash">Ciclos confirmados</dt>
+              <dd class="font-bold">{{ gatheringInfo.completedCycles.toLocaleString("pt-BR") }}</dd>
+            </div>
+            <div v-if="crafting" class="bg-ink p-2.5">
+              <dt class="text-sm text-ash">Unidades confirmadas</dt>
+              <dd class="font-bold">{{ crafting.completedUnits.toLocaleString("pt-BR") }} de {{ crafting.units.toLocaleString("pt-BR") }}</dd>
+            </div>
+            <div v-if="crafting" class="bg-ink p-2.5">
+              <dt class="text-sm text-ash">Duração da fila</dt>
+              <dd class="font-bold">{{ formatShortDuration(crafting.durationMs) }}</dd>
+            </div>
+            <div class="bg-ink p-2.5">
+              <dt class="text-sm text-ash">Iniciada em</dt>
+              <dd class="font-bold">{{ formatClock(current.startedAt) }}</dd>
+            </div>
+            <div class="bg-ink p-2.5">
+              <dt class="text-sm text-ash">Limite em</dt>
+              <dd class="font-bold">{{ current.expiresAt ? formatClock(current.expiresAt) : "12 horas" }}</dd>
+            </div>
+          </dl>
 
+          <template v-if="crafting">
+            <ol class="grid gap-1 text-sm" aria-label="Fila de fabricação">
+              <li v-for="(entry, index) in crafting.queue" :key="`${entry.recipeId}-${index}`">
+                <span class="text-ash">{{ index + 1 }}.</span> {{ recipeName(entry.recipeId) }}
+                <span class="font-bold">×{{ entry.quantity.toLocaleString("pt-BR") }}</span>
+              </li>
+            </ol>
+            <section v-if="reserved" aria-labelledby="profession-reserved" class="grid gap-1.5">
+              <h4 id="profession-reserved" class="font-bold text-ash">Reservado</h4>
+              <template v-if="hasReservation">
+                <ItemChips v-if="reserved.stacks.length" :entries="reserved.stacks" label="Insumos ainda reservados" />
+                <p v-if="reserved.gold !== '0'" class="text-sm">
+                  Ouro reservado: <span class="font-bold text-gold">{{ formatDecimal(reserved.gold) }}</span>
+                </p>
+                <p class="text-sm text-ash">
+                  Cada unidade só consome o que precisa quando termina. O que sobrar da reserva volta à conta ao encerrar.
+                </p>
+              </template>
+              <p v-else class="text-sm text-ash">Nada mais reservado: os insumos e o ouro da fila já foram consumidos.</p>
+            </section>
+          </template>
+
+          <p v-if="closing && stopAt !== null" id="profession-closing" class="border border-moss p-2.5 text-sm">
+            <template v-if="remainingMs > 0">
+              A coleta termina ao fim do ciclo atual, às {{ formatClockTime(stopAt) }} (em {{ formatShortDuration(remainingMs) }}).
+              O ciclo será entregue.
+            </template>
+            <template v-else>O ciclo atual terminou. Atualize para ver o resultado e liberar {{ classPresentation[character.classId].name }}.</template>
+          </p>
+
+          <p class="text-sm text-ash">
+            Progresso confirmado pelo servidor na última atualização. A atividade continua enquanto o servidor a processa, também offline, até o limite.
+          </p>
+
+          <h4 class="mt-2 font-bold text-ash">Resultado confirmado até agora</h4>
+          <ActivityResultList :result="current.result" />
+
+          <template v-if="!stage">
+            <p v-if="syncFailure" role="alert" class="text-ember">{{ syncFailure }}</p>
+            <div class="flex flex-wrap gap-3">
+              <SyncStamp />
+              <button
+                type="button"
+                class="btn btn-danger pixel-frame"
+                aria-haspopup="dialog"
+                :disabled="closing"
+                :aria-describedby="closing ? 'profession-closing' : undefined"
+                @click="stopOpen = true"
+              >
+                Parar {{ noun }}
+              </button>
+            </div>
+          </template>
+          <p class="text-sm text-ash">Trocar equipamento, atributos ou habilidades não interrompe a {{ noun }}.</p>
+        </div>
+      </template>
+    </component>
+
+    <template v-if="open">
       <AdaptiveDialog
         v-model:open="stopOpen"
         :title="`Parar a ${noun}?`"
@@ -236,3 +282,15 @@ function endedAt(): string {
     </template>
   </section>
 </template>
+
+<style scoped>
+.stage-bar {
+  display: flex;
+  width: min(100%, 60rem);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 0.875rem;
+}
+</style>

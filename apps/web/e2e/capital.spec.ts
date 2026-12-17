@@ -1,7 +1,7 @@
 import { type EquipmentInstance, type EquipmentRarity, type EquipmentSlot, inventory as inventorySchema, type StatModifier } from "@medieval-rpg/contracts";
 import { expect, type Page, test } from "@playwright/test";
 import { emptyCapitalMock, modifiersAt } from "./capital-fixture";
-import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, isSheetLayout } from "./helpers";
+import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, goldBalance, isSheetLayout } from "./helpers";
 import { ids, type MockState, mockApi, populatedState, runningActivity } from "./mock-api";
 import { emptyProfessionsMock, gatheringActivity } from "./professions-fixture";
 
@@ -184,7 +184,7 @@ test("aprimoramento: chance, custo, atributos, falha sem perder nível e sucesso
   await expect(dialog.getByText("Precisa de 12, tem 488.")).toBeVisible();
   await expect(dialog.getByText("Precisa de 3, tem 17.")).toBeVisible();
   expect(state.inventory.equipment.find(({ id }) => id === gearIds.cap)?.enhancementLevel).toBe(2);
-  await expect(page.getByRole("banner").getByText("Ouro: 488")).toBeVisible();
+  await expect(goldBalance(page, "488")).toBeVisible();
   await capture(page, "72-aprimoramento-falha");
 
   // Nova tentativa, nova chave idempotente.
@@ -560,7 +560,7 @@ test("mercador: somente venda, com nova confirmação quando o preço muda", asy
   expect(state.inventory.gold).toBe("500");
   await dialog.getByRole("button", { name: "Confirmar venda" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("banner").getByText("Ouro: 502")).toBeVisible();
+  await expect(goldBalance(page, "502")).toBeVisible();
   await expect(ore.getByText("Você tem 11.")).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
@@ -655,7 +655,7 @@ test("vendedor de receitas: estados, compra confirmada e atalho nas profissões"
   expect(bodyOf(state, "/capital/recipe-vendor/purchases")).toEqual({ recipeId: "sew-linen-hood", expectedPriceGold: "65" });
   await expect(hood.getByText("Conhecida", { exact: true }).first()).toBeVisible();
   await expect(hood.getByRole("button", { name: "Comprar receita: Costurar capuz de linho" })).toBeDisabled();
-  await expect(page.getByRole("banner").getByText("Ouro: 435")).toBeVisible();
+  await expect(goldBalance(page, "435")).toBeVisible();
 
   // Em Profissões, a receita comprada passa a ser conhecida e a outra aponta para o Vendedor.
   await page.goto(`/profissoes?personagem=${ids.warrior}&aba=fabricacao`);

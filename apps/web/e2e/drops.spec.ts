@@ -1,6 +1,6 @@
 import { type ActivityDrop, type EquipmentInstance, encounterScene } from "@medieval-rpg/contracts";
 import { expect, type Page, test } from "@playwright/test";
-import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow } from "./helpers";
+import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, isSheetLayout } from "./helpers";
 import { ids, mockApi, populatedState, runningActivity, sampleReplay } from "./mock-api";
 
 const actualId = "019ad100-0000-7000-8000-000000000018";
@@ -9,7 +9,9 @@ const movementId = "019ad100-0000-7000-8000-000000000020";
 const cropId = "019ad100-0000-7000-8000-000000000021";
 
 async function openHistory(page: Page) {
-  if ((page.viewportSize()?.width ?? 0) >= 1280) return page.getByRole("complementary", { name: "Drops recentes" });
+  // O HUD fica atrás do painel em tela cheia (celular): volta ao jogo antes de abrir o histórico.
+  const back = page.getByRole("button", { name: "Voltar ao jogo" });
+  if (isSheetLayout(page) && await back.count() > 0) await back.click();
   await page.getByRole("button", { name: "Ver drops", exact: true }).click();
   const modal = page.getByRole("dialog", { name: "Drops recentes" });
   await expectAdaptiveDialog(page, modal);
@@ -83,7 +85,8 @@ test("um drop confirmado aparece durante o combate sem duplicar na próxima leit
   await expect(page.getByText("Procurando inimigos")).toBeVisible();
   const history = await openHistory(page);
   await expect(history.getByText("Os itens obtidos em expedições e dungeons aparecem aqui.")).toBeVisible();
-  if ((page.viewportSize()?.width ?? 0) < 1280) await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(history).toBeHidden();
 
   const replay = sampleReplay(run.id, ids.warrior);
   state.liveScene = {

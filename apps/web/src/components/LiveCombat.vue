@@ -5,6 +5,7 @@ import { describeError, request } from "../api/client";
 import { useSimplifiedCombat } from "../composables/simplifiedCombat";
 import { characterClassName, classPresentation, monsterNames } from "../content/labels";
 import { equippedBy } from "../equipment";
+import { battlefieldOf, battlefieldTextures } from "../replay/sprites";
 import { type BattleTimeline, frameAt } from "../replay/timeline";
 import { useDropsStore } from "../stores/drops";
 import { useInventoryStore } from "../stores/inventory";
@@ -168,6 +169,8 @@ const timeline = computed<BattleTimeline>(() => {
     equipmentAppearance: appearance ?? equipped,
   }] };
 });
+/** Sem o canvas (modo simplificado), a caixa da cena mostra só o cenário. */
+const field = computed(() => `url("${battlefieldTextures[battlefieldOf(props.locationId, timeline.value.combatants.map(({ monsterId }) => monsterId))]}")`);
 const frame = computed(() => frameAt(timeline.value, simplified.value ? timeline.value.durationMs : playbackMs.value));
 
 function nameOf(id: string): string {
@@ -182,33 +185,63 @@ function fighterName(fighter: ReplayCombatant): string {
 </script>
 
 <template>
-  <figure class="battle mt-3" aria-label="Campo de batalha" :data-phase="stance">
-    <div class="battle-heading">
-      <div class="min-w-0">
+  <figure class="battle" aria-label="Campo de batalha" :data-phase="stance">
+    <div class="battle-frame scene-fit" :style="simplified ? { backgroundImage: field } : undefined">
+      <ReplayStage v-if="!simplified" :replay="timeline" :name-of="nameOf" :speed="1" :playing="fresh && !error && stance !== 'waiting'"
+        :scene-key="encounter ? String(encounter.encounterIndex) : stance" :stance="stance" :location-id="locationId"
+        @progress="playbackMs = $event" @end="afterEncounter" />
+    </div>
+    <figcaption class="battle-hud hud-card pixel-frame">
+      <div class="battle-title min-w-0">
         <p class="text-sm text-ash">{{ stageLabel ?? (encounter ? `Encontro ${encounter.encounterIndex + 1}` : party ? "Trio" : characterClassName(character)) }}</p>
-        <h4 class="font-display text-heading leading-tight text-parchment">{{ title }}</h4>
+        <h2 class="font-display text-heading leading-tight text-parchment">{{ title }}</h2>
       </div>
-      <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ash">
+      <label class="battle-simple inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ash">
         <input v-model="simplified" type="checkbox" class="accent-[var(--color-gold)]">
         Modo simplificado
       </label>
-    </div>
-    <ReplayStage v-if="!simplified" :replay="timeline" :name-of="nameOf" :speed="1" :playing="fresh && !error && stance !== 'waiting'"
-      :scene-key="encounter ? String(encounter.encounterIndex) : stance" :stance="stance" :location-id="locationId"
-      @progress="playbackMs = $event" @end="afterEncounter" />
-    <figcaption v-if="encounter" class="battle-stats">
-      <span v-for="fighter in encounter.combatants" :key="fighter.id">
-        {{ fighterName(fighter) }}
-        <strong>{{ frame.combatants.get(fighter.id)?.hp }} / {{ fighter.maxHp }} PV</strong>
-      </span>
+      <p v-if="encounter" class="battle-stats">
+        <span v-for="fighter in encounter.combatants" :key="fighter.id">
+          {{ fighterName(fighter) }}
+          <strong>{{ frame.combatants.get(fighter.id)?.hp }} / {{ fighter.maxHp }} PV</strong>
+        </span>
+      </p>
+      <p v-if="error" role="status" class="battle-error text-sm text-ember">{{ error }} Reconectando…</p>
     </figcaption>
-    <p v-if="error" role="status" class="px-3 pb-2 text-sm text-ember">{{ error }} Reconectando…</p>
   </figure>
 </template>
 
 <style scoped>
-.battle { background: var(--color-slate); border: 1px solid var(--color-iron); }
-.battle-heading, .battle-stats { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .25rem .75rem; padding: .5rem .85rem; }
-.battle-stats { font-size: .875rem; }
+/* O figure só agrupa: a caixa da cena e o HUD participam direto do layout do palco. */
+.battle { display: contents; }
+.battle-frame {
+  margin: 0;
+  overflow: hidden;
+  background: var(--color-slate) center / cover;
+  border: 1px solid var(--color-iron);
+}
+.battle-hud {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 .75rem;
+  margin: .375rem .75rem 0;
+  padding: .125rem .75rem .5rem;
+}
+.battle-simple { font-size: .8125rem; }
+.battle-stats, .battle-error { grid-column: 1 / -1; }
+.battle-stats { display: flex; flex-wrap: wrap; gap: 0 .85rem; font-size: .875rem; }
 .battle-stats strong { margin-left: .25rem; color: var(--color-parchment); white-space: nowrap; }
+
+@media (width >= 64rem) {
+  .battle-hud {
+    position: absolute;
+    z-index: 4;
+    top: .75rem;
+    left: .75rem;
+    width: min(24rem, 44%);
+    margin: 0;
+    padding: .5rem .85rem;
+  }
+}
 </style>

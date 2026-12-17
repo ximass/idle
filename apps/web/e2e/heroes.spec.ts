@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow } from "./helpers";
+import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, panelOf } from "./helpers";
 import { ids, mockApi, populatedState } from "./mock-api";
 
 test("heróis: a companhia dá acesso à ficha ilustrada e aos espaços de equipamento", async ({ page }) => {
@@ -57,7 +57,7 @@ test("elenco: seis classes e quatro poses sem trocar o equipamento real", async 
     ? { ...gear, definitionId: "initiate-mace", classes: ["paladin"] } : gear);
   await mockApi(page, state);
   await page.goto("/equipe");
-  const card = page.getByRole("link", { name: "Paladino, nível 4" });
+  const card = panelOf(page).getByRole("link", { name: "Paladino, nível 4" });
   await expect(card.locator("[data-pose=idle]")).toBeVisible();
   await capture(page, "62-paladino-companhia");
   const trigger = page.getByRole("button", { name: "Prévia das classes" });

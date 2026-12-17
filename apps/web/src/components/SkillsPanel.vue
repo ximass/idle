@@ -10,6 +10,7 @@ import { skillPresentation } from "../content/skills";
 import SkillBuildDialog from "../dialogs/SkillBuildDialog.vue";
 import { formatBps } from "../format";
 import { useActivitiesStore } from "../stores/activities";
+import { useBadgesStore } from "../stores/badges";
 import { useSessionStore } from "../stores/session";
 import AdaptiveDialog from "./AdaptiveDialog.vue";
 import PixelIcon from "./PixelIcon.vue";
@@ -18,6 +19,7 @@ import PointResetButton from "./PointResetButton.vue";
 const props = defineProps<{ character: Character }>();
 const session = useSessionStore();
 const activities = useActivitiesStore();
+const badges = useBadgesStore();
 const progress = ref<CharacterSkillProgress | null>(null);
 const builds = ref<CharacterBuild[]>([]);
 const mode = ref<BuildMode>("pve");
@@ -100,6 +102,8 @@ async function load(): Promise<void> {
 }
 
 onMounted(load);
+// O aviso de pontos na dock acompanha o saldo que esta tela leu ou alterou.
+watch(progress, (value) => { if (value !== null) badges.setSkillPoints(props.character.id, value.availablePoints); });
 onBeforeUnmount(() => loadController?.abort());
 watch(() => props.character.level, () => {
   if (!pending.value && !rankOpen.value && !buildOpen.value) void load();

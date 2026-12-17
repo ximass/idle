@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, isSheetLayout } from "./helpers";
+import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, goldBalance, isSheetLayout, panelOf } from "./helpers";
 import { emptyState, ids, mockApi, populatedState, runningActivity } from "./mock-api";
 
 async function openPrimaryNav(page: Page, name: string): Promise<void> {
@@ -65,34 +65,30 @@ test("expedições, histórico de drops e ficha acessível por Heróis", async (
   const state = populatedState();
   state.activities = [runningActivity(ids.warrior, 0)];
   await mockApi(page, state);
-  await page.goto("/expedicoes");
+  await page.goto("/");
+  // O histórico de drops fica no HUD do palco: abre como diálogo adaptativo em qualquer largura.
+  const open = page.getByRole("button", { name: "Ver drops", exact: true });
+  await open.click();
+  const drops = page.getByRole("dialog", { name: "Drops recentes" });
+  await expectAdaptiveDialog(page, drops);
+  await expect(drops.getByText("Os itens obtidos em expedições e dungeons aparecem aqui.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drops).toBeHidden();
+  await expect(open).toBeFocused();
+
+  await openPrimaryNav(page, "Mundo");
+  await expect(page).toHaveURL(/\/expedicoes$/);
   const expeditions = page.getByRole("region", { name: "Expedições" });
   await expect(expeditions.getByRole("link", { name: "Ver expedição de Guerreiro" })).toBeVisible();
   await expect(expeditions.getByRole("button", { name: "Iniciar atividade de Mago" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Pendências|Inventário/ })).toHaveCount(0);
-  await expect(page.getByRole("banner").getByText("Ouro: 12.480")).toBeVisible();
-  const viewport = page.viewportSize();
-  if (viewport === null) throw new Error("Viewport sem geometria.");
-  const summary = page.getByRole("complementary", { name: "Drops recentes" });
-  if (viewport.width >= 1280) {
-    await expect(summary.getByText("Os itens obtidos em expedições e dungeons aparecem aqui.")).toBeVisible();
-  } else {
-    await expect(summary).toBeHidden();
-    const open = page.getByRole("button", { name: "Ver drops", exact: true });
-    await open.click();
-    const drops = page.getByRole("dialog", { name: "Drops recentes" });
-    await expectAdaptiveDialog(page, drops);
-    await expect(drops.getByText("Os itens obtidos em expedições e dungeons aparecem aqui.")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(drops).toBeHidden();
-    await expect(open).toBeFocused();
-  }
+  await expect(goldBalance(page, "12.480")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, "04-expedicoes");
 
   await expect(page.getByRole("button", { name: "Expandir equipe" })).toHaveCount(0);
   await openPrimaryNav(page, "Heróis");
-  await page.getByRole("link", { name: /Guerreiro/ }).click();
+  await panelOf(page).getByRole("link", { name: /Guerreiro/ }).click();
   await expect(page).toHaveURL(new RegExp(`/equipe/${ids.warrior}\\?aba=equipamento$`));
   await expect(page.getByRole("heading", { name: "Guerreiro" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Equipamento", exact: true })).toHaveAttribute("aria-selected", "true");
@@ -252,15 +248,13 @@ test("dispensar personagem pede confirmação", async ({ page }) => {
 test("menu Mais e saída da conta", async ({ page }) => {
   await mockApi(page, populatedState());
   await page.goto("/");
-  if (isSheetLayout(page)) {
-    await page.getByRole("button", { name: "Mais" }).click();
-    const dialog = page.getByRole("dialog", { name: "Mais" });
-    await expectAdaptiveDialog(page, dialog);
-    await capture(page, "12-mais");
-    await dialog.getByRole("button", { name: "Sair da conta" }).click();
-  } else {
-    await page.getByRole("button", { name: "Sair" }).click();
-  }
+  // Abaixo de 48rem o dock tem "Mais"; a partir daí o HUD tem "Conta". Ambos abrem o mesmo diálogo adaptativo.
+  const name = isSheetLayout(page) ? "Mais" : "Conta";
+  await page.getByRole("button", { name, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name });
+  await expectAdaptiveDialog(page, dialog);
+  await capture(page, "12-mais");
+  await dialog.getByRole("button", { name: "Sair da conta" }).click();
   await expect(page).toHaveURL(/\/entrar$/);
 });
 
@@ -278,13 +272,16 @@ test("navegação principal", async ({ page }) => {
   await openPrimaryNav(page, "Mundo");
   await expect(page).toHaveURL(/\/expedicoes$/);
   await expect(expeditionNav).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: "Ver expedição de Guerreiro" }).click();
+  await panelOf(page).getByRole("link", { name: "Ver expedição de Guerreiro" }).click();
   await expect(page).toHaveURL(new RegExp(`/expedicoes/${ids.warrior}$`));
+  // A batalha é o palco: o painel do mapa se fecha e o canvas ocupa a tela.
+  await expect(panelOf(page)).toHaveCount(0);
   await expect(expeditionNav).toHaveAttribute("aria-current", "page");
   await expect(main.getByRole("figure", { name: "Campo de batalha" })).toBeVisible();
   await expect(main.getByRole("tab")).toHaveCount(0);
-  await main.getByRole("link", { name: "Expedições" }).click();
-  await page.getByRole("link", { name: "Ver expedição de Mago" }).click();
+  await openPrimaryNav(page, "Mundo");
+  await expect(expeditionNav).toHaveAttribute("aria-current", "page");
+  await panelOf(page).getByRole("link", { name: "Ver expedição de Mago" }).click();
   await expect(page).toHaveURL(new RegExp(`/expedicoes/${ids.mage}$`));
   await expect(main.getByRole("heading", { name: "Última atividade" })).toBeVisible();
   await expect(main.getByRole("radio", { name: /Campos Verdes/ })).toBeChecked();
@@ -301,14 +298,11 @@ test("navegação principal", async ({ page }) => {
 test("o username da conta aparece na área da conta", async ({ page }) => {
   await mockApi(page, populatedState());
   await page.goto("/");
-  if (isSheetLayout(page)) {
-    await page.getByRole("button", { name: "Mais" }).click();
-    const more = page.getByRole("dialog", { name: "Mais" });
-    await expectAdaptiveDialog(page, more);
-    await expect(more.getByTestId("account-username")).toHaveText("Aventureiro_01");
-    await capture(page, "03-conta-username");
-  } else {
-    await expect(page.getByTestId("account-username").filter({ visible: true })).toHaveText("Aventureiro_01");
-  }
+  const name = isSheetLayout(page) ? "Mais" : "Conta";
+  await page.getByRole("button", { name, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name });
+  await expectAdaptiveDialog(page, dialog);
+  await expect(dialog.getByTestId("account-username")).toHaveText("Aventureiro_01");
+  await capture(page, "03-conta-username");
   await expectNoHorizontalOverflow(page);
 });

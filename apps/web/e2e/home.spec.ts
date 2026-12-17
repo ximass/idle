@@ -57,7 +57,7 @@ test("tutorial: progresso derivado da conta, próximo passo e ocultação", asyn
   await page.getByRole("button", { name: "Aplicar 1 ponto" }).click();
   await expect(page.getByRole("button", { name: /Aplicar/ })).toHaveCount(0);
   await page.getByRole("navigation", { name: "Principal" }).filter({ visible: true }).getByRole("link", { name: "Acampamento" }).click();
-  await tutorial.click();
+  // O palco do Acampamento continua montado atrás do painel: o guia segue aberto e já reflete o ponto aplicado.
   await expect(guide.getByText("3 de 7")).toBeVisible();
   await expect(guide.locator('[aria-current="step"]')).toContainText("Aprenda uma habilidade");
 });

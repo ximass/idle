@@ -25,17 +25,34 @@ export const guideTopics: readonly GuideTopic[] = [
     link: { name: "home", label: "Abrir Acampamento" },
   },
   {
+    id: "navegacao",
+    title: "Navegação e telas do jogo",
+    icon: "keep",
+    paragraphs: [
+      "A atividade principal ocupa a tela inteira: o Acampamento, o combate de uma expedição ou dungeon, a coleta, a fabricação e os replays. Os retratos no canto superior esquerdo mostram nível, vida e mana de cada herói; toque em um deles para levar o palco até ele. O botão com a fogueira volta ao Acampamento, e o botão + recruta um herói enquanto houver vaga.",
+      "No canto superior direito ficam o ouro, o botão Drops, com um aviso quando há itens novos, e o menu da conta. A barra na base reúne as seções: Acampamento, Mundo, Heróis, Bolsa, Arena, Profissões, Capital, Mercado e Guia. No celular ela mostra cinco itens e Mais, que abre as demais seções e a conta.",
+      "Mundo, Heróis, Bolsa, Arena, Profissões, Capital, Mercado e Guia abrem por cima da atividade. No computador aparecem como janela grande, e o palco continua ao fundo, sem reiniciar a cena. No celular cada seção é uma tela própria. Use Voltar ao jogo, o botão de fechar ou Esc para voltar à atividade.",
+      "Sob o retrato de cada herói livre há o botão Reiniciar: um toque repete a última expedição dele, com o local, as poções reservadas e o limiar de vida que você usou da última vez. Se a última atividade foi uma dungeon e os três heróis estão livres, o trio volta à dungeon na mesma formação. Se foi uma coleta ou fabricação, o botão abre as Profissões com o personagem selecionado, sem iniciar nada. Sem atividade anterior, o botão Iniciar abre o palco do herói com o formulário. O mesmo Reiniciar aparece em destaque no cartão do herói livre, acima do formulário. O reinício é sempre manual.",
+      "Embaixo do ouro, o atalho Missão mostra a missão atual. Quando há recompensa pronta, ele indica Receber: um toque resgata e um aviso mostra o ouro e os itens recebidos. Sem recompensa pronta, o toque abre o Diário de missões.",
+      "A barra de navegação mostra um número nas seções que pedem atenção: Heróis, com os heróis que têm pontos de atributo ou de habilidade para distribuir; Arena, quando as tentativas ranqueadas estão acumuladas no máximo e a regeneração seria desperdiçada; Profissões, com os heróis cuja última coleta ou fabricação terminou; e Mercado, com os anúncios expirados. No celular, o número de Profissões aparece no menu Mais.",
+      "O jogo se atualiza sozinho enquanto você está conectado. Nas telas de atividade, o texto Atualizado há alguns segundos mostra quando o servidor foi consultado pela última vez; toque nele para atualizar agora, se precisar.",
+      "No combate, os detalhes longos, como o resultado completo e a formação do trio, ficam em Detalhes. Em telas largas eles aparecem ao lado da cena; no celular, abaixo dela. Use o celular em retrato.",
+    ],
+    keywords: "navegação menu barra inferior dock hud retratos painel janela tela cheia voltar ao jogo celular mais atalhos fogueira reiniciar iniciar retrato herói livre um toque trio atalho missão receber aviso número badge notificação pontos tentativas atualizado atualizar sincronizar atualização automática",
+    link: { name: "home", label: "Abrir Acampamento" },
+  },
+  {
     id: "missoes",
     title: "Missões",
     icon: "check",
     paragraphs: [
-      "Abra Diário de missões no Acampamento para ver o objetivo atual, seu progresso e a recompensa. O atalho indica quando há uma recompensa pronta. Selecione Ver todas as missões para abrir a lista completa em um diálogo.",
+      "Abra Diário de missões no Acampamento para ver o objetivo atual, seu progresso e a recompensa. O atalho indica quando há uma recompensa pronta. No topo da tela, o atalho Missão faz o mesmo sem sair da atividade: com Receber, um toque resgata a recompensa; sem recompensa pronta, abre o Diário de missões. Selecione Ver todas as missões para abrir a lista completa em um diálogo.",
       "São 10 missões em cadeia linear: uma de cada vez, na ordem. A missão seguinte fica bloqueada até que você receba a recompensa da anterior, e o progresso dela já aparece na lista. As missões vão de recrutar o primeiro herói a vencer encontros na Orla do Bosque.",
       "Quando o objetivo é cumprido, o botão Receber recompensa aparece no cartão. Confirme no diálogo para receber o ouro e os itens, que vão para o ouro e o inventário compartilhados da conta. A recompensa é única por conta: cada missão paga uma vez, e repetir a confirmação não paga de novo.",
       "As recompensas são ouro, Poções de vida menores e materiais básicos. Nenhuma missão dá equipamento.",
-      "O progresso conta o que o servidor já liquidou. Uma atividade em andamento pode atualizar a missão quando terminar ou for sincronizada, por exemplo ao abrir o Acampamento ou o Resumo de atividades.",
+      "O progresso conta o que o servidor já liquidou. Uma atividade em andamento pode atualizar a missão quando terminar ou for atualizada, por exemplo ao abrir o Acampamento ou o Resumo de atividades.",
     ],
-    keywords: "missão quest objetivo cadeia linear recompensa única receber cartão início progresso concluídas",
+    keywords: "missão quest objetivo cadeia linear recompensa única receber cartão início progresso concluídas atalho topo hud diário resgatar um toque",
     link: { name: "home", label: "Abrir Acampamento" },
   },
   {
@@ -78,6 +95,7 @@ export const guideTopics: readonly GuideTopic[] = [
     icon: "sword",
     paragraphs: [
       "Cada expedição é solo e rende XP de combate, ouro e itens. Em Expedições, escolha Campos Verdes no mapa ou inicie a atividade pelo personagem. Abra a localidade para consultar inimigos, recompensas e chances de obtenção de itens.",
+      "O jogo lembra, para cada herói, o último local, as poções reservadas e o Limiar de vida para usar poção. O formulário já abre com esses valores quando o local ainda está liberado, e o reinício rápido (Reiniciar sob o retrato, no cartão do herói livre ou Reiniciar todos no Resumo de atividades) usa a mesma configuração. A reserva nunca passa do estoque: se faltar poção, a expedição começa com as que existem e um aviso informa a reserva reduzida.",
       "Após a busca inicial, o personagem passa de um combate ao outro sem descansar. Ele mantém a vida, a mana e as recargas restantes. Ao reservar poções, ajuste Limiar de vida para usar poção entre 1% e 100%. O padrão é 50%. Ao atingir esse valor ou menos, o personagem vivo usa uma poção automaticamente, antes do próximo golpe, mesmo no mesmo instante de combate.",
       "Se você partiu com poções e terminou um combate vivo no limiar ou abaixo dele com a reserva vazia, a expedição termina. Ao encerrar uma atividade, as poções restantes voltam ao inventário.",
       "A expedição pode continuar enquanto a conta está conectada e por até 12 horas por ausência. Se o personagem morrer, ele sai da expedição com o progresso e as recompensas já obtidas. Ao iniciar manualmente outra expedição após a morte, ele volta com vida e mana completas. Cada personagem tem uma atividade produtiva por vez: expedição, dungeon, coleta ou fabricação.",
@@ -86,7 +104,7 @@ export const guideTopics: readonly GuideTopic[] = [
       "No resultado da expedição, selecione um item obtido para ver os detalhes e a quantidade recebida. A lista mostra a raridade de cada equipamento. Equipamentos de raridades diferentes aparecem em entradas separadas.",
       "Os equipamentos obtidos não dependem das classes da sua equipe. Um item de outra classe também é uma recompensa válida: você pode equipá-lo em outro personagem que o use, anunciá-lo no Mercado, vendê-lo ao Mercador ou reciclá-lo no Ferreiro.",
     ],
-    keywords: "expedição offline desconectado loot drop farm pve consumíveis poção poções limiar vida equipamento outra classe eldoria bosque região orla matagal sussurrante vale das brumas clareira carvalho oco guardião chefe fragmento tecelã capitão salteador alma penada recuperando forças hp mp cooldown recarga morte",
+    keywords: "expedição reiniciar reinício rápido configuração lembrada última configuração offline desconectado loot drop farm pve consumíveis poção poções limiar vida equipamento outra classe eldoria bosque região orla matagal sussurrante vale das brumas clareira carvalho oco guardião chefe fragmento tecelã capitão salteador alma penada recuperando forças hp mp cooldown recarga morte",
     link: { name: "expeditions", label: "Abrir Expedições" },
   },
   {
@@ -111,7 +129,7 @@ export const guideTopics: readonly GuideTopic[] = [
     title: "Profissões",
     icon: "pickaxe",
     paragraphs: [
-      "Cada personagem tem oito profissões: Mineração, Lenhador e Herbologia, de coleta, e Ferraria, Marcenaria, Costura, Joalheria e Alquimia, de fabricação. Abra Profissões na lateral ou no menu Mais, escolha o personagem e use as abas Coleta e Fabricação. A aba Profissões da ficha mostra os níveis e leva à mesma tela pelo botão Coletar ou fabricar.",
+      "Cada personagem tem oito profissões: Mineração, Lenhador e Herbologia, de coleta, e Ferraria, Marcenaria, Costura, Joalheria e Alquimia, de fabricação. Abra Profissões na barra inferior (no celular, em Mais), escolha o personagem e use as abas Coleta e Fabricação. A aba Profissões da ficha mostra os níveis e leva à mesma tela pelo botão Coletar ou fabricar.",
       "Na aba Coleta, cada ponto de coleta mostra a profissão, o requisito de nível, a duração do ciclo, o que rende e a experiência por ciclo. Alguns pontos têm uma chance de render itens extras. Selecione Coletar para começar. Cada ciclo concluído entrega os materiais ao inventário da conta e dá experiência na profissão.",
       "Na aba Fabricação, filtre as receitas por profissão e por disponibilidade: Todas as receitas, Conhecidas pela conta ou Posso fabricar. Cada receita mostra a duração por unidade, o produto, a experiência, o ouro e os insumos que você tem. Selecione Adicionar à fila e depois Abrir fila para revisar. Cada unidade consome os insumos e o ouro da receita só ao terminar.",
       "A fila é fixa: você escolhe receitas e quantidades e não pode alterá-la depois de iniciada. Ela tem até 16 receitas diferentes e não pode passar de 12 horas. A janela Fila de fabricação consulta o servidor, reserva os insumos e o ouro de toda a fila e só libera Iniciar fabricação se houver o suficiente. Os produtos de uma fila não servem de insumo para as entradas seguintes dela. Fabrique o refino e o produto final em filas separadas. O equipamento fabricado tem a raridade definida pela receita.",
@@ -121,7 +139,7 @@ export const guideTopics: readonly GuideTopic[] = [
       "As cadeias começam nos materiais do Bosque: o Minério de prata vira Barra de prata, a Tora de pau-ferro vira Tábua de pau-ferro e a Flor-da-lua vira Essência de flor-da-lua. A Seda de aranha e o Pelego de urso vêm de combates na Orla do Bosque, e o Fragmento do Carvalho Oco, da Clareira do Carvalho Oco. A Seda de aranha vira Tecido de seda na Costura. Fabrique cada refino em uma fila e os produtos finais em outra.",
       "Coleta e fabricação ocupam o personagem como uma expedição, e ele só tem uma atividade por vez. Elas continuam mesmo offline e duram no máximo 12 horas a partir do início, esteja você conectado ou não. Equipar itens, distribuir atributos e mudar habilidades não as interrompem.",
       "Na atividade em andamento, o herói trabalha em uma cena própria do ofício, como a mina, o horto ou a forja. A coleta indica o tempo estimado do ciclo, e a oficina mostra somente unidades confirmadas. A preferência de movimento reduzido mantém a cena estática. Não há replay de profissão.",
-      "Para encerrar, selecione Parar coleta ou Parar fabricação e confirme. A coleta termina ao fim do ciclo atual, que é entregue, e até lá o personagem não pode ser dispensado. A fabricação encerra na hora. As unidades concluídas ficam com você, a unidade em andamento não gera produto parcial, e os insumos e o ouro dela e das unidades não iniciadas voltam à conta. Selecione Sincronizar para atualizar o andamento confirmado pelo servidor. O resultado mostra os produtos, a experiência por profissão e o ouro consumido ou devolvido.",
+      "Para encerrar, selecione Parar coleta ou Parar fabricação e confirme. A coleta termina ao fim do ciclo atual, que é entregue, e até lá o personagem não pode ser dispensado. A fabricação encerra na hora. As unidades concluídas ficam com você, a unidade em andamento não gera produto parcial, e os insumos e o ouro dela e das unidades não iniciadas voltam à conta. Toque em Atualizado há alguns segundos para atualizar o andamento confirmado pelo servidor. O resultado mostra os produtos, a experiência por profissão e o ouro consumido ou devolvido.",
     ],
     keywords: "coleta coletar fabricar fabricação crafting craft produção receita receitas fila minério madeira erva mineração lenhador herbologia ferraria marcenaria costura joalheria alquimia materiais insumos nível xp eldoria flor-da-lua prata pau-ferro seda pelego fragmento cerne espinheira",
     link: { name: "professions", label: "Abrir Profissões" },
@@ -145,7 +163,7 @@ export const guideTopics: readonly GuideTopic[] = [
     title: "Capital",
     icon: "coin",
     paragraphs: [
-      "Abra a Capital pelo Mundo, pela lateral ou pelo menu Mais. Na Praça dos Ofícios, toque no personagem ou na sua placa para mostrar o atendimento abaixo da cena: o Ferreiro fica junto à forja, o Mercador no toldo verde e o Vendedor de receitas junto à estante. Os três atendem à conta inteira, com ouro e inventário compartilhados.",
+      "Abra a Capital pelo Mundo, pela barra inferior ou, no celular, pelo menu Mais. Na Praça dos Ofícios, toque no personagem ou na sua placa para mostrar o atendimento abaixo da cena: o Ferreiro fica junto à forja, o Mercador no toldo verde e o Vendedor de receitas junto à estante. Os três atendem à conta inteira, com ouro e inventário compartilhados.",
       "O Mercador não vende itens. Obtenha materiais em expedições, dungeons e coletas. Para receber ouro, em Vender materiais use Vender ou Tudo; em Vender equipamentos, marque até 100 itens livres e selecione Vender escolhidos. Equipamentos em uso por um personagem não aparecem.",
       "O preço de um equipamento depende da raridade e do nível exigido. O aprimoramento não altera o preço e se perde na venda. Antes de Confirmar venda, confira o total e o saldo previsto. Se o preço mudar, nenhum item é vendido até você confirmar a nova cotação. O Mercador não compra Pó de aprimoramento.",
       "O Vendedor de receitas vende receitas de profissão que não se aprendem subindo de nível. Cada uma mostra a profissão, o nível exigido, o que produz e o preço. Selecione Comprar receita e confirme. Cada receita é comprada uma vez, vale para a conta inteira e passa a aparecer como Conhecida em Profissões. Comprar não dispensa o nível: o personagem que fabrica ainda precisa da profissão no nível exigido.",
@@ -211,6 +229,7 @@ export const guideTopics: readonly GuideTopic[] = [
     icon: "arrow",
     paragraphs: [
       "Ao voltar ao jogo, o Resumo de atividades mostra os resultados já entregues à conta, como experiência, ouro, itens e poções consumidas. O detalhe de uma atividade mostra o progresso e o resultado mais recente. Coletas e fabricações aparecem com os ciclos ou as unidades, a experiência de profissão e o ouro consumido ou devolvido, mas não têm combate nem replay.",
+      "No Resumo de atividades, Reiniciar todos inicia de novo os heróis livres com a última configuração lembrada de cada um (um trio guardado volta à dungeon) e mostra o resultado de cada herói, inclusive os que não puderam começar. Ver drops abre os drops recentes quando houve itens no período. Heróis cuja última atividade foi coleta ou fabricação ficam de fora: reinicie-os em Profissões. Nada reinicia sem o seu toque.",
       "No detalhe da expedição ou dungeon, acompanhe o combate em andamento ou consulte o replay do último combate disponível. Os replays da arena ficam no histórico da modalidade. Você pode pausar, mudar a velocidade e ir direto ao resultado.",
       "Drops recentes mostra os itens confirmados de expedições e dungeons, inclusive o que entrou na conta enquanto você estava fora. No desktop, fica à direita; em telas menores, abra pelo botão Drops no cabeçalho. Abra um equipamento para comparar os bônus com a peça no mesmo espaço de cada herói. O atalho abre a ficha sem trocar o equipamento.",
       "No campo, os heróis dão passadas ao avançar e voltam à postura de combate quando tomam posição. Cada classe tem gestos próprios de ataque, conjuração e reação ao dano. O Arqueiro e o Mago disparam antes de o dano aparecer no alvo. Quando o escudo absorve vários golpes por completo em sequência, “Absorvido ×3”, por exemplo, indica três golpes no mesmo alvo.",
@@ -219,7 +238,7 @@ export const guideTopics: readonly GuideTopic[] = [
       "Golpes pesados e críticos diretos podem sacudir a cena brevemente. Ao vencer o chefe final, os sobreviventes comemoram e aparece “Dungeon concluída”. Reduzir o movimento no sistema mantém o aviso e desativa a vibração, as faíscas, as partículas de queda e a comemoração.",
       "Os monstros também preparam seus ataques. O javali abaixa as presas antes de investir, e a aranha salta para morder. A barra de vida desaparece quando o monstro cai. Os gestos e os efeitos de ambiente, como vento, luz e névoa, são visuais e pausam junto com o replay. Use Modo simplificado para ver a batalha sem a cena animada; reduzir movimento nas configurações do sistema desativa os efeitos de ambiente.",
     ],
-    keywords: "relatório offline histórico registro batalha assistir recompensas drops loot comparar equipamento crítico cura veneno queimadura congelamento suprema vitória chefe impacto movimento reduzido iluminação sombras cenário",
+    keywords: "relatório resumo retorno reiniciar todos ver drops offline histórico registro batalha assistir recompensas drops loot comparar equipamento crítico cura veneno queimadura congelamento suprema vitória chefe impacto movimento reduzido iluminação sombras cenário",
   },
 ];
 

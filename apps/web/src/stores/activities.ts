@@ -20,6 +20,18 @@ export interface RenewalOutcome {
   readonly characterId: string;
   readonly ok: boolean;
   readonly message: string | null;
+  /** Aviso de um início bem-sucedido, por exemplo reserva reduzida por falta de estoque. */
+  readonly note: string | null;
+}
+
+/** Como reiniciar um personagem: a localidade, a reserva já limitada ao estoque e a chave da tentativa. */
+export interface RenewalPlan {
+  readonly locationId: string;
+  readonly reserved: readonly ReservedItem[];
+  readonly potionThresholdPercent?: number | undefined;
+  readonly key: string;
+  readonly note?: string | null;
+  readonly onStarted?: () => void;
 }
 
 /**
@@ -60,6 +72,8 @@ export const useActivitiesStore = defineStore("activities", () => {
   const report = ref<OfflineReport | null>(null);
   const syncing = ref(false);
   const loaded = ref(false);
+  /** Instante (relógio do navegador) da última sincronização concluída com sucesso. */
+  const lastSyncedAt = ref<number | null>(null);
   let reportBaseline: string | null = null;
 
   const active = computed(() => [...new Map([...byCharacter.value.values()]
@@ -132,6 +146,7 @@ export const useActivitiesStore = defineStore("activities", () => {
       loaded.value = true;
       await Promise.all([useRosterStore().load(), useInventoryStore().load()]);
       void useDropsStore().load();
+      lastSyncedAt.value = Date.now();
     } finally {
       syncing.value = false;
     }
@@ -189,18 +204,24 @@ export const useActivitiesStore = defineStore("activities", () => {
     void useDropsStore().load();
   }
 
-  /** Renovação coletiva: cada personagem recebe sucesso ou falha individual (D-216). */
-  async function renew(characterIds: readonly string[], locationId: string, keys: (characterId: string) => string) {
+  /**
+   * Renovação coletiva: cada personagem recebe sucesso ou falha individual (D-216). O plano de cada um é resolvido só
+   * na vez dele, com o estoque já descontado das reservas dos anteriores; `string` recusa o personagem com a mensagem.
+   */
+  async function renew(characterIds: readonly string[], plan: (characterId: string) => RenewalPlan | string) {
     const outcomes: RenewalOutcome[] = [];
     for (const characterId of characterIds) {
       try {
-        const previous = byCharacter.value.get(characterId);
-        const target = previous?.party === undefined && previous?.locationId &&
-          locations.value?.some((location) => location.id === previous.locationId && location.mode === "solo") ? previous.locationId : locationId;
-        await start(characterId, target, [], keys(characterId));
-        outcomes.push({ characterId, ok: true, message: null });
+        const resolved = plan(characterId);
+        if (typeof resolved === "string") {
+          outcomes.push({ characterId, ok: false, message: resolved, note: null });
+          continue;
+        }
+        await start(characterId, resolved.locationId, resolved.reserved, resolved.key, resolved.potionThresholdPercent);
+        resolved.onStarted?.();
+        outcomes.push({ characterId, ok: true, message: null, note: resolved.note ?? null });
       } catch (error) {
-        outcomes.push({ characterId, ok: false, message: describeError(error) });
+        outcomes.push({ characterId, ok: false, message: describeError(error), note: null });
       }
     }
     return outcomes;
@@ -254,13 +275,14 @@ export const useActivitiesStore = defineStore("activities", () => {
   function reset(): void {
     byCharacter.value = new Map();
     loaded.value = false;
+    lastSyncedAt.value = null;
     locations.value = null;
     report.value = null;
     reportBaseline = null;
   }
 
   return {
-    byCharacter, locations, report, syncing, loaded, active, isActive, isCombatActive,
+    byCharacter, locations, report, syncing, loaded, lastSyncedAt, active, isActive, isCombatActive,
     loadLocations, sync, start, startTrio, startGathering, startCrafting, stop, renew, loadReport, acknowledgeReport, forgetDismissedCharacter, reset,
   };
 });
