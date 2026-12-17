@@ -3,7 +3,7 @@ import { SpineGameObject, SpinePlugin } from "@esotericsoftware/spine-phaser-v4"
 import type Phaser from "phaser";
 import atlas from "../assets/combat/mage-rig.atlas?raw";
 import rig from "../assets/combat/mage-rig.json";
-import texture from "../assets/combat/mage-rig.png";
+import texture from "../assets/combat/mage-rig-play.png";
 
 export { SpinePlugin };
 

@@ -7,7 +7,7 @@ import { equippedBy } from "../equipment";
 import { useInventoryStore } from "../stores/inventory";
 import EnhancementTag from "./EnhancementTag.vue";
 import HeroPortrait from "./HeroPortrait.vue";
-import PixelIcon from "./PixelIcon.vue";
+import ItemArtIcon from "./ItemArtIcon.vue";
 
 const props = defineProps<{ character: Character }>();
 const inventory = useInventoryStore();
@@ -21,10 +21,10 @@ function unavailableIn(slot: EquipmentSlot): boolean {
 
 const slots = computed(() => displaySlots.map((slot) => {
   const item = equipped.value.get(slot);
-  if (item === undefined && unavailableIn(slot)) return { slot, itemName: "Item indisponível", icon: slotPresentation[slot].icon, enhancement: 0, rarity: null };
+  if (item === undefined && unavailableIn(slot)) return { slot, definitionId: null, itemName: "Item indisponível", icon: slotPresentation[slot].icon, enhancement: 0, rarity: null };
   const presentation = item === undefined ? null : itemPresentation(item.definitionId);
   return {
-    slot, itemName: presentation?.name ?? null, icon: presentation?.icon ?? slotPresentation[slot].icon,
+    slot, definitionId: item?.definitionId ?? null, itemName: presentation?.name ?? null, icon: presentation?.icon ?? slotPresentation[slot].icon,
     enhancement: item?.enhancementLevel ?? 0, rarity: item?.rarity ?? null,
   };
 }));
@@ -51,7 +51,7 @@ function openSlot(slot: EquipmentSlot): void {
             @click="openSlot(entry.slot)"
           >
             <span class="slot-icon" :class="entry.rarity ? rarityPresentation[entry.rarity].className : entry.itemName ? 'text-parchment' : 'text-ash'">
-              <PixelIcon :name="entry.icon" />
+              <ItemArtIcon :definition-id="entry.definitionId" :fallback="entry.icon" />
             </span>
             <span class="min-w-0 flex-1">
               <span class="block text-sm text-ash">{{ slotPresentation[entry.slot].name }}</span>
@@ -78,7 +78,7 @@ function openSlot(slot: EquipmentSlot): void {
 .slot:not(.filled) { --frame-fill: var(--color-crypt); }
 .slot:hover { --frame-line: var(--color-gold); }
 .slot-icon { display: grid; width: 1.55rem; height: 1.8rem; flex-shrink: 0; place-items: center; background: var(--color-ink); }
-.slot-icon svg { width: 1rem; height: 1rem; }
+.slot-icon :deep(svg) { width: 1rem; height: 1rem; }
 .slot .text-sm { font-size: 0.75rem; }
 .slot .font-bold { font-size: 0.84rem; }
 

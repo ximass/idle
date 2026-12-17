@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { capture, expectNoHorizontalOverflow } from "./helpers";
+import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow } from "./helpers";
 import { ids, mockApi, populatedState } from "./mock-api";
 
 test("heróis: a companhia dá acesso à ficha ilustrada e aos espaços de equipamento", async ({ page }) => {
@@ -9,7 +9,7 @@ test("heróis: a companhia dá acesso à ficha ilustrada e aos espaços de equip
   await expect(hall.getByText("2 de 3 vagas ocupadas")).toBeVisible();
   await expect(hall.getByRole("button", { name: /Recrutar personagem/ })).toHaveCount(1);
   const mage = hall.getByRole("link", { name: "Mago, nível 3" });
-  await expect(mage.locator('[data-layer="mage"]')).toBeVisible();
+  await expect(mage.locator('[data-class-art="mage"]')).toBeVisible();
   await expect(mage.getByRole("meter", { name: "Vida" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, "54-herois-companhia");
@@ -48,4 +48,69 @@ test("heróis: a companhia dá acesso à ficha ilustrada e aos espaços de equip
   await capture(page, "55-herois-ficha");
   await page.getByRole("main").getByRole("link", { name: "Heróis" }).click();
   await expect(hall).toBeVisible();
+});
+
+test("elenco: seis classes e quatro poses sem trocar o equipamento real", async ({ page }) => {
+  const state = populatedState();
+  state.characters = state.characters.map((hero) => hero.id === ids.warrior ? { ...hero, classId: "paladin" } : hero);
+  state.inventory.equipment = state.inventory.equipment.map((gear) => gear.id === ids.sword
+    ? { ...gear, definitionId: "initiate-mace", classes: ["paladin"] } : gear);
+  await mockApi(page, state);
+  await page.goto("/equipe");
+  const card = page.getByRole("link", { name: "Paladino, nível 4" });
+  await expect(card.locator("[data-pose=idle]")).toBeVisible();
+  await capture(page, "62-paladino-companhia");
+  const trigger = page.getByRole("button", { name: "Prévia das classes" });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Prévia das classes" });
+  await expectAdaptiveDialog(page, dialog);
+  const lineup = dialog.getByRole("group", { name: "Classes", exact: true });
+  await expect(lineup.getByRole("button")).toHaveCount(6);
+  const sprite = dialog.getByTestId("class-art-stage").locator("[data-pose]");
+  await expect(sprite).toHaveAttribute("data-pose", "idle");
+  await expect(sprite).toHaveCSS("background-image", /paladin-v2[^/]*\.png/);
+  await expect(sprite).toHaveCSS("background-size", "400% 400%");
+  for (const [name, pose] of [["Caminhada", "walk"], ["Ataque", "attack"], ["Defesa", "defend"]] as const) {
+    const button = dialog.getByRole("button", { name });
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(sprite).toHaveAttribute("data-pose", pose);
+  }
+  const frames = await sprite.evaluate((el) => {
+    const animation = el.getAnimations()[0];
+    if (!animation) return [];
+    animation.pause();
+    return [50, 250, 450, 650].map((time) => {
+      animation.currentTime = time;
+      return Number.parseFloat(getComputedStyle(el).backgroundPositionX);
+    });
+  });
+  expect(frames.map(Math.round)).toEqual([0, 33, 67, 100]);
+  for (const [label, classId] of [["Guerreiro", "warrior"], ["Arqueiro", "archer"], ["Mago", "mage"], ["Ladino", "rogue"], ["Clérigo", "cleric"]] as const) {
+    const button = lineup.getByRole("button", { name: label, exact: true });
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(sprite).toHaveAttribute("data-class-art", classId);
+    await expect(sprite).toHaveAttribute("data-pose", "defend");
+    await expect(sprite).toHaveCSS("background-image", new RegExp(`${classId}-v2[^/]*\\.png`));
+  }
+  await dialog.getByRole("button", { name: "Fechar" }).click();
+  await expect(trigger).toBeFocused();
+  await card.click();
+  await expect(page.getByRole("img", { name: "Visual de Paladino" }).locator('[data-layer="initiate-mace"]')).toBeVisible();
+});
+
+test("elenco: movimento reduzido mostra a pose de impacto sem animar", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockApi(page, populatedState());
+  await page.goto("/equipe");
+  await page.getByRole("button", { name: "Prévia das classes" }).click();
+  const dialog = page.getByRole("dialog", { name: "Prévia das classes" });
+  await dialog.getByRole("button", { name: "Arqueiro", exact: true }).click();
+  await dialog.getByRole("button", { name: "Ataque" }).click();
+  const sprite = dialog.locator("[data-pose=attack]");
+  await expect(sprite).toHaveCSS("animation-name", "none");
+  await expect(sprite).toHaveCSS("background-position-x", /66\.666/);
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "63-elenco-ataque");
 });

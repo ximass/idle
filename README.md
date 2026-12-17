@@ -176,13 +176,13 @@ pnpm --filter @medieval-rpg/web test:flow
 
 ### Animações de Campos Verdes
 
-Os efeitos de corte, fogo e gelo vêm de [combat-effects.aseprite](apps/web/src/assets/combat/combat-effects.aseprite), com cinco quadros de 32×32 por efeito. O Phaser usa o PNG exportado. A partir da pasta `apps/web/src/assets/combat`, exporte com o Aseprite disponível no PATH. [CLI do Aseprite](https://aseprite.org/docs/cli/)
+Os efeitos de corte, fogo e gelo vêm de [combat-effects.aseprite](docs/arte/fontes/combat/combat-effects.aseprite), com cinco quadros de 32×32 por efeito. O Phaser usa o PNG exportado. Na raiz do projeto, exporte com o Aseprite disponível no PATH. [CLI do Aseprite](https://aseprite.org/docs/cli/)
 
 ```sh
-aseprite -b combat-effects.aseprite --sheet-type rows --sheet-width 160 --sheet combat-effects.png
+aseprite -b docs/arte/fontes/combat/combat-effects.aseprite --sheet-type rows --sheet-width 160 --sheet apps/web/src/assets/combat/combat-effects.png
 ```
 
-Em desenvolvimento, a cena de um Mago carrega o runtime Spine Phaser 4 e o esqueleto experimental [mage-rig.json](apps/web/src/assets/combat/mage-rig.json). Para avaliar o mesmo recorte em um build do Playwright, rode `VITE_SPINE_EVALUATION=1 pnpm --filter @medieval-rpg/web test:e2e`. O build padrão usa o sprite em camadas. Confirme a licença do Spine antes de distribuir um build com o runtime. [Licença dos runtimes](https://esotericsoftware.com/spine-runtimes-license)
+Por padrão, em desenvolvimento e em produção, a cena usa o corpo equipável recortado do atlas aprovado. Na bancada com `VITE_SPINE_EVALUATION=1`, a cena de um Mago carrega o runtime Spine Phaser 4 e o esqueleto experimental [mage-rig.json](apps/web/src/assets/combat/mage-rig.json). Para avaliar o mesmo recorte em um build do Playwright, rode `VITE_SPINE_EVALUATION=1 pnpm --filter @medieval-rpg/web test:e2e`. O build padrão usa o sprite em camadas. Confirme a licença do Spine antes de distribuir um build com o runtime. [Licença dos runtimes](https://esotericsoftware.com/spine-runtimes-license)
 
 ## Simulador
 

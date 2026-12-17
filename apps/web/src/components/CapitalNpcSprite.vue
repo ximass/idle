@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import merchant from "../assets/capital-merchant.png";
-import recipeVendor from "../assets/capital-recipe-vendor.png";
-import smith from "../assets/capital-smith.png";
+import merchant from "../assets/capital-v2/merchant.png";
+import recipeVendor from "../assets/capital-v2/recipe-vendor.png";
+import smith from "../assets/capital-v2/smith.png";
 
 const sprites = { ferreiro: smith, mercador: merchant, receitas: recipeVendor } as const;
 defineProps<{ npc: keyof typeof sprites }>();
 </script>
 
 <template>
-  <img class="npc-sprite" :src="sprites[npc]" width="60" height="64" alt="" draggable="false">
+  <img class="npc-sprite" :src="sprites[npc]" width="64" height="64" alt="" draggable="false">
 </template>
 
 <style scoped>

@@ -1287,6 +1287,16 @@ Os números abaixo são referências experimentais do planejamento, não condiç
 
 ## 9. Definição de pronto por tarefa
 
+**Elenco visual v2, 11/12/2026:** piloto do Paladino aprovado; Guerreiro, Arqueiro, Mago, Ladino e Clérigo incorporados à prévia comparativa em Heróis. Escopo, poses e prompt em [personagens-v2.md](arte/personagens-v2.md). A troca do corpo no Phaser depende da aprovação visual do elenco e da adaptação das camadas de equipamento.
+
+**Equipamentos v2, 11/12/2026:** seis armas iniciais e quatro itens de mão secundária ganharam texturas novas, compartilhadas por ícones e camadas equipadas. Pivôs, atributos e regras permanecem. Ver [equipamentos-v2.md](arte/equipamentos-v2.md) para o recorte, evidências e limites do rig experimental.
+
+**Corpos equipáveis v2, 11/12/2026:** as seis bases de produção e a folha animada do Paladino adotam os materiais v2 com máscaras/encaixes originais. A prévia continua independente da composição com equipamento real; mapas e monstros não mudam nesta revisão.
+
+**Equipamentos restantes v2, 11/12/2026:** doze armas avançadas, dez acessórios e 26 peças de armadura/calçados migrados, com atlas Spine sincronizado. Acessórios aparecem por ícone, não como camada no corpo. Testes em `test/equipment-art-v2.test.ts`, `test/armor-art.test.ts`, `test/mage-rig-assets.test.ts`, `e2e/equipment-art.spec.ts` e `e2e/armor.spec.ts`.
+
+**Cobertura visual, 16/12/2026:** o jogo usa corpos recortados diretamente da arte aprovada dos seis heróis. Equipamentos permanecem separados, braços e pernas continuam animados e o renderer não usa a base anterior por padrão. Variantes dos javalis e luz própria do Covil. Fontes arquivadas fora do cliente e cópias de exibição sem uso removidas. A simulação, os catálogos históricos e os saves não mudam. Regressão em `test/body-art-v2.test.ts`, `test/monster-art.test.ts`, `test/armor-art.test.ts` e `e2e/trio.spec.ts`.
+
 - [ ] Escopo e dependências atendidos, sem funcionalidades postergadas introduzidas incidentalmente.
 - [ ] Testes pertinentes aprovados e comandos/resultados registrados; erros e limitações informados.
 - [ ] Contratos, versões e documentação atualizados quando aplicável; decisões novas aprovadas antes de alterar o documento principal.

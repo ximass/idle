@@ -36,6 +36,7 @@ Introduzir cada componente quando sua tarefa e dependências justificarem. Não 
 
 ## Interface web
 
+- Antes de criar ou alterar arte, animação, cena ou layout, siga a [regra visual compartilhada](harness/rules/visual.md). Para personagens novos/refatorados, use o primeiro Paladino como referência v2; isso não autoriza substituir o elenco existente nem apagar as camadas de equipamento.
 - Toda tela funciona a partir de 320 px de largura, sem rolagem horizontal da página.
 - Menus e janelas usam diálogo adaptativo: modal centralizado a partir de 48rem e bottom sheet abaixo disso. Reutilizar `apps/web/src/components/AdaptiveDialog.vue`.
 - Ao criar ou alterar telas, cobrir essas regras em `pnpm --filter @medieval-rpg/web test:e2e` e revisar as capturas das larguras de referência.

@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 import { itemPresentation, rarityPresentation } from "../content/labels";
 import { formatDecimal, formatInteger } from "../format";
 import AdaptiveDialog from "./AdaptiveDialog.vue";
+import ItemArtIcon from "./ItemArtIcon.vue";
 import ItemSummary from "./ItemSummary.vue";
 import PixelIcon from "./PixelIcon.vue";
 import ProfessionResult from "./ProfessionResult.vue";
@@ -20,12 +21,13 @@ const equipmentDrops = computed(() => {
 });
 const items = computed(() => [
   ...props.result.loot.map(({ itemId, quantity }) => ({
-    key: itemId, quantity: formatDecimal(quantity), presentation: itemPresentation(itemId), equipment: null, rarity: null,
+    key: itemId, quantity: formatDecimal(quantity), presentation: itemPresentation(itemId), definitionId: null, equipment: null, rarity: null,
   })),
   ...equipmentDrops.value.map(({ definitionId, definitionVersion, rarity, quantity, details }) => ({
     key: JSON.stringify([definitionId, definitionVersion, rarity]),
     quantity: formatInteger(quantity),
     presentation: itemPresentation(definitionId),
+    definitionId,
     equipment: details && rarity ? { definitionId, rarity, ...details } : null,
     rarity: rarity === null ? { name: "Raridade indisponível", className: "text-ash" } : rarityPresentation[rarity],
   })),
@@ -80,7 +82,7 @@ const potionsUsed = computed(() => props.result.profession === undefined
           <button type="button" aria-haspopup="dialog"
             class="flex min-h-11 max-w-full items-center gap-2 border border-iron bg-ink px-2 py-1 text-left text-sm hover:border-gold hover:bg-crypt"
             @click="showItem(item.key)">
-            <PixelIcon :name="item.presentation.icon" class="text-parchment" />
+            <ItemArtIcon :definition-id="item.definitionId" :fallback="item.presentation.icon" class="text-parchment" />
             <span class="min-w-0 leading-tight wrap-anywhere">
               <span class="block">{{ item.presentation.name }}</span>
               <span v-if="item.rarity" class="block font-bold" :class="item.rarity.className">{{ item.rarity.name }}</span>
@@ -96,7 +98,7 @@ const potionsUsed = computed(() => props.result.profession === undefined
           <ItemSummary v-if="selected.equipment" :item="selected.equipment" hide-name />
           <div v-else class="flex items-center gap-3">
             <span class="grid size-12 shrink-0 place-items-center border border-iron bg-ink text-parchment">
-              <PixelIcon :name="selected.presentation.icon" />
+              <ItemArtIcon :definition-id="selected.definitionId" :fallback="selected.presentation.icon" :size="36" />
             </span>
             <div>
               <template v-if="selected.rarity">

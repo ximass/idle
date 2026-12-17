@@ -1,8 +1,8 @@
-"""Gera os 9 sprites de monstro em apps/web/src/assets/combat/<id>.png."""
+"""Gera os 9 sprites de monstro em docs/arte/fontes/combat/<id>.png."""
 import sys
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import beasts, humans, spirits, guardian
-from view import COMBAT
+from view import SOURCES
 
 SPRITES = {
     "forest-bear": beasts.bear, "giant-spider": beasts.spider, "bandit-lurker": humans.bandit,
@@ -12,5 +12,5 @@ SPRITES = {
 if __name__ == "__main__":
     for id, fn in SPRITES.items():
         im = fn()
-        im.save(COMBAT + id + ".png", optimize=True)
+        im.save(SOURCES + "combat/" + id + ".png", optimize=True)
         print(id, im.size)

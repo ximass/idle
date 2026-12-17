@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { capture, expectNoHorizontalOverflow } from "./helpers";
 import { ids, mockApi, populatedState } from "./mock-api";
 
-type Slot = "head" | "chest" | "legs" | "feet";
+type Slot = "head" | "chest" | "legs" | "feet" | "main-hand" | "off-hand";
 
 function piece(index: number, definitionId: string, slot: Slot, wearer: string): EquipmentInstance {
   return {
@@ -41,7 +41,11 @@ test("a armadura equipada aparece sobre o corpo e sai ao remover", async ({ page
   await expectNoHorizontalOverflow(page);
   await capture(page, "07-personagem-armadura-tecido");
 
-  await page.getByRole("button", { name: /Cabeça\s*Chapéu arcano/ }).click();
+  const head = page.getByRole("button", { name: /Cabeça\s*Chapéu arcano/ });
+  await expect(head.locator('[data-item-art="arcane-hat"]')).toBeVisible();
+  const hat = portrait.locator('[data-layer="armor/arcane-hat--mage"]');
+  await expect(hat).toHaveAttribute("src", /arcane-hat--mage|^data:image\/png;base64,/);
+  await head.click();
   await page.getByRole("dialog", { name: "Cabeça" }).getByRole("button", { name: "Remover" }).click();
   await expect(portrait.locator('[data-layer="armor/arcane-hat--mage"]')).toHaveCount(0);
   await expect(portrait.locator('[data-layer="armor/linen-robe--mage"]')).toBeVisible();
@@ -51,5 +55,38 @@ test("a armadura equipada aparece sobre o corpo e sai ao remover", async ({ page
   for (const layer of ["armor/battle-helm--warrior", "armor/battle-cuirass--warrior", "armor/chainmail-leggings--warrior", "armor/iron-greaves"]) {
     await expect(warrior.locator(`[data-layer="${layer}"]`), layer).toBeVisible();
   }
+  await expect(page.getByRole("list", { name: "Espaços de equipamento" }).locator('[data-item-art="iron-greaves"]')).toBeVisible();
   await capture(page, "07-personagem-armadura-pesada");
+});
+
+test("equipamentos encaixados nas seis silhuetas, sem sair da ficha", async ({ page }, info) => {
+  const state = populatedState();
+  const [hero] = state.characters;
+  if (!hero) throw new Error("Fixture sem corpo.");
+  await mockApi(page, state);
+  const kits = [
+    ["warrior","Guerreiro","battle-helm","battle-cuirass","chainmail-leggings","iron-greaves","tuskbreaker-axe","wooden-shield"],
+    ["paladin","Paladino","consecrated-helm","consecrated-mail","chainmail-leggings","iron-greaves","oathkeeper-mace","wooden-shield"],
+    ["archer","Arqueiro","scout-hood","scout-jerkin","leather-trousers","leather-boots","oakheart-longbow","leather-quiver"],
+    ["mage","Mago","arcane-hat","arcane-robe","linen-trousers","linen-sandals","emberheart-staff","enchanted-grimoire"],
+    ["rogue","Ladino","shadow-mask","shadow-vest","leather-trousers","leather-boots","fang-stiletto","poison-pouch"],
+    ["cleric","Clérigo","devout-mitre","devout-vestments","linen-trousers","linen-sandals","pilgrim-staff","enchanted-grimoire"],
+  ] as const;
+  const slots = ["head","chest","legs","feet","main-hand","off-hand"] as const;
+  for (const [classId, name, head, chest, legs, feet, weapon, secondary] of kits) {
+    state.characters = [{ ...hero, classId }];
+    state.inventory = { ...state.inventory, equipment: [head,chest,legs,feet,weapon,secondary].map((id,index) =>
+      piece(index+1,id,slots[index] ?? "head",hero.id)) };
+    await page.goto(`/equipe/${hero.id}?aba=equipamento`);
+    const portrait = page.getByRole("img", { name: `Visual de ${name}` });
+    for (const item of [`armor/${head}--${classId}`, `armor/${chest}--${classId}`, `armor/${legs}--${classId}`, `armor/${feet}`, weapon, secondary]) {
+      await expect(portrait.locator(`[data-layer="${item}"]`), item).toBeVisible();
+    }
+    await expect.poll(() => portrait.locator("img").evaluateAll((images) =>
+      images.every((image) => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0)), { message: classId }).toBe(true);
+    await expectNoHorizontalOverflow(page);
+    if (info.project.name === "desktop-1440" || info.project.name === "mobile-320") {
+      await portrait.locator("..").screenshot({ path: info.outputPath(`encaixe-${classId}.png`), scale: "css" });
+    }
+  }
 });

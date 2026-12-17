@@ -4,7 +4,7 @@ import { computed } from "vue";
 import { classPresentation, itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
 import { formatModifier } from "../format";
 import EnhancementTag from "./EnhancementTag.vue";
-import PixelIcon from "./PixelIcon.vue";
+import ItemArtIcon from "./ItemArtIcon.vue";
 
 type ItemDetails = Pick<EquipmentInstance, "definitionId" | "rarity" | "slot" | "classes" | "minimumLevel" | "modifiers">
   & Partial<Pick<EquipmentInstance, "enhancementLevel">>;
@@ -20,7 +20,7 @@ const classes = computed(() => {
 <template>
   <div class="flex gap-3">
     <span class="tile-icon grid size-12 shrink-0 place-items-center text-parchment" aria-hidden="true">
-      <PixelIcon :name="presentation.icon" />
+      <ItemArtIcon :definition-id="props.item.definitionId" :fallback="presentation.icon" :size="36" />
     </span>
     <div class="min-w-0 flex-1">
       <p v-if="!props.hideName" class="font-bold text-parchment wrap-anywhere">

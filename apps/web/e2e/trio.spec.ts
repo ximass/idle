@@ -1,7 +1,86 @@
+import { readFileSync } from "node:fs";
 import { activity, combatPosition, encounterScene, startTrioRequest } from "@medieval-rpg/contracts";
 import { expect, test } from "@playwright/test";
 import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow } from "./helpers";
 import { emptyResult, ids, mockApi, populatedState, runningActivity } from "./mock-api";
+
+test("Covil v2 carrega Paladino, Mago e Ladino equipados no combate ao vivo", async ({ page }, info) => {
+  const bodies = ["paladin", "mage", "rogue"].map((id) => ({
+    id, bytes: readFileSync(new URL(`../src/assets/characters/hero-game/${id}.png`, import.meta.url)).toString("base64"),
+  }));
+  await page.addInitScript((arts) => {
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    const seen = new Set<string>();
+    const inspected = new WeakSet<HTMLImageElement>();
+    const probes = new Set<string>();
+    const fingerprints = new Map<string, string>();
+    const probe = document.createElement("canvas");
+    probe.width = probe.height = 64;
+    const context = probe.getContext("2d", { willReadFrequently: true });
+    const fingerprint = (source: HTMLImageElement) => {
+      if (!context) return "";
+      context.clearRect(0,0,64,64);
+      Reflect.apply(draw, context, [source,0,0]);
+      return context.getImageData(0,0,64,64).data.join(",");
+    };
+    const report = () => {
+      for (const [id, pixels] of fingerprints) if (probes.has(pixels)) seen.add(id);
+      if (seen.size) document.documentElement.dataset.drawnHeroes = [...seen].sort().join(",");
+    };
+    for (const { id, bytes } of arts) {
+      const sample = new Image();
+      sample.onload = () => {
+        fingerprints.set(id, fingerprint(sample));
+        report();
+      };
+      sample.src = `data:image/png;base64,${bytes}`;
+    }
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, source: CanvasImageSource, ...args: number[]) {
+      if (source instanceof HTMLImageElement && source.naturalWidth === 64 && source.naturalHeight === 64 && !inspected.has(source)) {
+        inspected.add(source);
+        probes.add(fingerprint(source));
+        report();
+      }
+      Reflect.apply(draw, this, [source, ...args]);
+    } as typeof draw;
+  }, bodies);
+  const state = populatedState();
+  const warrior = state.characters.find(({ id }) => id === ids.warrior);
+  const mage = state.characters.find(({ id }) => id === ids.mage);
+  if (!warrior || !mage) throw new Error("Trio sem bases.");
+  const paladin = { ...warrior, classId: "paladin" as const };
+  const rogue = { ...warrior, id: "019ac9f0-0000-7000-8000-000000000021", classId: "rogue" as const, slot: 3 };
+  state.characters = [paladin, mage, rogue];
+  state.trioLocation = true;
+  const run = activity.parse({ ...runningActivity(paladin.id, 30_000), locationId: "fang-den",
+    party: [paladin, mage, rogue].map(({ id }, index) => ({ position: combatPosition.options[index], characterId: id, result: emptyResult })) });
+  state.activities = [run];
+  state.liveScene = { phase: "combat", stage: { index: 0, total: 4 }, encounter: encounterScene.parse({
+    encounterIndex: 1, monsterId: "den-wolf", startedAtMs: 0, durationMs: 8000, events: [],
+    combatants: [
+      ...[paladin, mage, rogue].map(({ id, classId }, index) => ({ id, classId, side: "player", monsterId: null,
+        position: combatPosition.options[index], level: 6, hp: 100, maxHp: 100, mp: 40, maxMp: 40,
+        equipmentAppearance: [
+          { slot: "main-hand", definitionId: ["iron-mace", "runed-staff", "steel-dagger"][index], definitionVersion: "1" },
+          { slot: "off-hand", definitionId: ["wooden-shield", "enchanted-grimoire", "poison-pouch"][index], definitionVersion: "1" },
+        ],
+      })),
+      ...combatPosition.options.map((position) => ({ id: `wolf-${position}`, classId: null, side: "enemy",
+        position, monsterId: "den-wolf", level: 6, hp: 68, maxHp: 100, mp: 0, maxMp: 0 })),
+    ],
+  }) };
+  await mockApi(page, state);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`/dungeons/${run.id}#campo-de-batalha`);
+  const field = page.getByRole("figure", { name: "Campo de batalha" });
+  await field.getByRole("checkbox", { name: "Modo simplificado" }).uncheck();
+  const canvas = field.locator("canvas");
+  await expect(canvas).toBeVisible();
+  await expect(field.locator("[data-render-state]")).toHaveAttribute("data-render-state", "running");
+  await expect(page.locator("html")).toHaveAttribute("data-drawn-heroes", "mage,paladin,rogue");
+  await expectNoHorizontalOverflow(page);
+  await canvas.screenshot({ path: info.outputPath("covil-v2-trio-equipado.png"), scale: "css" });
+});
 
 test("balanço da dungeon distingue etapa máxima, primeira queda e potes realmente reservados", async ({ page }) => {
   const state = populatedState();
@@ -218,6 +297,10 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   const field = page.getByRole("figure", { name: "Campo de batalha" });
   await expect(field.locator("[data-render-state]")).toHaveAttribute("data-render-state", "running");
   await expect(field.getByText("Presa Ancestral")).toBeVisible();
+  const loadedArt = await page.evaluate(() => performance.getEntriesByType("resource").map(({ name }) => new URL(name).pathname));
+  for (const sprite of ["battlefield-fang-den"]) {
+    expect(loadedArt.some((path) => path.split("/").at(-1)?.startsWith(sprite)), sprite).toBe(true);
+  }
   await expect(field.getByText("Chefe · etapa 4 de 4")).toBeVisible();
   await expect(page.getByText("A dungeon não concede experiência.")).toBeVisible();
   await expect(page.getByText("Runs concluídas")).toBeVisible();

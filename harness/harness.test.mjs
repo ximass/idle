@@ -10,6 +10,7 @@ const read = (path) => readFileSync(join(root, path), 'utf8');
 const readJson = (path) => JSON.parse(read(path));
 
 const memoryPath = 'harness/memories/project.md';
+const visualPath = 'harness/rules/visual.md';
 const claude = readJson('.claude/settings.json');
 const codex = readJson('.codex/hooks.json');
 const opencode = readJson('opencode.json');
@@ -18,25 +19,31 @@ const prefixes = invocations.flatMap((invocation) => (
   requireApproval.map((command) => [...invocation, ...command])
 ));
 
-test('Claude Code e OpenCode referenciam as regras e a memória compartilhadas', () => {
+test('Claude Code e OpenCode referenciam a regra visual e a memória compartilhadas', () => {
   const patterns = prefixes.map((prefix) => `${prefix.join(' ')} *`);
   assert.equal(read('CLAUDE.md').trim(), '@AGENTS.md');
   assert.ok(read('AGENTS.md').includes(memoryPath));
+  assert.ok(read('AGENTS.md').includes(visualPath));
   assert.ok(read(memoryPath).trim());
-  assert.deepEqual(opencode.instructions, [memoryPath]);
+  assert.match(read(visualPath), /64 × 64 px/);
+  assert.ok(read(visualPath).includes('../../docs/arte/personagens-v2.md'));
+  assert.ok(read(visualPath).includes('../../docs/arte/equipamentos-v2.md'));
+  assert.match(read('docs/arte/equipamentos-v2.md'), /pivô/);
+  assert.match(read('docs/arte/personagens-v2.md'), /Prompt mestre/);
+  assert.deepEqual(opencode.instructions, [visualPath, memoryPath]);
   assert.deepEqual(claude.permissions.ask, patterns.map((pattern) => `Bash(${pattern})`));
   assert.deepEqual(opencode.permission.bash, Object.fromEntries(
     patterns.map((pattern) => [pattern, 'ask']),
   ));
 });
 
-test('os hooks entregam a mesma memória a partir da raiz e de um subdiretório', {
+test('os hooks entregam regra visual e memória da raiz e de um subdiretório', {
   skip: process.platform === 'win32' && 'A execução dos comandos de hook neste teste usa /bin/sh.',
 }, () => {
   const expected = {
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
-      additionalContext: read(memoryPath).trim(),
+      additionalContext: [read(visualPath).trim(), read(memoryPath).trim()].join('\n\n'),
     },
   };
   const matcher = new RegExp(codex.hooks.SessionStart[0].matcher);

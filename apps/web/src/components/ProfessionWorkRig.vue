@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ClassId, EquipmentAppearance, ProfessionId } from "@medieval-rpg/contracts";
 import { computed } from "vue";
+import { professionGrip } from "../content/character-sprite";
 import CharacterSprite from "./CharacterSprite.vue";
 import ProfessionHandTool from "./ProfessionHandTool.vue";
 import ProfessionWorkProp from "./ProfessionWorkProp.vue";
@@ -26,24 +27,26 @@ const gestures: Readonly<Record<ProfessionId, Gesture>> = {
 };
 
 const pose = computed(() => {
-  const soft = props.classId === "cleric" || props.classId === "mage";
-  const gripX = soft ? 109 : 111;
-  const gripY = soft ? 57 : 55;
-  const shoulderX = soft ? 84 : 82;
-  const shoulderY = soft ? 50 : 48;
+  const { hand, shoulder, support } = professionGrip(props.classId);
+  const gripX = hand[0] * 2, gripY = hand[1] * 2;
+  const shoulderX = shoulder[0] * 2, shoulderY = shoulder[1] * 2;
+  const armLeft = shoulderX - 1, armTop = Math.min(shoulderY, gripY) - 4, armBottom = Math.max(shoulderY, gripY) + 6;
   const g = props.job ? gestures[props.job] : null;
   const dx = gripX + (g?.tip[0] ?? 0) * 2 - shoulderX;
   const dy = gripY + (g?.tip[1] ?? 0) * 2 - shoulderY;
   const radians = (g?.hit ?? 0) * Math.PI / 180;
+  const impactX = shoulderX + dx * Math.cos(radians) - dy * Math.sin(radians) + (g?.reach ?? 0);
+  const impactY = shoulderY + dx * Math.sin(radians) + dy * Math.cos(radians);
   return {
     "--grip-x": `${gripX}px`, "--grip-y": `${gripY}px`,
-    "--support-x": soft ? "55px" : "51px", "--support-y": soft ? "48px" : "44px",
+    "--support-x": `${support[0] * 2}px`, "--support-y": `${support[1] * 2}px`,
+    "--arm-left": `${armLeft}px`, "--arm-top": `${armTop}px`, "--arm-bottom": `${armBottom}px`,
     "--shoulder-x": `${shoulderX}px`, "--shoulder-y": `${shoulderY}px`,
     "--ready": `${g?.ready ?? 0}deg`, "--lift": `${g?.lift ?? 0}deg`,
     "--hit": `${g?.hit ?? 0}deg`, "--settle": `${g?.settle ?? 0}deg`,
     "--reach": `${g?.reach ?? 0}px`, "--cycle": `${g?.duration ?? 2200}ms`,
-    "--impact-x": `${Math.round(shoulderX + dx * Math.cos(radians) - dy * Math.sin(radians) + (g?.reach ?? 0))}px`,
-    "--impact-y": `${Math.round(22 + shoulderY + dx * Math.sin(radians) + dy * Math.cos(radians))}px`,
+    "--impact-x": `${Math.round(impactX)}px`,
+    "--impact-y": `${Math.round(22 + impactY)}px`,
     "--chip": g?.color ?? "#c5b085",
   };
 });
@@ -98,10 +101,8 @@ const pose = computed(() => {
 .actor { position: absolute; inset: 22px auto auto 0; width: 160px; height: 128px; transform-origin: 79px 123px; }
 .body, .working-arm, .arm-pixels { position: absolute; inset: 0; }
 /* Complementary masks share this diagonal seam. The extra pixel of overlap covers the moving shoulder. */
-.equipped .body { clip-path: polygon(0 0, 100% 0, 100% 26%, 56% 26%, 52% 35%, 51% 55%, 100% 55%, 100% 100%, 0 100%); }
-.two-handed .body {
-  clip-path: path("M0 0H160V33H90L83 45L82 70H160V128H0V80H59V73L48 64L49 53L0 53Z");
-}
+.equipped .body { clip-path: polygon(0 0, 100% 0, 100% var(--arm-top), var(--arm-left) var(--arm-top),
+  var(--arm-left) var(--arm-bottom), 100% var(--arm-bottom), 100% 100%, 0 100%); }
 .two-handed .actor {
   --profession-grip-angle: var(--ready);
   --support-back: 12px;
@@ -115,11 +116,12 @@ const pose = computed(() => {
   --palm: #a37457;
   --knuckles: #d5a27b;
 }
-.support-hand[data-class="paladin"] { --palm: #737580; --knuckles: #b6b7ad; }
-.support-hand[data-class="rogue"] { --palm: #58443b; --knuckles: #907261; }
+.support-hand[data-class="paladin"] { --palm: #777e99; --knuckles: #b3b9d0; }
+.support-hand[data-class="rogue"] { --palm: #56352e; --knuckles: #825137; }
 .palm { fill: var(--palm); }
 .knuckles { fill: var(--knuckles); }
-.arm-pixels { clip-path: polygon(54% 26%, 100% 26%, 100% 56%, 49% 56%, 50% 35%); }
+.arm-pixels { clip-path: polygon(var(--arm-left) var(--arm-top), 100% var(--arm-top),
+  100% var(--arm-bottom), var(--arm-left) var(--arm-bottom)); }
 .working-arm { transform-origin: var(--shoulder-x) var(--shoulder-y); rotate: var(--ready); }
 .tool { position: absolute; left: calc(var(--grip-x) - 16px); top: calc(var(--grip-y) - 30px); }
 .tool svg { display: block; }

@@ -20,6 +20,8 @@ function colorType(file: string): number {
 /** Sprites estáticos de monstro (decisão P-11), um por ID do conteúdo, no tamanho em pixels da arte aprovada. */
 const monsterSizes: Readonly<Record<string, readonly [number, number]>> = {
   "wild-boar": [64, 46],
+  "bristleback-boar": [64, 46],
+  "ancient-tusk": [64, 46],
   "forest-bear": [78, 56],
   "giant-spider": [68, 50],
   "bandit-lurker": [52, 57],
@@ -36,6 +38,7 @@ const wolfSheetMonsters = new Set(["wild-wolf"]);
 
 const battlefieldFiles: Readonly<Record<keyof typeof battlefieldTextures, string>> = {
   fields: "green-fields.png",
+  "fang-den": "battlefield-fang-den.png",
   "eldoria-outskirts": "battlefield-eldoria-outskirts.png",
   "whispering-thicket": "battlefield-whispering-thicket.png",
   "mist-hollow": "battlefield-mist-hollow.png",
@@ -50,13 +53,13 @@ test("todo monstro do conteúdo de combate vigente tem textura própria ou alias
   for (const id of monsterIds) {
     const alias = monsterTextureAliases[id];
     if (wolfSheetMonsters.has(id)) {
-      expect(existsSync(new URL("wolf-motion.png", combat)), id).toBe(true);
+      expect(existsSync(new URL("creatures-v2/wolf-motion.png", combat)), id).toBe(true);
     } else if (alias !== undefined) {
       expect(monsterIds, `${id} -> ${alias}`).toContain(alias);
       expect(alias === "wild-wolf" || id in monsterSizes || alias in monsterSizes, id).toBe(true);
     } else {
       expect(id in monsterTextures, `${id} sem textura registrada em sprites.ts`).toBe(true);
-      expect(existsSync(new URL(`${id}.png`, combat)), `${id}.png`).toBe(true);
+      expect(existsSync(new URL(`creatures-v2/${id}.png`, combat)), `${id}.png`).toBe(true);
     }
   }
   // Nenhuma textura ou alias aponta para monstro que não existe mais.
@@ -65,9 +68,9 @@ test("todo monstro do conteúdo de combate vigente tem textura própria ou alias
 
 test("os sprites de monstro têm as dimensões declaradas, com transparência, e a escala esperada", () => {
   for (const [id, dimensions] of Object.entries(monsterSizes)) {
-    expect(size(`${id}.png`), id).toEqual(dimensions);
-    expect(colorType(`${id}.png`), id).toBe(6);
-    expect(spritesSource, id).toContain(`assets/combat/${id}.png`);
+    expect(size(`creatures-v2/${id}.png`), id).toEqual(dimensions);
+    expect(colorType(`creatures-v2/${id}.png`), id).toBe(6);
+    expect(spritesSource, id).toContain(`assets/combat/creatures-v2/${id}.png`);
   }
   // Escala: nenhum comum passa de 80 px de largura, o chefe é o maior de todos e as elites superam o comum da família.
   const area = (id: string) => (monsterSizes[id] ?? [0, 0]).reduce((a, b) => a * b);
@@ -76,6 +79,12 @@ test("os sprites de monstro têm as dimensões declaradas, com transparência, e
   for (const [elite, common] of [["veiled-weaver", "giant-spider"], ["outlaw-captain", "bandit-lurker"]] as const) {
     expect(area(elite), elite).toBeGreaterThan(area(common));
   }
+});
+
+test("Javali, Javali Cerdas-de-Ferro e Presa Ancestral têm arte própria, não aliases do mesmo PNG", () => {
+  const variants = ["wild-boar", "bristleback-boar", "ancient-tusk"];
+  expect(new Set(variants.map((id) => readFileSync(new URL(`creatures-v2/${id}.png`, combat)).toString("base64"))).size).toBe(3);
+  for (const id of variants) expect(monsterTextureAliases[id]).toBeUndefined();
 });
 
 test("todas as localidades publicadas têm cenário de combate de 512 × 288", () => {
@@ -92,11 +101,11 @@ test("todas as localidades publicadas têm cenário de combate de 512 × 288", (
   }
 });
 
-test("cada localidade da região 2 tem fundo próprio e as da região inicial mantêm o campo atual", () => {
+test("o Covil e cada localidade da região 2 têm fundo próprio", () => {
   expect(battlefieldFor("green-fields")).toBe("fields");
-  expect(battlefieldFor("fang-den")).toBe("fields");
+  expect(battlefieldFor("fang-den")).toBe("fang-den");
   for (const id of ["eldoria-outskirts", "whispering-thicket", "mist-hollow", "hollow-oak-clearing"]) expect(battlefieldFor(id)).toBe(id);
-  expect(new Set(Object.keys(battlefieldTextures)).size).toBe(5);
+  expect(new Set(Object.keys(battlefieldTextures)).size).toBe(6);
 });
 
 test("localidade ausente ou desconhecida usa o campo padrão", () => {
@@ -112,5 +121,6 @@ test("sem localidade, o monstro indica o cenário; a localidade sempre prevalece
   expect(battlefieldOf(undefined, ["wandering-wisp"])).toBe("fields");
   expect(battlefieldOf(undefined, [null, "wild-wolf"])).toBe("fields");
   expect(battlefieldOf("mist-hollow", ["wandering-wisp"])).toBe("mist-hollow");
-  expect(battlefieldOf("fang-den", ["forest-bear"])).toBe("fields");
+  expect(battlefieldOf("fang-den", ["forest-bear"])).toBe("fang-den");
+  expect(battlefieldOf(undefined, ["ancient-tusk"])).toBe("fang-den");
 });

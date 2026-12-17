@@ -3,13 +3,14 @@ import type { ClassId } from "@medieval-rpg/contracts";
 import { computed } from "vue";
 
 const props = defineProps<{ classId: ClassId }>();
+// Degraus equivalentes aos materiais dos corpos equipáveis v2.
 const materials = {
-  warrior: ["#393034", "#706267", "#a48979"],
-  paladin: ["#343039", "#626775", "#adac9d"],
-  rogue: ["#252126", "#53433e", "#776054"],
-  archer: ["#28291f", "#54573a", "#8a8158"],
-  mage: ["#2d202d", "#63415e", "#93678a"],
-  cleric: ["#443128", "#84694f", "#bc9975"],
+  warrior: ["#302b3c", "#49435a", "#777e99"],
+  paladin: ["#302b3c", "#777e99", "#b3b9d0"],
+  rogue: ["#30222a", "#56352e", "#825137"],
+  archer: ["#242a22", "#39462d", "#7c914d"],
+  mage: ["#2b1d34", "#69405d", "#99627e"],
+  cleric: ["#453336", "#ad8964", "#e3bf8c"],
 } as const;
 const colors = computed(() => materials[props.classId]);
 </script>

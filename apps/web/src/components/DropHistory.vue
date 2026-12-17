@@ -2,7 +2,7 @@
 import type { ActivityDrop } from "@medieval-rpg/contracts";
 import { itemPresentation, locationName, rarityPresentation } from "../content/labels";
 import { formatDecimal } from "../format";
-import PixelIcon from "./PixelIcon.vue";
+import ItemArtIcon from "./ItemArtIcon.vue";
 
 defineProps<{ entries: readonly ActivityDrop[]; loaded: boolean; failed: boolean; newestId?: string | undefined }>();
 const emit = defineEmits<{ select: [drop: Extract<ActivityDrop, { kind: "equipment" }>]; retry: [] }>();
@@ -32,7 +32,7 @@ function rarityOf(entry: ActivityDrop) {
         @click="entry.kind === 'equipment' && emit('select', entry)"
       >
         <span class="drop-icon" :class="rarityOf(entry)?.className">
-          <PixelIcon :name="itemPresentation(entry.itemId).icon" />
+          <ItemArtIcon :definition-id="entry.kind === 'equipment' ? entry.itemId : null" :fallback="itemPresentation(entry.itemId).icon" />
         </span>
         <span class="min-w-0">
           <strong class="block break-words text-parchment">{{ itemPresentation(entry.itemId).name }}</strong>

@@ -2,6 +2,7 @@
 import { equipmentRarity, type EquipmentRarity } from "@medieval-rpg/contracts";
 import { computed, ref } from "vue";
 import EnhancementTag from "../components/EnhancementTag.vue";
+import ItemArtIcon from "../components/ItemArtIcon.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import { characterClassName, itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
 import ItemDialog, { type InventoryEntry } from "../dialogs/ItemDialog.vue";
@@ -143,7 +144,7 @@ function openEntry(entry: InventoryEntry): void {
             @click="openEntry(entry)"
           >
             <span class="slot-icon" aria-hidden="true">
-              <PixelIcon :name="summary.icon" :size="24" />
+              <ItemArtIcon :definition-id="entry.kind === 'equipment' ? entry.item.definitionId : null" :fallback="summary.icon" />
             </span>
             <span class="slot-name">{{ summary.name }} <EnhancementTag :level="summary.enhancement" /></span>
             <span v-if="summary.rarity" class="slot-rarity" :class="summary.rarity.className">

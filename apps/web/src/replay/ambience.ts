@@ -17,6 +17,8 @@ type Mood = {
 export const battlefieldMoods = {
   fields: { light: "#fff1aa", shade: "#243e21", mote: 0xeade92, leaf: 0xa5a74f, mist: false,
     edges: [[0, 243, 107, 45], [413, 224, 99, 64]] },
+  "fang-den": { light: "#bcd7ce", shade: "#18283a", mote: 0xb6d8c6, leaf: 0x789d92, mist: true,
+    edges: [[0, 243, 107, 45], [413, 224, 99, 64]] },
   "eldoria-outskirts": { light: "#e7efae", shade: "#182e27", mote: 0xdde7aa, leaf: 0xa6b56a, mist: false, edges: [] },
   "whispering-thicket": { light: "#d5e290", shade: "#1b291d", mote: 0xcbd587, leaf: 0x8db369, mist: false,
     edges: [[0, 234, 95, 54], [419, 231, 93, 57]] },

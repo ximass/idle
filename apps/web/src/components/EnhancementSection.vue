@@ -9,7 +9,7 @@ import { useInventoryStore } from "../stores/inventory";
 import { useRosterStore } from "../stores/roster";
 import EnhancementTag from "./EnhancementTag.vue";
 import FilterChips from "./FilterChips.vue";
-import PixelIcon from "./PixelIcon.vue";
+import ItemArtIcon from "./ItemArtIcon.vue";
 
 /**
  * Equipamentos da conta e o acesso à tentativa de aprimoramento (D-313). Itens equipados também podem ser
@@ -71,7 +71,7 @@ function enhance(id: string): void {
     <ul v-else class="grid gap-2" aria-label="Equipamentos que podem ser aprimorados">
       <li v-for="row in rows" :key="row.item.id" class="row pixel-frame" :class="{ enhanced: row.item.enhancementLevel > 0 }">
         <span class="grid size-12 shrink-0 place-items-center bg-ink text-parchment" aria-hidden="true">
-          <PixelIcon :name="row.icon" />
+          <ItemArtIcon :definition-id="row.item.definitionId" :fallback="row.icon" :size="36" />
         </span>
         <div class="min-w-0 flex-1 basis-40">
           <p class="font-bold text-parchment wrap-anywhere">{{ row.name }} <EnhancementTag :level="row.item.enhancementLevel" /></p>

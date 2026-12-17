@@ -1,9 +1,9 @@
 from PIL import Image
-from view import COMBAT, sheet
+from view import COMBAT, SOURCES, sheet
 C = COMBAT
 ids = ["forest-bear","giant-spider","veiled-weaver","bandit-lurker","outlaw-captain","wandering-wisp","bone-warden","grieving-banshee","hollow-oak-guardian"]
-ref = [Image.open(C+"wild-wolf.png").convert("RGBA"), Image.open(C+"wild-boar.png").convert("RGBA"), Image.open(C.replace("combat/","characters/")+"warrior.png").convert("RGBA")]
-imgs = [Image.open(C+i+".png").convert("RGBA") for i in ids]
+ref = [Image.open(SOURCES+"combat/wild-wolf.png").convert("RGBA"), Image.open(C+"creatures-v2/wild-boar.png").convert("RGBA"), Image.open(C.replace("combat/","characters/hero-game/")+"warrior.png").convert("RGBA")]
+imgs = [Image.open(C+"creatures-v2/"+i+".png").convert("RGBA") for i in ids]
 sheet(ref+imgs[:5], 4, "plate-4x-a.png", cols=8)
 sheet(ref+imgs[5:], 4, "plate-4x-b.png", cols=8)
 sheet(ref+imgs, 1, "plate-1x.png", cols=12, bg=(88,122,66))
@@ -17,7 +17,7 @@ for loc, mons in bgs.items():
     for k,(x,y) in enumerate(((225,178),(194,207),(194,151))):
         bg.alpha_composite(warrior, (x-18, y-56))
     for k,m in enumerate(mons):
-        im = Image.open(C+m+".png").convert("RGBA")
+        im = Image.open(C+"creatures-v2/"+m+".png").convert("RGBA")
         x,y = (287, (178,207,151)[k]) if len(mons)>1 else (300,185)
         if len(mons)>1:
             x = (287, 318, 318)[k]

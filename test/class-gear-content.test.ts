@@ -265,7 +265,7 @@ describe("fontes dos equipamentos de classe", () => {
 });
 
 describe("arte das armas de classe", () => {
-  const assets = new URL("../apps/web/src/assets/characters/", import.meta.url);
+  const assets = new URL("../apps/web/src/assets/characters/equipment-v2/", import.meta.url);
   // Largura e altura do cabeçalho IHDR do PNG.
   const size = (id: string) => {
     const png = readFileSync(new URL(`${id}.png`, assets));

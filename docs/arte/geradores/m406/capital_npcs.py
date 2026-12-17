@@ -3,7 +3,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-ASSETS = Path(__file__).resolve().parents[4] / "apps/web/src/assets"
+ASSETS = Path(__file__).resolve().parents[2] / "fontes"
 
 
 def recolor(image, ramp, applies):

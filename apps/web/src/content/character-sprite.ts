@@ -1,39 +1,37 @@
 import type { ClassId, EquipmentAppearance } from "@medieval-rpg/contracts";
-import mace from "../assets/characters/acolyte-mace.png";
-import staff from "../assets/characters/apprentice-staff.png";
-import archer from "../assets/characters/archer.png";
-import cleric from "../assets/characters/cleric.png";
-import emberheartStaff from "../assets/characters/emberheart-staff.png";
-import grimoire from "../assets/characters/enchanted-grimoire.png";
-import fangStiletto from "../assets/characters/fang-stiletto.png";
-import hunterBow from "../assets/characters/hunter-bow.png";
-import initiateMace from "../assets/characters/initiate-mace.png";
-import axe from "../assets/characters/iron-axe.png";
-import longsword from "../assets/characters/iron-longsword.png";
-import ironMace from "../assets/characters/iron-mace.png";
-import quiver from "../assets/characters/leather-quiver.png";
-import mage from "../assets/characters/mage.png";
-import oakheartLongbow from "../assets/characters/oakheart-longbow.png";
-import oathkeeperMace from "../assets/characters/oathkeeper-mace.png";
-import paladin from "../assets/characters/paladin.png";
-import pilgrimStaff from "../assets/characters/pilgrim-staff.png";
-import pouch from "../assets/characters/poison-pouch.png";
-import rogue from "../assets/characters/rogue.png";
-import runedStaff from "../assets/characters/runed-staff.png";
-import steelDagger from "../assets/characters/steel-dagger.png";
-import farBoot from "../assets/characters/training-boots-far.png";
-import boot from "../assets/characters/training-boots.png";
-import trainingBow from "../assets/characters/training-bow.png";
-import trainingDagger from "../assets/characters/training-dagger.png";
-import sword from "../assets/characters/training-sword.png";
-import tuskbreakerAxe from "../assets/characters/tuskbreaker-axe.png";
-import warrior from "../assets/characters/warrior.png";
-import shield from "../assets/characters/wooden-shield.png";
+import archer from "../assets/characters/hero-game/archer.png";
+import cleric from "../assets/characters/hero-game/cleric.png";
+import mage from "../assets/characters/hero-game/mage.png";
+import paladin from "../assets/characters/hero-game/paladin.png";
+import rogue from "../assets/characters/hero-game/rogue.png";
+import warrior from "../assets/characters/hero-game/warrior.png";
+import heroLayout from "./hero-art-layout.json";
+import mace from "../assets/characters/equipment-v2/acolyte-mace.png";
+import staff from "../assets/characters/equipment-v2/apprentice-staff.png";
+import emberheartStaff from "../assets/characters/equipment-v2/emberheart-staff.png";
+import grimoire from "../assets/characters/equipment-v2/enchanted-grimoire.png";
+import fangStiletto from "../assets/characters/equipment-v2/fang-stiletto.png";
+import hunterBow from "../assets/characters/equipment-v2/hunter-bow.png";
+import initiateMace from "../assets/characters/equipment-v2/initiate-mace.png";
+import axe from "../assets/characters/equipment-v2/iron-axe.png";
+import longsword from "../assets/characters/equipment-v2/iron-longsword.png";
+import ironMace from "../assets/characters/equipment-v2/iron-mace.png";
+import quiver from "../assets/characters/equipment-v2/leather-quiver.png";
+import oakheartLongbow from "../assets/characters/equipment-v2/oakheart-longbow.png";
+import oathkeeperMace from "../assets/characters/equipment-v2/oathkeeper-mace.png";
+import pilgrimStaff from "../assets/characters/equipment-v2/pilgrim-staff.png";
+import pouch from "../assets/characters/equipment-v2/poison-pouch.png";
+import runedStaff from "../assets/characters/equipment-v2/runed-staff.png";
+import steelDagger from "../assets/characters/equipment-v2/steel-dagger.png";
+import trainingBow from "../assets/characters/equipment-v2/training-bow.png";
+import trainingDagger from "../assets/characters/equipment-v2/training-dagger.png";
+import sword from "../assets/characters/equipment-v2/training-sword.png";
+import tuskbreakerAxe from "../assets/characters/equipment-v2/tuskbreaker-axe.png";
+import shield from "../assets/characters/equipment-v2/wooden-shield.png";
 
 export const spriteFrame = { width: 80, height: 64, anchorX: 35 };
 
-const baseTextures = {
-  warrior, mage, cleric, archer, rogue, paladin,
+const handItemTextures = {
   "training-sword": sword,
   "apprentice-staff": staff,
   "acolyte-mace": mace,
@@ -56,31 +54,47 @@ const baseTextures = {
   "pilgrim-staff": pilgrimStaff,
   "wooden-shield": shield,
   "enchanted-grimoire": grimoire,
-  "training-boots": boot,
-  "training-boots-far": farBoot,
 };
 
-const armorFiles = import.meta.glob<string>("../assets/characters/armor/*.png", { eager: true, import: "default" });
-const armorMotionFiles = import.meta.glob<string>("../assets/combat/armor-motion/*.png", { eager: true, import: "default" });
+const baseTextures = {
+  warrior, mage, cleric, archer, rogue, paladin,
+  ...handItemTextures,
+};
+
+/** O ícone e a camada de mão usam a mesma textura, independentemente da raridade. */
+export function handItemSprite(definitionId: string): string | undefined {
+  if (!Object.hasOwn(handItemTextures, definitionId)) return undefined;
+  return handItemTextures[definitionId as keyof typeof handItemTextures];
+}
+
+const armorFiles = import.meta.glob<string>("../assets/characters/gear-game/*.png", { eager: true, import: "default" });
+const movingArmor = import.meta.glob<string>("../assets/characters/gear-game/gait/*.png", { eager: true, import: "default" });
+const movingBodies = import.meta.glob<string>("../assets/characters/hero-game/gait/*.png", { eager: true, import: "default" });
+const swingFiles = import.meta.glob<string>("../assets/characters/hero-game/swing/*.png", { eager: true, import: "default" });
+const gripsFiles = import.meta.glob<string>("../assets/characters/hero-game/grip/*.png", { eager: true, import: "default" });
 
 function byName(prefix: string, files: Record<string, string>): Record<string, string> {
   return Object.fromEntries(Object.entries(files).map(([path, url]) => [`${prefix}/${path.slice(path.lastIndexOf("/") + 1, -".png".length)}`, url]));
 }
 
 type ArmorTexture = `armor/${string}`;
-type TextureId = keyof typeof baseTextures | ArmorTexture | `armor-motion/${string}`;
+type TextureId = keyof typeof baseTextures | ArmorTexture | `swing/${string}` | `gait/${string}` | `gait-armor/${string}` | `grip/${string}`;
 
 /**
  * Camadas de armadura (M4.06), pelo nome do arquivo: `<item>--<classe>` cobre o corpo na mesma origem; nos pés,
  * `<item>` e `<item>-far` ficam nas âncoras dos pés, como as botas de treino.
  */
 const armorTextures = byName("armor", armorFiles);
-export const characterTextures: Readonly<Record<string, string>> = { ...baseTextures, ...armorTextures };
-/** Quadros das pernas do Paladino, na mesma folha e ordem de `paladin-motion`. */
-export const armorMotionSheets: Readonly<Record<string, string>> = byName("armor-motion", armorMotionFiles);
+export const characterTextures: Readonly<Record<string, string>> = {
+  ...baseTextures, ...armorTextures, ...byName("swing", swingFiles), ...byName("gait", movingBodies),
+  ...byName("gait-armor", movingArmor), ...byName("grip", gripsFiles),
+};
 
 type Point = readonly [x: number, y: number];
-type Layer = { texture: TextureId; x: number; y: number; frame?: number; rotation?: { pivot: Point; degrees: number } };
+type Layer = {
+  texture: TextureId; x: number; y: number; frame?: number; label?: string; scale?: number; steps?: boolean;
+  rotation?: { pivot: Point; degrees: number }; mirror?: boolean;
+};
 
 // Coordenadas inteiras no quadro comum. A arma passa atrás dos dedos do sprite-base; a mão secundária
 // fica à frente do corpo, centrada na mão traseira (`offHand`), ou atrás dele, nas costas (`back`).
@@ -91,16 +105,27 @@ export type PaladinEquipmentPose = Pick<Body, "hand" | "offHand" | "farFoot" | "
   /** Origem da camada de cabeça e de peito no quadro, que acompanha o tronco. */
   armor: Readonly<Record<"head" | "chest", Point>>;
 };
-// Os quatro combatentes usam a mesma escala e postura de empunhadura.
-const fighter = { body: [17, 8], hand: [56, 28], offHand: [29, 36], back: [26, 28], farFoot: [17, 54], nearFoot: [47, 52] } as const;
-const bodies = new Map<ClassId, Body>([
-  ["warrior", { texture: "warrior", ...fighter }],
-  ["paladin", { texture: "paladin", ...fighter }],
-  ["archer", { texture: "archer", ...fighter }],
-  ["rogue", { texture: "rogue", ...fighter }],
-  ["mage", { texture: "mage", body: [18, 8], hand: [55, 29], offHand: [32, 36], back: [26, 28], farFoot: [18, 54], nearFoot: [46, 52] }],
-  ["cleric", { texture: "cleric", body: [18, 8], hand: [55, 29], offHand: [30, 36], back: [26, 28], farFoot: [18, 54], nearFoot: [46, 52] }],
-]);
+const originY = 3;
+function tilePoint(classId: ClassId, point: ReadonlyArray<number>): Point {
+  return [spriteFrame.anchorX - heroLayout[classId].center + (point[0] ?? 0), originY + (point[1] ?? 0)];
+}
+function bodyFor(classId: ClassId): Body {
+  const art = heroLayout[classId];
+  const foot = (point: ReadonlyArray<number> = []): Point => {
+    const [x,y] = tilePoint(classId, point);
+    return [x - 4, y - 7];
+  };
+  return { texture: classId, body: tilePoint(classId,[0,0]), hand: tilePoint(classId,art.hand),
+    offHand: tilePoint(classId,art.offHand), back: tilePoint(classId,art.back),
+    farFoot: foot(art.feet[0]), nearFoot: foot(art.feet[1]) };
+}
+export function professionGrip(classId: ClassId) {
+  const art = heroLayout[classId];
+  // O Paladino usa a mão direita na oficina, sem reaproveitar a posição do escudo.
+  const hand = classId === "paladin" ? art.offHand : art.hand;
+  return { hand: tilePoint(classId,hand), support: tilePoint(classId, classId === "paladin" ? art.hand : art.offHand),
+    shoulder: tilePoint(classId, classId === "paladin" ? [36,32] : art.shoulder) };
+}
 
 const grips = new Map<string, { texture: TextureId; grip: Point }>([
   ["training-sword", { texture: "training-sword", grip: [7, 26] }],
@@ -139,46 +164,71 @@ function layer(texture: TextureId, [x, y]: Point): Layer {
 // Ordem de desenho sobre o corpo: o peito cobre a cintura e a cabeça fica por cima.
 const armorSlots = ["legs", "feet", "chest", "head"] as const;
 
-function armorLayers(classId: ClassId, equipment: EquipmentAppearance, body: Body, pose?: PaladinEquipmentPose): Layer[] {
+function armorLayers(classId: ClassId, equipment: EquipmentAppearance, body: Body, walking: boolean): Layer[] {
   const layers: Layer[] = [];
   for (const slot of armorSlots) {
     const id = equipment.find((item) => item.slot === slot)?.definitionId;
     if (id === undefined) continue;
     if (slot === "feet") {
-      const near: TextureId = id === "training-boots" ? "training-boots" : `armor/${id}`;
-      const far: TextureId = `${near}-far` as TextureId;
-      if (near in characterTextures && far in characterTextures) layers.push(layer(far, body.farFoot), layer(near, body.nearFoot));
+      for (const part of [`${id}-far`, id]) {
+        const label = id === "training-boots" ? part : `armor/${part}`;
+        const texture: ArmorTexture = `armor/${part}--${classId}`;
+        if (texture in characterTextures) layers.push({ ...layer(texture, body.body), label, steps: walking });
+      }
       continue;
     }
     const texture: ArmorTexture = `armor/${id}--${classId}`;
     if (!(texture in characterTextures)) continue;
-    const motion = `armor-motion/${id}--${classId}` as const;
-    if (pose && slot === "legs") {
-      if (motion in armorMotionSheets) layers.push({ texture: motion, x: 0, y: 0, frame: pose.frame });
-    } else {
-      layers.push(layer(texture, pose && slot !== "legs" ? pose.armor[slot] : body.body));
-    }
+    if (walking && slot === "chest") {
+      layers.push({ ...layer(`gait-armor/${id}--${classId}-lower`, body.body), steps: true },
+        layer(`gait-armor/${id}--${classId}-upper`, body.body));
+    } else layers.push({ ...layer(texture, body.body), steps: walking && slot === "legs" });
   }
   return layers;
 }
 
-export function characterLayers(classId: ClassId, equipment: EquipmentAppearance = [], pose?: PaladinEquipmentPose): Layer[] {
-  const base = bodies.get(classId);
-  if (base === undefined) return [layer("warrior", [17, 8])];
-  const body = pose ? { ...base, ...pose, back: [pose.offHand[0] - 3, pose.offHand[1] - 15] as const } : base;
+export function characterLayers(classId: ClassId, equipment: EquipmentAppearance = [], pose?: {
+  weaponAngle?: number; guardAngle?: number; walking?: boolean;
+}): Layer[] {
+  const body = bodyFor(classId);
 
   const weaponId = equipment.find(({ slot }) => slot === "main-hand")?.definitionId ?? "";
   const weapon = grips.get(weaponId);
-  const layers = [layer(body.texture, body.body), ...armorLayers(classId, equipment, body, pose)];
+  const angle = pose?.weaponAngle ?? 0;
+  const shoulder = tilePoint(classId, heroLayout[classId].shoulder);
+  const armAngle = Math.round(angle * .7);
+  const walking = pose?.walking === true;
+  const armor = armorLayers(classId, equipment, body, walking);
+  const layers = walking ? [
+    { ...layer(`gait/${classId}-lower`, body.body), steps: true },
+    ...armor.filter((piece) => piece.steps),
+    layer(`gait/${classId}-upper`, body.body), ...armor.filter((piece) => !piece.steps),
+  ] : [layer(armAngle ? `swing/${classId}-body` : body.texture, body.body), ...armor];
+  let hand = body.hand;
+  if (armAngle) {
+    const [x,y] = shoulder, [dx,dy] = [body.hand[0] - x, body.hand[1] - y];
+    const a = armAngle * Math.PI / 180;
+    hand = [Math.round(x + dx * Math.cos(a) - dy * Math.sin(a)), Math.round(y + dx * Math.sin(a) + dy * Math.cos(a))];
+    layers.push({ ...layer(`swing/${classId}-arm`, body.body), rotation: { pivot: shoulder, degrees: armAngle } });
+  }
   if (weapon !== undefined) {
-    const drawn = layer(weapon.texture, [body.hand[0] - weapon.grip[0], body.hand[1] - weapon.grip[1]]);
-    if (pose?.weaponAngle) drawn.rotation = { pivot: body.hand, degrees: pose.weaponAngle };
-    layers.unshift(drawn);
+    // Ajusta o tamanho em relação ao novo corpo, sem reaproveitar a origem do ícone.
+    const scale = weapon.grip[1] >= 26 ? .85 : .94;
+    // O arco antigo tinha a curva do lado interno da mão nova. No Paladino,
+    // o cabo também precisa apontar para fora da capa, não passar por trás dela.
+    const mirror = weapon.grip[1] === 16 || classId === "paladin";
+    const drawn = { ...layer(weapon.texture, [hand[0] - weapon.grip[0] * scale, hand[1] - weapon.grip[1] * scale]), scale, mirror };
+    if (angle || mirror) drawn.rotation = { pivot: hand, degrees: mirror ? -angle : angle };
+    layers.push(drawn, layer(`grip/${classId}`, [hand[0]-2, hand[1]-2]));
   }
   const offHand = offHands.get(equipment.find(({ slot }) => slot === "off-hand")?.definitionId ?? "");
   if (offHand !== undefined) {
-    const [x, y] = body[offHand.anchor];
-    const drawn = layer(offHand.texture, [x - offHand.center[0], y - offHand.center[1]]);
+    const [x, y] = offHand.texture === "poison-pouch"
+      ? tilePoint(classId, [heroLayout[classId].center - 5, 42])
+      : offHand.anchor === "back" ? [body.back[0] - 2, body.back[1]] as const : body[offHand.anchor];
+    const scale = classId === "paladin" && offHand.texture === "wooden-shield" ? 1.18 : 1;
+    const drawn = { ...layer(offHand.texture, [x - offHand.center[0] * scale, y - offHand.center[1] * scale]), scale };
+    if (offHand.texture === "wooden-shield" && pose?.guardAngle) drawn.rotation = { pivot: [x,y], degrees: pose.guardAngle };
     if (offHand.anchor === "back") layers.unshift(drawn);
     else layers.push(drawn);
   }

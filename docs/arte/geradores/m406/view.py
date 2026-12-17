@@ -3,6 +3,7 @@ from PIL import Image
 import os
 # Pasta dos assets de combate, relativa a este arquivo (docs/arte/geradores/m406 -> apps/web/src/assets/combat).
 COMBAT=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "apps", "web", "src", "assets", "combat") + os.sep
+SOURCES=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "fontes") + os.sep
 def sheet(imgs, scale, out, bg=(88,122,66), cols=None, gap=6):
     cols = cols or len(imgs)
     rows=[imgs[i:i+cols] for i in range(0,len(imgs),cols)]

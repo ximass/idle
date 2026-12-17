@@ -3,6 +3,7 @@ import { characterSlots } from "@medieval-rpg/contracts";
 import { computed } from "vue";
 import ActivityStatus from "../components/ActivityStatus.vue";
 import HeroPortrait from "../components/HeroPortrait.vue";
+import ClassArtPreview from "../components/ClassArtPreview.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import ResourceBar from "../components/ResourceBar.vue";
 import { classPresentation } from "../content/labels";
@@ -21,7 +22,10 @@ const entries = computed(() => characterSlots.map((slot) => ({ slot, character: 
         <p class="eyebrow">Companhia</p>
         <h2 id="heroes-title" class="text-title">Seu grupo de aventureiros</h2>
       </div>
-      <p v-if="roster.characters" class="text-sm text-ash">{{ roster.characters.length }} de {{ characterSlots.length }} vagas ocupadas</p>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p v-if="roster.characters" class="text-sm text-ash">{{ roster.characters.length }} de {{ characterSlots.length }} vagas ocupadas</p>
+        <ClassArtPreview />
+      </div>
     </header>
 
     <p v-if="roster.characters === null" role="status" class="text-ash">Carregando a equipe…</p>
@@ -33,6 +37,7 @@ const entries = computed(() => characterSlots.map((slot) => ({ slot, character: 
           <div class="hero-info">
             <p class="eyebrow">Nível {{ character.level }}</p>
             <h3 class="break-words text-heading">{{ classPresentation[character.classId].name }}</h3>
+            <p class="text-xs text-ash">Arte da classe</p>
             <div class="mt-2 grid gap-2">
               <ResourceBar label="Vida" tone="hp" :value="character.resources.hp" :max="character.attributes.secondaryStats.maxHp" />
               <ResourceBar label="Mana" tone="mp" :value="character.resources.mp" :max="character.attributes.secondaryStats.maxMp" />
@@ -70,7 +75,7 @@ const entries = computed(() => characterSlots.map((slot) => ({ slot, character: 
 .vacancy:hover { border-color: var(--color-gold); background: var(--color-crypt); }
 
 @container (width >= 25rem) {
-  .hero-card { grid-template-columns: minmax(0, 1fr); }
+  .hero-card { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .hero-card :deep(.roster .sprite) { scale: 1.05; bottom: 12%; transform-origin: bottom center; }
   .hero-info { border-top: 1px solid var(--color-iron); }
 }

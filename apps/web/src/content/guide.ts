@@ -45,8 +45,9 @@ export const guideTopics: readonly GuideTopic[] = [
     paragraphs: [
       "Em Heróis, selecione Recrutar personagem, escolha a classe e confirme em Recrutar. Você pode manter até três personagens ativos, cada um de uma classe diferente. As classes disponíveis são Guerreiro, Arqueiro, Mago, Ladino, Clérigo e Paladino.",
       "Selecione um herói para abrir a ficha em Equipamento. Selecione um espaço junto ao retrato para consultar ou trocar a peça. Atributos, Habilidades e Profissões ficam nas outras abas. Dispensar o personagem libera a vaga e a classe, mas ele perde o nível e a experiência acumulados. Os equipamentos voltam à Bolsa.",
+      "Em Heróis, abra Prévia das classes para comparar os seis personagens e suas poses de repouso, caminhada, ataque e defesa, mesmo sem tê-los na equipe. Essa prévia é arte de classe: não equipa itens nem troca o visual do combate.",
     ],
-    keywords: "recrutar recrutamento vaga nome ficha personagem heróis",
+    keywords: "recrutar recrutamento vaga nome ficha personagem heróis elenco prévia sprite animação",
     link: { name: "team", label: "Abrir Heróis" },
   },
   {
@@ -94,7 +95,7 @@ export const guideTopics: readonly GuideTopic[] = [
     icon: "keep",
     paragraphs: [
       "O Covil das Presas é uma dungeon Normal para três personagens livres, cada um a partir do nível 6. Em Expedições, abra o Covil no mapa ou selecione Entrar na dungeon. No painel do Covil, arraste pela alça ou selecione duas posições para trocar os personagens entre a linha frontal, a linha intermediária e a retaguarda. Reserve poções para o trio se quiser e selecione Entrar na dungeon. A tela da dungeon mostra a formação, o combate ao vivo e os resultados do trio. Para voltar a ela, selecione Ver dungeon em Expedições.",
-      "O Covil das Presas continua sendo a única dungeon. O Bosque de Eldoria tem só expedições solo, e não há dungeon em trio para personagens de nível mais alto.",
+      "O Covil das Presas continua sendo a única dungeon. O campo tem iluminação própria e a Presa Ancestral se distingue dos javalis pela presa maior. O Bosque de Eldoria tem só expedições solo.",
       "Cada incursão tem três ondas e termina com a Presa Ancestral. Cada vitória rende ouro e pode render itens. A dungeon não concede XP.",
       "Em Resultado do trio, a lista de itens mostra a raridade dos equipamentos. Selecione um item para ver a quantidade obtida pelo trio e, no caso de equipamentos, os atributos e requisitos de uso.",
       "Os três começam com vida e mana completas. Na Reserva de poções, o campo Limiar de vida para usar poção vale para qualquer integrante. A cura sai da reserva compartilhada e ocorre assim que um personagem vivo atinge o limiar ou fica abaixo dele, antes do próximo golpe. Se as poções acabarem, o trio segue em combate.",
@@ -133,6 +134,7 @@ export const guideTopics: readonly GuideTopic[] = [
       "A conta compartilha ouro, materiais, consumíveis e equipamentos. Na Bolsa, filtre por Equipamentos, Materiais ou Consumíveis e por raridade. Você também pode ordenar equipamentos por Mais recentes ou Maior raridade. A grade mostra nome, raridade e quantidade ou quem usa a peça. Selecione um item para ver bônus e requisitos e, no caso de equipamento, comparar com a peça em uso.",
       "Em Equipar em, cada personagem mostra se o item serve a ele, ou o motivo, como a classe ou o nível exigido. Mago e Clérigo compartilham todos os equipamentos, inclusive armas, mãos secundárias e itens criados para só uma das duas classes. As habilidades continuam com as próprias exigências de arma: um Mago com maça não usa habilidades que exigem cajado. Se a build PvE ou PvP salva usa habilidades que exigem outra arma, a troca de arma é recusada até você removê-las.",
       "Você também pode equipar ou remover itens pela aba Equipamento da ficha. Cada peça só pode estar equipada em um personagem por vez. Trocar equipamento encerra a expedição ou a dungeon em andamento do personagem afetado, mas não interrompe uma coleta nem uma fabricação.",
+      "Armas, mãos secundárias, armaduras e acessórios têm arte própria na Bolsa e na ficha. A raridade continua indicada pelo texto e pela moldura, não pela cor do material. Anéis e colares têm ícones próprios, mas não são desenhados sobre o personagem.",
       "Um equipamento aprimorado mostra o nível \"+N\" ao lado do nome, no inventário, nos espaços da ficha e nas janelas do item. No diálogo do item, a seção Aprimoramento mostra o nível atual, de +0 a +10, e o botão Aprimorar no Ferreiro abre a tentativa. Ali também estão Anunciar no Mercado e, para itens em uso, o botão Remover de, seguido do nome da classe.",
     ],
     keywords: "bolsa grade itens arma armadura poções carteira loot comum incomum raro épico lendário mago clérigo compartilhado outra classe aprimorado mais",

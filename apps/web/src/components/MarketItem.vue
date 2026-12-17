@@ -4,7 +4,7 @@ import { computed } from "vue";
 import { classPresentation, itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
 import { formatModifier } from "../format";
 import EnhancementTag from "./EnhancementTag.vue";
-import PixelIcon from "./PixelIcon.vue";
+import ItemArtIcon from "./ItemArtIcon.vue";
 
 /**
  * Item de um anúncio ou de uma compra: pilha pelo `itemId` ou equipamento no estado congelado no anúncio. Com `detailed`,
@@ -43,7 +43,7 @@ const details = computed(() => {
 <template>
   <div class="flex min-w-0 gap-3">
     <span class="tile-icon grid size-12 shrink-0 place-items-center text-parchment" aria-hidden="true">
-      <PixelIcon :name="presentation.icon" />
+      <ItemArtIcon :definition-id="props.equipment?.definitionId ?? null" :fallback="presentation.icon" :size="36" />
     </span>
     <div class="min-w-0 flex-1">
       <p class="font-bold text-parchment wrap-anywhere">{{ presentation.name }} <EnhancementTag :level="enhancement" /></p>

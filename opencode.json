@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "instructions": ["harness/memories/project.md"],
+  "instructions": ["harness/rules/visual.md", "harness/memories/project.md"],
   "permission": {
     "bash": {
       "git commit *": "ask",

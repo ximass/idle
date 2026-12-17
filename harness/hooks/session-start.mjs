@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 
-const memoryPath = new URL('../memories/project.md', import.meta.url);
-const memory = readFileSync(memoryPath, 'utf8').trim();
+const sharedContext = ['../rules/visual.md', '../memories/project.md']
+  .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8').trim())
+  .join('\n\n');
 
 console.log(JSON.stringify({
   hookSpecificOutput: {
     hookEventName: 'SessionStart',
-    additionalContext: memory,
+    additionalContext: sharedContext,
   },
 }));

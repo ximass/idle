@@ -1,18 +1,21 @@
-import bandit from "../assets/combat/bandit-lurker.png";
+import bandit from "../assets/combat/creatures-v2/bandit-lurker.png";
 import eldoriaOutskirts from "../assets/combat/battlefield-eldoria-outskirts.png";
+import fangDen from "../assets/combat/battlefield-fang-den.png";
 import hollowOakClearing from "../assets/combat/battlefield-hollow-oak-clearing.png";
 import mistHollow from "../assets/combat/battlefield-mist-hollow.png";
 import whisperingThicket from "../assets/combat/battlefield-whispering-thicket.png";
-import warden from "../assets/combat/bone-warden.png";
-import bear from "../assets/combat/forest-bear.png";
-import spider from "../assets/combat/giant-spider.png";
+import warden from "../assets/combat/creatures-v2/bone-warden.png";
+import bear from "../assets/combat/creatures-v2/forest-bear.png";
+import spider from "../assets/combat/creatures-v2/giant-spider.png";
 import fields from "../assets/combat/green-fields.png";
-import banshee from "../assets/combat/grieving-banshee.png";
-import guardian from "../assets/combat/hollow-oak-guardian.png";
-import captain from "../assets/combat/outlaw-captain.png";
-import weaver from "../assets/combat/veiled-weaver.png";
-import wisp from "../assets/combat/wandering-wisp.png";
-import boar from "../assets/combat/wild-boar.png";
+import banshee from "../assets/combat/creatures-v2/grieving-banshee.png";
+import guardian from "../assets/combat/creatures-v2/hollow-oak-guardian.png";
+import captain from "../assets/combat/creatures-v2/outlaw-captain.png";
+import weaver from "../assets/combat/creatures-v2/veiled-weaver.png";
+import wisp from "../assets/combat/creatures-v2/wandering-wisp.png";
+import boar from "../assets/combat/creatures-v2/wild-boar.png";
+import bristleback from "../assets/combat/creatures-v2/bristleback-boar.png";
+import ancientTusk from "../assets/combat/creatures-v2/ancient-tusk.png";
 
 /**
  * Cenários de combate de 512×288. O fundo vem da localidade da atividade (`locationBattlefields`); `fields` é o
@@ -20,6 +23,7 @@ import boar from "../assets/combat/wild-boar.png";
  */
 export const battlefieldTextures = {
   fields,
+  "fang-den": fangDen,
   "eldoria-outskirts": eldoriaOutskirts,
   "whispering-thicket": whisperingThicket,
   "mist-hollow": mistHollow,
@@ -30,11 +34,11 @@ export type BattlefieldId = keyof typeof battlefieldTextures;
 
 export const defaultBattlefield: BattlefieldId = "fields";
 
-/** Localidade de combate para o cenário. Campos Verdes (inclusive a versão em trio aposentada) e o Covil usam o campo atual. */
+/** Localidade de combate para o cenário. A versão em trio aposentada conserva Campos Verdes. */
 export const locationBattlefields: Readonly<Record<string, BattlefieldId | undefined>> = {
   "green-fields": "fields",
   "green-fields-trio": "fields",
-  "fang-den": "fields",
+  "fang-den": "fang-den",
   "eldoria-outskirts": "eldoria-outskirts",
   "whispering-thicket": "whispering-thicket",
   "mist-hollow": "mist-hollow",
@@ -50,6 +54,9 @@ export function battlefieldFor(locationId: string | null | undefined): Battlefie
  * duas localidades e por isso não indica nenhuma. Quando a localidade chegar ao replay, `locationBattlefields` prevalece.
  */
 const monsterBattlefields: Readonly<Record<string, BattlefieldId | undefined>> = {
+  "den-wolf": "fang-den",
+  "bristleback-boar": "fang-den",
+  "ancient-tusk": "fang-den",
   "forest-bear": "eldoria-outskirts",
   "giant-spider": "eldoria-outskirts",
   "veiled-weaver": "eldoria-outskirts",
@@ -71,6 +78,8 @@ export function battlefieldForMonsters(monsterIds: readonly (string | null)[]): 
 /** Monstros com PNG estático próprio, pelo ID do conteúdo. O Lobo Selvagem usa a folha `wolf-motion`. */
 export const monsterTextures = {
   "wild-boar": boar,
+  "bristleback-boar": bristleback,
+  "ancient-tusk": ancientTusk,
   "forest-bear": bear,
   "giant-spider": spider,
   "bandit-lurker": bandit,
@@ -82,11 +91,9 @@ export const monsterTextures = {
   "hollow-oak-guardian": guardian,
 } as const;
 
-/** Monstros da dungeon reutilizam as bases de Campos Verdes até a arte própria. */
-export const monsterTextureAliases: Readonly<Record<string, "wild-wolf" | "wild-boar" | undefined>> = {
+/** O lobo do Covil e o selvagem compartilham a mesma folha animada. */
+export const monsterTextureAliases: Readonly<Record<string, "wild-wolf" | undefined>> = {
   "den-wolf": "wild-wolf",
-  "bristleback-boar": "wild-boar",
-  "ancient-tusk": "wild-boar",
 };
 
 /** Cenário do replay: a localidade manda; sem ela, o monstro indica; por fim, o campo padrão. */
