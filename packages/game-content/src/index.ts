@@ -83,3 +83,7 @@ export {
 } from "./world-regions.js";
 export { worldCatalog } from "./world-catalog.js";
 export { currentContent } from "./current.js";
+export {
+  economyFlowClasses, economyFlowOf, economyFlows, isKnownEconomyOperation, neutralEconomyOperations, settlementEconomyOperations,
+  type EconomyAsset, type EconomyFlow, type EconomyFlowClass, type EconomyFlowOrigin,
+} from "./economy-flows.js";

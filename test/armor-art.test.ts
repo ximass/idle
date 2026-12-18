@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { expect, test } from "vitest";
 import { currentInventoryContent, eligibleEquipmentClasses } from "../packages/game-content/src/index.js";
-import gameLayout from "../apps/web/src/content/hero-art-layout.json";
+import gameLayout from "../apps/web/src/content/hero-art-layout.json" with { type: "json" };
 
 const characters = new URL("../apps/web/src/assets/characters/", import.meta.url);
 const combat = new URL("../apps/web/src/assets/combat/", import.meta.url);

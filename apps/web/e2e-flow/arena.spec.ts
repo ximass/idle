@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { panelOf } from "../e2e/helpers";
 
 test("salva o trio da arena, treina e reproduz o combate usando a API real", async ({ page }) => {
   await page.goto("/");
@@ -12,7 +13,7 @@ test("salva o trio da arena, treina e reproduz o combate usando a API real", asy
 
   for (const className of ["Guerreiro", "Mago", "Clérigo"] as const) {
     await page.goto("/equipe");
-    await page.getByRole("button", { name: /Recrutar personagem/ }).first().click();
+    await panelOf(page).getByRole("button", { name: /Recrutar personagem/ }).first().click();
     const recruit = page.getByRole("dialog", { name: "Recrutar personagem" });
     await recruit.getByText(className, { exact: true }).click();
     await recruit.getByRole("button", { name: "Recrutar", exact: true }).click();

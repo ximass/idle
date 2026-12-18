@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { panelOf } from "../e2e/helpers";
 
 const api = "http://127.0.0.1:3012";
 
@@ -20,10 +21,12 @@ test("recruta as três classes novas e usa as habilidades com a API real", async
   let archerPath = "";
   for (const entry of recruits) {
     await page.goto("/equipe");
-    await page.getByRole("button", { name: /Recrutar personagem/ }).first().click();
+    await panelOf(page).getByRole("button", { name: /Recrutar personagem/ }).first().click();
     const recruit = page.getByRole("dialog", { name: "Recrutar personagem" });
     await recruit.getByText(entry.className, { exact: true }).click();
     await recruit.getByRole("button", { name: "Recrutar", exact: true }).click();
+    // O título da classe também aparece no cartão da lista: espere a ficha aberta pelo recrutamento antes de ler a URL.
+    await expect(page).toHaveURL(/\/equipe\/[^/?#]+/);
     await expect(page.getByRole("heading", { name: entry.className })).toBeVisible();
     if (entry.className === "Arqueiro") archerPath = new URL(page.url()).pathname;
     await page.getByRole("tab", { name: "Habilidades" }).click();

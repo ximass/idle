@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
+import { goldBalance, panelOf } from "../e2e/helpers";
 
 async function register(page: Page, prefix: string): Promise<string> {
   const username = `${prefix}${randomUUID().replaceAll("-", "").slice(0, 10)}`;
@@ -15,7 +16,7 @@ async function register(page: Page, prefix: string): Promise<string> {
 
 async function recruit(page: Page, className: string): Promise<void> {
   await page.goto("/equipe");
-  await page.getByRole("button", { name: /Recrutar personagem/ }).first().click();
+  await panelOf(page).getByRole("button", { name: /Recrutar personagem/ }).first().click();
   const dialog = page.getByRole("dialog", { name: "Recrutar personagem" });
   await dialog.getByText(className, { exact: true }).click();
   await dialog.getByRole("button", { name: "Recrutar", exact: true }).click();
@@ -72,7 +73,7 @@ test("anuncia, outra conta compra e o vendedor vê a venda", async ({ page, brow
     const sale = other.getByRole("dialog", { name: "Confirmar venda" });
     await sale.getByRole("button", { name: "Confirmar venda" }).click();
     await expect(sale).toBeHidden();
-    await expect(other.getByRole("banner").getByText("Ouro: 6")).toBeVisible();
+    await expect(goldBalance(other, "6")).toBeVisible();
 
     await other.goto("/mercado");
     const row = other.getByRole("main").getByRole("list", { name: "Anúncios à venda" }).locator(":scope > li").filter({ hasText: `Vendedor: ${seller}` });
@@ -84,7 +85,7 @@ test("anuncia, outra conta compra e o vendedor vê a venda", async ({ page, brow
     await purchase.getByRole("button", { name: "Confirmar compra" }).click();
     await expect(purchase).toBeHidden();
     await expect(other.getByTestId("market-notice")).toContainText("Compra concluída: 1 × Espada de treino por 5 de ouro.");
-    await expect(other.getByRole("banner").getByText("Ouro: 1")).toBeVisible();
+    await expect(goldBalance(other, "1")).toBeVisible();
     await expect(row).toHaveCount(0);
 
     await other.goto("/mercado?aba=historico");
@@ -112,7 +113,7 @@ test("anuncia, outra conta compra e o vendedor vê a venda", async ({ page, brow
   await expect(page.getByTestId("history-empty")).toBeVisible();
   await page.getByRole("radiogroup", { name: "Compras ou vendas" }).getByText("Vendas", { exact: true }).click();
   await expect(sales).toHaveCount(1);
-  await expect(page.getByRole("banner").getByText("Ouro: 4")).toBeVisible();
+  await expect(goldBalance(page, "4")).toBeVisible();
 
   await page.goto("/mercado?aba=anuncios");
   const sold = page.getByRole("list", { name: "Seus anúncios" }).locator(":scope > li");

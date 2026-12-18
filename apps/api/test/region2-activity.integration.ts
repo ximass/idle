@@ -4,10 +4,22 @@ import { experienceForLevel } from "@medieval-rpg/game-engine";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { productionRunners } from "../src/activities/production-runners.js";
-import { eldoriaOutskirtsRunner, hollowOakClearingRunner, mistHollowRunner, whisperingThicketRunner } from "../src/activities/pve-runner.js";
+import { indexRunners } from "../src/activities/activity-runner.js";
 import { createApp } from "../src/app.js";
 import { capitalFixture } from "./capital-fixture.js";
 import { migrateTestDatabase, testDatabaseUrl } from "./postgres.js";
+
+/** Executor que inicia as atividades novas da localidade: o último registrado e não aposentado, como na API. */
+const startingRunners = indexRunners(productionRunners).locations;
+function startingRunner(locationId: string) {
+  const runner = startingRunners.get(locationId);
+  if (runner === undefined) throw new Error(`Localidade sem executor vigente: ${locationId}`);
+  return runner;
+}
+const eldoriaOutskirtsRunner = startingRunner("eldoria-outskirts");
+const whisperingThicketRunner = startingRunner("whispering-thicket");
+const mistHollowRunner = startingRunner("mist-hollow");
+const hollowOakClearingRunner = startingRunner("hollow-oak-clearing");
 
 const url = testDatabaseUrl();
 const pool = new Pool({ connectionString: url, connectionTimeoutMillis: 2_000 });
@@ -66,7 +78,7 @@ test("personagem de nível 10 inicia a expedição do Orla do Bosque, liquida e 
   expect(created).toMatchObject({
     kind: "expedition", locationId: "eldoria-outskirts", runnerId: eldoriaOutskirtsRunner.id, characterId,
   });
-  expect(created.runnerId).toBe("pve-solo:eldoria-outskirts:pve-activity-0.1.0-experimental.11");
+  expect(created.runnerId).toMatch(/^pve-solo:eldoria-outskirts:/);
 
   now += 20 * minute;
   const finished = await stop(owner, created.id);

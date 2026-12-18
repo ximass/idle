@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { panelOf } from "../e2e/helpers";
+import { syncNow } from "./helpers";
 
 const api = "http://127.0.0.1:3012";
 
@@ -14,7 +16,7 @@ test("abre o combate da dungeon e renova o trio usando a API real", async ({ pag
 
   for (const className of ["Arqueiro", "Mago", "Ladino"] as const) {
     await page.goto("/equipe");
-    await page.getByRole("button", { name: /Recrutar personagem/ }).first().click();
+    await panelOf(page).getByRole("button", { name: /Recrutar personagem/ }).first().click();
     const recruit = page.getByRole("dialog", { name: "Recrutar personagem" });
     await recruit.getByText(className, { exact: true }).click();
     await recruit.getByRole("button", { name: "Recrutar", exact: true }).click();
@@ -32,15 +34,16 @@ test("abre o combate da dungeon e renova o trio usando a API real", async ({ pag
   await expect(page.getByRole("list", { name: "Formação do trio" }).getByRole("listitem").first()).toContainText("Ladino");
 
   expect((await request.post(`${api}/test/clock`, { data: { advanceMs: 90_000 } })).ok()).toBe(true);
-  await page.getByRole("button", { name: "Sincronizar", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Sincronizar", exact: true })).toBeEnabled();
+  await syncNow(page);
+  await expect(page.getByTestId("sync-stamp").filter({ visible: true }).first()).toHaveText(/^Atualizado /);
   await expect(page.getByText("A dungeon não concede experiência.")).toBeVisible();
   await expect(page.getByRole("term").filter({ hasText: "Runs concluídas" })).toBeVisible();
   await page.getByRole("link", { name: "Ver último combate" }).click();
   await expect(page).toHaveURL(`${dungeonUrl}/combate`);
   await expect(page.getByRole("heading", { name: "Combate em trio" })).toBeVisible();
   await page.getByLabel("Modo simplificado").check();
-  const fighters = page.getByRole("region", { name: /Vitória|Derrota|Empate/ }).getByRole("list");
+  // A vitória na etapa final aparece como "Dungeon concluída" (dungeonCleared); o resultado depende da semente.
+  const fighters = page.getByRole("region", { name: /Vitória|Dungeon concluída|Derrota|Empate/ }).getByRole("list");
   await expect(fighters.getByRole("listitem")).toHaveCount(6);
   await expect(fighters.getByRole("listitem").first()).toContainText("Ladino");
 
@@ -50,9 +53,11 @@ test("abre o combate da dungeon e renova o trio usando a API real", async ({ pag
   const stop = page.getByRole("dialog", { name: "Parar a atividade?" });
   await stop.getByRole("button", { name: "Parar atividade" }).click();
   await expect(stop).toBeHidden();
-  await page.getByRole("main").getByRole("link", { name: "Expedições", exact: true }).click();
-  await expect(page.getByText("Atividade interrompida", { exact: true })).toHaveCount(3);
-  await page.getByRole("button", { name: "Iniciar atividades livres" }).click();
+  // O painel Mundo lista os três integrantes encerrados e oferece a renovação coletiva.
+  await page.getByRole("navigation", { name: "Principal" }).filter({ visible: true }).getByRole("link", { name: "Mundo" }).click();
+  const expeditions = panelOf(page);
+  await expect(expeditions.getByText("Atividade interrompida", { exact: true })).toHaveCount(3);
+  await expeditions.getByRole("button", { name: "Iniciar atividades livres" }).click();
   await page.getByRole("button", { name: "Renovar trio" }).click();
   await expect(page).toHaveURL(/\/dungeons\/[^/]+#campo-de-batalha$/);
 });

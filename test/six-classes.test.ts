@@ -127,7 +127,8 @@ describe("simulações com seis classes", () => {
     const reference = compareDungeonWithSolo(options);
     expect(compareDungeonWithSolo({ ...options, build: { profile: "reference", variant: 1 } })).toEqual(reference);
     const planned = compareDungeonWithSolo({ ...options, build: { profile: "equipped", variant: 1 } });
-    expect(planned.configuration.builds).toBe("perfil equipped, variante 1, sem poções");
+    expect(planned.configuration.builds).toBe("perfil equipped, variante 1");
+    expect(planned.configuration.potions.solo.reservePerCharacter).toBe("0");
     expect(planned.compositions).not.toEqual(reference.compositions);
   }, 30_000);
 

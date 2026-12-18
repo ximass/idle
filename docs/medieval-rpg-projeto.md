@@ -1,6 +1,6 @@
 # RPG Idle Medieval — Documento vivo do projeto
 
-> Versão 0.46.0 · 07/12/2026 · Mercador da Capital só compra itens
+> Versão 0.51.0 · 18/12/2026 · Metas PvE por classe, método de D-292 e metas econômicas da calibração; expedições solo curtas aceitas; Alpha e Beta como marcos internos, sem jogadores externos
 >
 > Este documento centraliza as decisões do projeto. Deve ser atualizado ao longo das discussões, preservando a distinção entre decisões consolidadas, diretrizes propostas e questões em aberto.
 
@@ -729,6 +729,7 @@ Efeitos terão dados estruturados de duração, intensidade, periodicidade, orig
 - **D-288.** Nas novas expedições solo, uma conexão autenticada mantém a conta presente, inclusive com aba minimizada. A ausência começa quando a última conexão encerra ou expira. O retorno antes de 12 horas continua a mesma expedição. Ao atingir 12 horas offline, aplica-se o corte de D-286 e a próxima expedição exige novo início manual. A primeira morte encerra a expedição. Empate com sobrevivência permite continuar. Se a expedição começou com poções reservadas, ela encerra quando precisar usar outra e a reserva estiver vazia. É possível começar sem poções. Drops vão ao inventário, e iniciar outra expedição com HP zero aplica a recuperação de D-287. A mudança se aplica ao novo executor. Expedições anteriores preservam seu executor e prazo.
 - **D-338.** Nas novas expedições solo, após a busca inicial, o próximo encontro começa assim que o anterior termina com o personagem vivo. O personagem carrega o HP, o MP e as recargas do ataque básico, das habilidades e das passivas que têm recarga. As poções reservadas são usadas entre encontros conforme D-288. A primeira morte encerra a expedição e preserva os ganhos já obtidos. Ao iniciar outra manualmente com HP zero, o personagem começa com HP e MP máximos. Esta regra substitui o descanso entre encontros e a espera da recuperação da expedição solo. Atividades anteriores continuam com o executor gravado.
 - **D-339.** O jogador configura o limiar de vida ao preparar novas expedições solo e dungeons. Com poções reservadas, um personagem vivo e ferido no limiar ou abaixo dele recebe a cura automaticamente no início do encontro ou logo após sofrer dano, antes do próximo golpe do mesmo instante. A poção não ocupa uma janela de ação. Na dungeon, o limiar e a reserva valem para os três integrantes. Esta regra atualiza o momento do consumo em D-338 e D-300. Os executores anteriores preservam sua regra de consumo.
+- **D-342 (17/12/2026).** Expedições solo curtas são aceitas. Sob D-338, a expedição solo termina na primeira morte ou quando precisa de uma poção e a reserva está vazia, e pode durar poucos minutos. Não há meta de duração mínima nem de permanência offline para ela: as 12 horas por ausência de D-288 são um teto, não uma expectativa. O progresso de ausências longas fica com a dungeon e as profissões. D-338 e o reinício manual não mudam. As simulações medem a expedição solo por expedição e por hora de jogo ativo, com reinício.
 
 ### 10.5. Direção visual e responsabilidades técnicas
 
@@ -1094,6 +1095,19 @@ Decisões de 04/12/2026. Tema, nomes, listas de monstros, receitas, materiais e 
 - **D-290.** Expedições são sempre individuais e são a única fonte de XP de combate. Dungeons são sempre em trio, focadas em ouro e itens, e não concedem XP. Atividades em trio fora de dungeons deixam de aceitar novos inícios; atividades existentes preservam executor, prazo e regras até a liquidação. XP de profissões segue a seção 12.
 - **D-291.** A dungeon Normal repete runs completas durante a atividade, até o prazo ou o limite de derrotas. Cada run percorre as etapas em ordem fixa e termina no chefe. Cada vitória de etapa concede ouro e drops da etapa; a tabela própria do chefe só é sorteada ao derrotá-lo. Uma run interrompida mantém as recompensas já obtidas. Entre etapas e entre runs valem as regras de recuperação do trio: poção reservada, descanso por limiar e recuperação do integrante nocauteado. A eliminação de todo o trio falha a run, e a próxima recomeça na primeira etapa. Três falhas consecutivas encerram a atividade. Parâmetros numéricos, etapas e monstros são experimentais.
 - **D-292.** Meta de calibração da dungeon: em média, o dobro de ouro e o dobro de itens obtidos por personagem-hora em relação a expedições solo dos mesmos personagens no mesmo nível. A comparação é feita pelo simulador com as mesmas versões e sementes registradas. Um personagem recriado só entra na dungeon ao atingir o nível mínimo pelas expedições solo.
+- **D-344 (18/12/2026).** Método de medição de D-292 (E-06 do plano):
+  - os dois lados usam o perfil de build `equipped`, com pontos gastos e o melhor equipamento do nível;
+  - o lado solo é medido por hora de expedição, com reinício imediato a cada fim (D-342), e não por uma expedição isolada;
+  - os dois lados reservam 10 poções por personagem e expedição, 30 para o trio na dungeon, com o limiar padrão;
+  - a meta é medida nos níveis 8, 15, 25, 35 e 45.
+
+  A meta do dobro de D-292 não muda.
+- **D-345 (18/12/2026).** Metas do balanceamento PvE por classe (E-04, E-05 e E-10 do plano):
+  - **Dispersão entre classes.** A razão entre o ouro por hora da melhor e da pior classe no PvE solo é de no máximo 1,4. A medida usa o perfil `equipped`, 10 poções por personagem, a mesma localidade e o mesmo nível, com reinício (D-342). Clérigo e Paladino podem trocar algum dano por sustentação dentro desse limite. Substitui, para o PvE solo, a referência de 20% de 14A.3.
+  - **Suprema na primeira prioridade.** O custo percentual de mana das supremas será reduzido em nova versão de conteúdo, para que a suprema na frente não esvazie a mana das habilidades ativas. Os valores são propostos e aprovados na calibração. A interface não ganha orientação nova por esta decisão.
+  - **Primeira expedição.** Com as 5 poções da primeira missão, um recruta de nível 1 em Campos Verdes vence pelo menos 5 encontros antes de cair em 80% das sementes, nas seis classes.
+
+  São metas de calibração, sinais de investigação como os de 14A.3, e não mudam D-338 nem D-342.
 - **D-300.** Depois de vencer uma onda da dungeon Normal, o trio avança com o HP e o MP do fim do combate. Poções reservadas podem recuperar HP de integrantes vivos conforme o limiar de uso. Quem terminou nocauteado segue com HP zero. A regra vale também após vencer o chefe, ao passar à primeira onda da próxima run. A recuperação prevista em D-291 é aplicada ao entrar na dungeon e após uma run fracassada. Atividades iniciadas em versões anteriores seguem suas regras versionadas.
 - **D-301.** Ao derrotar o chefe ou fracassar uma run da dungeon, o trio recupera imediatamente 100% do HP e do MP, inclusive integrantes nocauteados e na falha que encerra a atividade. Entre ondas da mesma run vale D-300. A restauração é exclusiva de dungeons. Atividades já iniciadas seguem a versão de origem.
 - **D-304.** Ao iniciar uma atividade de dungeon, os três integrantes entram com HP e MP máximos, inclusive se chegarem nocauteados. A entrada dispensa descanso e consumo de poções e segue para a busca da primeira onda. Entre ondas e ao fim de uma run, valem D-300 e D-301. Atividades já iniciadas seguem a versão de origem. A tela da dungeon é identificada pela atividade e destaca a formação, o combate e os resultados do trio. O cabeçalho de personagem pertence ao detalhe da expedição.
@@ -1295,10 +1309,16 @@ Métricas: DPS, cura efetiva/HPS, cura excedente, TTK, duração mediana e perce
 | Chefe | 30–120 s |
 | Dungeon | 3–10 min |
 | Tempo sob controle | Em média menos de 25% por personagem |
-| Diferença de produtividade solo entre classes | Preferencialmente até 20%, em condições comparáveis |
+| Diferença de produtividade solo entre classes | Razão de no máximo 1,4 entre a melhor e a pior classe em ouro por hora (D-345; antes, preferencialmente até 20%), em condições comparáveis |
 | Composição dominante | Investigar acima de 65% de vitórias contra conjunto representativo de referência |
+| Profissões contra caça (D-343) | Melhor cadeia de coleta, fabricação e venda entre 0,3 e 1,0 vez o ouro por hora da caça solo na mesma faixa de nível |
+| Dungeon contra profissões na ausência (D-343) | Ouro por hora-personagem da dungeon entre 1 e 3 vezes o da melhor cadeia de profissões da faixa |
+| Poções (D-343) | Produção sobre consumo entre 0,9 e 1,5 no perfil misto a partir da faixa 20–29; até 3 no perfil caçador |
+| Remoção de ouro (D-343) | Pelo menos 30% da emissão a partir da faixa 20–29 nos perfis caçador, misto e aprimorador |
 
 Os limiares são sinais de investigação e não condições automáticas de aprovação; amostras, distribuição de oponentes, níveis, equipamentos e contextos devem ser explicitados. PvP continua sem normalização. Todos os coeficientes, inclusive duração máxima, permanecem experimentais.
+
+**D-343 (18/12/2026).** Os quatro sinais econômicos acima são as metas da calibração econômica (E-01 do plano). Eles são medidos com o simulador econômico (`--activity economy`), com os perfis sintéticos de conta, em 30 dias e nas duas sementes. O ouro por hora da caça solo é o do perfil misto na mesma faixa de nível. A faixa é o nível mais alto da conta no fim do dia. Continuam sinais de investigação, não condições automáticas de aprovação, e os perfis continuam hipóteses (D-341). Não há meta para o crescimento do estoque de ouro por conta.
 
 ### 14A.4. Riscos e evidência preliminar
 
@@ -1440,7 +1460,7 @@ Aprovadas em 28/11/2026 as 19 decisões abaixo (D-229 a D-247). O MVP público �
 | Sistemas sociais | Postergar chat, amigos e mensagens |
 | Plataformas | Web responsiva — desktop e mobile |
 | Infraestrutura | Introduzir componentes conforme necessidade |
-| Estratégia de desenvolvimento | Game Engine → Vertical Slice → Alpha → Beta → MVP público |
+| Estratégia de desenvolvimento | Game Engine → Vertical Slice → Alpha → Beta → MVP público; Alpha e Beta são marcos internos, sem jogadores externos (D-341) |
 | Monetização | Completamente fora do escopo |
 
 ### 14D.2. Habilidades: 60 no lançamento
@@ -1482,11 +1502,15 @@ Assets de referência: 6 sprites-base de classe, 8 bases para monstros comuns co
 | --- | --- | --- |
 | Game Engine | Motor puro TypeScript, eventos, atributos, dano físico/mágico, cura, efeitos, CLI; começar com Guerreiro, Mago e Clérigo como protótipo | Combates reproduzíveis e testes de invariantes |
 | Vertical Slice | Cadastro, personagens, uma localidade, combate idle, reconciliação offline, loot, equipamento, UI mínima e cena Phaser | Ciclo atividade → recompensa → melhoria funciona de ponta a ponta sem duplicação |
-| Alpha | Seis classes, habilidades, trios, primeira dungeon, treinamento e estratégias | Jogadores convidados conseguem testar diversidade e diversão |
-| Beta | Oito profissões, crafting, mercado a preço fixo, arena ranqueada contínua, 60 habilidades, segunda região | Economia e PvP testados com população real; concorrência, antifraude e balanceamento avaliados |
+| Alpha | Seis classes, habilidades, trios, primeira dungeon, treinamento e estratégias | Diversidade e fluxos verificados por testes automatizados, simulações e revisão interna (D-341; antes, jogadores convidados testavam diversidade e diversão) |
+| Beta | Oito profissões, crafting, mercado a preço fixo, arena ranqueada contínua, 60 habilidades, segunda região | Economia e PvP avaliados por simulação e testes; concorrência, antifraude e balanceamento avaliados (D-341; antes, testes com população real) |
 | MVP público | Recorte aprovado completo, tutorial, responsividade, segurança, performance, backups e correções | Critérios técnicos verificados e evidências de diversão/retenção; sem monetização nem temporadas |
 
-A sequência é aprovada; composição detalhada e critérios de saída são recomendações. Infraestrutura inicial: stack base TypeScript, Vue/Vite/Tailwind/Pinia/Phaser, NestJS/Fastify, Drizzle, PostgreSQL, Zod, pnpm, Vitest/Playwright, Docker/Nginx. R2/CDN, Redis, BullMQ, Piscina e Socket.IO conforme necessidade e benchmarks. REST e polling moderado como proposta inicial; processamento idle em lotes limitados, sem processo individual contínuo; sincronização autoritativa e idempotente.
+A sequência é aprovada; composição detalhada e critérios de saída são recomendações.
+
+**D-341 (17/12/2026).** Por ora não haverá beta convidada nem validação com jogadores externos. Alpha e Beta passam a ser marcos internos de desenvolvimento. Os critérios que dependiam de jogadores convidados ou de população real são substituídos por testes automatizados, simulações reproduzíveis e revisão interna das capturas e dos fluxos. Métricas de retenção e uso só fazem sentido com jogadores e ficam para quando houver usuários. A validação com jogadores poderá voltar ao plano por decisão futura, sem data.
+
+Infraestrutura inicial: stack base TypeScript, Vue/Vite/Tailwind/Pinia/Phaser, NestJS/Fastify, Drizzle, PostgreSQL, Zod, pnpm, Vitest/Playwright, Docker/Nginx. R2/CDN, Redis, BullMQ, Piscina e Socket.IO conforme necessidade e benchmarks. REST e polling moderado como proposta inicial; processamento idle em lotes limitados, sem processo individual contínuo; sincronização autoritativa e idempotente.
 
 ### 14D.6. Validação e riscos
 
@@ -2118,6 +2142,11 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-338 | 05/12/2026 | Expedições solo encadeiam encontros com HP, MP e recargas restantes, sem descanso. A primeira morte encerra a expedição e o reinício é manual. | Consolidada |
 | D-339 | 05/12/2026 | Poções reservadas têm limiar de vida configurável por atividade PvE e curam instantaneamente antes do próximo golpe. | Consolidada |
 | D-340 | 07/12/2026 | O Mercador da Capital só compra itens da conta em troca de ouro; não oferece estoque. Substitui a venda de itens de D-317. | Consolidada |
+| D-341 | 17/12/2026 | Sem beta convidada nem validação com jogadores externos por ora; Alpha e Beta são marcos internos verificados por testes, simulações e revisão interna. | Consolidada |
+| D-342 | 17/12/2026 | Expedições solo curtas aceitas sob D-338: sem meta de duração mínima; o idle de longa ausência fica com a dungeon e as profissões. | Consolidada |
+| D-343 | 18/12/2026 | Metas econômicas em 14A.3: profissões de 0,3 a 1,0 vez a caça, dungeon de 1 a 3 vezes as profissões na ausência, poções de 0,9 a 1,5 no perfil misto e até 3 no caçador, remoção de pelo menos 30% da emissão a partir da faixa 20–29. Sem meta para o estoque de ouro. | Consolidada |
+| D-344 | 18/12/2026 | D-292 medida com o perfil `equipped`, solo por hora com reinício, 10 poções por personagem nos dois lados e níveis 8, 15, 25, 35 e 45. | Consolidada |
+| D-345 | 18/12/2026 | Razão de até 1,4 entre classes no PvE solo; custo de mana das supremas reduzido em nova versão; primeira expedição com pelo menos 5 vitórias em 80% das sementes. | Consolidada |
 
 ## 18. Histórico de versões
 
@@ -2174,6 +2203,11 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | 0.44.0 | 05/12/2026 | D-338 remove o descanso entre encontros de expedições solo e preserva recursos e recargas na transição. |
 | 0.45.0 | 05/12/2026 | D-339 configura o limiar de poção e aplica o consumo durante o combate PvE. |
 | 0.46.0 | 07/12/2026 | D-340 retira a venda de itens do Mercador da Capital. |
+| 0.47.0 | 17/12/2026 | D-341 retira a beta convidada e a validação com jogadores externos do plano atual. |
+| 0.48.0 | 17/12/2026 | D-342 aceita expedições solo curtas e atribui o idle de longa ausência à dungeon e às profissões. |
+| 0.49.0 | 18/12/2026 | D-343 aprova as metas econômicas da calibração (E-01). |
+| 0.50.0 | 18/12/2026 | D-344 define o método de medição de D-292 (E-06). |
+| 0.51.0 | 18/12/2026 | D-345 define as metas do balanceamento PvE por classe (E-04, E-05 e E-10). |
 
 ## 19. Manutenção deste documento
 

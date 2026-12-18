@@ -3,7 +3,7 @@ import { fangDenClassGear } from "./class-gear.js";
 import { regionTwoEnhancementRules, regionTwoRecyclingRules } from "./enhancement.js";
 import { currentInventoryContent } from "./experimental-inventory.js";
 import { greenFieldsGear } from "./mvp-gear.js";
-import { regionTwoNpcCatalog } from "./npc.js";
+import { currentNpcCatalog } from "./npc.js";
 import { regionTwoProfessionsContent } from "./professions.js";
 import { questCatalog } from "./quests.js";
 import { worldCatalog } from "./world-catalog.js";
@@ -23,7 +23,7 @@ export const currentContent = Object.freeze({
   combat: worldContent,
   inventory: currentInventoryContent,
   professions: regionTwoProfessionsContent,
-  npc: regionTwoNpcCatalog,
+  npc: currentNpcCatalog,
   enhancement: regionTwoEnhancementRules,
   recycling: regionTwoRecyclingRules,
   quests: questCatalog,

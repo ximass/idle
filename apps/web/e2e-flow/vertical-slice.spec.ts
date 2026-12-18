@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { panelOf } from "../e2e/helpers";
+import { submitLogin } from "./helpers";
 
 const api = "http://127.0.0.1:3012";
 const hourMs = 3_600_000;
@@ -9,6 +11,8 @@ const hourMs = 3_600_000;
  * com API e banco reais. O "retorno" avança o relógio do servidor de teste em duas horas.
  */
 test("primeiro ciclo jogável completo", async ({ page, request }) => {
+  // Até duas esperas pela janela do limite de login (`submitLogin`) cabem no prazo.
+  test.setTimeout(240_000);
   const email = `fluxo-${randomUUID()}@example.test`;
   const password = "uma frase longa para o fluxo completo";
 
@@ -22,21 +26,19 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   const expeditions = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Mundo" });
 
   // Sair e entrar de novo cobre o login com a conta recém-criada.
-  if ((page.viewportSize()?.width ?? 0) < 768) {
-    await page.getByRole("button", { name: "Mais" }).click();
-    await page.getByRole("button", { name: "Sair da conta" }).click();
-  } else {
-    await page.getByRole("button", { name: "Sair" }).click();
-  }
+  // Abaixo de 768 px o dock tem "Mais"; acima, o HUD tem "Conta". Ambos abrem o mesmo diálogo com "Sair da conta".
+  const account = (page.viewportSize()?.width ?? 0) < 768 ? "Mais" : "Conta";
+  await page.getByRole("button", { name: account, exact: true }).click();
+  await page.getByRole("dialog", { name: account }).getByRole("button", { name: "Sair da conta" }).click();
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Senha", { exact: true }).fill(password);
-  const presenceReady = page.waitForEvent("websocket", (socket) => socket.url().endsWith("/api/presence"))
+  const presenceReady = page.waitForEvent("websocket", { predicate: (socket) => socket.url().endsWith("/api/presence"), timeout: 0 })
     .then((socket) => socket.waitForEvent("framereceived", (event) => event.payload === "ready").then(() => socket));
-  await page.getByRole("button", { name: "Entrar" }).last().click();
+  await submitLogin(page);
   const presence = await presenceReady;
 
   await expeditions.click();
-  await page.getByRole("button", { name: "Recrutar personagem", exact: true }).click();
+  await panelOf(page).getByRole("button", { name: "Recrutar personagem", exact: true }).click();
   await page.getByRole("button", { name: "Recrutar", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Guerreiro" })).toBeVisible();
 
@@ -47,8 +49,10 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await start.getByRole("button", { name: "Iniciar atividade" }).click();
   await expect(start).toBeHidden();
   await page.getByRole("link", { name: "Ver expedição de Guerreiro" }).click();
+  await expect(page).toHaveURL(/\/expedicoes\//);
   const panel = page.getByRole("main");
-  await expect(panel.getByText("Em expedição", { exact: true })).toBeVisible();
+  // O estado também aparece no HUD da equipe; o primeiro é o da barra da atividade.
+  await expect(panel.getByText("Em expedição", { exact: true }).first()).toBeVisible();
 
   const field = panel.getByRole("figure", { name: "Campo de batalha" });
   await expect(field).toHaveAttribute("data-phase", "searching");
@@ -78,7 +82,7 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await page.goto("/entrar");
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Senha", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Entrar" }).last().click();
+  await submitLogin(page);
   const report = page.getByRole("dialog", { name: "Resumo de atividades" });
   await expect(report).toBeVisible();
   await expect(report.getByText("Guerreiro")).toBeVisible();
@@ -104,10 +108,11 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await page.getByRole("link", { name: "Ver expedição de Guerreiro" }).click();
   await expect(panel.getByRole("heading", { name: "Última atividade" })).toBeVisible();
   await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Heróis" }).click();
-  await page.getByRole("link", { name: /Guerreiro/ }).first().click();
+  await panelOf(page).getByRole("link", { name: /^Guerreiro/ }).first().click();
   await page.getByRole("tab", { name: "Equipamento" }).click();
   await expect(page.getByRole("button", { name: /Pés\s*Botas de treino/ })).toBeVisible();
-  await expect(page.locator('[data-layer="training-boots"]')).toBeVisible();
+  // Os pés têm uma camada por pé (perto e longe), as duas com o mesmo item.
+  await expect(panelOf(page).locator('[data-layer="training-boots"]').first()).toBeVisible();
   await expeditions.click();
   await page.getByRole("button", { name: "Reiniciar atividade de Guerreiro" }).click();
   const restart = page.getByRole("dialog", { name: "Reiniciar atividade" });
@@ -115,6 +120,7 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await restart.getByRole("button", { name: "Reiniciar atividade" }).click();
   await expect(restart).toBeHidden();
   await page.getByRole("link", { name: "Ver expedição de Guerreiro" }).click();
-  await expect(panel.getByText("Em expedição", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/expedicoes\//);
+  await expect(panel.getByText("Em expedição", { exact: true }).first()).toBeVisible();
   await expect(panel.getByText(/termina em/)).toHaveCount(0);
 });

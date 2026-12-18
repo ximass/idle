@@ -83,7 +83,8 @@ describe("escopo do conteúdo do MVP", () => {
   });
 
   test("a Capital tem três NPCs: Mercador, Vendedor de receitas e Ferreiro, cada um com o catálogo vigente preenchido", () => {
-    expect(npc.merchant.sells.length).toBeGreaterThan(0);
+    // D-340: o Mercador só compra itens da conta; não tem estoque à venda.
+    expect(npc.merchant.sells).toEqual([]);
     expect(npc.merchant.stackPurchases.length).toBeGreaterThan(0);
     expect(npc.recipeVendor.offers.length).toBeGreaterThan(0);
     // O Ferreiro é o aprimoramento e a reciclagem; ambos citam o mesmo inventário e as regras de aprimoramento.

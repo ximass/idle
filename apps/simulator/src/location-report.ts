@@ -2,7 +2,9 @@ import {
   advancePveActivity, experienceForLevel, experienceToNextLevel, type PveActivityDefinition, startPveActivity,
 } from "@medieval-rpg/game-engine";
 import { type ClassId, classIds, type PveActivityBatch, type PveActivityCharacter } from "@medieval-rpg/game-types";
-import { deriveActivitySeed } from "./activity.js";
+import {
+  deriveActivitySeed, describePotions, noPotions, type PotionPolicy, potionStart, stackQuantity,
+} from "./activity.js";
 import { type BuildOptions, type BuildProfile, type BuildVariant, bestEquipment, simulatedBuild } from "./builds.js";
 import { summarizeDurations } from "./experiment.js";
 import { findSimulationTarget, resolveSoloActivity, type SimulationTarget } from "./targets.js";
@@ -24,6 +26,8 @@ export interface LocationReportOptions {
   readonly locationId?: string;
   /** Classes medidas, na ordem dada; o padrão são as seis. */
   readonly classes?: readonly ClassId[];
+  /** Reserva de poções por expedição; o padrão é nenhuma, como até a M4.06. */
+  readonly potions?: PotionPolicy;
 }
 
 interface MonsterTally {
@@ -42,6 +46,10 @@ export interface SoloLocationMeasure {
   readonly defeats: number;
   readonly draws: number;
   readonly interrupted: number;
+  /** Expedições encerradas por falta de poções reservadas (`supplies`). */
+  readonly suppliesEnds: number;
+  readonly potionsUsed: bigint;
+  readonly potionsDropped: bigint;
   readonly gold: bigint;
   readonly experience: bigint;
   readonly items: bigint;
@@ -60,11 +68,14 @@ function minimumWindowFor({ rules }: PveActivityDefinition): number {
  * do nível e a build do perfil. Após uma morte ou ao subir de nível, a expedição seguinte começa no mesmo
  * instante, no nível pedido, com os recursos do motor (a recuperação após a morte conta como tempo). Assim, as
  * taxas por hora valem para o nível pedido. As reinicializações aparecem em `sessions`, `deaths` e `levelUps`.
+ * Com reserva de poções, cada expedição encerrada por morte, falta de poções ou prazo recomeça com a reserva
+ * cheia; o reinício por nível continua a mesma expedição e mantém o que sobrou da reserva.
  */
 export function measureSoloLocation(
   classId: ClassId, level: number, build: BuildOptions,
-  { definition, baseSeed, hours, seedKey }: {
+  { definition, baseSeed, hours, seedKey, potions = noPotions }: {
     readonly definition: PveActivityDefinition; readonly baseSeed: string; readonly hours: number; readonly seedKey: string;
+    readonly potions?: PotionPolicy;
   },
 ): SoloLocationMeasure {
   const totalMs = hours * hourMs;
@@ -74,7 +85,13 @@ export function measureSoloLocation(
   const { weaponId, allocated, modifiers, skillLoadout } = simulatedBuild(classId, level, build, definition.content);
   const startExperience = experienceForLevel(level, definition.rules.experienceCurve);
   const tallies = new Map<string, MonsterTally>();
-  const totals = { victories: 0, defeats: 0, draws: 0, interrupted: 0, deaths: 0, gold: 0n, experience: 0n, items: 0n, equipment: 0 };
+  const totals = {
+    victories: 0, defeats: 0, draws: 0, interrupted: 0, deaths: 0, suppliesEnds: 0, potionsUsed: 0n, potionsDropped: 0n,
+    gold: 0n, experience: 0n, items: 0n, equipment: 0,
+  };
+  const potionId = definition.rules.potion.itemId;
+  const fullReserve = potionStart(definition, potions);
+  let remaining = potions.reserve;
   let levelUps = 0;
   let elapsedMs = 0;
   let sessions = 0;
@@ -85,7 +102,8 @@ export function measureSoloLocation(
       id: classId, classId, level, weaponId, allocated, modifiers, skillLoadout, resources, experience: startExperience,
     };
     const seed = deriveActivitySeed(baseSeed, `${definition.location.id}:report`, `${seedKey}:${sessions}`);
-    let checkpoint = startPveActivity({ character, seed, reserved: [] }, definition);
+    const reservation = { ...fullReserve, reserved: remaining === 0n ? [] : [{ itemId: potionId, quantity: remaining }] };
+    let checkpoint = startPveActivity({ character, seed, ...reservation }, definition);
     const recorded: NonNullable<PveActivityBatch["encounters"]>[number][] = [];
     const session = { victories: 0, defeats: 0, draws: 0 };
     let atMs = 0;
@@ -95,7 +113,8 @@ export function measureSoloLocation(
     for (;;) {
       const untilMs = Math.min(atMs + windowMs, capMs);
       const closing = untilMs === capMs;
-      const batch = advancePveActivity(checkpoint, definition, { untilMs, closing, reserved: [], collectEncounters: true });
+      const reserved = remaining === 0n ? [] : [{ itemId: potionId, quantity: remaining }];
+      const batch = advancePveActivity(checkpoint, definition, { untilMs, closing, reserved, collectEncounters: true });
       const encounters = batch.encounters ?? [];
       // Mantém as janelas históricas e, no executor novo, reduz só ao atingir outro nível.
       if (encounters.length > 1 && (!continuousEncounters || batch.level > level) && windowMs > minimumWindowMs) {
@@ -104,6 +123,10 @@ export function measureSoloLocation(
         continue;
       }
       recorded.push(...encounters);
+      const used = stackQuantity(batch.consumed, potionId);
+      remaining -= used;
+      totals.potionsUsed += used;
+      totals.potionsDropped += stackQuantity(batch.loot, potionId);
       if (continuousEncounters) {
         windowMs = stepMs;
       } else {
@@ -126,6 +149,8 @@ export function measureSoloLocation(
       if (batch.endedAtMs !== null || closing) {
         elapsedMs += batch.endedAtMs ?? capMs;
         totals.deaths += batch.endReason === "death" ? 1 : 0;
+        totals.suppliesEnds += batch.endReason === "supplies" ? 1 : 0;
+        remaining = potions.reserve;
         break;
       }
       if (batch.level > level) {
@@ -193,6 +218,7 @@ export function simulateLocationReport(options: LocationReportOptions) {
     const measure = measureSoloLocation(classId, level, build, {
       definition, baseSeed: options.baseSeed, hours: options.hours,
       seedKey: `${target.id}:${classId}:${profile}:${options.variant}:${level}`,
+      ...(options.potions === undefined ? {} : { potions: options.potions }),
     });
     const hours = measure.elapsedMs / hourMs;
     const encounters = measure.victories + measure.defeats + measure.draws;
@@ -203,13 +229,15 @@ export function simulateLocationReport(options: LocationReportOptions) {
       classId, profile, level,
       hours: round(hours), sessions: measure.sessions, deaths: measure.deaths,
       encounters, victories: measure.victories, defeats: measure.defeats, draws: measure.draws,
-      interrupted: measure.interrupted,
+      interrupted: measure.interrupted, suppliesEnds: measure.suppliesEnds,
       defeatRate: encounters === 0 ? null : round((measure.defeats + measure.draws) / encounters, 4),
       victoriesPerHour: round(perHour(measure.victories, hours)),
       experiencePerHour: round(experiencePerHour),
       goldPerHour: round(perHour(measure.gold, hours)),
       itemsPerHour: round(perHour(measure.items, hours)),
       equipmentPerHour: round(perHour(measure.equipment, hours)),
+      potionsUsedPerHour: round(perHour(measure.potionsUsed, hours)),
+      potionsDroppedPerHour: round(perHour(measure.potionsDropped, hours)),
       hoursPerLevel: experiencePerHour > 0 ? round(toNext / experiencePerHour) : null,
       levelUps: measure.levelUps,
       medianEncounterMs: summarizeDurations(durations, 0n).p50Ms,
@@ -222,6 +250,7 @@ export function simulateLocationReport(options: LocationReportOptions) {
       levels: options.levels, profiles: options.profiles, variant: options.variant, classes,
       target: target.id, location: definition.location.id, activityVersion: definition.rules.version,
       versions: definition.combatRules.versions, minWindowMs: minimumWindowFor(definition),
+      potions: describePotions(definition, options.potions ?? noPotions),
       equipment: inventory === undefined
         ? "equipped: inventory-0.1.0-experimental.3 (regra histórica, sem arma)"
         : {

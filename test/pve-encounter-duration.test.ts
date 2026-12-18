@@ -75,8 +75,16 @@ function run(definition: PveActivityDefinition, seed: string) {
   return { initial, batches };
 }
 
+/**
+ * Campos de apresentação acrescentados ao lote depois do congelamento (Balanço do Covil, commit `11cd75a`). São
+ * derivados do combate e não alteram resultado, checkpoint, recompensas nem PRNG; ficam fora do digest para que ele
+ * continue comparando só o que o motor anterior produzia.
+ */
+const presentationOnlyKeys = new Set(["dungeonRuns", "dungeonHighestStage"]);
+
 function digest(value: unknown): string {
-  const text = JSON.stringify(value, (_key, item: unknown) => (typeof item === "bigint" ? `${item}n` : item));
+  const text = JSON.stringify(value, (key, item: unknown) =>
+    presentationOnlyKeys.has(key) ? undefined : typeof item === "bigint" ? `${item}n` : item);
   return createHash("sha256").update(text).digest("hex").slice(0, 16);
 }
 

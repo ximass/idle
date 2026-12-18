@@ -4,7 +4,7 @@
 
 Desenvolver um RPG idle online de fantasia medieval clássica, com progressão automatizada, construção de builds e PvP assíncrono. Priorizar correção, determinismo, segurança econômica e simplicidade arquitetural.
 
-- `docs/medieval-rpg-projeto.md`: fonte de verdade do produto e da arquitetura (D-001 a D-293).
+- `docs/medieval-rpg-projeto.md`: fonte de verdade do produto e da arquitetura (D-001 a D-345).
 - `docs/implementation-plan.md`: sequência de trabalho, dependências e critérios de aceite; não substitui as decisões do projeto.
 - Antes de implementar, ler as seções pertinentes ao domínio e à tarefa. Não carregar todo o documento quando bastar uma seção.
 - Decisões mais recentes e recortes explícitos do MVP prevalecem sobre propostas antigas; preservar o histórico. Coeficientes, exemplos, schemas candidatos e metas experimentais não são requisitos finais.
@@ -12,7 +12,7 @@ Desenvolver um RPG idle online de fantasia medieval clássica, com progressão a
 
 ## Fase atual
 
-Marco 3 — Alpha fechada. Ampliar o Vertical Slice com habilidades, builds, dungeon Normal em trio e arena de treinamento na ordem do plano. Guerreiro, Mago e Clérigo foram as classes de referência do Marco 1. O MVP público mantém seis classes.
+Marco 4 — Beta interna. Seguir com a M4.07 (simulação econômica, balanceamento e ativação da arena ranqueada) na ordem do plano. Alpha e Beta são marcos internos: por ora não há beta convidada nem validação com jogadores externos (D-341), e os critérios usam testes automatizados, simulações e revisão interna. Guerreiro, Mago e Clérigo foram as classes de referência do Marco 1. O MVP público mantém seis classes.
 
 Introduzir cada componente quando sua tarefa e dependências justificarem. Não criar módulos vazios para funcionalidades futuras.
 

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { goldBalance, panelOf } from "../e2e/helpers";
 
 /**
  * Aprimoramento e reciclagem com API e banco reais (M4.02): o pó só vem da reciclagem e o ouro inicial, da venda ao
@@ -17,7 +18,7 @@ test("vende, recicla e aprimora com a API real", async ({ page }) => {
 
   for (const className of ["Guerreiro", "Arqueiro", "Mago"] as const) {
     await page.goto("/equipe");
-    await page.getByRole("button", { name: /Recrutar personagem/ }).first().click();
+    await panelOf(page).getByRole("button", { name: /Recrutar personagem/ }).first().click();
     const recruit = page.getByRole("dialog", { name: "Recrutar personagem" });
     await recruit.getByText(className, { exact: true }).click();
     await recruit.getByRole("button", { name: "Recrutar", exact: true }).click();
@@ -56,7 +57,7 @@ test("vende, recicla e aprimora com a API real", async ({ page }) => {
   await sale.getByRole("button", { name: "Confirmar venda" }).click();
   await expect(sale).toBeHidden();
   await expect(main.getByRole("status").filter({ hasText: "Venda concluída: você recebeu 6 de ouro." })).toBeVisible();
-  await expect(page.getByRole("banner").getByText("Ouro: 6")).toBeVisible();
+  await expect(goldBalance(page, "6")).toBeVisible();
 
   // Ferreiro, reciclagem: o cajado livre rende pó; a prévia vem do servidor.
   await main.getByRole("tab", { name: "Ferreiro" }).click();
@@ -93,5 +94,5 @@ test("vende, recicla e aprimora com a API real", async ({ page }) => {
   await page.goto("/inventario");
   await expect(page.getByRole("button", { name: /Espada de treino\s*\+1\s*Comum/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Pó de aprimoramento\s*1 unidades/ })).toBeVisible();
-  await expect(page.getByRole("banner").getByText("Ouro: 1")).toBeVisible();
+  await expect(goldBalance(page, "1")).toBeVisible();
 });

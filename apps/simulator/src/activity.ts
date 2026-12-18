@@ -25,6 +25,45 @@ export interface ActivityComparisonOptions {
   /** Expedição solo e dungeon comparadas; o padrão é a Alpha (`soloExpedition` e `normalDungeon`). */
   readonly solo?: PveActivityDefinition;
   readonly dungeon?: PveActivityDefinition;
+  /** Padrão: nenhuma poção reservada, como nas medições até a M4.06. */
+  readonly potions?: PotionPolicy;
+}
+
+/** Reserva de poções de vida por expedição, como a preparação da API (D-338 e D-339). */
+export interface PotionPolicy {
+  /** Poções reservadas por personagem; a dungeon reserva três vezes esse total para o trio. */
+  readonly reserve: bigint;
+  /** Limiar de uso em BPS; ausente, vale o padrão da regra. Só regras com cura durante o combate aceitam limiar. */
+  readonly thresholdBps?: number;
+}
+
+export const noPotions: PotionPolicy = Object.freeze({ reserve: 0n });
+
+/** Reserva e limiar de início de atividade para `members` personagens. */
+export function potionStart(definition: PveActivityDefinition, policy: PotionPolicy, members = 1) {
+  if (policy.reserve < 0n) throw new RangeError("A reserva de poções não pode ser negativa");
+  if (policy.thresholdBps !== undefined && !definition.rules.potion.duringCombat) {
+    throw new RangeError(`O limiar de poção exige uma regra com cura durante o combate; ${definition.rules.version} não tem`);
+  }
+  const quantity = policy.reserve * BigInt(members);
+  return {
+    reserved: quantity === 0n ? [] : [{ itemId: definition.rules.potion.itemId, quantity }],
+    ...(policy.thresholdBps === undefined ? {} : { potionThresholdBps: policy.thresholdBps }),
+  };
+}
+
+/** Quantidade de um item em uma lista de pilhas. */
+export function stackQuantity(stacks: readonly PveActivityStack[], itemId: string): bigint {
+  return stacks.reduce((sum, stack) => sum + (stack.itemId === itemId ? stack.quantity : 0n), 0n);
+}
+
+/** Descrição da política de poções para a configuração dos relatórios. */
+export function describePotions(definition: PveActivityDefinition, policy: PotionPolicy) {
+  return {
+    itemId: definition.rules.potion.itemId, reservePerCharacter: policy.reserve.toString(),
+    thresholdBps: policy.thresholdBps ?? (definition.rules.potion.duringCombat ? definition.rules.potion.hpBelowBps : null),
+    duringCombat: definition.rules.potion.duringCombat,
+  };
 }
 
 const referenceBuild: BuildOptions = { profile: "reference", variant: 1 };
@@ -37,6 +76,9 @@ interface Yield {
   readonly items: bigint;
   readonly equipment: number;
   readonly experience: bigint;
+  /** Poções reservadas consumidas e poções obtidas como loot. */
+  readonly potionsUsed: bigint;
+  readonly potionsDropped: bigint;
 }
 
 /** Semente por atividade, independente da ordem de execução. */
@@ -64,34 +106,40 @@ function units(loot: readonly PveActivityStack[], equipment: number): bigint {
 }
 
 function soloYield(
-  classId: ClassId, { baseSeed, level, hours, build = referenceBuild, solo = soloExpedition }: ActivityComparisonOptions,
+  classId: ClassId, { baseSeed, level, hours, build = referenceBuild, solo = soloExpedition, potions = noPotions }: ActivityComparisonOptions,
 ): Yield {
   const untilMs = hours * hourMs;
   const seed = deriveActivitySeed(baseSeed, solo.location.id, classId);
-  const start = startPveActivity({ character: referenceCharacter(classId, level, solo, build), seed, reserved: [] }, solo);
-  const batch = advancePveActivity(start, solo, { untilMs, closing: true, reserved: [] });
+  const reservation = potionStart(solo, potions);
+  const start = startPveActivity({ character: referenceCharacter(classId, level, solo, build), seed, ...reservation }, solo);
+  const batch = advancePveActivity(start, solo, { untilMs, closing: true, reserved: reservation.reserved });
+  const potionId = solo.rules.potion.itemId;
   return {
     hours: (batch.endedAtMs ?? untilMs) / hourMs, gold: batch.gold, experience: batch.experience,
     items: units(batch.loot, batch.equipmentGrants.length), equipment: batch.equipmentGrants.length,
+    potionsUsed: stackQuantity(batch.consumed, potionId), potionsDropped: stackQuantity(batch.loot, potionId),
   };
 }
 
 function dungeonYield(
   composition: readonly [ClassId, ClassId, ClassId],
-  { baseSeed, level, hours, build = referenceBuild, dungeon = normalDungeon }: ActivityComparisonOptions,
+  { baseSeed, level, hours, build = referenceBuild, dungeon = normalDungeon, potions = noPotions }: ActivityComparisonOptions,
 ) {
   const untilMs = hours * hourMs;
   const party = composition.map((classId, index) => ({
     ...referenceCharacter(classId, level, dungeon, build), position: positions[index] ?? "rear",
   })) as unknown as PveParty;
   const seed = deriveActivitySeed(baseSeed, dungeon.location.id, composition.join("/"));
-  const batch = advancePveParty(startPveParty({ party, seed, reserved: [] }, dungeon), dungeon,
-    { untilMs, closing: true, reserved: [] });
+  const reservation = potionStart(dungeon, potions, composition.length);
+  const batch = advancePveParty(startPveParty({ party, seed, ...reservation }, dungeon), dungeon,
+    { untilMs, closing: true, reserved: reservation.reserved });
+  const potionId = dungeon.rules.potion.itemId;
   return {
     hours: (batch.endedAtMs ?? untilMs) / hourMs, gold: batch.gold, experience: 0n,
     items: units(batch.loot, batch.equipmentGrants.length), equipment: batch.equipmentGrants.length,
     clears: batch.clears ?? 0, failures: batch.totals.defeats + batch.totals.draws,
     endedEarly: batch.endReason !== undefined,
+    potionsUsed: stackQuantity(batch.consumed, potionId), potionsDropped: stackQuantity(batch.loot, potionId),
   };
 }
 
@@ -127,6 +175,7 @@ export function compareDungeonWithSolo(options: ActivityComparisonOptions) {
     const soloGold = members.reduce((sum, member) => sum + perHour(member.gold, member.hours), 0);
     const soloItems = members.reduce((sum, member) => sum + perHour(member.items, member.hours), 0);
     const soloEquipment = members.reduce((sum, member) => sum + perHour(member.equipment, member.hours), 0);
+    const soloPotions = members.reduce((sum, member) => sum + perHour(member.potionsUsed, member.hours), 0);
     const equipmentPerHour = perHour(dungeon.equipment, dungeon.hours);
     const goldPerHour = perHour(dungeon.gold, dungeon.hours);
     const itemsPerHour = perHour(dungeon.items, dungeon.hours);
@@ -140,6 +189,9 @@ export function compareDungeonWithSolo(options: ActivityComparisonOptions) {
       goldRatio: round(soloGold > 0 ? goldPerHour / soloGold : 0),
       itemRatio: round(soloItems > 0 ? itemsPerHour / soloItems : 0),
       equipmentRatio: round(soloEquipment > 0 ? equipmentPerHour / soloEquipment : 0),
+      potionsUsedPerHour: round(perHour(dungeon.potionsUsed, dungeon.hours)),
+      potionsDroppedPerHour: round(perHour(dungeon.potionsDropped, dungeon.hours)),
+      soloPotionsUsedPerHour: round(soloPotions),
     };
   });
   const mean = (pick: (entry: (typeof compositions)[number]) => number) =>
@@ -148,8 +200,12 @@ export function compareDungeonWithSolo(options: ActivityComparisonOptions) {
     configuration: {
       kind: "dungeon-vs-solo", seedDerivation, baseSeed: options.baseSeed, level: options.level, hours: options.hours,
       builds: options.build === undefined || options.build.profile === "reference"
-        ? "soloReferenceBuilds rank 1, sem pontos livres, equipamento ou poções"
-        : `perfil ${options.build.profile}, variante ${options.build.variant}, sem poções`,
+        ? "soloReferenceBuilds rank 1, sem pontos livres nem equipamento"
+        : `perfil ${options.build.profile}, variante ${options.build.variant}`,
+      potions: {
+        solo: describePotions(soloDefinition, options.potions ?? noPotions),
+        dungeon: { ...describePotions(dungeonDefinition, options.potions ?? noPotions), reserve: "3 × reservePerCharacter, comum ao trio" },
+      },
       dungeon: {
         location: dungeonDefinition.location.id, activityVersion: dungeonDefinition.rules.version, versions: dungeonDefinition.combatRules.versions,
       },
@@ -164,6 +220,8 @@ export function compareDungeonWithSolo(options: ActivityComparisonOptions) {
         classId, hours: round(value.hours), goldPerHour: round(perHour(value.gold, value.hours)),
         itemsPerHour: round(perHour(value.items, value.hours)), equipmentPerHour: round(perHour(value.equipment, value.hours)),
         experiencePerHour: round(perHour(value.experience, value.hours)),
+        potionsUsedPerHour: round(perHour(value.potionsUsed, value.hours)),
+        potionsDroppedPerHour: round(perHour(value.potionsDropped, value.hours)),
       };
     }),
     summary: {

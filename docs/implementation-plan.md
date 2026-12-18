@@ -1,8 +1,8 @@
 # Plano incremental de implementação — RPG Idle Medieval
 
 > Versão do plano: 1.0.0 · 28/11/2026
-> Baseline: `medieval-rpg-projeto.md` v0.26.0 (D-001 a D-293)
-> Estado de implementação: M1.01 a M1.10, M2.01 a M2.09, M3.01 a M3.05, M3.07 e M4.01 a M4.05 concluídas. A M3.06 aguarda validação com usuários. A M4.06 está em andamento (equipamentos de classe). A ativação da arena ranqueada foi transferida para a M4.07.
+> Baseline: `medieval-rpg-projeto.md` v0.51.0 (D-001 a D-345)
+> Estado de implementação: M1.01 a M1.10, M2.01 a M2.09, M3.01 a M3.08 e M4.01 a M4.05 concluídas; a M3.06 foi concluída por D-341, sem validação com jogadores externos. A M4.06 foi concluída em 17/12/2026, com os fluxos com API real (`test:flow`) adaptados ao redesign da interface. A ativação da arena ranqueada foi transferida para a M4.07. A estrutura da M4.07 foi proposta em 17/12/2026 (subtarefas a a i), e a M4.07.a e a M4.07.b foram concluídas no mesmo dia; E-11 foi decidida em D-342, e a M4.07.c e a M4.07.d foram concluídas em 18/12/2026, E-01 foi decidida em D-343, E-06 em D-344 e E-04, E-05 e E-10 em D-345. E-02, E-03 e E-07 a E-09 seguem pendentes.
 
 ## 1. Objetivo e modo de uso
 
@@ -18,9 +18,11 @@ Estados: `[ ]` pendente; `[x]` concluída com evidência; bloqueios e decisões 
 | --- | --- | --- |
 | M1 — Game Engine | Motor puro, CLI, testes e evidências reproduzíveis | Planejamento v0.19.0 |
 | M2 — Vertical Slice | Primeiro ciclo jogável com persistência e interface | M1 aprovado |
-| M3 — Alpha fechada | Seis classes, builds, trio, dungeon e treino | M2 estável |
-| M4 — Beta fechada | Economia, mercado, ranqueada contínua e conteúdo completo | M3 validada |
+| M3 — Alpha interna | Seis classes, builds, trio, dungeon e treino | M2 estável |
+| M4 — Beta interna | Economia, mercado, ranqueada contínua e conteúdo completo | M3 concluída |
 | M5 — MVP público | Produto testado, balanceado e operacional | M4 e critérios de lançamento |
+
+**Sem jogadores externos (D-341, 17/12/2026).** Por ora não há beta convidada nem validação com outros jogadores. Alpha e Beta são marcos internos: os critérios que dependiam de usuários passam a usar testes automatizados (Vitest, PostgreSQL e Playwright nas larguras de referência), simulações reproduzíveis e revisão interna das capturas. Métricas de retenção e uso ficam para quando houver jogadores.
 
 Não iniciar todos os módulos do MVP simultaneamente. O simulador deve exercitar o motor real, não um motor descartável. Toda alteração de regra relevante deve possuir testes e identificação de versão.
 
@@ -417,7 +419,7 @@ Passaram typecheck, lint, build, `db:check`, 215 testes do workspace, 28 testes 
 
 Passaram build, typecheck, lint, os 741 testes do workspace, 14 integrações de PvE com PostgreSQL e 75 testes Playwright de expedição, dungeon e Guia nas cinco larguras de referência. As capturas de preparação foram revisadas. Os testes comprovam que a cura precede outro golpe do mesmo instante, que o nocaute impede o uso, que a retomada liquida o consumo uma única vez e que o replay preserva a cura.
 
-## 5. Marco 3 — Alpha fechada
+## 5. Marco 3 — Alpha interna
 
 | ID / estado | Entrega | Critério de aceite |
 | --- | --- | --- |
@@ -426,11 +428,11 @@ Passaram build, typecheck, lint, os 741 testes do workspace, 14 integrações de
 | M3.03 [x] | Atividades em trio, renovação coletiva, posições e regras de derrota | Um ou três participantes, nunca dupla; alterações de build encerrando atividade relevante |
 | M3.04 [x] | Dungeon Normal e chefes; acesso, sequência de encontros, loot (D-290, D-291) | Trio obrigatório; sem XP; recompensas e recuperação consistentes em reinícios; trio fora da dungeon sem novos inícios |
 | M3.05 [x] | Arena de treinamento e snapshots PvP | Trio/trio sem normalização/consumíveis; HP/MP iniciais completos; treino não gera Elo, XP ou recompensas |
-| M3.06 [ ] | Interfaces de estratégia, equipamento, mapa e tutorial inicial | Fluxos principais validados com usuários em desktop/mobile |
+| M3.06 [x] | Interfaces de estratégia, equipamento, mapa e tutorial inicial | Fluxos principais cobertos por Playwright em desktop/mobile, com capturas revisadas (D-341; antes, validação com usuários) |
 | M3.07 [x] | Simulações com seis classes | Solo viável; matriz de 20 composições e relatório de builds/matchups; problemas críticos triados |
 | M3.08 [x] | Patamar inicial de equipamentos, arma inicial, mãos secundárias, famílias de armas e raridade (D-294 a D-299) | Seis armas iniciais concedidas e equipadas na criação e no backfill; 28 itens novos com loot versionado; habilidades por família; raridade sorteada por fonte na instância; atividades e treinos anteriores reproduzíveis |
 
-**Porta M3.** Validar qualitativamente diversão, progressão e variedade estratégica. D-289 aprova a seleção inicial e a distribuição de quatro ativas, três passivas e três supremas por classe.
+**Porta M3.** Revisar internamente diversão, progressão e variedade estratégica, com apoio das simulações da M3.07 (D-341; antes, validação qualitativa com jogadores). D-289 aprova a seleção inicial e a distribuição de quatro ativas, três passivas e três supremas por classe.
 
 ### M3.01 — Seleção das 60 habilidades
 
@@ -679,6 +681,8 @@ O servidor captura o trio sob o lock da conta, simula fora da transação e grav
 
 ### M3.06 — Interfaces de estratégia, equipamento, mapa e tutorial
 
+**Concluída em 17/12/2026 (D-341).** Sem validação com jogadores externos por ora, o critério de aceite passa a ser a cobertura automatizada dos fluxos principais em desktop e mobile com capturas revisadas, já registrada nas verificações abaixo (30/11 e 01/12) e nos cortes posteriores.
+
 **Estado em 30/11/2026.** Interfaces implementadas e verificadas com testes automatizados e revisão de capturas. O critério de aceite exige validação com usuários em desktop e mobile, ainda não realizada; a tarefa continua aberta até essa rodada.
 
 - **Mapa (D-222).** A tela Expedições abre com um mapa em pixel art (SVG gerado em `apps/web/src/content/world-map.ts`) e um marcador por localidade, com os personagens em atividade sobre cada uma. O marcador abre um diálogo adaptativo com grupo, nível mínimo, recompensas, duração, envio de personagem (passo seguinte reutiliza `ActivityStartForm`) ou formação do trio, encontros e chances de drop. `GET /activities/locations` passa a publicar `encounters`, derivados da definição versionada do executor (`describeEncounters` em `apps/api/src/activities/pve-runner.ts`): monstros e níveis, XP, faixa de ouro e drops por vitória. Nas expedições, `chanceBps` é a parcela truncada do peso do encontro; na dungeon, as etapas vêm em ordem fixa, com `stage`, `boss` e XP zero (D-290). Drops de 100% aparecem como garantidos (seção 13.5).
@@ -711,11 +715,11 @@ O servidor captura o trio sob o lock da conta, simula fora da transação e grav
 
 **Balanço e drops ao vivo, 07/12/2026.** O painel lateral de equipe dá lugar aos 30 drops PvE mais recentes; em telas menores, o botão Drops abre um diálogo adaptativo e novos itens recebem aviso. O histórico lê movimentos de inventário confirmados, exclui devoluções de reservas e conserva a identidade da instância após venda ou reciclagem. A comparação usa a peça exata ainda na Bolsa, mostra os bônus atuais por espaço e abre a ficha sem alterar o equipamento. Durante o combate, a liquidação limitada por atividade atualiza o feed no servidor sem enviar todos os resultados acumulados. O Balanço do Covil mostra a etapa máxima, a última tentativa concluída, a primeira queda aliada confirmada, as poções usadas e reservadas no início e o equipamento mais raro identificado. Registros antigos identificam recortes parciais. Não houve mudança de chances, recompensas, snapshots históricos nem migração.
 
-**Hipóteses experimentais.** Geografia, posições e terreno do mapa são ilustrativos e sem significado mecânico. A ordem e os textos dos passos do tutorial, o truncamento da parcela dos encontros e o limite de 42rem para as colunas são escolhas de interface a validar com usuários. Raridades não existem no catálogo e não foram exibidas.
+**Hipóteses experimentais.** Geografia, posições e terreno do mapa são ilustrativos e sem significado mecânico. A ordem e os textos dos passos do tutorial, o truncamento da parcela dos encontros e o limite de 42rem para as colunas são escolhas de interface experimentais, revisáveis quando houver jogadores (D-341). Raridades não existem no catálogo e não foram exibidas.
 
 **Verificação em 30/11/2026.** Passaram typecheck, lint, build, `db:check`, 296 testes do workspace (incluindo `apps/web/src/tutorial.test.ts`), 155 testes Playwright com API simulada nas cinco larguras (`e2e/world.spec.ts`, `e2e/home.spec.ts` e `e2e/skills.spec.ts` novos ou ampliados) e oito fluxos com API real em 320 e 1280 px. As capturas do mapa, dos diálogos de localidade e dungeon, do tutorial, das habilidades e do inventário foram revisadas em 320, 390, 768 e 1280 px. Com PostgreSQL, 43 de 44 testes passaram; `apps/api/test/pve-activity.integration.ts` e `vertical-slice-flow.integration.ts` cobrem a nova projeção das localidades. O teste da arena `treino usa snapshots reais…` falha só na suíte completa, porque compara `game.character_resources` de todas as contas enquanto outros arquivos rodam em paralelo; isolado, o arquivo passa.
 
-**Verificação do Guia do jogo em 01/12/2026.** Passaram typecheck web, lint, 337 testes do Vitest, os três testes do harness e os 195 testes do Playwright com API simulada, com build Vite antes da suíte. `apps/web/e2e/guide.spec.ts` verifica menu, links diretos, foco, busca e ausência de rolagem horizontal. As capturas do índice e da busca foram revisadas em 320, 390, 768, 1280 e 1440 px. A validação com jogadores continua pendente na M3.06.
+**Verificação do Guia do jogo em 01/12/2026.** Passaram typecheck web, lint, 337 testes do Vitest, os três testes do harness e os 195 testes do Playwright com API simulada, com build Vite antes da suíte. `apps/web/e2e/guide.spec.ts` verifica menu, links diretos, foco, busca e ausência de rolagem horizontal. As capturas do índice e da busca foram revisadas em 320, 390, 768, 1280 e 1440 px. A validação com jogadores continuava pendente na M3.06 nesta data; D-341 a retirou em 17/12/2026.
 
 ### M3.07 — Simulações com seis classes
 
@@ -858,7 +862,7 @@ D-298 e D-299 fecharam a mão secundária do Ladino e a raridade experimental.
 
 **Verificação da exibição.** Passaram typecheck, lint, build, 338 testes do workspace, 57 testes com PostgreSQL e 205 cenários Playwright com a API simulada. As capturas das duas telas foram revisadas de 320 a 1.440 px. Sete fluxos com a API real passaram na execução conjunta. O oitavo atingiu o limite de tentativas de login e passou em execução isolada.
 
-## 6. Marco 4 — Beta fechada
+## 6. Marco 4 — Beta interna
 
 | ID / estado | Entrega | Critério de aceite |
 | --- | --- | --- |
@@ -867,9 +871,9 @@ D-298 e D-299 fecharam a mão secundária do Ladino e a raridade experimental.
 | M4.03 [x] | Marketplace a preço fixo de materiais/equipamentos | Custódia, compra/cancelamento e taxa ajustável; evitar venda dupla, estoque negativo e replay de operação |
 | M4.04 [x] | Arena ranqueada contínua, Elo, tentativas, matchmaking e limites defensivos | Uma partida pendente por conta; snapshots atuais; débito/resultado/Elo idempotentes; sem adversário elegível não consumir tentativa; recuperação após falha |
 | M4.05 [x] | Rankings, títulos e emblemas competitivos | Critérios aprovados antes da implementação; sem temporadas/reset sazonal |
-| M4.06 [ ] | Conteúdo completo do MVP | Capital + 2 regiões, 8 comuns/4 elites/2 chefes, 1 dungeon Normal, 60 habilidades, 40–60 equipamentos-base, 20–40 receitas; missões introdutórias |
+| M4.06 [x] | Conteúdo completo do MVP | Capital + 2 regiões, 8 comuns/4 elites/2 chefes, 1 dungeon Normal, 60 habilidades, 40–60 equipamentos-base, 20–40 receitas; missões introdutórias |
 | M4.07 [ ] | Simulação econômica e balanceamento de PvE/PvP/idle; ativação da arena ranqueada | Medir emissão e remoção de ouro, oferta, demanda, consumo, preços e produtividade por hora-personagem; versão e seeds registradas. Triar composições dominantes e duração no nível 30 antes de habilitar `RANKED_ARENA_ENABLED` |
-| M4.08 [ ] | Beta convidada e observabilidade básica | Métricas de retenção e uso; auditoria, logs e testes de carga iniciais; priorização dos problemas reais |
+| M4.08 [ ] | Observabilidade básica (D-341; antes, beta convidada) | Auditoria, logs e testes de carga iniciais. Sem beta convidada nem métricas de retenção e uso até haver jogadores |
 
 **Porta M4:** economia íntegra sob concorrência, PvP sem bots disfarçados, regras e parâmetros aprovados, conteúdo completo. Nenhuma temporada, monetização ou sistema social avançado. Redis/BullMQ/Piscina/Socket.IO somente se evidências de carga, filas ou UX justificarem; R2/CDN conforme necessidades de assets.
 
@@ -1015,7 +1019,7 @@ As recusas vieram do intervalo de revanche ou do filtro de poder. O teto defensi
 
 **Regressão com API real.** Seis dos oito fluxos passaram na primeira execução. Os dois casos do primeiro ciclo jogável passaram na repetição isolada após erros de artefatos compartilhados do Playwright e um timeout na espera pela presença na execução conjunta.
 
-**Ativação.** A implementação está validada no checkout integrado. A tela acompanha `RANKED_ARENA_ENABLED` da M4.04. A liberação para a Beta competitiva segue pendente pela triagem de composições dominantes da M3.07, agora na M4.07. A M4.05 foi concluída em 04/12/2026 pelos critérios de aceite, com D-303 aprovada antes da implementação e sem temporadas. `arena-ranking.integration.ts` passou nas integrações dessa data. Se uma instância já aceita partidas da M4.04, pause a arena ranqueada enquanto aplica a 0013 e substitui a API para que novas liquidações atualizem o progresso.
+**Ativação.** A implementação está validada no checkout integrado. A tela acompanha `RANKED_ARENA_ENABLED` da M4.04. A liberação da arena ranqueada segue pendente pela triagem de composições dominantes da M3.07, agora na M4.07. A M4.05 foi concluída em 04/12/2026 pelos critérios de aceite, com D-303 aprovada antes da implementação e sem temporadas. `arena-ranking.integration.ts` passou nas integrações dessa data. Se uma instância já aceita partidas da M4.04, pause a arena ranqueada enquanto aplica a 0013 e substitui a API para que novas liquidações atualizem o progresso.
 ### M4.06 — Conteúdo completo do MVP
 
 #### Equipamentos de classe, 01/12/2026
@@ -1111,7 +1115,7 @@ Campos Verdes se esgota cedo. Na triagem da M3.07, linha 6, os encontros comuns 
 - **P-07 e P-08. Receitas, materiais e coleta.** Recomendação: um nó por profissão de coleta na região 2, com material de terceiro patamar, e receitas novas que levem cada profissão para perto de 4 a 8, sem receita vinda de loot.
 - **P-09 e P-10. Missões e recompensas.** Recomendação: uma cadeia linear de 7 a 10 missões cobrindo os sistemas do MVP (combate, profissão, Capital, região 2), com recompensa única em ouro, poções e materiais básicos. Sem equipamento e sem pó (D-315).
 - **P-11. Arte.** Recomendação: um sprite estático por monstro novo e o cenário da região 2. Os aliases ficam só como fallback.
-- **P-12. Missões e tutorial.** Recomendação: cartão de missões na Início ao lado do tutorial, que fica intacto até a validação com jogadores (M3.06).
+- **P-12. Missões e tutorial.** Recomendação: cartão de missões na Início ao lado do tutorial, que fica intacto até a validação com jogadores (M3.06). Desde D-341 não há essa validação por ora.
 - **P-13. Ritmo da região 2.** Parâmetros experimentais medidos pelo simulador; a calibração final fica com a M4.07.
 - **P-14.** Publicar `category` opcional nos encontros de `GET /activities/locations`.
 
@@ -1247,6 +1251,31 @@ Campos Verdes se esgota cedo. Na triagem da M3.07, linha 6, os encontros comuns 
   - **Limites da medição.** Sem poções, raridade nem aprimoramento. O nível 30 fica fora da faixa de desenho.
 - **Verificação.** Passaram typecheck, lint, `db:check`, 649 testes do workspace em duas execuções e 165 integrações com PostgreSQL. A config raiz do Vitest passou a usar `testTimeout` de 15 s, porque a equivalência de 12 h leva cerca de 4,5 s isolada.
 
+**Andamento em 17/12/2026.**
+
+- **M4.06.e3 concluída.** O Diário de missões fica no palco do Acampamento, abaixo de Primeiros passos, com progresso, recompensa e reivindicação em `QuestClaimDialog.vue` (diálogo adaptativo e `Idempotency-Key`). Arquivos: `apps/web/src/quests.ts`, `apps/web/src/stores/quests.ts` e a seção Missões de `apps/web/src/content/guide.ts`. Evidência: `apps/web/e2e/quests.spec.ts` e `e2e/guide.spec.ts` (busca por Missões) nas cinco larguras.
+- **M4.06.g concluída.** As quatro localidades do Bosque têm marcador e terreno em `apps/web/src/content/world-map.ts`, rótulos em `labels.ts` e seções no guia. `test/web-labels.test.ts` exige rótulo para toda localidade, monstro, item, nó e receita vigentes e posição no mapa para toda localidade publicada, sem sobreposição. `e2e/world.spec.ts` cobre os quatro marcadores e os diálogos do Bosque, e `e2e/guide.spec.ts` a busca por Eldoria. A pendência da M4.06.f também foi resolvida: `ReplayPlayer` passa `locationId` ao `ReplayStage`.
+- **M4.06.i concluída.** A primeira verificação, com Node 24, teve 10 falhas de teste e o erro TS1543. Nenhuma indicava mudança de resultado:
+  - os digests congelados da dungeon em `test/pve-encounter-duration.test.ts` serializavam o lote inteiro e mudaram só porque o lote ganhou `dungeonRuns` e `dungeonHighestStage` (Balanço do Covil, commit `11cd75a`). O digest agora ignora esses dois campos de apresentação e os digests congelados continuam os do motor anterior;
+  - `region2-activity.integration.ts` fixava o executor `pve-activity-0.1.0-experimental.11`; agora usa o executor vigente de cada localidade por `indexRunners(productionRunners)`, que hoje é o `.13` (D-338 e D-339);
+  - `currentContent` (`packages/game-content/src/current.ts`) apontava para `regionTwoNpcCatalog` (`.2`); agora usa `currentNpcCatalog` (`.3`, D-340), o mesmo da API. `test/mvp-scope.test.ts` passou a exigir o Mercador sem estoque à venda;
+  - `test/armor-art.test.ts` importa o JSON com `with { type: "json" }`.
+- **Verificação final em 17/12/2026, com Node 26.13.1.**
+  - Passaram typecheck (raiz, API e web), lint (um aviso anterior), build, `db:check` e a harness (2 testes, 1 ignorado).
+  - Workspace: 809 de 809 testes, `mvp-scope` incluído. PostgreSQL: 182 de 182.
+  - Playwright com API simulada: 846 casos aprovados e 4 ignorados nas cinco larguras.
+  - **Regressão fora da M4.06.** `test:flow` (API real) teve 5 aprovações e 11 falhas, todas em seletores da interface: textos do HUD como "Ouro: 6", "Em expedição" ambíguo e esperas de clique. As specs de `apps/web/e2e-flow/` não mudam desde `11cd75a`, e o redesign da interface (`5e9a68d`) não as atualizou. Nenhuma falha toca conteúdo, regras ou API da M4.06.
+- **Fluxos com API real adaptados ao redesign, 17/12/2026.** Só as specs de `apps/web/e2e-flow/` mudaram:
+  - recrutamento, Mundo e Profissões dentro do painel (`panelOf`), porque o HUD da equipe repete botões e estados atrás dele;
+  - saldo de ouro visível no HUD ou no cabeçalho do painel (`goldBalance`);
+  - o botão Sincronizar saiu: `syncNow` (`e2e-flow/helpers.ts`) usa o indicador "Atualizado…" (`sync-stamp`);
+  - a conta sai pelo diálogo "Conta" (desktop) ou "Mais" (celular);
+  - a ficha do recrutado é esperada pela URL antes de lê-la, e o replay do Covil aceita "Dungeon concluída";
+  - as botas aparecem em duas camadas (pés perto e longe);
+  - na suíte completa, o desktop chega ao limite intencional de cadastro e login (10 por minuto por IP, `auth.module.ts`). `submitLogin` espera a janela e reenvia uma vez quando a API responde 429; o vertical-slice tem prazo de 240 s.
+  - Evidência: `pnpm --filter @medieval-rpg/web test:flow` com 16 de 16 aprovados em 320 e 1280 px, com Node 26.13.1; lint e typecheck da web passaram.
+- A divergência das poções (35 no catálogo contra 40 em D-336) continua aguardando decisão e não altera os critérios de aceite.
+
 Depois de b, as trilhas c, d, e1, f e h podem correr em paralelo. `main.ts`, `pve-runner.ts`, `game-content/src/index.ts`, `labels.ts` e `world-map.ts` são compartilhados entre trilhas e pedem ordem de integração.
 
 **Riscos.**
@@ -1257,6 +1286,461 @@ Depois de b, as trilhas c, d, e1, f e h podem correr em paralelo. `main.ts`, `pv
 - Na alternativa A, missões não contam abates por monstro e só veem o que já foi liquidado.
 - Recompensas de missão abrem um canal novo de emissão de ouro, ainda não medido pela M4.07.
 
+### M4.07 — Simulação econômica, balanceamento e ativação da arena ranqueada
+
+#### Estrutura e arquitetura, 17/12/2026
+
+Proposta de execução. Nenhum item desta seção foi aprovado, exceto E-11 (D-342), E-01 (D-343), E-06 (D-344) e E-04, E-05 e E-10 (D-345). As demais questões dependem de decisão; as subtarefas a e b não dependiam e foram concluídas.
+
+**Critério de aceite.** Medir a emissão e a remoção de ouro, a oferta, a demanda, o consumo, os preços e a produtividade por hora-personagem, com versões e sementes registradas. Antes de habilitar `RANKED_ARENA_ENABLED`, triar as composições dominantes e a duração das partidas no nível 30.
+
+**Estado de partida.**
+
+- **Simulador.**
+  - Já mede só a emissão do PvE: ouro, itens e equipamentos por hora em `dungeon-vs-solo`, `solo-career` e `solo-location`.
+  - Todas as execuções passam `reserved: []`. Por isso nenhuma poção é consumida, e o `potionsUsed` do motor não aparece nos relatórios.
+  - Não simula profissões, Capital, aprimoramento, reciclagem, mercado, missões nem redefinição.
+  - O motor já tem as funções puras que faltam: `crafting-activity`, `gathering-activity`, `enhancement`, `recycling`, `market`, `npc-catalog` e `quests`.
+- **Arena ranqueada.**
+  - `mvpRankedArena` deriva de `mvpGearArenaTraining`, com o conteúdo de combate `.11`. O treino usa `classGearArenaTraining`, com o `.12`.
+  - `captureTeam` (`ranked-arena.service.ts`) valida as builds contra o `.11`, que não tem as armas de patamar 3. Pela leitura do código:
+    - um trio com uma dessas armas recebe 409 como desafiante e fica de fora como defensor;
+    - o Machado de ferro ataca a cada 2,5 s na ranqueada e a cada 2,0 s no treino.
+  - Confirmar com um teste na M4.07.a. A correção exige uma versão ranqueada nova (M4.07.f).
+- **Fluxos econômicos.** Cada operação grava uma linha em `economy_operations` (`kind` e `reason`). O ouro vai para `wallet_transactions` e os itens para `inventory_movements`.
+
+| Fluxo | Classe | Origem dos valores | Registro |
+| --- | --- | --- | --- |
+| Expedição solo: ouro, materiais, poções e equipamentos | Emissão | Encontros de `experimental-vertical-slice.ts`, `mvp-gear.ts` e `world-regions.ts`; executores `.12` e `.13` | `assets` / `activity-settlement`; detalhe em `activity_settlements.summary` |
+| Covil das Presas | Emissão | `mvp-dungeon.ts` e `class-gear.ts`; `pve-dungeon-...8` | O mesmo da expedição |
+| Poções reservadas e consumidas | Remoção no consumo | Regra `potion` dos executores; limiar de D-339 | Reserva em `activity-reserve`. A devolução se soma ao loot na liquidação, e o consumo só aparece em `summary.consumed` |
+| Missões | Emissão de ouro, poções e materiais | `quests-0.1.0-experimental.1`: 950 de ouro e 35 poções (D-336 diz 40) | `quest-claim` |
+| Arma inicial | Emissão de um equipamento | `starterWeapons`, uma por classe e conta (D-328) | `assets` / `starter-weapon` |
+| Venda ao Mercador | Emissão de ouro e remoção do item | `npc-0.1.0-experimental.3`. Equipamento de 6 a 250 de ouro, ×1, ×3 ou ×6 pelo patamar; o aprimoramento não muda o preço | `npc-sell`, com `equipment_destructions` |
+| Compra no Mercador | Não existe desde D-340 | `sells: []` | `npc-buy` não é usado |
+| Receitas do Vendedor | Remoção de ouro | De 60 a 150 de ouro | `recipe-purchase` |
+| Redefinição de pontos | Remoção de ouro | `alpha-progression.ts`, sem ID de versão | `character-reset` |
+| Aprimoramento | Remoção de ouro e de pó, com sucesso ou falha | `enhancement-0.1.0-experimental.2` | `enhance`, com `enhancement_attempts` |
+| Reciclagem | Remoção do equipamento e emissão de pó, a única fonte de pó (D-315) | `recycling-0.1.0-experimental.2` | `recycle`, com `equipment_destructions` |
+| Fabricação | Remoção do ouro e dos insumos consumidos; emissão dos produtos, entre eles as poções | `professions-0.1.0-experimental.4` | Reserva em `activity-reserve`. Sobra e produtos em `activity-settlement`; detalhe em `summary.profession` |
+| Coleta | Emissão de materiais | Nós de `professions.ts` | `activity-settlement` |
+| Anúncio no mercado | Transferência para custódia | `market-0.1.0-experimental.1` | `market-list` / `market-cancel` |
+| Compra no mercado | Transferência entre contas; só a taxa é removida | `feeBps` 500 (D-321) | `market-buy` e `market-sale`. A taxa fica só em `market_trades.fee_gold` |
+| Arena | Sem recompensa econômica | — | — |
+| Exclusão de personagem | Sem devolução: os itens equipados voltam ao inventário da conta | — | `character-delete` |
+
+A conta só obtém poções por drops, missões e pela Alquimia (3 Folhas-de-prata e 2 de ouro rendem 2 poções). Um relatório sobre o banco precisa:
+
+- separar os fluxos de `assets` pelo `reason`;
+- tirar as devoluções de reserva do `summary`;
+- ler a taxa em `market_trades`.
+
+**Decisões pendentes.** A recomendação de cada uma é só ponto de partida.
+
+- **E-01. Sinais econômicos.** Decidida em D-343 (18/12/2026), a partir da proposta da M4.07.d. Os sinais 1 a 4 foram aprovados como estão: profissões de 0,3 a 1,0 vez a caça, Covil de 1 a 3 vezes as profissões na ausência, poções e remoção de pelo menos 30%. O sinal 5, crescimento do estoque de ouro, não foi aprovado. Os valores estão em 14A.3 do projeto.
+- **E-02. Conta sintética.** Sem jogadores, o comportamento é hipótese (D-341). Recomendação: de três a quatro perfis declarativos (caçador, fabricante, misto e aprimorador), com horizonte de 7 e 30 dias. Cada perfil decide o que vende, recicla e aprimora. Por D-342, o dia separa horas de jogo ativo, com expedições solo reiniciadas a cada fim, de uma ou duas ausências de até 12 h (D-288) ocupadas por dungeon, coleta ou fabricação.
+- **E-03. Preços de mercado.** Sem jogadores, não há preço observado. Recomendação: não simular a formação de preços. Estimar uma faixa por custo de produção, com o piso do Mercador e o custo em horas-personagem, e medir a taxa sobre volumes hipotéticos de transferência.
+- **E-04. Dispersão entre classes no PvE.** Decidida em D-345 (18/12/2026): razão de no máximo 1,4 entre a melhor e a pior classe em ouro por hora no PvE solo, com perfil `equipped`, 10 poções, mesma localidade e nível, com reinício. Na M4.07.a, a razão foi de 2,1 a 4,0.
+- **E-05. Suprema na primeira prioridade** (linha 3 da triagem da M3.07). Decidida em D-345 (18/12/2026): reduzir o custo percentual de mana das supremas em nova versão de conteúdo; sem orientação nova na interface.
+- **E-06. Referência de D-292.** Decidida em D-344 (18/12/2026): perfil `equipped` nos dois lados, solo por hora com reinício (D-342), 10 poções por personagem e expedição (30 para o trio) com o limiar padrão, e os níveis 8, 15, 25, 35 e 45.
+- **E-07. Critério para ativar a ranqueada.** Os limiares de 65% e de 30 a 90 s são sinais, não portas. Recomendação: ativar quando nenhuma composição passar de 65% nas duas sementes, com os perfis de referência e planejado v1, e a mediana no nível 30 for de pelo menos 30 s. Se isso não for atingido, ativar só com aceite explícito do risco restante.
+- **E-08. Lendário** (D-334). Decidir o peso nas tabelas e quais itens podem ser Lendários.
+- **E-09. Poções das missões.** O catálogo tem 35 e D-336 diz 40.
+- **E-10. Primeira expedição.** Decidida em D-345 (18/12/2026): com as 5 poções da primeira missão, o recruta de nível 1 em Campos Verdes vence pelo menos 5 encontros antes de cair em 80% das sementes, nas seis classes. Na M4.07.e, o recruta como a API o cria, sem habilidades, vence de 4 a 9 encontros (mediana por classe); só o Clérigo falha, com 28% a 35%.
+- **E-11. Duração das expedições solo sob D-338.** Decidida em D-342 (17/12/2026): expedições curtas são aceitas, sem meta de duração mínima; o idle de longa ausência fica com a dungeon e as profissões. Medir a expedição solo por expedição e por hora de jogo ativo, com reinício.
+
+**Arquitetura.**
+
+- **Classificação dos fluxos.** Uma tabela declarativa, `game-content/src/economy-flows.ts`, associa cada `kind` e `reason` a emissão, remoção, transferência ou reserva. O simulador e o relatório da API usam a mesma tabela. Um teste recusa operação sem classe.
+- **Relatório do banco.** Uma função e um script de linha de comando em `apps/api/src/economy/`, sem endpoint nem dashboard (D-111). Eles agregam por classe e fonte e conferem duas conservações:
+  - a soma de `wallet_transactions` iguala o saldo;
+  - a taxa iguala a diferença entre `market-buy` e `market-sale`.
+- **Simulador.** Nova `--activity economy` em `apps/simulator/src/economy.ts`, que só compõe o motor:
+  - PvE com reserva e limiar de poções;
+  - coleta e fabricação;
+  - aprimoramento e reciclagem com o PRNG do motor;
+  - venda ao Mercador, missões e taxa do mercado.
+
+  Produz um ledger sintético com fonte, classe, ouro, item, patamar e raridade, agregado por conta-dia e por hora-personagem, em JSON e CSV. Registra as versões e as sementes `m4.07-economy` e `m4.07-economy-validacao`. As atividades existentes passam a reservar poções e a informar `potionsUsed`.
+- **Versões.** Toda mudança de coeficiente sai em versão nova, com executores novos registrados depois dos atuais. As versões publicadas não mudam. `currentContent` continua alinhado à API (`region2-activity.test.ts`). A ranqueada ganha `pvp-ranked-0.1.0-experimental.2` sobre o conteúdo de combate vigente, e a `.1` fica para reproduzir partidas.
+- **Ativação.** A flag continua `false` por padrão no código. Ligá-la é configuração do ambiente, depois de E-07, com a seção Arena do guia atualizada.
+
+**Subtarefas.**
+
+- **M4.07.a. Linha de base.** Não depende de decisão.
+  - Repetir com o conteúdo vigente, nas sementes `m4.07-*`: `solo-location --target world`, `dungeon-vs-solo` (alvos `class-gear` e `world`), `pvp-matrix --ranked` nos níveis 10 e 30 e `ranked-population`.
+  - Acrescentar reserva de poções e `potionsUsed` às atividades do simulador.
+  - Reproduzir a amostra da primeira expedição.
+  - Escrever o teste que confirma a falha da ranqueada com as armas de patamar 3.
+- **M4.07.b. Classificação e relatório do banco.** Não depende de decisão.
+  - Criar `economy-flows.ts`, o relatório e o script.
+  - Uma integração com PostgreSQL cobre cada fluxo da tabela e as duas conservações.
+  - Corre em paralelo com a.
+- **M4.07.c. Modelo econômico no simulador.** Depende de b e das hipóteses de E-02 e E-03, que podem começar pela recomendação, marcadas como experimentais. Modela a expedição solo como em D-342: horas ativas com reinício e consumo de poções, ausências com dungeon ou profissões. Testes:
+  - determinismo;
+  - conservação do ledger sintético;
+  - cada fonte contada uma vez;
+  - equivalência de 7 dias corridos contra a mesma simulação feita em cortes.
+- **M4.07.d. Medição econômica.** Depende de c.
+  - Emissão, remoção e transferência por fonte e faixa de nível.
+  - Estoque por patamar e raridade.
+  - Poções produzidas contra consumidas.
+  - Arbitragem do Mercador contra a fabricação.
+  - Preço efetivo do pó (8 a 12 de ouro, M4.02).
+  - Custo esperado do aprimoramento até +10.
+  - Parte do ouro que vem das missões.
+  - Fecha com uma triagem por gravidade, como a da M3.07, e propõe os valores de E-01.
+- **M4.07.e. Balanceamento PvE por classe.** Depende de a; E-04, E-05 e E-10 foram decididas em D-345. Trata:
+  - Clérigo e Paladino com perfil `reference` diante do chefe no nível 20;
+  - mortes do Clérigo na Orla e no Matagal;
+  - a dispersão entre classes, até a razão de 1,4, e o custo de mana das supremas;
+  - o XP do Guardião e o limite de 120 s do chefe;
+  - os encontros iniciais de Campos Verdes, até 5 vitórias da primeira expedição em 80% das sementes.
+
+  Primeiro propõe valores, depois aplica os aprovados em versões novas.
+- **M4.07.f. Arena ranqueada.** Depende de a e de E-07.
+  - Criar a versão ranqueada sobre o conteúdo vigente.
+  - Calibrar supremas e passivas nas regras da ranqueada e a duração no nível 30.
+  - Repetir as duas sementes da M3.07 e a `ranked-population`.
+  - Ligar a flag e atualizar o guia.
+
+  Compartilha o conteúdo de combate com e. Prefira ajustes em `combatRules` da ranqueada. Quando a mudança for no conteúdo, integre e e f na mesma versão de combate ou em sequência.
+- **M4.07.g. Recompensas e D-292.** Depende de e e de E-08; E-06 foi decidida em D-344.
+  - Fazer o `dungeon-vs-solo` medir o lado solo com reinício, como o `solo-location`, por hora de jogo ativo (D-342). Hoje ele mede uma só expedição.
+  - Medir D-292 pelo método de D-344: perfil `equipped`, 10 poções por personagem, níveis 8, 15, 25, 35 e 45. O solo de cada nível usa a localidade de caça de maior nível liberada, como no simulador econômico.
+  - Conferir também o sinal 2 de D-343, Covil contra profissões na ausência.
+  - Calibrar drops, fragmentos, a raridade Lendária e os equipamentos por hora-personagem.
+- **M4.07.h. Calibração econômica aplicada.** Depende de d, g e E-09.
+  - Calibrar preços do Mercador, chances e custos do aprimoramento, pó da reciclagem e recompensas de missão.
+  - Dar versão ao custo de redefinição.
+  - Mudar a taxa de 5% exige revisar D-321.
+- **M4.07.i. Regressão e encerramento.**
+  - Repetir as medições com as versões finais e as sementes de validação.
+  - Atualizar os digests congelados.
+  - Rodar typecheck, lint, build, `db:check`, o workspace, as integrações, o Playwright e o `test:flow`.
+  - Atualizar o guia, a memória do projeto e o estado da tarefa.
+
+Os passos a e b correm em paralelo. Depois deles, c leva a d, e e leva a g, e f pode fechar antes da economia se E-07 for decidida. O passo h espera d e g, e i fecha.
+
+**Riscos.**
+
+- Sem jogadores, comportamento e preços são hipóteses. Os resultados medem sensibilidade, não fazem previsões.
+- Ajustes de combate para o PvP mudam também o PvE quando tocam o conteúdo.
+- Cada versão nova de conteúdo arrasta executores, `currentContent`, digests e testes de alinhamento.
+- Custo de execução: cada matriz de 20.000 partidas leva de 40 a 54 s. Uma população de 30 dias pode pedir paralelismo fora do motor.
+- Se o Mercador pagar mais que o custo da coleta e da fabricação, a conta gera ouro sem limite. Esta é a primeira verificação da M4.07.d.
+
+#### Andamento em 17/12/2026
+
+**M4.07.b concluída.**
+
+- **Classificação.** `packages/game-content/src/economy-flows.ts` lista 14 fluxos, cada um com uma classe por ativo (ouro, pilhas e equipamentos). Também lista as operações neutras e as lidas pelas liquidações. As recompensas e o consumo das atividades vêm de `activity_settlements.summary`, separados por categoria de executor (combate, coleta e fabricação), porque a liquidação credita loot e devolução numa só operação. A taxa vem de `market_trades.fee_gold`.
+- **Relatório.** `apps/api/src/economy/economy-report.ts` lê tudo numa transação `repeatable read` somente leitura, para todas as contas ou para uma lista delas. Confere:
+  - o ledger contra o saldo;
+  - a liquidação contra as recompensas mais a devolução;
+  - a reserva contra o consumo, a devolução e o que ainda está reservado;
+  - cada troca do mercado e a taxa;
+  - a decomposição por fluxo contra o saldo, o estoque de cada item e as instâncias de equipamento.
+
+  O script `pnpm --filter @medieval-rpg/api economy:report [--account <uuid>]...` imprime JSON com inteiros em texto decimal. Ele sai com código 2 se alguma conferência divergir. No banco de desenvolvimento, que está vazio, todas passaram.
+- **Testes.**
+  - `apps/api/test/economy-flows.test.ts`: IDs únicos, um destino por operação, todo par `kind`/`reason` aberto pela API classificado (varredura do código) e todo valor do enum classificado, exceto `npc-buy`, sem uso desde D-340.
+  - `apps/api/test/economy-report.integration.ts`: duas contas percorrem missão, expedição com poções, fabricação interrompida, venda ao Mercador, receita, reciclagem, aprimoramento e compra parcial no mercado. Os valores de cada fluxo e as conferências fecham com as duas contas e só com a compradora. Nesse caso, o pagamento ao vendedor aparece como transferência de −28.
+- **Limite.** No banco de testes compartilhado, a conferência global do ledger não fecha, porque alguns testes semeiam saldos direto na carteira, como o teto de ouro de `quests.integration.ts`. O teste global confere só as trocas do mercado.
+
+**M4.07.a concluída.**
+
+- **Simulador.** `solo-location` e `dungeon-vs-solo` aceitam `--potions <n>`, a reserva por personagem e expedição (a dungeon reserva 3 × n para o trio), e `--potion-threshold <1-100>`, só para regras com cura em combate. Os relatórios passam a mostrar poções usadas e obtidas por hora e os encerramentos por falta de poções (`suppliesEnds`). Sem as opções, os resultados não mudam: os testes comparam a medição com e sem reserva zero.
+- **Teste da ranqueada.** `test/ranked-arena.test.ts` confirma a lacuna: a ranqueada não tem as seis armas de patamar 3 e o Machado de ferro ataca a cada 2,5 s, contra 2,0 s no treino. O teste `test.fails` passará a falhar quando a M4.07.f corrigir a versão; aí ele deve virar `test`.
+- **Comandos.** Saídas em JSON fora do repositório, com Node 26.13.1, motor `0.1.0-experimental.7`, executores solo `pve-activity-0.1.0-experimental.13` (conteúdo `.12` em Campos Verdes e `.13` no Bosque) e Covil `pve-dungeon-0.1.0-experimental.8`.
+  - Solo: `--activity solo-location --target world --location <id> --levels <lista> --profiles reference,planned,equipped --hours 12 --seed m4.07-baseline`, com os níveis da M4.06.h. A variante com poções usa os perfis `planned,equipped` e `--potions 20`.
+  - Primeira expedição: `--levels 1 --profiles reference` em Campos Verdes, com e sem `--potions 5`.
+  - Dungeon: `--activity dungeon-vs-solo --target world --level 8 --hours 12` com `--profile planned`, `equipped` e `equipped --potions 20`.
+  - Arena: `--activity pvp-matrix --ranked --runs 50`, nos níveis 30 (`m3.07-pvp`) e 10 (`m3.07-pvp-validacao`), perfis `reference` e `planned --variant 1`. Também `--activity ranked-population` com `m4.04-population` e `m4.04-population-validacao`.
+  - 21 execuções, seis em paralelo. A mais longa levou 14 min.
+- **Arena ranqueada.** Reproduz a M4.04 número por número:
+  - mediana de 24,3 s (referência) e 20,6 s (planejada) no nível 30, e de 41,5 s e 40,6 s no nível 10;
+  - 6, 7, 6 e 7 composições acima de 65%;
+  - empates de 0,31% a 0,87%, todos por eliminação mútua.
+
+  Sem as supremas e passivas calibradas, só a duração no nível 30 continua abaixo da faixa. A população atende 384/384, 768/768, 140/144 e 375/384, e 384, 768, 128 e 383 na validação. O teto defensivo fica entre 15 e 23.
+- **Expedições solo sob D-338 (achado de alta gravidade).** Com os encontros encadeados sem descanso, a expedição termina na primeira morte, e as medianas por hora da M4.06.h, medidas com o executor `.11`, já não descrevem o jogo vigente. Duração média de uma expedição, por classe, sem poções:
+  - de 0,4 a 2,2 min no nível 10 de Campos Verdes;
+  - de 0,4 a 3,3 min nas três localidades de caça do Bosque, em todos os níveis e perfis;
+  - de 1 a 16 min em Campos Verdes acima do nível 15 com o perfil `equipped`. Só personagens muito acima da localidade passam do prazo, como o Clérigo e o Arqueiro equipados no nível 30.
+  - A primeira expedição do recruta dura 0,4 min, em 1.466 a 1.886 expedições por classe em 12 h. Com 5 poções, 0,7 a 0,95 min.
+
+  Com 20 poções e o limiar padrão, a expedição dura de 3 a 30 min e termina por falta de poções, não por morte. O consumo fica em 38 a 260 poções por hora (medianas por localidade e perfil), contra 33 a 62 obtidas por hora como loot.
+
+  No jogo, cada fim exige reinício manual (D-338). Um personagem ausente fica parado a maior parte das 12 h, e o idle depende de muitas poções. Questão **E-11**, decidida em D-342: expedições curtas são aceitas.
+- **Dungeon e D-292.** A comparação de `dungeon-vs-solo` mede o lado solo com uma só expedição, que sob D-338 dura de 0,6 a 17 min no nível 8. A razão (3,49× com o perfil `planned`, 4,42× com o `equipped`, 4,21× com o `equipped` e 20 poções) não é comparável à da M3.07. É preciso medir o solo com reinício, como faz o `solo-location`, antes de rever D-292 (M4.07.g).
+  - O Covil com o perfil `equipped` no nível 8 faz cerca de 138 runs por hora (26 s por run), sem falhas, contra a referência de 3 a 10 min por dungeon (14A.3).
+  - O trio obtém cerca de 183 poções por hora no Covil. É a maior fonte de poções medida até aqui.
+  - Com o perfil `planned`, 11 das 20 composições terminam antes do prazo pelo limite de falhas.
+- **Dispersão entre classes.** A razão entre o ouro por hora da melhor e da pior classe vai de 2,1 a 4,0 nas localidades de caça, em todos os perfis. A pior é quase sempre o Clérigo ou o Paladino, e a melhor o Ladino ou o Arqueiro. Confirma a linha 4 da triagem da M3.07 e a M4.06.h.
+- **Verificação, com Node 26.13.1.**
+  - Passaram typecheck (raiz e API), lint (só o aviso anterior em `test/body-art-v2.test.ts`), build e `db:check`.
+  - Workspace: 817 testes aprovados e 1 falha esperada (`test.fails` da ranqueada). Na primeira execução, um teste de `six-classes` ainda esperava o texto antigo da configuração ("sem poções"); depois da correção, o arquivo passou.
+  - Integrações com PostgreSQL: 184 de 184, entre elas as duas novas de `economy-report.integration.ts`.
+  - Sem mudança na interface, por isso nem Playwright nem guia.
+
+**E-11. Duração das expedições solo sob D-338.** Opções levantadas:
+
+- recuperação parcial de HP entre encontros, como os executores até o `.11`;
+- monstros e níveis recomendados que permitam dezenas de minutos sem poções;
+- mais poções por drop e Alquimia;
+- aceitar expedições curtas e medir o idle pela dungeon e pelas profissões.
+
+**Decidida em 17/12/2026 (D-342): aceitar expedições curtas.** D-338 e o reinício manual não mudam. Consequências para a M4.07:
+
+- as taxas solo passam a ser medidas por expedição e por hora de jogo ativo, com reinício (`solo-location` já faz isso);
+- E-02 separa horas ativas de ausências, e a M4.07.c modela as ausências com dungeon e profissões;
+- a M4.07.g ajusta o `dungeon-vs-solo` antes de rever D-292;
+- o consumo de poções do solo (38 a 260 por hora ativa na linha de base) entra no sinal de E-01 sobre produção e consumo de poções.
+
+#### Andamento em 18/12/2026
+
+**M4.07.c concluída.** As hipóteses de E-02 e E-03 seguem a recomendação e são experimentais.
+
+- **Modelo.** `apps/simulator/src/economy.ts` só compõe o motor. A conta sintética tem três personagens (Guerreiro, Clérigo e Mago, as classes de referência do Marco 1) e passa por:
+  - expedições solo;
+  - Covil;
+  - coleta e fabricação;
+  - missões;
+  - venda ao Mercador;
+  - reciclagem;
+  - aprimoramento, com o PRNG do motor.
+
+  Cada movimento de ouro, pilha ou equipamento vira uma linha do ledger sintético, com dia, fluxo e classe de `economyFlows`, ativo, item, patamar e raridade.
+- **Perfis de E-02.** Os quatro perfis usam duas sessões por dia, cada uma com 1 h de jogo ativo e 11 h de ausência:
+  - `hunter`: caça solo no jogo ativo; nas ausências, Covil ou, sem nível 6, uma expedição sem reinício; vende tudo;
+  - `crafter`: só profissões; ervas e minério; poções e lingotes;
+  - `mixed`: caça no jogo ativo e profissões nas ausências, com Alquimia própria;
+  - `enhancer`: como o `hunter`, mas recicla e aprimora os seis melhores itens.
+- **Hipóteses do modelo, registradas no relatório.**
+  - **Combate e reinício:** a build de combate é a do perfil `equipped`, que não depende do inventário da conta. O reinício no jogo ativo é imediato (D-342). Uma expedição só é escolhida entre localidades de caça (a Clareira fica fora), sempre a de nível mais alto liberada.
+  - **Reservas e tempo:** toda atividade abre e fecha dentro da fase, então o ledger registra o consumo líquido, sem linhas de reserva. A fabricação planeja com o estoque do início da fase.
+  - **Mercado e missões (E-03):** não há mercado entre jogadores. Um anúncio cancelado e um treino de arena entram só como fatos das missões. A conta não compra receitas nem redefine pontos.
+  - **Coleta:** a conta escolhe o nó do produto que guarda e tem menos em estoque; sem ele, o nó de maior nível.
+- **Comando.** `--activity economy --days <1-60> [--profiles hunter,crafter,mixed,enhancer] [--format json|csv]`. O JSON traz a configuração, as versões, os totais por fluxo, o dia a dia, as horas-personagem por atividade e a conservação. O CSV é o ledger.
+- **Estado.** `advanceEconomy` aceita um estado serializável (`encodeEconomyState`/`decodeEconomyState`) e devolve o novo estado sem alterar o recebido.
+- **Testes** (`test/economy-simulator.test.ts`):
+  - conservação nos quatro perfis, e uma conferência que acusa estado alterado fora do ledger;
+  - cada fonte entra uma vez, com a classe da tabela;
+  - as horas-personagem fecham com as fases;
+  - recrutamento e primeira missão;
+  - ócio na ausência sem reinício;
+  - determinismo e dependência da semente;
+  - imutabilidade da entrada;
+  - 7 dias corridos iguais a 3 dias mais 4 retomados do estado serializado;
+  - perfis inválidos e o CLI.
+- **Sementes** `m4.07-economy` e `m4.07-economy-validacao`, 30 dias, um perfil por processo: cerca de 6,7 min para `hunter` e `enhancer`, 72 s para `mixed` e 3 s para `crafter`. A conservação fechou nas oito execuções.
+
+**Sinais preliminares para a M4.07.d**, em 30 dias, com a validação entre parênteses. Não substituem a medição nem a triagem da d.
+
+- **Covil como emissor dominante (alta gravidade).**
+  - O `hunter` termina com 40,0 milhões de ouro (40,0 milhões), dos quais 29,2 milhões vêm de recompensas de combate e 10,8 milhões da venda de equipamentos e loot ao Mercador. No 7º dia, tem 8,2 milhões.
+  - O trio faz 3.413 runs no 1º dia e cerca de 5.000 por dia a partir do nível 25, num Covil de nível 6. Como as dungeons não dão XP (D-290), o nível sobe só no solo e o trio continua farmando o mesmo Covil.
+  - O `mixed`, sem dungeon, termina com 1,61 milhão (1,59 milhão).
+- **Remoção quase nula.**
+  - `hunter`: zero.
+  - `mixed`: 0,6% da emissão (0,2%), só na fabricação.
+  - `enhancer`: 2,6% (2,3%). Os seis itens chegam a +10 nos primeiros dias, e sobram 1,1 milhão de pó.
+  - O sinal de E-01 de remoção crescente com o nível falha.
+- **Poções.**
+  - O loot do trio no Covil rende cerca de 199 mil poções contra 15 mil consumidas no `hunter`.
+  - No `mixed`, a Alquimia e o loot produzem 19,9 mil (13,3 mil) contra 14,5 mil (12,3 mil) consumidas.
+  - O `crafter` acumula 54 mil (61 mil) poções, que o Mercador não compra.
+- **Fabricação.** No `crafter`, o consumo de ouro da fabricação é 56% (59%) da emissão. As 1.920 horas-personagem rendem cerca de 102 de ouro por hora produtiva, contra cerca de 900 do `mixed`.
+- **Missões.** Pelo perfil, a cadeia para:
+  - no `hunter` e no `enhancer`, em "first-craft" (4 missões);
+  - no `mixed`, em "clear-fang-den" (7);
+  - no `crafter`, em "first-expedition" (1).
+- **Níveis.** Os personagens chegam aos níveis 47, 38 e 46 com 2 h de jogo ativo por dia, bem acima da última localidade de caça (nível 17).
+
+**Limitações.** A build sintética pode superestimar o poder de combate. O modelo não simula o mercado, nem a reconstrução de builds com o equipamento obtido, nem o tempo de reinício.
+
+**M4.07.d concluída em 18/12/2026.**
+
+**Instrumentos.**
+
+- **Relatório por faixa de nível.** `--activity economy` passou a trazer, por perfil:
+  - `bands`, agrupadas pelo nível mais alto da conta no fim do dia (1–9, 10–19, 20–29, 30–39 e 40+): emissão, remoção, transferência, ouro por fluxo e por hora produtiva, poções produzidas contra consumidas e equipamentos por patamar e raridade;
+  - `equipmentStock`, com o fluxo e o estoque de equipamentos por patamar e raridade;
+  - `questGoldShare`, a parte do ouro que vem das missões no 7º e no último dia.
+- **Tabelas do conteúdo vigente.** A nova `--activity economy-reference` (`apps/simulator/src/economy-reference.ts`) calcula, sem sorteio:
+  - o custo esperado do aprimoramento até +10 por patamar, tratando cada etapa como geométrica;
+  - o preço efetivo do pó: o ouro que se deixa de receber do Mercador ao reciclar, e o custo de fabricar para reciclar;
+  - a arbitragem do Mercador: margem por unidade e por hora de fabricação, e ouro por hora-personagem da cadeia completa de coleta, fabricação e venda.
+- **Testes.** `test/economy-reference.test.ts` cobre:
+  - o custo até +10, que repete o da M4.02 (4.023,16 de ouro e 415,27 de pó no patamar 1);
+  - os preços do pó;
+  - os custos de cadeia;
+  - a arbitragem;
+  - as faixas sobre um ledger sintético;
+  - o CLI.
+
+  `test/economy-simulator.test.ts` confere que as faixas somam a emissão total.
+- **Medição.** As mesmas sementes da M4.07.c, `m4.07-economy` e `m4.07-economy-validacao`, por 30 dias, um processo por perfil (de 2 s no `crafter` a 7,2 min no `enhancer`). A conservação fechou nas oito execuções. As duas sementes diferem menos de 1% nos totais do `hunter` e do `enhancer`; nos valores abaixo, a validação vem entre parênteses quando muda a leitura.
+
+**Medições.**
+
+- **Ouro por hora: Covil contra solo.** O ouro de combate por hora-personagem no Covil fica de 1,7 a 3,7 vezes o da caça solo nas mesmas faixas de nível. Por hora, a regra do dobro de D-292 só é passada nas faixas baixas.
+
+  | Faixa | Solo (`mixed`), ouro/h | Covil (`hunter`), ouro/hora-personagem | Razão | Emissão do `hunter` por dia |
+  | --- | --- | --- | --- | --- |
+  | 10–19 | 3.231 | 11.936 | 3,69 | 1,11 milhão |
+  | 20–29 | 5.853 | 13.698 | 2,34 | 1,29 milhão |
+  | 30–39 | 7.390 | 14.634 | 1,98 | 1,38 milhão |
+  | 40+ | 8.699 | 14.663 | 1,69 | 1,40 milhão |
+
+  A emissão vem do tempo: o Covil ocupa as 22 h diárias de ausência, enquanto o solo roda só as 2 h ativas (D-342).
+- **Remoção sobre emissão, por faixa.**
+  - `hunter`: 0 em todas as faixas.
+  - `enhancer`: 14,4% (12,4%) na faixa 10–19, depois 3,3%, 0,5% e 0,6%. Seis itens chegam a +10 nos primeiros 4 dias.
+  - `mixed`: 6,7% (2,7%) na faixa 10–19 e 0 a partir da 30–39, quando a Alquimia para de consumir ouro.
+  - `crafter`: 56% (59%), toda na fabricação.
+  - Não há transferência, porque o mercado não é simulado (E-03).
+- **Estoque de equipamentos.** O `hunter` recebe cerca de 82 mil instâncias em 30 dias, 94% do patamar 2 (nível mínimo 6, as peças do Covil). Todas são vendidas ao Mercador, o que soma 3,7 milhões de ouro a cada 10 dias. Do patamar 3, saem 100 épicos e nenhum Lendário (D-334).
+- **Poções produzidas sobre consumidas.**
+  - `hunter`: de 6,0 a 21,8, crescendo com a faixa; o Covil é a fonte.
+  - `mixed`: 2,66 (1,15) na faixa 10–19 e de 0,78 a 1,32 depois.
+  - `crafter`: 54 mil (61 mil) acumuladas sem consumo; o Mercador não compra poções.
+- **Arbitragem do Mercador.**
+  - As cadeias completas de coleta, fabricação e venda rendem de 131 a 354 de ouro por hora-personagem (essência de flor-da-lua, 354; prancha de pau-ferro, 324; lingote de prata, 275). A coleta pura rende de 120 a 352 por hora.
+  - Só os intermediários têm margem positiva sobre os insumos (de +1 a +4 por unidade).
+  - Todo equipamento fabricado vale menos no Mercador que os insumos mais o ouro da receita, de −12 a −90 por unidade. A Alquimia não tem preço de venda.
+- **Preço efetivo do pó.** O preço de 8 a 12 de ouro da M4.02 supunha comprar insumos do Mercador, o que D-340 removeu.
+  - Reciclar em vez de vender custa de 2,0 a 5,2 de ouro por unidade de pó: 2,0 nos comuns, 2,5 nos incomuns, 3,3 nos raros, 4,2 nos épicos e 5,2 nos Lendários, igual em todos os patamares.
+  - Fabricar para reciclar custa de 2,9 a 17,5 por unidade; o mais barato é o Anel de espinheiro.
+- **Custo esperado até +10.**
+
+  | Patamar | Tentativas | Ouro | Pó | Pó a 2,5 de ouro | Total em ouro |
+  | --- | --- | --- | --- | --- | --- |
+  | 1 | 40,9 | 4.023 | 415 | cerca de 1.040 | cerca de 5.060 |
+  | 2 | 40,9 | 12.069 | 1.246 | cerca de 3.110 | cerca de 15.180 |
+  | 3 | 40,9 | 24.139 | 2.492 | cerca de 6.230 | cerca de 30.370 |
+
+  O total do patamar 3 equivale a cerca de 2 h de Covil de um personagem nas faixas altas.
+- **Parte do ouro que vem das missões.**
+  - No 7º dia: 0,18% no `mixed`, 0,10% a 0,15% no `crafter` e 0,003% no `hunter`.
+  - No 30º dia: menos de 0,03%.
+  - O catálogo inteiro paga 950 de ouro. A diferença de E-09 (35 ou 40 poções) não tem efeito econômico.
+
+**Verificação, com Node 26.13.1.** Passaram typecheck, lint (só o aviso anterior em `test/body-art-v2.test.ts`) e build do simulador. No workspace, 832 testes passaram, mais a falha esperada da ranqueada.
+
+**Triagem.** Nenhuma falha técnica. Os problemas abaixo são de balanceamento e dependem de decisão antes de nova versão.
+
+| # | Severidade e destino | Problema | Evidência | Encaminhamento proposto |
+| --- | --- | --- | --- | --- |
+| 1 | Alta; bloqueia a M4.07.h | A ausência no Covil emite ouro sem limite | Cerca de 1,4 milhão de ouro por dia e conta, com 92% das horas produtivas na dungeon. Na mesma ausência, as profissões rendem de 2% a 3% disso por hora (até 354 contra cerca de 14.660). | Decidir na M4.07.g (E-06) se o Covil precisa de limite por tempo ou por run (custo de entrada, runs por ausência ou recompensa que cai quando o trio passa muito do nível da dungeon), ou de redução das recompensas. Por hora, a razão de D-292 já está perto da meta nas faixas altas. |
+| 2 | Alta; M4.07.h | Quase nada remove ouro | Remoção de 0% (`hunter`) e menos de 1% a partir da faixa 30–39 (`enhancer`, `mixed`). O aprimoramento satura: +10 em seis itens do patamar 3 custa cerca de 182 mil de ouro, cerca de 13% de um dia de emissão do `hunter`. | Rever os custos do aprimoramento por patamar e decidir se haverá sumidouros recorrentes que crescem com o nível. Um sumidouro novo exige decisão de produto. A taxa de 5% do mercado não resolve: compensar a emissão do `mixed` na faixa 40+ (cerca de 65 mil por dia) exigiria cerca de 1,3 milhão de ouro negociado por dia e conta. |
+| 3 | Média; M4.07.h | O pó ficou barato | De 2,0 a 5,2 de ouro por unidade, contra os 8 a 12 da M4.02. O `enhancer` acumula 1,1 milhão de pó. | Recalibrar o pó base da reciclagem ou o custo em pó das etapas junto ao item 2. |
+| 4 | Média; M4.07.h | Profissões pouco atrativas | A melhor cadeia rende de 4% a 11% da caça solo nas faixas 10–19 e 40+ (354 contra 3.231 e 8.699 por hora). O equipamento fabricado dá prejuízo no Mercador. | Rever o primeiro sinal de E-01 com piso e teto (abaixo). Preços do Mercador e custos das receitas entram na h. |
+| 5 | Média; M4.07.g e h | Poções sobram com o Covil e faltam sem ele | Razão de 6 a 22 no `hunter`, de 0,78 a 1,32 no `mixed` e estoque sem saída no `crafter`. | Reduzir a chance de poção no loot do Covil e rever com a M4.07.g. Decidir se o Mercador compra poções. |
+| 6 | Baixa; M4.07.h | Missões irrelevantes como fonte de ouro | Menos de 0,2% no 7º dia. | Manter como introdução. E-09 fica só como coerência de catálogo. |
+
+**Proposta para E-01**, medida com estes perfis em 30 dias, nas duas sementes. Em D-343, os sinais 1 a 4 foram aprovados como estão, e o 5 ficou de fora:
+
+1. **Profissões contra caça.** Nenhuma cadeia de coleta, fabricação e venda passa de 1,0 vez o ouro por hora da caça solo na mesma faixa. A melhor cadeia fica acima de 0,3 vez esse valor (hoje de 0,04 a 0,11).
+2. **Covil contra profissões.** Na ausência, o ouro por hora-personagem do Covil fica entre 1 e 3 vezes o da melhor cadeia de profissão da faixa (hoje de 34 a 41 vezes).
+3. **Poções.** Produção sobre consumo entre 0,9 e 1,5 no `mixed` a partir da faixa 20–29, e até 3 no `hunter`.
+4. **Remoção.** Pelo menos 30% da emissão de ouro a partir da faixa 20–29 nos perfis `hunter`, `mixed` e `enhancer`.
+5. **Estoque de ouro.** O crescimento diário do estoque de ouro do `hunter` no 30º dia não passa do crescimento no 7º.
+
+Hoje os sinais 1, 2 e 4 falham em todas as faixas medidas. O 3 falha no `hunter` e, na semente de validação, no `mixed` da faixa 20–29 (0,78). A M4.07.h calibra contra eles.
+
+**M4.07.e em andamento (18/12/2026): proposta de valores, a aprovar.** Nada foi aplicado ao conteúdo.
+
+**Método.**
+
+- Variantes de conteúdo sobre o alvo `world`, com `measureSoloLocation`, por um script descartável fora do repositório.
+- Perfil `equipped`, 10 poções por personagem e reinício a cada fim (D-345). São 4 h por célula, nas sementes `m4.07-classes` e `m4.07-classes-validacao`.
+- A matriz tem 16 células:
+  - Campos Verdes nos níveis 8, 10, 15, 20 e 30;
+  - Orla nos níveis 10, 15, 20 e 30;
+  - Matagal nos níveis 15, 20 e 30;
+  - Vale e Clareira nos níveis 20 e 30.
+- A primeira expedição usa o recruta como a API o cria: nível 1, arma inicial, sem pontos gastos e sem habilidades no loadout. São 5 poções, 200 sementes por classe, em duas sementes-base (`m4.07-first` e `m4.07-first-validacao`).
+
+**Linha de base.**
+
+- **Dispersão (E-04).** A razão entre a melhor e a pior classe vai de 2,14 a 3,57, e as 16 células passam de 1,4 nas duas sementes. Em relação à média geométrica de cada célula, nos níveis 10 a 30:
+  - Ladino 1,60 e Arqueiro 1,45, crescendo com o nível;
+  - Guerreiro 1,08 e Mago 1,04;
+  - Clérigo 0,65;
+  - Paladino 0,59, caindo com o nível.
+
+  O ouro por hora acompanha o ataque básico. O dano das habilidades quase não move o Arqueiro e o Ladino: com −20%, o ouro por hora não mudou. Já o intervalo da arma tem elasticidade próxima de 1: com o Arqueiro a 1,3 vez o intervalo, o ouro por hora caiu a 0,77 vez. A tendência por nível vem do crescimento de D-157, que dá agilidade (velocidade de ataque) e força ao Ladino e ao Arqueiro, e pouca força ao Clérigo e ao Paladino.
+- **Suprema (E-05).** A linha 3 da triagem da M3.07 não se reproduz com o executor vigente (D-338).
+  - Com o perfil `equipped` e 10 poções, a build sem suprema rende de 0,97 a 1,01 vez a build com suprema em todas as células.
+  - Custos de 10% e de 5% do MP máximo, contra os 15% atuais, também não mudam nada (de 0,98 a 1,02 vez).
+  - Com o perfil `planned` e sem poções, nos níveis 8 a 20 de Campos Verdes, a suprema muda o ouro por hora de −16% a +16% conforme a classe. A pior perda é a do Paladino (mediana de −7%).
+- **Primeira expedição (E-10).** As vitórias medianas vão de 4 a 9, e as cinco classes que não são o Clérigo atendem a meta (de 93% a 100% com pelo menos 5 vitórias). O Clérigo fica em 28% a 35%, com 25% de mortes, por causa da Maça de acólito física de 5 de dano a cada 2.000 ms com força 6.
+
+  A estimativa de "1 a 3 vitórias" registrada em E-10 vinha da duração e não da contagem. Com as habilidades de referência, o Clérigo chega a 70%.
+- **Chefe e Bosque** (itens herdados da M4.06.h):
+  - **Perfil `reference` no nível 20, sem pontos gastos e com a arma inicial.** Sem poções, o Clérigo e o Paladino seguem com 0% contra o Guardião. Com 10 poções, chegam a 50% e 79%, com p95 de até 136 s.
+  - **Perfis `planned` e `equipped`.**
+    - As seis classes vencem de 83% a 100% (`planned`) e 100% (`equipped`).
+    - O p95 máximo é de 89,6 s (`planned`) e de 73,7 s (`equipped`).
+    - O chefe rende de 0,44 a 0,57 vez o XP por hora da melhor caça nos níveis 20 e 30. O excesso de XP do Guardião, visto na M4.06.h com o executor `.11`, não se reproduz.
+  - **Mortes do Clérigo.**
+    - Na Orla e no Matagal, com 10 poções: de 5 a 13,5 por hora (`reference`) e de 0 a 11 por hora (`planned`, que usa a arma de referência).
+    - Com o perfil `equipped`, nenhuma.
+
+**Valores candidatos.** Só intervalos de armas. Alavancas sem efeito ou fora do escopo:
+
+- o dano das habilidades;
+- o custo da suprema;
+- os atributos base: força 10 e vitalidade 10 no Clérigo também resolvem E-10, mas alteram a classe em todos os níveis e na arena;
+- o crescimento de D-157, que é decisão aprovada.
+
+| Arma | Classes | Nível | Intervalo atual | Proposto | Fator |
+| --- | --- | --- | --- | --- | --- |
+| Maça de acólito (`acolyte-mace`) | Clérigo | 1 | 2.000 ms | 1.500 ms | 0,75 |
+| Maça de ferro (`iron-mace`) | Clérigo, Paladino | 6 | 2.100 ms | 1.302 ms | 0,62 |
+| Cajado do peregrino (`pilgrim-staff`) | Clérigo | 10 | 2.000 ms | 1.240 ms | 0,62 |
+| Maça do juramento (`oathkeeper-mace`) | Paladino | 10 | 1.950 ms | 1.170 ms | 0,60 |
+| Arco de caçador (`hunter-bow`) | Arqueiro | 6 | 1.850 ms | 2.516 ms | 1,36 |
+| Arco longo de cerne (`oakheart-longbow`) | Arqueiro | 10 | 1.800 ms | 2.448 ms | 1,36 |
+| Adaga de aço (`steel-dagger`) | Ladino | 6 | 1.500 ms | 2.250 ms | 1,50 |
+| Estilete de presa (`fang-stiletto`) | Ladino | 10 | 1.400 ms | 2.100 ms | 1,50 |
+
+As armas iniciais do Arqueiro e do Ladino não mudam: atrasá-las derruba a primeira expedição do Arqueiro para 46% a 55%. Guerreiro e Mago não mudam. Os valores finais seriam arredondados a múltiplos de 50 ms e medidos de novo.
+
+**Resultado da candidata.**
+
+- **E-04.** A razão vai de 1,14 a 1,64.
+  - 14 das 16 células atendem nas duas sementes: o Bosque inteiro até o nível 30 e Campos Verdes até o nível 20, com no máximo 1,39 na média das sementes e 1,41 na validação.
+  - Ficam acima de 1,4:
+    - a Clareira no nível 30 (1,46; 1,48 e 1,44 por semente), com o Mago no topo e o Paladino na base;
+    - Campos Verdes no nível 30 (1,62), 27 níveis acima dos monstros da localidade, onde o Mago estagna em cerca de 3.460 de ouro por hora desde o nível 15.
+  - Por classe, a razão sobre a média da célula fica entre 0,90 e 1,18. Resta a tendência do Paladino, de 1,18 no nível 10 a 0,91 no nível 30. Uma variante mais forte no Paladino (0,57) fecha a Clareira, mas leva Campos Verdes de 10 a 20 a 1,43–1,46.
+  - Nenhuma morte em 4 h por célula.
+- **E-10.** Com a Maça de acólito a 1.500 ms, o Clérigo passa a 97,5% e 98% com pelo menos 5 vitórias. As outras classes ficam iguais à linha de base, de 93% a 100%.
+- **Chefe.**
+  - Com o perfil `equipped`, as seis classes vencem de 99,5% a 100%, com p95 máximo de 42,8 s.
+  - O Clérigo e o Paladino passam de 4.815 a 5.805 de XP por hora para 8.280 a 9.360 no nível 20.
+  - Baixar o limite do chefe de 180 s para 120 s não corta nenhum combate dos perfis `planned` e `equipped`. Cortaria o perfil `reference` do Clérigo com poções, cujo p95 é de 126 s.
+
+**Proposta, a aprovar.**
+
+1. **Intervalos.** Aplicar os intervalos da tabela em novas versões de conteúdo e de inventário, inclusive com a variação de E-10. O Clérigo e o Paladino deixam de ser só mais lentos e passam a atacar com mais frequência para compensar o crescimento.
+2. **Células de aceite.** Medir E-04 nas localidades dentro da faixa de nível de desenho, ou seja, Campos Verdes até o nível 20, e registrar a Clareira no nível 30 como resíduo conhecido. Se a decisão for exigir todas as células, a calibração precisa de uma alavanca que cresça com o nível (por exemplo, nas habilidades do Paladino), e a M4.07.e continua.
+3. **E-05.** Não mudar o custo das supremas: com o executor vigente não há problema medido. Isso exige rever o item de D-345, que mandava reduzir o custo.
+4. **Itens herdados da M4.06.h.**
+   - Retirar o perfil `reference` (nível 20 sem pontos gastos) dos critérios do chefe e das mortes no Bosque.
+   - Manter o XP do Guardião, que não passa a caça.
+   - Baixar o limite do chefe para 120 s.
+
+**Efeitos fora do PvE solo, a medir antes de publicar.**
+
+- **Arena.** Os perfis `reference` e `planned` da matriz PvP e da população usam as armas de referência. Por isso, só a Maça de acólito mudaria nelas. A arena com as armas de classe precisa do perfil `equipped` na M4.07.f.
+- **Covil e economia.** O trio dos perfis econômicos tem Clérigo. Com a candidata, ele mata mais rápido no Covil e na caça, e a emissão do `hunter` sobe. Esse efeito entra na M4.07.g e na h.
+
+
+
 ## 7. Marco 5 — MVP público
 
 | ID / estado | Entrega | Critério de aceite |
@@ -1265,7 +1749,7 @@ Depois de b, as trilhas c, d, e1, f e h podem correr em paralelo. `main.ts`, `pv
 | M5.02 [ ] | Testes de carga e otimização | Orçamento de latência, memória e throughput definido por benchmarks e população esperada; lotes não bloqueiam API |
 | M5.03 [ ] | Deploy e recuperação | Docker/Nginx, HTTPS, secrets, migrations, backups e restauração ensaiada; rollback/compatibilidade de versões |
 | M5.04 [ ] | QA web e acessibilidade | Playwright nos fluxos críticos, desktop/mobile, teclado, contraste, indicadores além da cor e modo sem animações |
-| M5.05 [ ] | Calibração final e revisão de lançamento | Simulações reproduzíveis, métricas e problemas de alpha/beta revistos; riscos aceitos explicitamente |
+| M5.05 [ ] | Calibração final e revisão de lançamento | Simulações reproduzíveis, métricas e problemas das simulações e revisões internas revistos; riscos aceitos explicitamente |
 
 **Porta M5:** nenhum defeito crítico conhecido de integridade, segurança ou recuperação; conteúdo e fluxos essenciais completos; operação documentada; critérios de desempenho e população definidos e testados. Lançamento depende de revisão humana, não apenas de testes verdes.
 
@@ -1282,7 +1766,7 @@ Os números abaixo são referências experimentais do planejamento, não condiç
 | Monte Carlo | 20 × 20 pares ordenados de trios, 1.000 por célula é exemplo, não obrigação; usar seeds independentes para validação |
 | Idle | 12h contínuas versus cortes arbitrários; recompensas, consumos, estados e progressão equivalentes |
 | Economia | Diferenciar emissão, remoção e transferência; medir oferta, demanda e horas-personagem, sem antecipar dashboard avançado |
-| Produto | Metas internas: tutorial ≥80%; D1 ≥40%, D7 ≥20%, D30 ≥10%; PvP semanal ≥50%, três personagens ≥70%, mercado semanal ≥30% entre jogadores elegíveis (conforme população e definições do evento) |
+| Produto | Só mensuráveis com jogadores; fora do plano atual (D-341). Metas internas: tutorial ≥80%; D1 ≥40%, D7 ≥20%, D30 ≥10%; PvP semanal ≥50%, três personagens ≥70%, mercado semanal ≥30% entre jogadores elegíveis (conforme população e definições do evento) |
 
 ### Questões a resolver no momento apropriado
 
@@ -1322,4 +1806,4 @@ Formato sugerido de registro: `ID | estado | evidência (comandos/arquivos) | pe
 
 Não implementar monetização, loja, assinaturas, passe, pagamentos, temporadas e reset sazonal, guildas, torneios, chat, amigos, mensagens, eventos mundiais, conjuntos de equipamentos, gemas, encantamentos, dificuldades superiores de dungeon, ordens de compra, comércio direto ou apps nativos. Funcionalidades desejáveis (bestiário, auto-reciclagem, fragmentos, rankings secundários, conquistas gerais) somente após o essencial e com revisão de prioridade. Não criar infraestrutura antecipada para a visão futura.
 
-**Próxima tarefa do plano** — M4.03. Marketplace a preço fixo de materiais e equipamentos; a taxa e as regras de venda parcial precisam de decisão antes. A M3.06 aguarda validação com usuários.
+**Próxima tarefa do plano** — M4.07, simulação econômica, balanceamento e ativação da arena ranqueada. Sem validação com jogadores externos por ora (D-341). Da M4.07.a à M4.07.d, estão concluídas. Decididas: E-11 (D-342), E-01 (D-343), E-06 (D-344) e E-04, E-05 e E-10 (D-345). A M4.07.e tem proposta de valores à espera de aprovação: intervalos de armas, células de aceite de E-04, revisão de E-05 e limite do chefe. Depois de aprovada, aplicar em novas versões de conteúdo e medir de novo. A g depende da e e de E-08. Em paralelo, E-07 libera a M4.07.f.

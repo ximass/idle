@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { panelOf } from "../e2e/helpers";
+import { syncNow } from "./helpers";
 
 const api = "http://127.0.0.1:3012";
 const minuteMs = 60_000;
@@ -18,7 +20,7 @@ test("coleta e fabricação de ponta a ponta", async ({ page, request }) => {
   await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
 
   await page.goto("/equipe");
-  await page.getByRole("button", { name: /Recrutar personagem/ }).first().click();
+  await panelOf(page).getByRole("button", { name: /Recrutar personagem/ }).first().click();
   const recruit = page.getByRole("dialog", { name: "Recrutar personagem" });
   await recruit.getByRole("button", { name: "Recrutar", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Guerreiro" })).toBeVisible();
@@ -30,7 +32,8 @@ test("coleta e fabricação de ponta a ponta", async ({ page, request }) => {
   } else {
     await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Profissões" }).click();
   }
-  const main = page.getByRole("main");
+  // O conteúdo das Profissões fica no painel; o HUD da equipe repete o estado das atividades.
+  const main = panelOf(page);
   await expect(page.getByRole("heading", { name: "Profissões", level: 1 })).toBeVisible();
   await expect(main.getByRole("meter", { name: "Experiência em Mineração" })).toHaveAttribute("aria-valuenow", "0");
   await expect(main.getByRole("button", { name: "Coletar: Afloramento de ferro" })).toBeDisabled();
@@ -41,7 +44,7 @@ test("coleta e fabricação de ponta a ponta", async ({ page, request }) => {
 
   // Cinco minutos de servidor rendem ao menos dez ciclos de 30 s.
   expect((await request.post(`${api}/test/clock`, { data: { advanceMs: 5 * minuteMs } })).ok()).toBe(true);
-  await main.getByRole("button", { name: "Sincronizar" }).click();
+  await syncNow(page);
   await expect(main.getByText("Ciclos confirmados")).toBeVisible();
   await main.getByRole("button", { name: "Parar coleta" }).click();
   const stop = page.getByRole("dialog", { name: "Parar a coleta?" });
@@ -51,7 +54,7 @@ test("coleta e fabricação de ponta a ponta", async ({ page, request }) => {
   await expect(main.getByText(/A coleta termina ao fim do ciclo atual, às/)).toBeVisible();
   await expect(main.getByRole("button", { name: "Parar coleta" })).toBeDisabled();
   expect((await request.post(`${api}/test/clock`, { data: { advanceMs: 30_000 } })).ok()).toBe(true);
-  await main.getByRole("button", { name: "Sincronizar" }).click();
+  await syncNow(page);
   await expect(main.getByRole("heading", { name: "Última atividade" })).toBeVisible();
   await expect(main.getByText("Atividade interrompida", { exact: true })).toBeVisible();
   const products = main.getByRole("list", { name: "Produtos obtidos" });
@@ -78,7 +81,7 @@ test("coleta e fabricação de ponta a ponta", async ({ page, request }) => {
 
   // Duas unidades de 20 s terminam dentro de um minuto de servidor; a fila conclui sozinha.
   expect((await request.post(`${api}/test/clock`, { data: { advanceMs: minuteMs } })).ok()).toBe(true);
-  await main.getByRole("button", { name: "Sincronizar" }).click();
+  await syncNow(page);
   await expect(main.getByRole("heading", { name: "Última atividade" })).toBeVisible();
   await expect(main.getByText("Fila de fabricação concluída", { exact: true })).toBeVisible();
   await expect(main.getByRole("list", { name: "Produtos obtidos" })).toContainText("Lingote de cobre");

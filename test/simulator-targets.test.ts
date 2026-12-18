@@ -320,4 +320,62 @@ describe("relatório por localidade solo", () => {
   test("localidade fora do alvo é recusada pela API do relatório", () => {
     expect(() => simulateLocationReport({ ...options, locationId: "fang-den" })).toThrow(/Localidade solo desconhecida/);
   });
+  test("sem reserva, as poções não mudam o relatório; com reserva, o consumo respeita a reserva de cada expedição", { timeout: 60_000 }, () => {
+    const definition: PveActivityDefinition = resolveSoloActivity(findSimulationTarget("class-gear"));
+    const base = { definition, baseSeed: "m4.07-pocoes", hours: 1, seedKey: "pocoes" } as const;
+    const build = { profile: "reference", variant: 1 } as const;
+    const without = measureSoloLocation("cleric", 1, build, base);
+    expect(measureSoloLocation("cleric", 1, build, { ...base, potions: { reserve: 0n } })).toEqual(without);
+    expect(without.potionsUsed).toBe(0n);
+    expect(without.deaths).toBeGreaterThan(0);
+    const reserve = 5n;
+    const withPotions = measureSoloLocation("cleric", 1, build, { ...base, potions: { reserve } });
+    expect(withPotions.potionsUsed).toBeGreaterThan(0n);
+    expect(withPotions.potionsUsed).toBeLessThanOrEqual(reserve * BigInt(withPotions.sessions));
+    expect(withPotions.sessions).toBe(1 + withPotions.levelUps + withPotions.deaths + withPotions.suppliesEnds);
+    expect(measureSoloLocation("cleric", 1, build, { ...base, potions: { reserve } })).toEqual(withPotions);
+    const threshold = measureSoloLocation("cleric", 1, build, { ...base, potions: { reserve, thresholdBps: 9_000 } });
+    expect(JSON.stringify(threshold, (_, value) => (typeof value === "bigint" ? value.toString() : value)))
+      .not.toBe(JSON.stringify(withPotions, (_, value) => (typeof value === "bigint" ? value.toString() : value)));
+  });
+
+  test("a regra sem cura em combate recusa limiar, mas aceita reserva", () => {
+    const alpha = resolveSoloActivity(findSimulationTarget("alpha"));
+    expect(() => measureSoloLocation("warrior", 1, { profile: "reference", variant: 1 }, {
+      definition: alpha, baseSeed: "t", hours: 0.01, seedKey: "x", potions: { reserve: 1n, thresholdBps: 5_000 },
+    })).toThrow(/limiar de poção exige/);
+    expect(measureSoloLocation("warrior", 1, { profile: "reference", variant: 1 }, {
+      definition: alpha, baseSeed: "t", hours: 0.01, seedKey: "x", potions: { reserve: 1n },
+    }).sessions).toBeGreaterThan(0);
+  });
+
+  test("o CLI registra a política de poções e valida as opções", { timeout: 60_000 }, () => {
+    const report = run(["--activity", "solo-location", "--target", "class-gear", "--levels", "1", "--hours", "1",
+      "--potions", "5", "--potion-threshold", "60", "--seed", "t"]);
+    expect(report.code).toBe(0);
+    const { configuration, rows } = JSON.parse(report.out);
+    expect(configuration.potions).toEqual({
+      itemId: autoPotionExpeditionRules.potion.itemId, reservePerCharacter: "5", thresholdBps: 6_000, duringCombat: true,
+    });
+    expect(rows.some(({ potionsUsedPerHour }: { potionsUsedPerHour: number }) => potionsUsedPerHour > 0)).toBe(true);
+    const dungeon = run(["--activity", "dungeon-vs-solo", "--target", "class-gear", "--level", "8", "--hours", "1",
+      "--potions", "4", "--profile", "equipped", "--seed", "t"]);
+    expect(dungeon.code).toBe(0);
+    const parsed = JSON.parse(dungeon.out);
+    expect(parsed.configuration.potions.dungeon).toMatchObject({ reservePerCharacter: "4", duringCombat: true });
+    expect(parsed.compositions[0]).toHaveProperty("potionsUsedPerHour");
+    const cases: [string[], RegExp][] = [
+      [["--activity", "pvp-matrix", "--potions", "1"], /--potions exige --activity/],
+      [["--activity", "solo-location", "--potions=-1"], /--potions exige um inteiro/],
+      [["--activity", "solo-location", "--potions", "01"], /--potions exige um inteiro/],
+      [["--activity", "solo-location", "--target", "class-gear", "--potion-threshold", "101"], /--potion-threshold aceita/],
+      [["--activity", "solo-location", "--potion-threshold", "50", "--hours", "1"], /limiar de poção exige/],
+    ];
+    for (const [args, message] of cases) {
+      const result = run(args);
+      expect(result.code, args.join(" ")).toBe(1);
+      expect(result.out).toBe("");
+      expect(result.err).toMatch(message);
+    }
+  });
 });

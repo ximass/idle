@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { panelOf } from "../e2e/helpers";
 
 /**
  * Missões com API e banco reais (M4.06.e3): um jogador novo recruta o primeiro personagem, a missão "Primeiro herói" fica
@@ -24,7 +25,7 @@ test("recruta o primeiro herói e reivindica a primeira missão", async ({ page 
   await expect(card.getByRole("button", { name: "Receber recompensa" })).toHaveCount(0);
 
   await page.goto("/equipe");
-  await page.getByRole("button", { name: /Recrutar personagem/ }).first().click();
+  await panelOf(page).getByRole("button", { name: /Recrutar personagem/ }).first().click();
   const recruit = page.getByRole("dialog", { name: "Recrutar personagem" });
   await recruit.getByText("Guerreiro", { exact: true }).click();
   await recruit.getByRole("button", { name: "Recrutar", exact: true }).click();

@@ -2,10 +2,12 @@ import { mvpRankedArena } from "@medieval-rpg/game-content";
 import type { VersionRef } from "@medieval-rpg/game-types";
 import { performance } from "node:perf_hooks";
 import { parseArgs } from "node:util";
-import { compareDungeonWithSolo } from "./activity.js";
+import { compareDungeonWithSolo, type PotionPolicy } from "./activity.js";
 import { type BuildOptions, buildProfiles, buildVariants } from "./builds.js";
 import { calibrationScenarioIds } from "./calibration.js";
 import { formatCsv } from "./csv.js";
+import { economyProfileIds, simulateEconomy } from "./economy.js";
+import { economyReference } from "./economy-reference.js";
 import { runExperiment } from "./experiment.js";
 import { simulateLocationReport } from "./location-report.js";
 import { simulateRankedPopulation } from "./ranked-population.js";
@@ -19,7 +21,7 @@ import {
 } from "./targets.js";
 
 const defaults = { scenario: "pve-solo", seed: "m1-simulator", runs: "1", format: "json" };
-const activities = ["dungeon-vs-solo", "solo-career", "solo-location", "pvp-matrix", "ranked-population"] as const;
+const activities = ["dungeon-vs-solo", "solo-career", "solo-location", "pvp-matrix", "ranked-population", "economy", "economy-reference"] as const;
 const activityDefaults = {
   "dungeon-vs-solo": { level: "6", hours: "12", runs: "1" },
   "solo-career": { level: "1", hours: "12", runs: "100" },
@@ -28,6 +30,8 @@ const activityDefaults = {
 } as const;
 /** Atividades que executam definições de um alvo de simulação; as demais usam a arena e a Alpha. */
 const targetActivities: readonly string[] = ["dungeon-vs-solo", "solo-career", "solo-location"];
+/** Atividades que aceitam reserva de poções. */
+const potionActivities: readonly string[] = ["dungeon-vs-solo", "solo-location"];
 
 function describeVersion({ engineVersion, contentVersion, schemaVersion }: VersionRef): string {
   return `  motor ${engineVersion} · conteúdo ${contentVersion} · schema ${schemaVersion}`;
@@ -53,13 +57,22 @@ function usage(): string {
     "                                                vitórias, derrotas, XP, ouro e itens por hora, horas por nível",
     "                               pvp-matrix       20 × 20 pares ordenados de trios na arena",
     "                               ranked-population  demanda sintética de matchmaking ranqueado em 24 h",
+    "                               economy          contas sintéticas por perfil: ledger de ouro, pilhas e equipamentos",
+    "                                                por fluxo e dia (M4.07.c; perfis experimentais de E-02)",
+    "                               economy-reference  tabelas do conteúdo vigente: custo esperado do aprimoramento,",
+    "                                                preço efetivo do pó e arbitragem do Mercador contra a fabricação",
+    "  --days <n>                 Dias simulados na economy (1 a 60, padrão 7)",
     "  --ranked                  Usar as regras experimentais da ranqueada na matriz PvP",
     `  --target <id>              Alvo de simulação: ${simulationTargets.map(({ id }) => id).join(", ")} (padrão alpha)`,
     "                             Vale para dungeon-vs-solo, solo-career e solo-location",
     "  --location <id>            Localidade solo do alvo (padrão: a primeira do alvo)",
     "  --dungeon <id>             Dungeon do alvo na dungeon-vs-solo (padrão: a primeira do alvo)",
     "  --levels <n,n,...>         Níveis do solo-location (alternativa a --level)",
-    "  --profiles <p,p,...>       Perfis do solo-location (alternativa a --profile)",
+    "  --profiles <p,p,...>       Perfis do solo-location (alternativa a --profile) ou da economy:",
+    `                             ${economyProfileIds.join(", ")} (padrão: todos)`,
+    "  --potions <n>              Poções reservadas por personagem e expedição (padrão 0); a dungeon reserva 3 × n",
+    "                             Vale para dungeon-vs-solo e solo-location",
+    "  --potion-threshold <1-100> Limiar de vida da poção, em % (padrão da regra; só regras com cura em combate)",
     "  --level <n>                Nível dos personagens (padrão 6 na dungeon, 10 na matriz PvP e no solo-location)",
     "  --hours <n>                Horas por atividade; na progressão solo, horas totais (padrão 12)",
     "  --session-minutes <n>      Duração de cada expedição na progressão solo (padrão 60)",
@@ -128,6 +141,9 @@ export function main(args = process.argv.slice(2)): number {
         profile: { type: "string" },
         profiles: { type: "string" },
         variant: { type: "string", default: "1" },
+        potions: { type: "string" },
+        "potion-threshold": { type: "string" },
+        days: { type: "string" },
         help: { type: "boolean", short: "h" },
       },
     });
@@ -147,16 +163,36 @@ export function main(args = process.argv.slice(2)): number {
     if (values.dungeon !== undefined && values.activity !== "dungeon-vs-solo") {
       throw new RangeError("--dungeon exige --activity dungeon-vs-solo");
     }
-    for (const flag of ["levels", "profiles"] as const) {
-      if (values[flag] !== undefined && values.activity !== "solo-location") {
-        throw new RangeError(`--${flag} exige --activity solo-location`);
+    if (values.levels !== undefined && values.activity !== "solo-location") throw new RangeError("--levels exige --activity solo-location");
+    if (values.profiles !== undefined && values.activity !== "solo-location" && values.activity !== "economy") {
+      throw new RangeError("--profiles exige --activity solo-location ou economy");
+    }
+    if (values.days !== undefined && values.activity !== "economy") throw new RangeError("--days exige --activity economy");
+    for (const flag of ["potions", "potion-threshold"] as const) {
+      if (values[flag] !== undefined && !potionActivities.includes(values.activity ?? "")) {
+        throw new RangeError(`--${flag} exige --activity ${potionActivities.join(", ")}`);
       }
     }
+    const potions = potionPolicy(values.potions, values["potion-threshold"]);
     if (values.levels !== undefined && values.level !== undefined) throw new RangeError("Use --level ou --levels, não ambos");
     if (values.profiles !== undefined && values.profile !== undefined) throw new RangeError("Use --profile ou --profiles, não ambos");
     if (values.activity !== undefined) {
       const activity = activities.find((id) => id === values.activity);
       if (activity === undefined) throw new RangeError(`--activity aceita ${activities.join(", ")}`);
+      if (activity === "economy-reference") {
+        const report = economyReference();
+        process.stdout.write(values.format === "csv" ? formatRowsCsv(report.arbitrage.recipes) : serializeReport(report, "json"));
+        return 0;
+      }
+      if (activity === "economy") {
+        const days = positiveInteger(values.days ?? "7", "--days");
+        if (days > 60) throw new RangeError("--days aceita até 60");
+        const profiles = values.profiles === undefined ? undefined : parseList(values.profiles, "--profiles");
+        const report = simulateEconomy({ baseSeed: values.seed, days, ...(profiles === undefined ? {} : { profiles }) });
+        process.stdout.write(values.format === "csv"
+          ? formatRowsCsv(report.profiles.flatMap(({ ledger }) => ledger)) : serializeReport(report, "json"));
+        return 0;
+      }
       if (activity === "ranked-population") {
         const report = simulateRankedPopulation(values.seed);
         process.stdout.write(values.format === "csv" ? formatRowsCsv(report.scenarios) : serializeReport(report, "json"));
@@ -173,6 +209,7 @@ export function main(args = process.argv.slice(2)): number {
         const report = compareDungeonWithSolo({
           baseSeed: values.seed, level, hours, build,
           solo: resolveSoloActivity(target, values.location), dungeon: resolveDungeonActivity(target, values.dungeon),
+          ...(potions === undefined ? {} : { potions }),
         });
         process.stdout.write(values.format === "csv" ? formatRowsCsv(report.compositions) : serializeReport(report, "json"));
         return 0;
@@ -196,6 +233,7 @@ export function main(args = process.argv.slice(2)): number {
         const report = simulateLocationReport({
           baseSeed: values.seed, hours, levels, profiles, variant: build.variant, target,
           ...(values.location === undefined ? {} : { locationId: values.location }),
+          ...(potions === undefined ? {} : { potions }),
         });
         process.stdout.write(values.format === "csv" ? formatRowsCsv(report.rows) : serializeReport(report, "json"));
         return 0;
@@ -242,6 +280,17 @@ export function main(args = process.argv.slice(2)): number {
     process.stderr.write(`Erro no simulador: ${message}\n`);
     return 1;
   }
+}
+
+/** Reserva e limiar das poções; sem as duas opções, o relatório segue sem poções. */
+function potionPolicy(reserve: string | undefined, threshold: string | undefined): PotionPolicy | undefined {
+  if (reserve === undefined && threshold === undefined) return undefined;
+  if (reserve !== undefined && !/^(0|[1-9][0-9]{0,5})$/.test(reserve)) {
+    throw new RangeError("--potions exige um inteiro decimal de 0 a 999999");
+  }
+  const percent = threshold === undefined ? undefined : positiveInteger(threshold, "--potion-threshold");
+  if (percent !== undefined && percent > 100) throw new RangeError("--potion-threshold aceita de 1 a 100");
+  return { reserve: BigInt(reserve ?? "0"), ...(percent === undefined ? {} : { thresholdBps: percent * 100 }) };
 }
 
 /** Lista separada por vírgulas, sem itens vazios nem repetidos. */

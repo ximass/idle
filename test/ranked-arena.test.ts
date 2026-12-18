@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { arenaReferenceMember, mvpGearArenaTraining, mvpRankedArena, rankedArenaPolicy } from "../packages/game-content/src/index.js";
+import {
+  arenaReferenceMember, classGearArenaTraining, currentContent, mvpGearArenaTraining, mvpRankedArena, rankedArenaPolicy,
+} from "../packages/game-content/src/index.js";
 import {
   advanceCombat, createPvpTrioInput, rankedEloDelta, rankedTeamPower, regenerateRankedAttempts,
   resumeCombat, simulatePvpMatch, spendRankedAttempt,
@@ -87,4 +89,28 @@ test("poder de combate responde ao nível real e ao equipamento", () => {
   const equipped = createPvpTrioInput({ attackers: [equipment, attackers[1], attackers[2]], defenders: opponents(10), seed }, mvpRankedArena);
   expect(rankedTeamPower(high.defenders, combatRules, content)).toBeGreaterThan(rankedTeamPower(low.defenders, combatRules, content));
   expect(rankedTeamPower(equipped.attackers, combatRules, content)).toBeGreaterThan(rankedTeamPower(low.attackers, combatRules, content));
+});
+
+describe("conteúdo de combate da ranqueada (M4.07.a)", () => {
+  const weaponIds = [...new Set(currentContent.inventory.equipment.flatMap(({ weaponId }) => (weaponId === undefined ? [] : [weaponId])))];
+  const profile = (content: typeof mvpRankedArena.content, id: string) => content.weapons.find((weapon) => weapon.id === id);
+
+  test("o treino tem perfil para toda arma do inventário vigente", () => {
+    expect(weaponIds.length).toBeGreaterThan(0);
+    for (const id of weaponIds) expect(profile(classGearArenaTraining.content, id), id).toBeDefined();
+  });
+
+  // Lacuna conhecida: `pvp-ranked-0.1.0-experimental.1` usa o conteúdo `.11`, anterior às armas de patamar 3 e à revisão
+  // do Machado de ferro. `captureTeam` recusa o trio com essas armas. Corrigir com nova versão ranqueada na M4.07.f;
+  // quando passar, troque `test.fails` por `test`.
+  test.fails("a ranqueada usa o mesmo perfil do treino para toda arma do inventário vigente", () => {
+    for (const id of weaponIds) expect(profile(mvpRankedArena.content, id), id).toEqual(profile(classGearArenaTraining.content, id));
+  });
+
+  test("hoje faltam à ranqueada as seis armas de patamar 3, e o Machado de ferro difere do treino", () => {
+    const missing = weaponIds.filter((id) => profile(mvpRankedArena.content, id) === undefined);
+    expect(missing.sort()).toEqual(["emberheart-staff", "fang-stiletto", "oakheart-longbow", "oathkeeper-mace", "pilgrim-staff", "tuskbreaker-axe"]);
+    expect(profile(mvpRankedArena.content, "iron-axe")?.baseAttackIntervalMs).toBe(2_500);
+    expect(profile(classGearArenaTraining.content, "iron-axe")?.baseAttackIntervalMs).toBe(2_000);
+  });
 });
