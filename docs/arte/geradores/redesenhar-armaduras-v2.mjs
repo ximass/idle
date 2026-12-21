@@ -166,9 +166,8 @@ function trousersIcon() {
 
 const armor = join(char, 'armor-v2');
 const icons = join(char, 'armor-icons-v2');
-const motion = join(combat, 'armor-motion-v2');
 const pieces = new Map();
-for (const dir of [armor, icons, motion]) mkdirSync(dir, { recursive: true });
+for (const dir of [armor, icons]) mkdirSync(dir, { recursive: true });
 for (const file of [...readdirSync(join(originalChar, 'armor')).filter((name) => name.endsWith('.png')), 'training-boots.png', 'training-boots-far.png']) {
   const stem = file.slice(0, -4);
   const id = stem.split('--')[0].replace(/-far$/, '');
@@ -186,10 +185,6 @@ for (const file of [...readdirSync(join(originalChar, 'armor')).filter((name) =>
 }
 pieces.set('icon/linen-trousers', trousersIcon());
 for (const [name, icon] of pieces) if (name.startsWith('icon/')) writePng(join(icons, `${name.slice(5)}.png`), icon);
-for (const file of readdirSync(join(originalCombat, 'armor-motion')).filter((name) => name.endsWith('.png'))) {
-  const id = file.split('--')[0];
-  writePng(join(motion, file), convert(join(originalCombat, 'armor-motion', file), id));
-}
 
 if (process.argv.includes('--sync-mage-rig')) {
   const rigPath = join(originalCombat, 'mage-rig.png');

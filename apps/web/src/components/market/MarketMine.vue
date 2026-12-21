@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { MarketListing } from "@medieval-rpg/contracts";
 import { onMounted, ref } from "vue";
-import { describeError } from "../api/client";
-import MarketCancelDialog from "../dialogs/MarketCancelDialog.vue";
-import { formatBps, formatClock } from "../format";
-import { formatRemaining, gold, listingStatus } from "../market";
-import { useInventoryStore } from "../stores/inventory";
-import { useMarketStore } from "../stores/market";
+import { describeError } from "../../api/client";
+import MarketCancelDialog from "../../dialogs/MarketCancelDialog.vue";
+import { formatBps, formatClock } from "../../format";
+import { formatRemaining, gold, listingStatus } from "../../market";
+import { useInventoryStore } from "../../stores/inventory";
+import { useMarketStore } from "../../stores/market";
 import MarketItem from "./MarketItem.vue";
 
 /**

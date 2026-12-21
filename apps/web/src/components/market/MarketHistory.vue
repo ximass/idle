@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import type { MarketTradeEntry } from "@medieval-rpg/contracts";
 import { onMounted, ref, watch } from "vue";
-import { describeError } from "../api/client";
-import { formatClock, formatDecimal } from "../format";
-import { gold } from "../market";
-import { useMarketStore } from "../stores/market";
-import FilterChips from "./FilterChips.vue";
+import { describeError } from "../../api/client";
+import { formatClock, formatDecimal } from "../../format";
+import { gold } from "../../market";
+import { useMarketStore } from "../../stores/market";
+import FilterChips from "../FilterChips.vue";
 import MarketItem from "./MarketItem.vue";
 
 /**

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { classId, type MarketListing, type MarketTradeEntry } from "@medieval-rpg/contracts";
 import { computed } from "vue";
-import { classPresentation, itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
-import { formatModifier } from "../format";
-import EnhancementTag from "./EnhancementTag.vue";
-import ItemArtIcon from "./ItemArtIcon.vue";
+import { classPresentation, itemPresentation, rarityPresentation, slotPresentation } from "../../content/labels";
+import { formatModifier } from "../../format";
+import EnhancementTag from "../EnhancementTag.vue";
+import ItemArtIcon from "../ItemArtIcon.vue";
 
 /**
  * Item de um anúncio ou de uma compra: pilha pelo `itemId` ou equipamento no estado congelado no anúncio. Com `detailed`,

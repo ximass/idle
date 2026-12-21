@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import MarketBrowse from "../components/MarketBrowse.vue";
-import MarketHistory from "../components/MarketHistory.vue";
-import MarketMine from "../components/MarketMine.vue";
-import MarketSell from "../components/MarketSell.vue";
+import MarketBrowse from "../components/market/MarketBrowse.vue";
+import MarketHistory from "../components/market/MarketHistory.vue";
+import MarketMine from "../components/market/MarketMine.vue";
+import MarketSell from "../components/market/MarketSell.vue";
 import { estimatedFeeBps } from "../market";
 import { formatBps } from "../format";
 import { useMarketStore } from "../stores/market";

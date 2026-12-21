@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { classId, equipmentRarity, equipmentSlot, ENHANCEMENT_MAX_LEVEL, type MarketBrowseListing, type MarketBrowseQuery } from "@medieval-rpg/contracts";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { describeError } from "../api/client";
-import { classPresentation, itemPresentation, rarityPresentation, slotPresentation, stackableItemIds } from "../content/labels";
-import MarketPurchaseDialog from "../dialogs/MarketPurchaseDialog.vue";
-import { digitsOnly, formatRemaining, gold } from "../market";
-import { useMarketStore } from "../stores/market";
-import FilterChips from "./FilterChips.vue";
+import { describeError } from "../../api/client";
+import { classPresentation, itemPresentation, rarityPresentation, slotPresentation, stackableItemIds } from "../../content/labels";
+import MarketPurchaseDialog from "../../dialogs/MarketPurchaseDialog.vue";
+import { digitsOnly, formatRemaining, gold } from "../../market";
+import { useMarketStore } from "../../stores/market";
+import FilterChips from "../FilterChips.vue";
 import MarketItem from "./MarketItem.vue";
-import PixelIcon from "./PixelIcon.vue";
+import PixelIcon from "../PixelIcon.vue";
 
 /**
  * Comprar: anúncios compráveis do menor preço ao maior. Filtros de pilha e de equipamento nunca são enviados juntos (a API

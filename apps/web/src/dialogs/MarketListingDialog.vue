@@ -11,7 +11,7 @@ import { computed, ref, watch } from "vue";
 import { ApiRequestError, describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import FilterChips from "../components/FilterChips.vue";
-import MarketItem from "../components/MarketItem.vue";
+import MarketItem from "../components/market/MarketItem.vue";
 import { itemPresentation } from "../content/labels";
 import { createIntentKeys, outcomeUnknown } from "../equipment";
 import { formatBps, formatDecimal } from "../format";

@@ -1,5 +1,16 @@
 # RPG Idle Medieval
 
+## Mapa do repositório
+
+| Local | Responsabilidade |
+| --- | --- |
+| [apps/api](apps/api/) | API, persistência e migrações PostgreSQL |
+| [apps/web](apps/web/) | Interface Vue, cenas Phaser, replays e testes de navegador; componentes do Mercado em `src/components/market/` |
+| [apps/simulator](apps/simulator/) | Simulações e relatórios que usam o motor do jogo |
+| [packages](packages/) | Motor, conteúdo versionado, tipos internos e contratos compartilhados |
+| [docs](docs/) | [Decisões do jogo](docs/medieval-rpg-projeto.md), [plano de implementação](docs/implementation-plan.md) e [direção visual](docs/arte/direcao-dos-sprites.md) |
+| [harness](harness/) | Regras, memória e verificações compartilhadas pelos agentes |
+
 ## Executar localmente
 
 Use Node.js `26.13.1` (definido em `.nvmrc`), pnpm `11.25.0` e Docker com Compose. Com o `nvm`, rode `nvm install` e `nvm use` na raiz. Para instalar o pnpm, rode `npm install --global pnpm@11.25.0` com o Node já configurado. Inicie o Docker antes de executar os comandos do Compose.
@@ -100,12 +111,11 @@ Rotas da M4.02 (D-313 a D-319), com DTOs Zod em `packages/contracts/src/blacksmi
 | `POST /blacksmith/recycling/preview` | `selection`: `items`, `saved-rule` ou `rule` | `200` com itens elegíveis, pó por item e total, `ineligible` e `truncated` |
 | `POST /blacksmith/recycling/confirm` | `Idempotency-Key`, `equipmentIds`, `rule` opcional, `expectedTotalDust` da prévia | `200` com o pó creditado por item. Recusa o lote inteiro (`404`/`409`) se um item sumiu, foi equipado, deixou de casar com a regra ou o pó mudou |
 | `GET`/`POST /blacksmith/recycling/rules`, `PUT`/`DELETE /blacksmith/recycling/rules/:id` | `name` e `rule` (`maxRarity`, `maxMinimumLevel`, `slot`, `includeEnhanced`); `POST` exige `Idempotency-Key` | Regras salvas da conta (até 10), aplicadas só sob demanda |
-| `GET /capital` | Bearer | `200` com preços do Mercador, preço de compra de cada equipamento livre e as ofertas do vendedor de receitas |
-| `POST /capital/merchant/purchases` | `Idempotency-Key`, `itemId`, `quantity` (1 a 999), `expectedTotalGold` | `200` com o total e o saldo. Total diferente do atual: `409` |
+| `GET /capital` | Bearer | `200` com os preços que o Mercador paga por materiais e equipamentos livres, e as ofertas do vendedor de receitas |
 | `POST /capital/merchant/sales` | `Idempotency-Key`, `stacks` e/ou `equipmentIds`, `expectedTotalGold` | `200` com o total e o saldo. Equipado ou total diferente do atual: `409`; pó e itens não negociáveis: `404` |
 | `POST /capital/recipe-vendor/purchases` | `Idempotency-Key`, `recipeId`, `expectedPriceGold` | `200` com o preço e o saldo. Receita já conhecida ou preço diferente do atual: `409` |
 
-Confirmação do que o jogador viu: a tentativa de aprimoramento envia o nível-alvo e o custo em ouro e em pó da cotação exibida, e a compra e a venda do Mercador e a compra de receita enviam o total ou o preço exibido. O servidor os confere sob o lock da conta, antes de encerrar a atividade do personagem, de sortear ou de debitar; qualquer diferença responde `409` sem efeito e sem reservar a chave. Os campos entram na impressão digital da operação: a repetição precisa enviar o mesmo pedido, e a mesma chave com outros valores retorna `409`.
+O Mercador só compra itens do jogador; não vende materiais nem equipamentos (D-340). A tentativa de aprimoramento envia o nível-alvo e o custo em ouro e em pó da cotação exibida; vender ao Mercador ou comprar receita envia o total ou o preço exibido. O servidor os confere sob o lock da conta, antes de encerrar a atividade do personagem, de sortear ou de debitar; qualquer diferença responde `409` sem efeito e sem reservar a chave. Os campos entram na impressão digital da operação: a repetição precisa enviar o mesmo pedido, e a mesma chave com outros valores retorna `409`.
 
 O pó de aprimoramento só nasce da reciclagem: o boot da API recusa executores registrados cujos drops de expedição ou dungeon, rendimentos de coleta ou produtos de receita incluam o pó, e o catálogo de NPCs nunca o negocia. Aprimorar um item equipado conta como mudança de equipamento: a expedição ou a dungeon do personagem é reconciliada e encerrada antes do efeito, pelo mesmo caminho de equipar; coleta e fabricação continuam. A migração `0016_starter_weapon_attack` leva as armas iniciais ao catálogo `inventory-0.1.0-experimental.7` (D-318).
 
@@ -174,7 +184,7 @@ O fluxo completo do Vertical Slice roda pela interface com a API compilada e o b
 pnpm --filter @medieval-rpg/web test:flow
 ```
 
-### Animações de Campos Verdes
+### Recursos visuais do combate
 
 Os efeitos de corte, fogo e gelo vêm de [combat-effects.aseprite](docs/arte/fontes/combat/combat-effects.aseprite), com cinco quadros de 32×32 por efeito. O Phaser usa o PNG exportado. Na raiz do projeto, exporte com o Aseprite disponível no PATH. [CLI do Aseprite](https://aseprite.org/docs/cli/)
 

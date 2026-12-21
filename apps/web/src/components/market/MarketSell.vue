@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { characterClassName, itemPresentation } from "../content/labels";
-import MarketListingDialog, { type ListingTarget } from "../dialogs/MarketListingDialog.vue";
-import { formatDecimal } from "../format";
-import { asMarketEquipment } from "../market";
-import { useInventoryStore } from "../stores/inventory";
-import { useMarketStore } from "../stores/market";
-import { useRosterStore } from "../stores/roster";
-import FilterChips from "./FilterChips.vue";
+import { characterClassName, itemPresentation } from "../../content/labels";
+import MarketListingDialog, { type ListingTarget } from "../../dialogs/MarketListingDialog.vue";
+import { formatDecimal } from "../../format";
+import { asMarketEquipment } from "../../market";
+import { useInventoryStore } from "../../stores/inventory";
+import { useMarketStore } from "../../stores/market";
+import { useRosterStore } from "../../stores/roster";
+import FilterChips from "../FilterChips.vue";
 import MarketItem from "./MarketItem.vue";
-import PixelIcon from "./PixelIcon.vue";
+import PixelIcon from "../PixelIcon.vue";
 
 /**
  * Vender: escolha de um item do inventário para anunciar. Equipados não podem ser anunciados (D-326) e a conta só tem um

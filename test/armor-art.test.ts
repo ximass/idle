@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { expect, test } from "vitest";
 import { currentInventoryContent, eligibleEquipmentClasses } from "../packages/game-content/src/index.js";
+import { characterLayers } from "../apps/web/src/content/character-sprite.js";
 import gameLayout from "../apps/web/src/content/hero-art-layout.json" with { type: "json" };
 
 const characters = new URL("../apps/web/src/assets/characters/", import.meta.url);
@@ -40,7 +41,7 @@ test("os pés usam o par genérico das botas de treino em todos os corpos", () =
   }
 });
 
-test("as pernas do Paladino têm os 16 quadros da folha de movimento", () => {
+test("a fonte original da armadura do Paladino conserva os 16 quadros de movimento", () => {
   const legs = armor.filter(({ slot, classes }) => slot === "legs" && eligibleEquipmentClasses(classes).includes("paladin"));
   expect(legs.map(({ id }) => id)).toEqual(["chainmail-leggings"]);
   for (const { id } of legs) {
@@ -66,7 +67,7 @@ test("o rig do Mago tem anexo para cada peça visível que o Mago pode usar", ()
   expect(names("far-foot").toSorted()).toEqual(["far-boot", ...mageFeet.map((id) => `${id}-far`)].toSorted());
 });
 
-test("armaduras v2 cobrem o catálogo e mantêm os quadros e o alinhamento originais", () => {
+test("armaduras v2 cobrem o catálogo e conservam o alinhamento das camadas-base", () => {
   const layers = readdirSync(new URL("armor/", oldCharacters));
   const trainingBoots = ["training-boots.png", "training-boots-far.png"];
   expect(readdirSync(new URL("armor-v2/", characters)).toSorted()).toEqual([...layers, ...trainingBoots].toSorted());
@@ -76,13 +77,19 @@ test("armaduras v2 cobrem o catálogo e mantêm os quadros e o alinhamento origi
     expect(size(updated), file).toEqual(size(original));
     expect(readFileSync(updated).equals(readFileSync(original)), file).toBe(false);
   }
-  const animated = readdirSync(new URL("armor-motion/", oldCombat));
-  expect(readdirSync(new URL("armor-motion-v2/", combat)).toSorted()).toEqual(animated.toSorted());
-  for (const file of animated) {
-    expect(size(new URL(`armor-motion-v2/${file}`, combat)), file).toEqual(size(new URL(`armor-motion/${file}`, oldCombat)));
-  }
   const ids = [...armor, ...feet].map(({ id }) => `${id}.png`).concat("training-boots.png").toSorted();
   expect(readdirSync(new URL("armor-icons-v2/", characters)).toSorted()).toEqual(ids);
+});
+
+test("a camada das pernas do Paladino acompanha a passada sem uma folha de animação separada", () => {
+  const equipment = [{ slot: "legs", definitionId: "chainmail-leggings", definitionVersion: "1" }] as const;
+  const texture = "armor/chainmail-leggings--paladin";
+  const resting = characterLayers("paladin", equipment).find((layer) => layer.texture === texture);
+  const walking = characterLayers("paladin", equipment, { walking: true }).filter(({ steps }) => steps);
+  expect(resting?.steps).toBe(false);
+  expect(walking.map((layer) => layer.texture)).toEqual(["gait/paladin-lower", texture]);
+  expect(size(new URL("gear-game/chainmail-leggings--paladin.png", characters)))
+    .toEqual(size(new URL("hero-game/gait/paladin-lower.png", characters)));
 });
 
 function readGeneratedRgba(path: URL) {
