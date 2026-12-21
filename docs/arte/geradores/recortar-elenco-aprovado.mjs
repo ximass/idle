@@ -230,18 +230,3 @@ for(const file of readdirSync(join(base,'armor-v2'))) {
     write(join(base,'gear-game','gait',`${id}--${cls}-${part}.png`),image);
   }
 }
-// NPCs mantêm o papel e o clique, agora com a mesma silhueta jogável.
-for(const [id,cls] of [['smith','warrior'],['merchant','archer'],['recipe-vendor','cleric']]) {
-  const npc=silhouette(cls,layout[cls]);
-  if(id==='smith') {
-    poly(npc,[[25,32],[32,33],[34,50],[25,53],[23,49]],0x8f6744ff);
-    poly(npc,[[46,28],[47,17],[49,17],[49,30]],0x8b6239ff);
-    poly(npc,[[43,17],[48,14],[54,16],[54,20],[45,21]],0xb7a38bff);
-  }
-  if(id==='merchant') poly(npc,[[26,31],[34,33],[37,46],[30,47],[25,39]],0x926a43ff);
-  if(id==='recipe-vendor') {
-    poly(npc,[[36,29],[42,30],[49,28],[49,36],[42,38],[36,36]],0x46322bff);
-    poly(npc,[[37,30],[42,31],[48,29],[48,35],[42,37],[37,35]],0xdfc59bff);
-  }
-  write(join(assets,'capital-v2',`${id}.png`),npc);
-}

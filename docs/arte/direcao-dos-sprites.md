@@ -70,9 +70,9 @@ Use `hit-reaction.spec.ts`, `trio-routes.spec.ts`, `rogue-footwork.spec.ts`, `ac
 ## Praça dos Ofícios
 
 
-A Capital segue a escala dos heróis, não a estética de mapa ou de ícones. O Ferreiro deriva do Guerreiro; o Mercador, da Arqueira; o Vendedor de receitas, do Clérigo. Os PNGs de 60 × 64 mantêm as bases de 56 px, sem alterar as artes de combate. Avental e martelo de forja, balança e livro tornam os ofícios legíveis mesmo em 320 px. O gerador `geradores/m406/capital_npcs.py` documenta as adaptações e permite regenerar os três sprites.
+A Capital segue a escala dos heróis, não a estética de mapa ou de ícones. As três figuras são NPCs originais de frente, com os dois olhos voltados ao jogador. O Ferreiro veste couro e segura o malho; o Mercador traz casaco de musgo e balança; a Escriba (Vendedor de receitas na interface) usa manto vinho e segura o livro aberto. Exportar PNGs 60 × 64 com transparência binária e as botas entre as linhas 60 e 62. Não recortar as silhuetas de combate. Os geradores `geradores/m406/capital_*_front.py` compilam as três artes separadamente.
 
-O cenário é uma pintura raster de 512 × 256, com a mesma linguagem de luz, material e detalhe do Bosque de Eldoria: alvenaria envelhecida, madeira, verde apagado e o foco quente da forja. A faixa inferior de pedra recebe as sombras, os NPCs e as placas; os pontos de ambiente ficam sobre a forja e a lanterna. Ao trocar a pintura, revise a composição e o contraste da praça com os sprites no desktop e em 320 px.
+O cenário é uma pintura raster de 512 × 256, com a mesma linguagem de luz, material e detalhe do Bosque de Eldoria: alvenaria envelhecida, madeira, verde apagado e o foco quente da forja. A faixa inferior de pedra recebe as sombras, os NPCs e as placas alinhadas. Em `CapitalNpcStation.vue`, bigorna, caixa de moedas, livros e vela são camadas da praça, não do corpo. Seleção ilumina o posto; seleção, foco e ponteiro animam as faíscas, o brilho das moedas ou o papel e a chama. Movimento reduzido mantém os objetos estáticos e o estado selecionado legível. Ao trocar a pintura, revise a composição e o contraste da praça com os sprites no desktop e em 320 px.
 
 ## Cenas das profissões
 

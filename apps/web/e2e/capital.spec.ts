@@ -99,8 +99,14 @@ test("capital: navegação e os três NPCs", async ({ page }) => {
   await expect(main.getByText("Praça dos Ofícios")).toBeVisible();
   await expect(tabs.getByRole("tab")).toHaveCount(3);
   await expect.poll(() => tabs.locator("img.npc-sprite").evaluateAll((sprites) =>
-    sprites.filter((sprite) => sprite instanceof HTMLImageElement && sprite.naturalHeight === 64).length,
+    sprites.filter((sprite) => sprite instanceof HTMLImageElement && sprite.naturalWidth === 60 && sprite.naturalHeight === 64).length,
   )).toBe(3);
+  const feet = await tabs.locator("img.npc-sprite").evaluateAll(sprites => sprites.map(sprite => sprite.getBoundingClientRect().bottom));
+  expect(Math.max(...feet) - Math.min(...feet)).toBeLessThanOrEqual(1);
+  await expect(tabs.locator("[data-station]")).toHaveCount(3);
+  await expect(main.locator("[data-npc-focus]")).toHaveAttribute("data-npc-focus", "ferreiro");
+  await expect(tabs.locator(".forge-sparks")).toHaveCSS("animation-play-state", "running");
+  await expect(tabs.locator(".coin-glint")).toHaveCSS("animation-play-state", "paused");
   await expect(tabs.getByRole("tab", { name: "Ferreiro" })).toHaveAttribute("aria-selected", "true");
   await expect(main.getByRole("heading", { name: "Ferreiro", level: 2 })).toBeVisible();
   await expect(main.getByRole("radiogroup", { name: "Serviço do Ferreiro" })).toBeVisible();
@@ -111,6 +117,8 @@ test("capital: navegação e os três NPCs", async ({ page }) => {
   // Clicar no próprio personagem funciona, além da placa com seu nome.
   await tabs.getByRole("tab", { name: "Mercador" }).locator(".npc-sprite").click();
   await expect(page).toHaveURL(/npc=mercador/);
+  await expect(main.locator("[data-npc-focus]")).toHaveAttribute("data-npc-focus", "mercador");
+  await expect(tabs.locator(".coin-glint")).toHaveCSS("animation-play-state", "running");
   await expect(main.getByRole("tabpanel", { name: "Mercador" })).toBeVisible();
   await expect(main.getByRole("heading", { name: "Vender materiais" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
@@ -118,6 +126,8 @@ test("capital: navegação e os três NPCs", async ({ page }) => {
 
   await tabs.getByRole("tab", { name: "Vendedor de receitas" }).locator(".npc-sprite").click();
   await expect(page).toHaveURL(/npc=receitas/);
+  await expect(main.locator("[data-npc-focus]")).toHaveAttribute("data-npc-focus", "receitas");
+  await expect(tabs.locator(".page-edge")).toHaveCSS("animation-play-state", "running");
   await expect(main.getByRole("list", { name: "Receitas à venda" }).getByRole("listitem")).toHaveCount(3);
   await expectNoHorizontalOverflow(page);
   await capture(page, "72-capital-receitas");
@@ -143,6 +153,8 @@ test("capital: a praça continua interativa com movimento reduzido", async ({ pa
   await expect(tabs.getByRole("tab", { name: "Vendedor de receitas" })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".atmosphere i").first()).toBeHidden();
   await expect(tabs.locator(".npc-sprite").first()).toHaveCSS("animation-name", "none");
+  await expect(tabs.locator(".page-edge")).toHaveCSS("animation-name", "none");
+  await expect(page.locator("[data-npc-focus]")).toHaveAttribute("data-npc-focus", "receitas");
   await tabs.getByRole("tab", { name: "Ferreiro" }).locator(".npc-sprite").click();
   await expect(page.getByRole("tabpanel", { name: "Ferreiro" })).toBeVisible();
   await expectNoHorizontalOverflow(page);

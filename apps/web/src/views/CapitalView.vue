@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import plazaArtwork from "../assets/capital-plaza.png";
 import CapitalNpcSprite from "../components/CapitalNpcSprite.vue";
+import CapitalNpcStation from "../components/CapitalNpcStation.vue";
 import EnhancementSection from "../components/EnhancementSection.vue";
 import FilterChips from "../components/FilterChips.vue";
 import MerchantSection from "../components/MerchantSection.vue";
@@ -58,12 +59,15 @@ function onTabKey(event: KeyboardEvent): void {
 
 <template>
   <div class="capital mx-auto">
-    <div class="plaza pixel-frame" :style="{ '--plaza-artwork': 'url(' + plazaArtwork + ')' }">
+    <div class="plaza pixel-frame" :data-npc-focus="npc" :style="{ '--plaza-artwork': 'url(' + plazaArtwork + ')' }">
       <div class="plaza-caption">
         <p class="plaza-name">Praça dos Ofícios</p>
         <p>Escolha um personagem para falar.</p>
       </div>
       <div aria-hidden="true" class="atmosphere">
+        <span class="station-light station-light--forge" />
+        <span class="station-light station-light--market" />
+        <span class="station-light station-light--recipes" />
         <i v-for="spark in 5" :key="spark" :style="{ '--spark': spark }" />
         <b class="lantern" />
       </div>
@@ -81,7 +85,10 @@ function onTabKey(event: KeyboardEvent): void {
           :tabindex="npc === entry.id ? 0 : -1"
           @click="selectNpc(entry.id)"
         >
-          <span class="npc-actor"><CapitalNpcSprite :npc="entry.id" /></span>
+          <span class="npc-actor">
+            <CapitalNpcSprite :npc="entry.id" />
+            <CapitalNpcStation :npc="entry.id" />
+          </span>
           <span class="npc-plaque">
             <PixelIcon :name="entry.icon" />
             <span>{{ entry.label }}</span>
@@ -155,30 +162,40 @@ function onTabKey(event: KeyboardEvent): void {
   pointer-events: auto;
   --npc-focus: #f4c884;
 }
-.npc--ferreiro { --npc-x: 18%; }
-.npc--mercador { --npc-x: 49%; --npc-focus: #bbc598; }
-.npc--receitas { --npc-x: 81.5%; --npc-focus: #cfbf9e; }
+.npc--ferreiro { --npc-x: 18%; --npc-ground-light: #cd8a4c; }
+.npc--mercador { --npc-x: 49%; --npc-focus: #bbc598; --npc-ground-light: #aca068; }
+.npc--receitas { --npc-x: 81.5%; --npc-focus: #cfbf9e; --npc-ground-light: #bb8663; }
 .npc--mercador :deep(.npc-sprite) { animation-delay: -1.75s; }
 .npc--receitas :deep(.npc-sprite) { animation-delay: -3.5s; }
 .npc-actor {
   position: relative;
   isolation: isolate;
-  width: clamp(2.95rem, 11.4cqw, 6.5rem);
+  width: clamp(3.3rem, 11.8cqw, 6.9rem);
 }
 .npc-actor::before {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: auto 15% 0 8%;
-  height: 11%;
+  inset: auto -5% 0 -9%;
+  height: 14%;
   border-radius: 50%;
   background: radial-gradient(ellipse, #161410c0, #16141000 74%);
 }
+.npc-actor::after {
+  content: "";
+  position: absolute;
+  inset: auto -18% -1% -18%;
+  z-index: -2;
+  height: 20%;
+  opacity: 0.30;
+  background: radial-gradient(ellipse, var(--npc-ground-light), transparent 68%);
+}
 .npc-actor :deep(.npc-sprite) { filter: drop-shadow(1px 2px 1px #1c1711c2); }
-.npc:hover .npc-actor :deep(.npc-sprite),
-.npc:focus-visible .npc-actor :deep(.npc-sprite),
-.npc[aria-selected="true"] .npc-actor :deep(.npc-sprite) {
-  filter: drop-shadow(0 1px 0 #211a13) drop-shadow(0 0 5px color-mix(in oklab, var(--npc-focus) 52%, transparent));
+.npc:is(:hover, :focus-visible, [aria-selected="true"]) .npc-actor {
+  --station-motion: running;
+}
+.npc:is(:hover, :focus-visible, [aria-selected="true"]) .npc-actor::after {
+  opacity: 0.53;
 }
 .npc-plaque {
   display: flex;
@@ -208,6 +225,20 @@ function onTabKey(event: KeyboardEvent): void {
 .npc:focus-visible { outline: none; }
 .npc:focus-visible .npc-plaque { outline: 2px solid #fff5dc; outline-offset: 3px; }
 .atmosphere { position: absolute; inset: 0; pointer-events: none; }
+.station-light {
+  position: absolute;
+  width: 28%;
+  height: 44%;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(ellipse, var(--station-tint), transparent 70%);
+}
+.station-light--forge { top: 55%; left: 18%; --station-tint: #a8672b5a; }
+.station-light--market { top: 46%; left: 49%; --station-tint: #85904b45; }
+.station-light--recipes { top: 50%; left: 81%; --station-tint: #b57b4954; }
+.plaza[data-npc-focus="ferreiro"] .station-light--forge,
+.plaza[data-npc-focus="mercador"] .station-light--market,
+.plaza[data-npc-focus="receitas"] .station-light--recipes { opacity: 1; }
 .atmosphere i {
   position: absolute;
   left: calc(17% + var(--spark) * 0.7%);
@@ -237,6 +268,9 @@ function onTabKey(event: KeyboardEvent): void {
   border: 1px solid var(--color-iron);
   background: var(--color-slate);
   color: var(--color-gold-bright);
+}
+@container (max-width: 30rem) {
+  .npc-plaque { min-height: 3rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .atmosphere i {

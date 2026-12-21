@@ -8,7 +8,7 @@ defineProps<{ npc: keyof typeof sprites }>();
 </script>
 
 <template>
-  <img class="npc-sprite" :src="sprites[npc]" width="64" height="64" alt="" draggable="false">
+  <img class="npc-sprite" :src="sprites[npc]" width="60" height="64" alt="" draggable="false">
 </template>
 
 <style scoped>
