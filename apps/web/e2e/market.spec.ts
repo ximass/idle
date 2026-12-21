@@ -371,6 +371,52 @@ test("vender: inventário com equipados desabilitados e anúncio duplicado expli
   await expect(stacks).toHaveCount(0);
 });
 
+test("vender: paginação une equipamentos e pilhas, preserva a seleção e reinicia ao filtrar", async ({ page }) => {
+  const { state } = marketFixture();
+  state.inventory = { ...state.inventory, stacks: [
+    ...state.inventory.stacks,
+    ...Array.from({ length: 9 }, (_, index) => ({ itemId: `material-teste-${index + 1}`, quantity: "2" })),
+  ] };
+  await mockApi(page, state);
+  await openMarket(page, "?aba=vender");
+  const main = page.getByRole("main");
+  const pager = main.getByRole("navigation", { name: "Paginação dos itens para vender" });
+  const buttons = main.getByRole("button", { name: /^Anunciar:/ });
+  await expect(buttons).toHaveCount(8);
+  await pager.getByRole("button", { name: /próxima/i }).click();
+  await expect(buttons).toHaveCount(8);
+  await pager.getByRole("button", { name: /próxima/i }).click();
+  await expect(buttons).toHaveCount(1);
+  await expect(buttons).toHaveAccessibleName("Anunciar: Presa de javali");
+  await buttons.click();
+  const dialog = page.getByRole("dialog", { name: "Anunciar: Presa de javali" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await pager.getByRole("button", { name: /anterior/i }).click();
+  await expect(buttons).toHaveCount(8);
+  await main.getByRole("radiogroup", { name: "Filtrar itens para vender" }).getByText("Materiais", { exact: true }).click();
+  await expect(buttons.first()).toHaveAccessibleName("Anunciar: Material teste 1");
+  await expect(buttons).toHaveCount(8);
+  await expect(pager.getByRole("button", { name: /anterior/i })).toBeDisabled();
+  // A criação remove a pilha inteira da Bolsa e leva a Meus anúncios.
+  await main.getByRole("radiogroup", { name: "Filtrar itens para vender" }).getByText("Tudo", { exact: true }).click();
+  await pager.getByRole("button", { name: /próxima/i }).click();
+  await pager.getByRole("button", { name: /próxima/i }).click();
+  await buttons.click();
+  await dialog.getByLabel("Quantidade a anunciar").fill("14");
+  await dialog.getByLabel("Preço por unidade").fill("7");
+  await dialog.getByRole("button", { name: "Anunciar", exact: true }).click();
+  await expect(page).toHaveURL(/aba=anuncios/);
+  await main.getByRole("tab", { name: "Vender", exact: true }).click();
+  await expect(pager).toContainText("Página 1 de 2");
+  await pager.getByRole("button", { name: /próxima/i }).click();
+  await expect(buttons).toHaveCount(8);
+  await expect(pager.getByRole("button", { name: /próxima/i })).toBeDisabled();
+  await expect(main.getByRole("button", { name: "Anunciar: Presa de javali" })).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+});
+
 test("vender: prévia de taxa e líquido, referências, duração e criação de pilha", async ({ page }) => {
   const { state, mock } = marketFixture();
   await mockApi(page, state);

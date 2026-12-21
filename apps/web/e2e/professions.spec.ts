@@ -223,6 +223,28 @@ test("dispensar personagem com coleta aberta mostra a recusa do servidor e funci
   expect(state.characters.some(({ id }) => id === ids.mage)).toBe(false);
 });
 
+test("paginação da fabricação preserva a fila e aplica filtros ao catálogo inteiro", async ({ page }) => {
+  await mockApi(page, professionsState());
+  await page.goto(`/profissoes?personagem=${ids.warrior}&aba=fabricacao`);
+  const main = panelOf(page);
+  const navigation = main.getByRole("navigation", { name: "Páginas do catálogo de fabricação" });
+  const potion = main.getByRole("button", { name: "Adicionar à fila: Preparar poção de vida menor" });
+  await expect(main.getByRole("button", { name: /^Adicionar à fila:/ })).toHaveCount(8);
+  await expect(potion).toHaveCount(0);
+  await navigation.getByRole("button", { name: "Próxima" }).click();
+  await expect(navigation.getByText("Página 2 de 2")).toBeVisible();
+  await potion.click();
+  await expect(main.getByText("Na fila: 1 unidade")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "fabricacao-pagina-2");
+  await main.getByRole("radiogroup", { name: "Filtrar receitas por profissão" }).getByText("Alquimia", { exact: true }).click();
+  await expect(navigation).toHaveCount(0);
+  await expect(potion).toBeVisible();
+  await expect(main.getByText("Na fila: 1 unidade")).toBeVisible();
+  await main.getByRole("radiogroup", { name: "Filtrar receitas por profissão" }).getByText("Todas", { exact: true }).click();
+  await expect(navigation.getByText("Página 1 de 2")).toBeVisible();
+});
+
 test("fabricação: requisitos da receita, nível do fabricante e filtros", async ({ page }) => {
   const state = professionsState();
   state.professions = {
@@ -670,7 +692,9 @@ for (const { label, noun, closes, activity } of buildChangeScenarios) {
     reopen();
     if (closes) {
       await page.goto(`/expedicoes/${ids.warrior}`);
-      await expect(page.getByRole("main").getByText("Trocar equipamento ou aplicar pontos também encerra a atividade.")).toBeVisible();
+      await page.getByRole("button", { name: "Detalhes", exact: true }).click();
+      const details = page.getByRole("dialog", { name: "Detalhes e resultado" });
+      await expect(details.getByText("Trocar equipamento ou aplicar pontos também encerra a atividade.")).toBeVisible();
     } else {
       await page.goto(`/profissoes?personagem=${ids.warrior}`);
       const main = page.getByRole("main");

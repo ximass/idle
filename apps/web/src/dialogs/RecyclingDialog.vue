@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useItemPagination } from "../composables/useItemPagination";
+import ItemPagination from "../components/ItemPagination.vue";
 import type { RecyclingConfirmRequest, RecyclingPreview, RecyclingResult, RecyclingSelection } from "@medieval-rpg/contracts";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { ApiRequestError, describeError } from "../api/client";
@@ -122,6 +124,10 @@ async function confirm(): Promise<void> {
     confirming.value = false;
   }
 }
+const { page: itemsPage, totalPages: itemsPages, pageItems: itemsVisible, resetPage: resetItemsPage } = useItemPagination(items, 8);
+watch(open, resetItemsPage);
+const { page: ineligiblePage, totalPages: ineligiblePages, pageItems: ineligibleVisible, resetPage: resetIneligiblePage } = useItemPagination(ineligible, 8);
+watch(open, resetIneligiblePage);
 </script>
 
 <template>
@@ -169,7 +175,7 @@ async function confirm(): Promise<void> {
             Itens a reciclar ({{ items.length }})
           </h3>
           <ul v-if="items.length" class="grid gap-2" aria-label="Itens a reciclar">
-            <li v-for="entry in items" :key="entry.equipmentId" class="entry" :class="{ enhanced: entry.enhanced }">
+            <li v-for="entry in itemsVisible" :key="entry.equipmentId" class="entry" :class="{ enhanced: entry.enhanced }">
               <div class="min-w-0 flex-1 basis-40">
                 <p class="font-bold text-parchment wrap-anywhere">{{ entry.name }} <EnhancementTag :level="entry.enhancementLevel" /></p>
                 <p class="text-sm text-ash">
@@ -187,6 +193,7 @@ async function confirm(): Promise<void> {
             </li>
           </ul>
           <p v-else class="text-ash">Nenhum item elegível agora. Equipados nunca são reciclados e aprimorados só entram quando a regra os inclui.</p>
+          <ItemPagination v-model:page="itemsPage" :total-pages="itemsPages" label="Itens a reciclar" />
         </section>
 
         <p v-if="enhancedCount > 0" class="text-sm text-gold">
@@ -196,10 +203,11 @@ async function confirm(): Promise<void> {
         <section v-if="ineligible.length" aria-labelledby="rec-ineligible" class="grid gap-2">
           <h3 id="rec-ineligible" class="font-sans text-base font-bold text-ash">Fora desta reciclagem</h3>
           <ul class="grid gap-1 text-sm" aria-label="Itens inelegíveis">
-            <li v-for="entry in ineligible" :key="entry.equipmentId">
+            <li v-for="entry in ineligibleVisible" :key="entry.equipmentId">
               <span class="font-bold">{{ entry.name }}</span>: {{ entry.reason }}
             </li>
           </ul>
+          <ItemPagination v-model:page="ineligiblePage" :total-pages="ineligiblePages" label="Itens excluídos da reciclagem" />
         </section>
 
         <p class="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-iron pt-3 text-lg">

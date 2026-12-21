@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import type { ActivityDrop } from "@medieval-rpg/contracts";
+import { toRef } from "vue";
+import { useItemPagination } from "../composables/useItemPagination";
 import { itemPresentation, locationName, rarityPresentation } from "../content/labels";
 import { formatDecimal } from "../format";
 import ItemArtIcon from "./ItemArtIcon.vue";
+import ItemPagination from "./ItemPagination.vue";
 
-defineProps<{ entries: readonly ActivityDrop[]; loaded: boolean; failed: boolean; newestId?: string | undefined }>();
+const props = defineProps<{ entries: readonly ActivityDrop[]; loaded: boolean; failed: boolean; newestId?: string | undefined }>();
+const { page, totalPages, pageItems } = useItemPagination(toRef(props, "entries"), 8);
 const emit = defineEmits<{ select: [drop: Extract<ActivityDrop, { kind: "equipment" }>]; retry: [] }>();
 const time = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
@@ -23,7 +27,7 @@ function rarityOf(entry: ActivityDrop) {
     Os itens obtidos em expedições e dungeons aparecem aqui.
   </p>
   <ol v-if="entries.length" class="drop-list" aria-label="Últimos drops">
-    <li v-for="entry in entries" :key="entry.id">
+    <li v-for="entry in pageItems" :key="entry.id">
       <component
         :is="entry.kind === 'equipment' ? 'button' : 'div'" class="drop-row"
         :class="{ actionable: entry.kind === 'equipment', fresh: entry.id === newestId }"
@@ -45,6 +49,7 @@ function rarityOf(entry: ActivityDrop) {
       </component>
     </li>
   </ol>
+  <ItemPagination v-model:page="page" :total-pages="totalPages" label="Páginas dos drops recentes" />
 </template>
 
 <style scoped>

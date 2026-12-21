@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { characterClassName, itemPresentation } from "../../content/labels";
 import MarketListingDialog, { type ListingTarget } from "../../dialogs/MarketListingDialog.vue";
 import { formatDecimal } from "../../format";
@@ -7,6 +7,8 @@ import { asMarketEquipment } from "../../market";
 import { useInventoryStore } from "../../stores/inventory";
 import { useMarketStore } from "../../stores/market";
 import { useRosterStore } from "../../stores/roster";
+import { useItemPagination } from "../../composables/useItemPagination";
+import ItemPagination from "../ItemPagination.vue";
 import FilterChips from "../FilterChips.vue";
 import MarketItem from "./MarketItem.vue";
 import PixelIcon from "../PixelIcon.vue";
@@ -48,6 +50,16 @@ const equipment = computed(() => (filter.value === "all" || filter.value === "eq
   // O mais recente primeiro (UUID v7); livres antes dos equipados.
   .toSorted((a, b) => Number(a.holder !== null) - Number(b.holder !== null) || b.item.id.localeCompare(a.item.id)));
 
+// Os dois grupos dividem o mesmo orçamento de linhas por página.
+const entries = computed(() => [
+  ...equipment.value.map((entry) => ({ type: "equipment" as const, entry })),
+  ...stacks.value.map((entry) => ({ type: "stack" as const, entry })),
+]);
+const { page, totalPages, pageItems, resetPage } = useItemPagination(entries, 8);
+const visibleEquipment = computed(() => pageItems.value.flatMap((row) => row.type === "equipment" ? [row.entry] : []));
+const visibleStacks = computed(() => pageItems.value.flatMap((row) => row.type === "stack" ? [row.entry] : []));
+watch(filter, resetPage);
+
 const empty = computed(() => inventory.inventory !== null && stacks.value.length === 0 && equipment.value.length === 0);
 
 function announceStack(itemId: string): void {
@@ -74,10 +86,10 @@ function announceEquipment(equipmentId: string): void {
     <p v-else-if="empty" class="text-ash">Nenhum item corresponde ao filtro.</p>
 
     <template v-else>
-      <section v-if="equipment.length" aria-labelledby="sell-equipment-title">
+      <section v-if="visibleEquipment.length" aria-labelledby="sell-equipment-title">
         <h3 id="sell-equipment-title" class="text-heading">Equipamentos</h3>
         <ul class="mt-3 grid gap-2" aria-label="Equipamentos do inventário">
-          <li v-for="entry in equipment" :key="entry.item.id" class="row pixel-frame" :class="{ disabled: entry.holder !== null }">
+          <li v-for="entry in visibleEquipment" :key="entry.item.id" class="row pixel-frame" :class="{ disabled: entry.holder !== null }">
             <div class="min-w-0 flex-[1_1_14rem]">
               <MarketItem :item-id="null" :equipment="asMarketEquipment(entry.item)" detailed />
               <p v-if="entry.holder !== null" class="mt-1 text-sm text-gold" data-testid="equipped-hint">
@@ -98,10 +110,10 @@ function announceEquipment(equipmentId: string): void {
         </ul>
       </section>
 
-      <section v-if="stacks.length" aria-labelledby="sell-stacks-title">
+      <section v-if="visibleStacks.length" aria-labelledby="sell-stacks-title">
         <h3 id="sell-stacks-title" class="text-heading">Materiais e consumíveis</h3>
         <ul class="mt-3 grid gap-2" aria-label="Itens empilháveis do inventário">
-          <li v-for="stack in stacks" :key="stack.itemId" class="row pixel-frame">
+          <li v-for="stack in visibleStacks" :key="stack.itemId" class="row pixel-frame">
             <div class="flex min-w-0 flex-[1_1_14rem] gap-3">
               <span class="tile-icon grid size-12 shrink-0 place-items-center text-parchment" aria-hidden="true">
                 <PixelIcon :name="stack.icon" />
@@ -127,6 +139,7 @@ function announceEquipment(equipmentId: string): void {
           </li>
         </ul>
       </section>
+      <ItemPagination v-model:page="page" :total-pages="totalPages" label="Paginação dos itens para vender" />
     </template>
 
     <MarketListingDialog v-model:open="dialogOpen" :target="target" @created="emit('created')" />

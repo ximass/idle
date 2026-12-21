@@ -6,6 +6,8 @@ export type MerchantTrade =
 </script>
 
 <script setup lang="ts">
+import { useItemPagination } from "../composables/useItemPagination";
+import ItemPagination from "../components/ItemPagination.vue";
 import type { MerchantSaleRequest } from "@medieval-rpg/contracts";
 import { computed, ref, watch } from "vue";
 import { ApiRequestError, describeError } from "../api/client";
@@ -108,6 +110,8 @@ async function confirm(): Promise<void> {
     pending.value = false;
   }
 }
+const { page: linesPage, totalPages: linesPages, pageItems: linesVisible, resetPage: resetLinesPage } = useItemPagination(lines, 8);
+watch(open, resetLinesPage);
 </script>
 
 <template>
@@ -115,12 +119,14 @@ async function confirm(): Promise<void> {
     <div v-if="trade" class="grid gap-4">
       <p v-if="merchant === null" role="status" class="text-ash">Consultando os preços do Mercador…</p>
       <template v-else>
+        <p v-if="linesPages > 1" class="text-sm text-parchment">A venda inclui os {{ lines.length }} equipamentos selecionados em todas as páginas.</p>
         <ul class="grid gap-1.5" :aria-label="isEquipment ? 'Equipamentos a vender' : 'Itens da operação'">
-          <li v-for="line in lines" :key="line.key" class="line">
+          <li v-for="line in linesVisible" :key="line.key" class="line">
             <span class="min-w-0 flex-1 basis-40 wrap-anywhere">{{ line.name }} <EnhancementTag :level="line.enhancement" /></span>
             <span class="text-sm" :class="line.total === null ? 'text-ember' : 'text-ash'">{{ line.detail }}</span>
           </li>
         </ul>
+        <ItemPagination v-model:page="linesPage" :total-pages="linesPages" label="Itens desta venda" />
 
         <p v-if="enhanced.length" class="notice" data-testid="merchant-enhanced-warning">
           {{ enhanced.length === 1 ? "1 item está aprimorado" : `${enhanced.length} itens estão aprimorados` }}. O aprimoramento não

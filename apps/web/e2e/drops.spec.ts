@@ -22,6 +22,32 @@ async function openHistory(page: Page) {
   return modal;
 }
 
+test("paginação dos drops recentes permite percorrer as 30 recompensas confirmadas", async ({ page }) => {
+  const state = populatedState();
+  const run = runningActivity(ids.warrior, 6000);
+  state.drops = Array.from({ length: 30 }, (_, index) => ({
+    id: `019ad100-0000-7000-8000-${String(index + 1).padStart(12, "0")}`,
+    kind: "stack", itemId: "wolf-pelt", quantity: String(index + 1), activityId: run.id,
+    locationId: "green-fields", recordedAt: new Date(Date.UTC(2026, 0, 1, 12) - index * 1000).toISOString(),
+  }));
+  await mockApi(page, state);
+  await page.goto("/expedicoes");
+  const modal = await openHistory(page);
+  const navigation = modal.getByRole("navigation", { name: "Páginas dos drops recentes" });
+  const entries = modal.getByRole("list", { name: "Últimos drops" }).getByRole("listitem");
+  for (let index = 0; index < 4; index++) {
+    await expect(entries).toHaveCount(index === 3 ? 6 : 8);
+    await expect(entries.first()).toContainText(`×${index * 8 + 1}`);
+    if (index < 3) await navigation.getByRole("button", { name: "Próxima" }).click();
+  }
+  await expect(entries.last()).toContainText("×30");
+  await expect(navigation.getByRole("button", { name: "Próxima" })).toBeDisabled();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "drops-pagina-4");
+  await navigation.getByRole("button", { name: "Anterior" }).click();
+  await expect(entries.first()).toContainText("×17");
+});
+
 test("o drop compara a instância exata e leva à ficha sem equipar", async ({ page }) => {
   const state = populatedState();
   const run = runningActivity(ids.warrior, 6000);

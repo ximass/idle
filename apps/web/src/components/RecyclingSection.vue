@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useItemPagination } from "../composables/useItemPagination";
+import ItemPagination from "./ItemPagination.vue";
 import { recyclingBatchLimit, recyclingRuleLimit, type EquipmentInstance, type RecyclingRule, type RecyclingSelection } from "@medieval-rpg/contracts";
 import { computed, onMounted, ref } from "vue";
 import { describeError } from "../api/client";
@@ -131,6 +133,7 @@ async function confirmDelete(): Promise<void> {
 
 const rules = computed(() => capital.rules ?? []);
 const rulesFull = computed(() => rules.value.length >= recyclingRuleLimit);
+const { page: rowsPage, totalPages: rowsPages, pageItems: rowsVisible } = useItemPagination(rows, 8);
 </script>
 
 <template>
@@ -202,7 +205,7 @@ const rulesFull = computed(() => rules.value.length >= recyclingRuleLimit);
       <p v-if="inventory.inventory === null" role="status" class="mt-3 text-ash">Carregando o inventário…</p>
       <p v-else-if="rows.length === 0" class="mt-3 text-ash">Você não tem equipamentos.</p>
       <ul v-else class="mt-3 grid gap-2" aria-label="Equipamentos da conta">
-        <li v-for="row in rows" :key="row.item.id">
+        <li v-for="row in rowsVisible" :key="row.item.id">
           <label class="pick pixel-frame" :class="{ blocked: row.owner !== null, enhanced: row.item.enhancementLevel > 0 }">
             <input
               type="checkbox"
@@ -225,6 +228,7 @@ const rulesFull = computed(() => rules.value.length >= recyclingRuleLimit);
           </label>
         </li>
       </ul>
+      <ItemPagination v-model:page="rowsPage" :total-pages="rowsPages" label="Equipamentos para reciclar" />
       <p v-if="inventory.inventory !== null && rows.length > 0 && freeCount === 0" class="mt-2 text-sm text-ash">
         Todos os seus equipamentos estão em uso. Remova um item de um personagem para poder reciclá-lo.
       </p>

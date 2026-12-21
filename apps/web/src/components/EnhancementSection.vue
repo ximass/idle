@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { useItemPagination } from "../composables/useItemPagination";
+import ItemPagination from "./ItemPagination.vue";
 import { ENHANCEMENT_MAX_LEVEL } from "@medieval-rpg/contracts";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { rarityRank } from "../capital";
 import { characterClassName, itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
 import EnhancementDialog from "../dialogs/EnhancementDialog.vue";
@@ -53,6 +55,8 @@ function enhance(id: string): void {
   equipmentId.value = id;
   dialogOpen.value = true;
 }
+const { page: rowsPage, totalPages: rowsPages, pageItems: rowsVisible, resetPage: resetRowsPage } = useItemPagination(rows, 8);
+watch(filter, resetRowsPage);
 </script>
 
 <template>
@@ -69,7 +73,7 @@ function enhance(id: string): void {
       {{ filter === "all" ? "Você não tem equipamentos para aprimorar." : "Nenhum equipamento neste filtro." }}
     </p>
     <ul v-else class="grid gap-2" aria-label="Equipamentos que podem ser aprimorados">
-      <li v-for="row in rows" :key="row.item.id" class="row pixel-frame" :class="{ enhanced: row.item.enhancementLevel > 0 }">
+      <li v-for="row in rowsVisible" :key="row.item.id" class="row pixel-frame" :class="{ enhanced: row.item.enhancementLevel > 0 }">
         <span class="grid size-12 shrink-0 place-items-center bg-ink text-parchment" aria-hidden="true">
           <ItemArtIcon :definition-id="row.item.definitionId" :fallback="row.icon" :size="36" />
         </span>
@@ -94,6 +98,7 @@ function enhance(id: string): void {
         </button>
       </li>
     </ul>
+    <ItemPagination v-model:page="rowsPage" :total-pages="rowsPages" label="Equipamentos para aprimorar" />
 
     <EnhancementDialog v-model:open="dialogOpen" :equipment-id="equipmentId" />
   </div>

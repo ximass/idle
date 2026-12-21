@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { equipmentRarity, type EquipmentRarity } from "@medieval-rpg/contracts";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import EnhancementTag from "../components/EnhancementTag.vue";
 import ItemArtIcon from "../components/ItemArtIcon.vue";
+import ItemPagination from "../components/ItemPagination.vue";
+import { useItemPagination } from "../composables/useItemPagination";
 import PixelIcon from "../components/PixelIcon.vue";
 import { characterClassName, itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
 import ItemDialog, { type InventoryEntry } from "../dialogs/ItemDialog.vue";
@@ -87,7 +89,9 @@ function summarizeItem(entry: InventoryEntry) {
   };
 }
 
-const slots = computed(() => visible.value.map((entry) => ({ entry, summary: summarizeItem(entry) })));
+const { page, totalPages, pageItems, resetPage } = useItemPagination(visible, 24);
+watch([filter, rarityFilter, sortOrder], resetPage);
+const slots = computed(() => pageItems.value.map((entry) => ({ entry, summary: summarizeItem(entry) })));
 
 const selected = ref<InventoryEntry | null>(null);
 const dialogOpen = ref(false);
@@ -130,7 +134,7 @@ function openEntry(entry: InventoryEntry): void {
             <option value="rarity">Maior raridade</option>
           </select>
         </label>
-        <p class="results-count" role="status">{{ slots.length }} {{ slots.length === 1 ? "item exibido" : "itens exibidos" }}</p>
+        <p class="results-count" role="status">{{ visible.length }} {{ visible.length === 1 ? "item encontrado" : "itens encontrados" }}</p>
       </div>
 
       <ul v-if="slots.length" class="bag-grid mt-3" aria-label="Itens na bolsa">
@@ -162,6 +166,7 @@ function openEntry(entry: InventoryEntry): void {
         <p class="mt-2 text-ash">Ouro, materiais e equipamentos chegam com as recompensas das atividades da equipe.</p>
       </div>
       <p v-else class="mt-6 text-ash">Nenhum item corresponde aos filtros selecionados.</p>
+      <ItemPagination v-model:page="page" :total-pages="totalPages" label="Paginação da bolsa" />
     </template>
 
     <ItemDialog v-model:open="dialogOpen" :entry="selected" />

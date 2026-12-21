@@ -3,7 +3,9 @@ import type { Character, EquipmentSlot } from "@medieval-rpg/contracts";
 import { computed, ref, watch } from "vue";
 import { describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
+import ItemPagination from "../components/ItemPagination.vue";
 import ItemSummary from "../components/ItemSummary.vue";
+import { useItemPagination } from "../composables/useItemPagination";
 import { slotPresentation } from "../content/labels";
 import { createIntentKeys, eligibility, equippedBy } from "../equipment";
 import { compareModifiers } from "../format";
@@ -24,12 +26,14 @@ const failure = ref<string | null>(null);
 const title = computed(() => (props.slotId === null ? "Equipamento" : slotPresentation[props.slotId].name));
 const current = computed(() => (props.slotId === null ? undefined : equippedBy(inventory.inventory, props.character.id).get(props.slotId)));
 const candidates = computed(() => (inventory.inventory?.equipment ?? [])
-  .filter((item) => item.equipped === null && item.slot === props.slotId)
-  .map((item) => ({
+  .filter((item) => item.equipped === null && item.slot === props.slotId));
+const { page, pageItems, totalPages, resetPage } = useItemPagination(candidates, 8);
+const rows = computed(() => pageItems.value.map((item) => ({
     item,
     eligibility: eligibility(item, props.character),
     changes: compareModifiers(item.modifiers, current.value?.modifiers ?? []),
   })));
+watch([open, () => props.slotId, () => props.character.id], resetPage);
 
 watch(open, (value) => {
   if (value) failure.value = null;
@@ -80,7 +84,7 @@ async function setItem(equipmentId: string | null): Promise<void> {
       <section aria-labelledby="slot-candidates">
         <h3 id="slot-candidates" class="font-sans text-base font-bold text-ash">Livres no inventário</h3>
         <ul v-if="candidates.length" class="mt-2 divide-y divide-iron border-y border-iron">
-          <li v-for="entry in candidates" :key="entry.item.id" class="grid gap-3 py-3">
+          <li v-for="entry in rows" :key="entry.item.id" class="grid gap-3 py-3">
             <ItemSummary :item="entry.item" />
             <p v-if="current && entry.changes.length" class="text-sm">
               <span class="text-ash">Em relação ao atual: </span>
@@ -101,6 +105,7 @@ async function setItem(equipmentId: string | null): Promise<void> {
           </li>
         </ul>
         <p v-else class="mt-1 text-ash">Nenhum item livre para este espaço. Novos itens chegam com as recompensas das atividades.</p>
+        <ItemPagination v-model:page="page" :total-pages="totalPages" label="Paginação dos equipamentos livres" />
       </section>
 
       <p v-if="failure" role="alert" class="text-ember">{{ failure }}</p>

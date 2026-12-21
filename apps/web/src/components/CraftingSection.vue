@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Character, CraftingQueueEntry, CraftingRecipe, ProfessionId } from "@medieval-rpg/contracts";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
+import { useItemPagination } from "../composables/useItemPagination";
 import { unitsLabel } from "../activity";
 import { itemPresentation, rarityPresentation } from "../content/labels";
 import { craftingProfessions, professionName, professionPresentation, recipeName } from "../content/professions";
@@ -10,6 +11,7 @@ import { useInventoryStore } from "../stores/inventory";
 import { useProfessionsStore } from "../stores/professions";
 import FilterChips from "./FilterChips.vue";
 import GoldAmount from "./GoldAmount.vue";
+import ItemPagination from "./ItemPagination.vue";
 import PixelIcon from "./PixelIcon.vue";
 
 /**
@@ -93,6 +95,9 @@ const recipes = computed(() => (professions.catalog?.recipes ?? []).map((recipe,
   .toSorted((a, b) => craftingProfessions.indexOf(a.recipe.professionId) - craftingProfessions.indexOf(b.recipe.professionId)
     || a.recipe.minimumLevel - b.recipe.minimumLevel || a.order - b.order));
 
+const { page, totalPages, pageItems, resetPage } = useItemPagination(recipes, 8);
+watch([filter, availability], resetPage);
+
 const totalUnits = computed(() => queue.value.reduce((sum, { quantity }) => sum + quantity, 0));
 const totalDurationMs = computed(() => queue.value.reduce((sum, { recipeId, quantity }) =>
   sum + (professions.catalog?.recipes.find(({ id }) => id === recipeId)?.durationMs ?? 0) * quantity, 0));
@@ -142,7 +147,7 @@ function add(recipeId: string): void {
     <p v-if="professions.catalog === null" role="status" class="mt-4 text-ash">Carregando o catálogo de profissões…</p>
     <p v-else-if="recipes.length === 0" class="mt-4 text-ash">Nenhuma receita para estes filtros.</p>
     <ul v-else class="mt-4 grid gap-3">
-      <li v-for="entry in recipes" :key="entry.recipe.id" class="recipe pixel-frame" :class="{ muted: !entry.allowed }">
+      <li v-for="entry in pageItems" :key="entry.recipe.id" class="recipe pixel-frame" :class="{ muted: !entry.allowed }">
         <div class="flex items-start gap-3">
           <span class="grid size-12 shrink-0 place-items-center bg-ink text-gold" aria-hidden="true">
             <PixelIcon :name="entry.profession.icon" />
@@ -211,6 +216,7 @@ function add(recipeId: string): void {
       </li>
     </ul>
 
+    <ItemPagination v-model:page="page" :total-pages="totalPages" label="Páginas do catálogo de fabricação" />
     <CraftingQueueDialog v-model:open="dialogOpen" v-model:queue="queue" :character="character" />
   </div>
 </template>

@@ -1,6 +1,6 @@
 import { type EquipmentInstance, type EquipmentRarity, type EquipmentSlot, inventory as inventorySchema, type StatModifier } from "@medieval-rpg/contracts";
 import { expect, type Page, test } from "@playwright/test";
-import { emptyCapitalMock, modifiersAt } from "./capital-fixture";
+import { capitalOf, emptyCapitalMock, modifiersAt } from "./capital-fixture";
 import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, goldBalance, isSheetLayout } from "./helpers";
 import { ids, type MockState, mockApi, populatedState, runningActivity } from "./mock-api";
 import { emptyProfessionsMock, gatheringActivity } from "./professions-fixture";
@@ -104,7 +104,7 @@ test("capital: navegação e os três NPCs", async ({ page }) => {
   await expect(tabs.getByRole("tab", { name: "Ferreiro" })).toHaveAttribute("aria-selected", "true");
   await expect(main.getByRole("heading", { name: "Ferreiro", level: 2 })).toBeVisible();
   await expect(main.getByRole("radiogroup", { name: "Serviço do Ferreiro" })).toBeVisible();
-  await expect(main.getByRole("list", { name: "Equipamentos que podem ser aprimorados" }).getByRole("listitem")).toHaveCount(9);
+  await expect(main.getByRole("list", { name: "Equipamentos que podem ser aprimorados" }).getByRole("listitem")).toHaveCount(8);
   await expectNoHorizontalOverflow(page);
   await capture(page, "70-capital-ferreiro");
 
@@ -371,11 +371,13 @@ test("reciclagem: seleção manual, prévia do servidor e confirmação", async 
   const list = main.getByRole("list", { name: "Equipamentos da conta" });
 
   // Equipados não são selecionáveis.
-  for (const name of [/Espada de treino/, /Cajado de aprendiz/, /Botas de treino.*Guerreiro/]) {
-    const equipped = list.getByRole("listitem").filter({ hasText: name }).filter({ hasText: "não pode ser reciclado" });
-    await expect(equipped.first().getByRole("checkbox")).toBeDisabled();
-  }
-  await expect(list.getByRole("listitem").filter({ hasText: "Equipado por Guerreiro" })).toHaveCount(2);
+  const pager = main.getByRole("navigation", { name: /Equipamentos para reciclar/i });
+  await expect(list.getByRole("listitem").filter({ hasText: "não pode ser reciclado" })).toHaveCount(2);
+  await expect(list.locator("input:disabled")).toHaveCount(2);
+  await pager.getByRole("button", { name: /próxima/i }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list.getByRole("checkbox")).toBeDisabled();
+  await pager.getByRole("button", { name: /anterior/i }).click();
   await expect(main.getByTestId("selected-count")).toHaveText("0");
   await expect(main.getByRole("button", { name: "Ver prévia" })).toBeDisabled();
   await expectNoHorizontalOverflow(page);
@@ -535,7 +537,11 @@ test("reciclagem: limite de 10 regras e lote truncado", async ({ page }) => {
   await main.getByRole("button", { name: "Executar regra: Regra 10" }).click();
   const preview = page.getByRole("dialog", { name: "Reciclar: Regra 10" });
   await expect(preview.getByTestId("recycling-truncated")).toContainText("Esta prévia lista só os primeiros 100");
-  await expect(preview.getByRole("list", { name: "Itens a reciclar" }).getByRole("listitem")).toHaveCount(100);
+  await expect(preview.getByRole("list", { name: "Itens a reciclar" }).getByRole("listitem")).toHaveCount(8);
+  const batchPager = preview.getByRole("navigation", { name: "Itens a reciclar" });
+  await expect(batchPager).toContainText("Página 1 de 13");
+  await batchPager.getByRole("button", { name: /próxima/i }).click();
+  await expect(batchPager).toContainText("Página 2 de 13");
   await expect(preview.getByRole("button", { name: "Reciclar 100 itens" })).toBeEnabled();
   await capture(page, "82-reciclagem-truncada");
 });
@@ -660,8 +666,11 @@ test("vendedor de receitas: estados, compra confirmada e atalho nas profissões"
   // Em Profissões, a receita comprada passa a ser conhecida e a outra aponta para o Vendedor.
   await page.goto(`/profissoes?personagem=${ids.warrior}&aba=fabricacao`);
   const recipes = page.getByRole("main");
+  const byProfession = recipes.getByRole("radiogroup", { name: "Filtrar receitas por profissão" });
+  await byProfession.getByText("Costura", { exact: true }).click();
   const bought = recipes.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Costurar capuz de linho" }) });
   await expect(bought.getByText("Receita conhecida pela conta, mas exige Costura 3 neste personagem (nível atual: 1).")).toBeVisible();
+  await byProfession.getByText("Ferraria", { exact: true }).click();
   const other = recipes.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Forjar capelo de ferro" }) });
   await expect(other.getByText("Ela é vendida pelo Vendedor de receitas da Capital; fabricar exige Ferraria 4.")).toBeVisible();
   await expect(other.getByText("aprendida quando um personagem chega")).toHaveCount(0);
@@ -680,4 +689,76 @@ test("vendedor de receitas: ouro insuficiente bloqueia a compra", async ({ page 
   const hood = page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Costurar capuz de linho" }) });
   await expect(hood.getByText("Ouro insuficiente: faltam 10.")).toBeVisible();
   await expect(hood.getByRole("button", { name: "Comprar receita: Costurar capuz de linho" })).toBeDisabled();
+});
+
+test("capital paginada: mantém a seleção entre páginas e recua quando a venda esvazia a última", async ({ page }) => {
+  const state = capitalState();
+  const more = Array.from({ length: 3 }, (_, i) => gear({
+    id: `019ac9f7-0000-7000-8000-${String(i + 1).padStart(12, "0")}`,
+    definitionId: "training-boots", slot: "feet", rarity: "common", minimumLevel: 2, base: [],
+  }));
+  state.inventory = { ...state.inventory, equipment: [...state.inventory.equipment, ...more] };
+  await mockApi(page, state);
+  await openCapital(page, "?npc=mercador");
+  const pager = page.getByRole("navigation", { name: /Equipamentos para vender/i });
+  const list = page.getByRole("list", { name: "Equipamentos livres" });
+  await expect(list.getByRole("listitem")).toHaveCount(8);
+  await list.getByRole("checkbox").first().check();
+  await pager.getByRole("button", { name: /próxima/i }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await list.getByRole("checkbox").check();
+  await expect(page.getByTestId("sale-count")).toHaveText("2");
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole("button", { name: "Vender escolhidos" }).click();
+  const sale = page.getByRole("dialog", { name: "Confirmar venda" });
+  await expect(sale.getByRole("listitem")).toHaveCount(2);
+  await sale.getByRole("button", { name: "Confirmar venda" }).click();
+  await expect(sale).toBeHidden();
+  await expect(list.getByRole("listitem")).toHaveCount(7);
+  await expect(pager).toBeHidden();
+});
+
+test("capital paginada: filtro do Ferreiro volta para o início", async ({ page }) => {
+  await mockApi(page, capitalState());
+  await openCapital(page);
+  const pager = page.getByRole("navigation", { name: /Equipamentos para aprimorar/i });
+  const list = page.getByRole("list", { name: "Equipamentos que podem ser aprimorados" });
+  await pager.getByRole("button", { name: /próxima/i }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  const filters = page.getByRole("radiogroup", { name: "Filtrar equipamentos" });
+  await filters.getByText("Livres", { exact: true }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(6);
+  await filters.getByText("Todos", { exact: true }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(8);
+  await expect(pager.getByRole("button", { name: /anterior/i })).toBeDisabled();
+});
+
+test("capital paginada: materiais e receitas continuam acessíveis além das primeiras oito linhas", async ({ page }) => {
+  const state = capitalState();
+  const catalog = capitalOf(state);
+  const stacks = Array.from({ length: 9 }, (_, i) => ({ itemId: `material-teste-${i + 1}`, quantity: "10" }));
+  state.inventory = { ...state.inventory, stacks: [...state.inventory.stacks, ...stacks] };
+  await mockApi(page, state);
+  await page.route("**/api/capital", (route) => route.fulfill({ json: {
+    ...catalog, merchant: { ...catalog.merchant, stackPurchases: stacks.map(({ itemId }) => ({ itemId, priceGold: "1" })) },
+    recipeVendor: { offers: stacks.map((_, i) => ({
+      recipeId: `receita-teste-${i + 1}`, professionId: "tailoring", priceGold: "10", minimumLevel: i + 1, available: true, known: false,
+    })) },
+  } }));
+  await openCapital(page, "?npc=mercador");
+  const materials = page.getByRole("list", { name: "Materiais que o Mercador compra" });
+  const materialPager = page.getByRole("navigation", { name: "Materiais para vender" });
+  await expect(materials.getByRole("listitem")).toHaveCount(8);
+  await materials.getByRole("textbox").first().fill("4");
+  await materialPager.getByRole("button", { name: /próxima/i }).click();
+  await expect(materials.getByRole("listitem")).toHaveCount(1);
+  await materialPager.getByRole("button", { name: /anterior/i }).click();
+  await expect(materials.getByRole("textbox").first()).toHaveValue("4");
+  await page.getByRole("tab", { name: "Vendedor de receitas" }).click();
+  const recipes = page.getByRole("list", { name: "Receitas à venda" });
+  await expect(recipes.getByRole("listitem")).toHaveCount(8);
+  await page.getByRole("navigation", { name: "Receitas do vendedor" }).getByRole("button", { name: /próxima/i }).click();
+  await expect(recipes.getByRole("listitem")).toHaveCount(1);
+  await expect(recipes.getByText("Costura 9", { exact: true })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 });

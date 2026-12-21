@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useItemPagination } from "../composables/useItemPagination";
+import ItemPagination from "./ItemPagination.vue";
 import { computed, onMounted, ref } from "vue";
 import { describeError } from "../api/client";
 import { itemPresentation, rarityPresentation } from "../content/labels";
@@ -60,6 +62,7 @@ function buy(row: (typeof rows.value)[number]): void {
   recipeId.value = row.entry.recipeId;
   dialogOpen.value = true;
 }
+const { page: rowsPage, totalPages: rowsPages, pageItems: rowsVisible } = useItemPagination(rows, 8);
 </script>
 
 <template>
@@ -78,7 +81,7 @@ function buy(row: (typeof rows.value)[number]): void {
     <p v-else-if="rows.length === 0" class="text-ash">Nenhuma receita à venda agora.</p>
 
     <ul v-else class="grid gap-3" aria-label="Receitas à venda">
-      <li v-for="row in rows" :key="row.entry.recipeId" class="recipe pixel-frame" :class="{ muted: !row.canBuy }">
+      <li v-for="row in rowsVisible" :key="row.entry.recipeId" class="recipe pixel-frame" :class="{ muted: !row.canBuy }">
         <div class="flex items-start gap-3">
           <span class="grid size-12 shrink-0 place-items-center bg-ink text-gold" aria-hidden="true">
             <PixelIcon :name="row.profession.icon" />
@@ -122,6 +125,7 @@ function buy(row: (typeof rows.value)[number]): void {
         </div>
       </li>
     </ul>
+    <ItemPagination v-model:page="rowsPage" :total-pages="rowsPages" label="Receitas do vendedor" v-if="!failure && capital.catalog !== null" />
 
     <RecipePurchaseDialog v-model:open="dialogOpen" :recipe-id="recipeId" @done="notice = $event" />
   </div>

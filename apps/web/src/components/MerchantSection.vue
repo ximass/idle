@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useItemPagination } from "../composables/useItemPagination";
+import ItemPagination from "./ItemPagination.vue";
 import { merchantSaleEquipmentLimit } from "@medieval-rpg/contracts";
 import { computed, onMounted, ref } from "vue";
 import { describeError } from "../api/client";
@@ -111,6 +113,8 @@ function onDone(message: string): void {
   notice.value = message;
   selected.value = [];
 }
+const { page: stackRowsPage, totalPages: stackRowsPages, pageItems: stackRowsVisible } = useItemPagination(stackRows, 8);
+const { page: equipmentRowsPage, totalPages: equipmentRowsPages, pageItems: equipmentRowsVisible } = useItemPagination(equipmentRows, 8);
 </script>
 
 <template>
@@ -132,7 +136,7 @@ function onDone(message: string): void {
         <h3 id="sell-stacks-title" class="text-heading">Vender materiais</h3>
         <p v-if="stackRows.length === 0" class="mt-2 text-ash">Você não tem materiais que o Mercador compre.</p>
         <ul v-else class="mt-3 grid gap-2" aria-label="Materiais que o Mercador compra">
-          <li v-for="row in stackRows" :key="row.itemId" class="row pixel-frame">
+          <li v-for="row in stackRowsVisible" :key="row.itemId" class="row pixel-frame">
             <span class="grid size-12 shrink-0 place-items-center bg-ink text-parchment" aria-hidden="true">
               <PixelIcon :name="row.icon" />
             </span>
@@ -175,6 +179,7 @@ function onDone(message: string): void {
             <p v-else-if="row.total !== null" class="basis-full text-sm text-ash">Você recebe {{ formatDecimal(row.total.toString()) }} de ouro.</p>
           </li>
         </ul>
+        <ItemPagination v-model:page="stackRowsPage" :total-pages="stackRowsPages" label="Materiais para vender" />
       </section>
 
       <section aria-labelledby="sell-gear-title">
@@ -203,7 +208,7 @@ function onDone(message: string): void {
 
         <p v-if="equipmentRows.length === 0" class="mt-3 text-ash">Você não tem equipamentos livres para vender.</p>
         <ul v-else class="mt-3 grid gap-2" aria-label="Equipamentos livres">
-          <li v-for="row in equipmentRows" :key="row.offer.equipmentId">
+          <li v-for="row in equipmentRowsVisible" :key="row.offer.equipmentId">
             <label class="pick pixel-frame" :class="{ enhanced: row.offer.enhancementLevel > 0 }">
               <input
                 type="checkbox"
@@ -226,6 +231,7 @@ function onDone(message: string): void {
             </label>
           </li>
         </ul>
+        <ItemPagination v-model:page="equipmentRowsPage" :total-pages="equipmentRowsPages" label="Equipamentos para vender" />
       </section>
     </template>
 
