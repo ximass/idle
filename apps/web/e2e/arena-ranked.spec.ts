@@ -57,6 +57,7 @@ test("busca adversário, preserva a tentativa sem par e mostra Elo e replay apó
   await page.route("**/api/arena/ranked/history", (route) => route.fulfill({ json: played ? [match] : [] }));
   await page.route(`**/api/arena/ranked/${matchId}/replay`, (route) => route.fulfill({ json: replay }));
   await page.goto("/arena");
+  await page.getByRole("navigation", { name: "Área da arena" }).getByRole("button", { name: "Ranqueada", exact: true }).click();
   const ranked = page.getByRole("region", { name: "Arena ranqueada" });
   const search = ranked.getByRole("button", { name: "Buscar adversário" });
   await expect(ranked.getByText("12 / 12")).toBeVisible();
@@ -71,6 +72,7 @@ test("busca adversário, preserva a tentativa sem par e mostra Elo e replay apó
   await expectNoHorizontalOverflow(page);
   await ranked.scrollIntoViewIfNeeded();
   await capture(page, "35-arena-ranqueada");
+  expect(await page.locator("[data-panel-scroll]").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(2);
   await ranked.getByRole("link", { name: "Ver combate" }).click();
   await expect(page.getByRole("heading", { name: "Partida ranqueada", level: 2 })).toBeVisible();
   await expect(page).toHaveTitle("Replay | RPG Idle Medieval");
@@ -88,6 +90,7 @@ test("uma defesa pendente impede outro confronto", async ({ page }) => {
     json: [{ status: "pending", side: "defense", createdAt: "2026-12-01T18:00:00.000Z", id: matchId }],
   }));
   await page.goto("/arena");
+  await page.getByRole("navigation", { name: "Área da arena" }).getByRole("button", { name: "Ranqueada", exact: true }).click();
   const ranked = page.getByRole("region", { name: "Arena ranqueada" });
   await expect(ranked.getByRole("status")).toContainText("Partida em andamento");
   await expect(ranked.getByRole("button", { name: "Buscar adversário" })).toBeDisabled();

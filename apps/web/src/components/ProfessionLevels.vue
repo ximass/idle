@@ -121,4 +121,12 @@ watch(stamp, load, { immediate: true });
   background-color: var(--color-gold);
   background-image: repeating-linear-gradient(90deg, transparent 0 3px, rgb(0 0 0 / 0.28) 3px 4px);
 }
+
+@media (width < 48rem) {
+ .levels { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.35rem; }
+ .level { padding:.35rem; gap:.2rem; }
+ .level > span { display:none; }
+ .level .items-baseline { flex-wrap:wrap; gap:0 .35rem; }
+ .level .truncate { white-space:normal; overflow-wrap:anywhere; }
+}
 </style>

@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import type { ActivityResult } from "@medieval-rpg/contracts";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { itemPresentation, rarityPresentation } from "../content/labels";
 import { formatDecimal, formatInteger } from "../format";
 import AdaptiveDialog from "./AdaptiveDialog.vue";
+import { useItemPagination } from "../composables/useItemPagination";
+import ItemPagination from "./ItemPagination.vue";
 import ItemArtIcon from "./ItemArtIcon.vue";
 import ItemSummary from "./ItemSummary.vue";
 import PixelIcon from "./PixelIcon.vue";
 import ProfessionResult from "./ProfessionResult.vue";
 
-const props = defineProps<{ result: ActivityResult; shared?: boolean; dungeon?: boolean }>();
+const props = defineProps<{ result: ActivityResult; shared?: boolean; dungeon?: boolean; compact?: boolean }>();
 
 const equipmentDrops = computed(() => {
   if (props.result.equipmentDrops !== undefined) return props.result.equipmentDrops;
@@ -21,7 +23,7 @@ const equipmentDrops = computed(() => {
 });
 const items = computed(() => [
   ...props.result.loot.map(({ itemId, quantity }) => ({
-    key: itemId, quantity: formatDecimal(quantity), presentation: itemPresentation(itemId), definitionId: null, equipment: null, rarity: null,
+    key: itemId, quantity: formatDecimal(quantity), presentation: itemPresentation(itemId), definitionId: itemId, equipment: null, rarity: null,
   })),
   ...equipmentDrops.value.map(({ definitionId, definitionVersion, rarity, quantity, details }) => ({
     key: JSON.stringify([definitionId, definitionVersion, rarity]),
@@ -46,13 +48,37 @@ const combat = computed(() => props.result.profession === undefined || props.res
   || props.result.gold !== "0" || props.result.victories + props.result.defeats + props.result.draws + props.result.interrupted > 0);
 const potionsUsed = computed(() => props.result.profession === undefined
   ? props.result.consumed.find(({ itemId }) => itemId === "minor-health-potion")?.quantity ?? "0" : "0");
+// Nos relatórios em janela, as seções são páginas de leitura; o resultado completo continua no servidor.
+const sections = computed(() => [
+  ...(combat.value ? [{ id: "combat", label: "Combate" }, ...(items.value.length ? [{ id: "loot", label: "Itens obtidos" }] : [])] : []),
+  ...(props.result.profession ? [
+    { id: "production", label: "Produção" },
+    ...(!combat.value && (props.result.loot.length || props.result.equipmentGrants.length) ? [{ id: "products", label: "Produtos obtidos" }] : []),
+    ...(props.result.profession.progress.length ? [{ id: "xp", label: "Experiência de profissão" }] : []),
+    ...(props.result.profession.learnedRecipes.length ? [{ id: "recipes", label: "Receitas aprendidas" }] : []),
+    ...(props.result.consumed.length ? [{ id: "consumed", label: "Insumos consumidos" }] : []),
+    ...(props.result.returned.length ? [{ id: "returned", label: "Insumos devolvidos" }] : []),
+  ] : []),
+]);
+const chosen = ref("");
+const section = computed(() => props.compact ? (sections.value.find(s => s.id === chosen.value)?.id ?? sections.value[0]?.id ?? "") : "");
+const show = (id: string) => !props.compact || section.value === id;
+const { page, totalPages, pageItems, resetPage } = useItemPagination(items, 3);
+watch(section, resetPage);
 </script>
 
 <template>
   <div class="grid gap-3">
-    <ProfessionResult v-if="result.profession" :result="result" :show-products="!combat" />
+    <label v-if="props.compact && sections.length > 1" class="grid gap-1 text-sm text-ash">
+      Seção do resultado
+      <select class="field" :value="section" @change="chosen = ($event.target as HTMLSelectElement).value">
+        <option v-for="s in sections" :key="s.id" :value="s.id">{{ s.label }}</option>
+      </select>
+    </label>
+    <ProfessionResult v-if="result.profession && (!props.compact || !['combat', 'loot'].includes(section))"
+      :result="result" :show-products="!combat" :section="section" />
     <template v-if="combat">
-      <dl class="grid grid-cols-2 gap-px border border-iron bg-iron"
+      <dl v-if="show('combat')" class="grid grid-cols-2 gap-px border border-iron bg-iron"
         :class="shared && !dungeon ? 'min-[30rem]:grid-cols-3' : 'min-[30rem]:grid-cols-4'">
         <div v-if="dungeon" class="bg-ink p-2.5">
           <dt class="text-sm text-ash">Runs concluídas</dt>
@@ -75,10 +101,10 @@ const potionsUsed = computed(() => props.result.profession === undefined
           <dd class="font-bold">{{ formatInteger(props.result.defeats + props.result.draws) }}</dd>
         </div>
       </dl>
-      <p v-if="props.result.level" class="text-sm">Nível alcançado: <strong>{{ props.result.level }}</strong></p>
-      <p v-if="potionsUsed !== '0'" class="text-sm text-ash">Poções usadas: {{ formatDecimal(potionsUsed) }}</p>
-      <ul v-if="items.length" class="flex flex-wrap gap-2" aria-label="Itens obtidos">
-        <li v-for="item in items" :key="item.key" class="min-w-0 max-w-full">
+      <p v-if="props.result.level && show('combat')" class="text-sm">Nível alcançado: <strong>{{ props.result.level }}</strong></p>
+      <p v-if="potionsUsed !== '0' && show('combat')" class="text-sm text-ash">Poções usadas: {{ formatDecimal(potionsUsed) }}</p>
+      <ul v-if="items.length && show('loot')" class="flex flex-wrap gap-2" aria-label="Itens obtidos">
+        <li v-for="item in props.compact ? pageItems : items" :key="item.key" class="min-w-0 max-w-full">
           <button type="button" aria-haspopup="dialog"
             class="flex min-h-11 max-w-full items-center gap-2 border border-iron bg-ink px-2 py-1 text-left text-sm hover:border-gold hover:bg-crypt"
             @click="showItem(item.key)">
@@ -92,7 +118,8 @@ const potionsUsed = computed(() => props.result.profession === undefined
           </button>
         </li>
       </ul>
-      <p v-else class="text-sm text-ash">Nenhum item obtido.</p>
+      <p v-if="!items.length && show('combat')" class="text-sm text-ash">Nenhum item obtido.</p>
+      <ItemPagination v-if="props.compact && show('loot')" v-model:page="page" :total-pages="totalPages" label="Páginas de itens obtidos" />
       <AdaptiveDialog v-model:open="open" :title="selected?.presentation.name ?? 'Item obtido'">
         <div v-if="selected" class="grid gap-3">
           <ItemSummary v-if="selected.equipment" :item="selected.equipment" hide-name />

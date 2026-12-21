@@ -59,7 +59,7 @@ async function submit(): Promise<void> {
           <label
             v-for="id in playableClasses"
             :key="id"
-            class="option pixel-frame grid min-w-0 cursor-pointer content-start gap-1 p-2 sm:p-3"
+            class="option pixel-frame grid min-h-11 min-w-0 cursor-pointer content-center gap-1 p-2"
             :class="{ selected: classId === id, taken: takenClasses.has(id) }"
           >
             <input
@@ -74,11 +74,12 @@ async function submit(): Promise<void> {
               <ClassSigil :class-id="id" size="xs" />
               <span class="class-name min-w-0 font-display text-parchment">{{ classPresentation[id].name }}</span>
             </span>
-            <span class="text-sm leading-tight text-ash">
-              {{ takenClasses.has(id) ? "Já está na equipe." : classPresentation[id].summary }}
-            </span>
+            <span v-if="takenClasses.has(id)" class="text-sm leading-tight text-ash">Já está na equipe.</span>
           </label>
         </div>
+        <p v-if="classId" class="mt-3 border-l-2 border-gold pl-3 text-parchment" aria-live="polite">
+          <strong>{{ classPresentation[classId].name }}:</strong> {{ classPresentation[classId].summary }}
+        </p>
       </fieldset>
 
       <p v-if="slot === null" class="text-ember">A equipe já tem três personagens.</p>

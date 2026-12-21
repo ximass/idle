@@ -206,6 +206,53 @@ test("expedição sem descanso mantém o combate ao vivo e reproduz um encontro 
   expect(storedReplay.rows).toContainEqual({ continuity: expect.objectContaining({ nextActionMs: expect.any(Number) }) });
 });
 
+test("a observação solo entrega o golpe fatal do encontro visto antes e depois de liquidá-lo", async () => {
+  const owner = await newAccount();
+  const characterId = await newCharacter(owner);
+  const start = await startActivity(owner, { characterId, locationId: continuousRunner.locationId });
+  const { id } = activityDto.parse(start.json());
+  const endpoint = `/activities/${id}/scene`;
+  const observe = async (watching?: number) => {
+    const response = await api().inject({ method: "GET", url: endpoint + (watching === undefined ? "" : `?watchingEncounter=${watching}`), headers: owner.headers });
+    expect(response.statusCode).toBe(200);
+    return liveActivityScene.parse(response.json());
+  };
+  // O primeiro inimigo morre com um golpe e o segundo já está em combate no próximo poll.
+  now += continuousFixture.rules.searchMs + 1;
+  const partial = await observe();
+  expect(partial).toMatchObject({ phase: "combat", encounter: { encounterIndex: 0 } });
+  let current = partial;
+  for (let i = 0; i < 30 && current.phase === "combat" && current.encounter.encounterIndex === 0; ++i) {
+    now += 500;
+    current = await observe();
+  }
+  expect(current).toMatchObject({ phase: "combat", encounter: { encounterIndex: 1 } });
+  const complete = await observe(0);
+  if (complete.phase !== "combat" || partial.phase !== "combat") throw new Error("Faltou o encontro observado.");
+  const e = complete.encounter;
+  const foe = partial.encounter.combatants.find(c => c.side === "enemy");
+  expect(e).toMatchObject({ encounterIndex: 0, completed: true, combatants: partial.encounter.combatants });
+  expect(e.events).toEqual(expect.arrayContaining([
+    expect.objectContaining({ kind: "attack", atMs: e.durationMs, targetId: foe?.id, hit: true }),
+    { kind: "knockout", atMs: e.durationMs, combatantId: foe?.id },
+  ]));
+  const count = async () => (await pool.query<{ n: number }>("select count(*)::int as n from game.activity_settlements where activity_id = $1", [id])).rows[0]?.n;
+  expect(await count()).toBe(0);
+  await api().get(ActivitiesService).settleDrops(owner.id, id);
+  const settlements = await count();
+  expect(settlements).toBe(1);
+  expect(await observe(0)).toEqual(complete);
+  expect(await observe(1)).toEqual(current);
+  expect(await observe(999)).toEqual(current);
+  expect(await observe()).toEqual(current);
+  expect(await count()).toBe(settlements);
+  const outsider = await newAccount();
+  expect((await api().inject({ method: "GET", url: endpoint + "?watchingEncounter=0", headers: outsider.headers })).statusCode).toBe(404);
+  expect((await api().inject({ method: "GET", url: endpoint + "?watchingEncounter=-1", headers: owner.headers })).statusCode).toBe(400);
+  now += 3_001;
+  expect(await observe(0)).toEqual(await observe());
+});
+
 test("persiste o limiar e liquida poção em andamento sem duplicar o consumo ao reproduzir ou parar", async () => {
   const owner = await newAccount();
   const characterId = await newCharacter(owner);

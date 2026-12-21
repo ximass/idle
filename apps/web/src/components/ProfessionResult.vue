@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import type { ActivityResult } from "@medieval-rpg/contracts";
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { professionName, recipeName } from "../content/professions";
 import { formatDecimal, formatInteger } from "../format";
+import ItemPagination from "./ItemPagination.vue";
 import ItemChips from "./ItemChips.vue";
 
 /**
  * Resultado de coleta ou fabricação liquidado pelo servidor: produtos, XP por profissão, insumos e ouro.
  * `showProducts` evita repetir os produtos quando o bloco de combate já os lista.
  */
-const props = withDefaults(defineProps<{ result: ActivityResult; showProducts?: boolean }>(), { showProducts: true });
+const props = withDefaults(defineProps<{ result: ActivityResult; showProducts?: boolean; section?: string }>(), { showProducts: true });
 
 const profession = computed(() => props.result.profession);
 // O relatório agrega coleta e fabricação do mesmo personagem; o tipo vem de `cycles` e `units`, não de `kind`.
@@ -30,11 +31,30 @@ const progress = computed(() => (profession.value?.progress ?? []).map((entry) =
   leveled: entry.level > entry.levelBefore,
 })));
 const gold = computed(() => profession.value?.goldConsumed !== "0" || profession.value?.goldReturned !== "0");
+const page = ref(1);
+const compact = computed(() => !!props.section);
+const show = (id: string) => !compact.value || props.section === id;
+const count = computed(() => {
+  switch (props.section) {
+    case "products": return products.value.length;
+    case "xp": return progress.value.length;
+    case "recipes": return profession.value?.learnedRecipes.length ?? 0;
+    case "consumed": return props.result.consumed.length;
+    case "returned": return props.result.returned.length;
+    default: return 0;
+  }
+});
+const pages = computed(() => Math.max(1, Math.ceil(count.value / 4)));
+watch(() => props.section, () => { page.value = 1; });
+watch(pages, n => { page.value = Math.min(page.value, n); });
+function visible<T>(rows: readonly T[]) {
+  return compact.value ? rows.slice((page.value - 1) * 4, page.value * 4) : rows;
+}
 </script>
 
 <template>
   <div v-if="profession" class="grid gap-3">
-    <dl class="stats">
+    <dl v-if="show('production')" class="stats">
       <div v-if="cycles !== undefined" class="stat">
         <dt class="text-sm text-ash">Ciclos concluídos</dt>
         <dd class="font-bold">{{ formatInteger(cycles) }}</dd>
@@ -55,32 +75,33 @@ const gold = computed(() => profession.value?.goldConsumed !== "0" || profession
       </template>
     </dl>
 
-    <template v-if="props.showProducts">
-      <ItemChips v-if="products.length" :entries="products" label="Produtos obtidos" />
+    <template v-if="props.showProducts && show('products')">
+      <ItemChips v-if="products.length" :entries="visible(products)" label="Produtos obtidos" />
       <p v-else class="text-sm text-ash">Nenhum produto obtido.</p>
     </template>
 
-    <ul v-if="progress.length" class="grid gap-1 text-sm" aria-label="Experiência de profissão">
-      <li v-for="entry in progress" :key="entry.professionId">
+    <ul v-if="progress.length && show('xp')" class="grid gap-1 text-sm" aria-label="Experiência de profissão">
+      <li v-for="entry in visible(progress)" :key="entry.professionId">
         <strong>{{ entry.name }}</strong>: +{{ entry.experienceText }} XP.
         <span v-if="entry.leveled" class="font-bold text-moss">Subiu do nível {{ entry.levelBefore }} para o {{ entry.level }}.</span>
         <span v-else class="text-ash">Nível {{ entry.level }}.</span>
       </li>
     </ul>
 
-    <p v-if="profession.learnedRecipes.length" class="text-sm">
+    <p v-if="profession.learnedRecipes.length && show('recipes')" class="text-sm">
       <span class="font-bold text-moss">Receitas aprendidas pela conta:</span>
-      {{ profession.learnedRecipes.map(recipeName).join(", ") }}.
+      {{ visible(profession.learnedRecipes).map(recipeName).join(", ") }}.
     </p>
 
-    <div v-if="result.consumed.length" class="grid gap-1.5">
+    <div v-if="result.consumed.length && show('consumed')" class="grid gap-1.5">
       <p class="text-sm text-ash">Insumos consumidos</p>
-      <ItemChips :entries="result.consumed" label="Insumos consumidos" />
+      <ItemChips :entries="visible(result.consumed)" label="Insumos consumidos" />
     </div>
-    <div v-if="result.returned.length" class="grid gap-1.5">
+    <div v-if="result.returned.length && show('returned')" class="grid gap-1.5">
       <p class="text-sm text-ash">Insumos devolvidos</p>
-      <ItemChips :entries="result.returned" label="Insumos devolvidos" />
+      <ItemChips :entries="visible(result.returned)" label="Insumos devolvidos" />
     </div>
+    <ItemPagination v-if="compact" v-model:page="page" :total-pages="pages" label="Páginas do resultado de profissão" />
   </div>
 </template>
 

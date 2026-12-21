@@ -20,6 +20,7 @@ const roster = useRosterStore();
 const activities = useActivitiesStore();
 const ui = useUiStore();
 const startOpen = ref(false);
+const atlasPage = ref<"map" | "team">("map");
 const selectedId = ref<string | null>(null);
 const selected = computed(() => selectedId.value === null ? undefined : roster.find(selectedId.value));
 const restart = computed(() => {
@@ -45,6 +46,7 @@ function openStart(id: string): void {
 }
 
 async function focusExpedition(id: string | null): Promise<void> {
+  atlasPage.value = "team";
   await nextTick();
   document.getElementById(`expedition-${id}`)?.focus();
 }
@@ -85,7 +87,7 @@ function openPlace(id: string | null): void {
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl">
+  <div class="world-atlas">
     <p v-if="roster.characters === null" role="status" class="text-ash">Carregando a equipe…</p>
 
     <section v-else-if="roster.characters.length === 0" class="pt-4 md:pt-10" aria-labelledby="welcome">
@@ -97,7 +99,11 @@ function openPlace(id: string | null): void {
       <button type="button" class="btn btn-primary pixel-frame mt-6" @click="ui.openRecruit()">Recrutar personagem</button>
     </section>
 
-    <section v-else aria-labelledby="expeditions-title">
+    <section v-else :class="{ 'trio-atlas': expeditions.length === 3 }" class="atlas-layout" :data-view="atlasPage" aria-label="Expedições">
+      <nav class="atlas-switch" aria-label="Visão do mundo">
+        <button type="button" :aria-pressed="atlasPage === 'map'" @click="atlasPage = 'map'">Mapa</button>
+        <button type="button" :aria-pressed="atlasPage === 'team'" @click="atlasPage = 'team'">Equipe e destinos</button>
+      </nav>
       <WorldMap
         :locations="activities.locations ?? []"
         :present="present"
@@ -109,7 +115,8 @@ function openPlace(id: string | null): void {
           <p>Escolha uma localidade no mapa.</p>
         </header>
       </WorldMap>
-      <div class="flex flex-wrap gap-2 border-b border-iron py-3" aria-label="Destinos do mundo">
+      <div class="atlas-rail">
+      <div class="destinations" aria-label="Destinos do mundo">
         <RouterLink :to="{ name: 'capital' }" class="btn btn-secondary pixel-frame"><PixelIcon name="keep" /> Visitar Capital</RouterLink>
         <RouterLink :to="{ name: 'professions' }" class="btn btn-secondary pixel-frame"><PixelIcon name="pickaxe" /> Profissões</RouterLink>
       </div>
@@ -121,7 +128,7 @@ function openPlace(id: string | null): void {
       <p v-if="!activities.loaded" role="status" class="mt-4 text-ash">Carregando atividades…</p>
 
       <template v-else>
-        <div v-if="expeditions.length === 3" class="flex flex-wrap items-center gap-2 border-b border-iron py-3">
+        <div v-if="expeditions.length === 3" class="dungeon-action flex flex-wrap items-center gap-2 border-b border-iron py-2">
           <button type="button" class="btn btn-secondary pixel-frame"
             :disabled="idleCount < 3" aria-haspopup="dialog" @click="openPlace(repeatDungeon ? lastParty?.locationId ?? null : null)">
             <PixelIcon name="party" />
@@ -130,7 +137,7 @@ function openPlace(id: string | null): void {
           <span v-if="idleCount < 3 && !expeditions.some(({ activity, active }) => activity?.party && active)"
             class="text-sm text-ash">A dungeon precisa de três personagens livres.</span>
         </div>
-        <ul class="divide-y divide-iron border-b border-iron">
+        <ul class="expedition-roster divide-y divide-iron border-b border-iron">
           <li v-for="{ character, activity, active } in expeditions" :key="character.id" class="expedition-entry">
             <ClassSigil :class-id="character.classId" size="xs" />
             <div class="min-w-0">
@@ -174,7 +181,7 @@ function openPlace(id: string | null): void {
         <button
           v-if="idleCount > 1"
           type="button"
-          class="mt-4 inline-flex min-h-11 items-center gap-2 px-1 font-bold text-gold underline underline-offset-4 hover:text-gold-bright"
+          class="inline-flex min-h-11 items-center gap-2 px-1 font-bold text-gold underline underline-offset-4 hover:text-gold-bright"
           aria-haspopup="dialog"
           @click="ui.renewOpen = true"
         >
@@ -182,6 +189,7 @@ function openPlace(id: string | null): void {
           Iniciar atividades livres
         </button>
       </template>
+      </div>
     </section>
 
     <AdaptiveDialog
@@ -203,16 +211,25 @@ function openPlace(id: string | null): void {
 </template>
 
 <style scoped>
+.world-atlas { width: 100%; margin-inline: auto; }
+.atlas-layout { display: grid; gap: .6rem; }
+.atlas-rail { min-width: 0; }
+.atlas-switch { display: none; }
+.destinations { display: flex; flex-wrap: wrap; gap: .4rem; border-bottom: 1px solid var(--color-iron); padding-bottom: .5rem; }
+.destinations a { flex: 1 1 auto; justify-content: center; padding-inline: .5rem; }
+@media (min-width: 48rem) {
+  .atlas-layout { grid-template-columns: minmax(0, 1.85fr) minmax(14rem, 1fr); align-items: start; gap: clamp(.65rem, 1.5vw, 1.4rem); }
+}
 .map-heading {
   position: absolute;
   inset: 0 0 auto;
-  padding: clamp(0.75rem, 2.5vw, 1.5rem);
+  padding: clamp(.4rem, 1.2vw, 1rem);
   pointer-events: none;
 }
 
 .map-heading h2 {
   color: var(--color-bone);
-  font-size: clamp(2rem, 5vw, 3.5rem);
+  font-size: clamp(1.35rem, 3vw, 2.25rem);
   line-height: 1;
 }
 
@@ -228,7 +245,7 @@ function openPlace(id: string | null): void {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: clamp(0.5rem, 1.2vw, 1rem);
-  padding-block: 0.875rem;
+  padding-block: .375rem;
 }
 
 .status {
@@ -239,7 +256,31 @@ function openPlace(id: string | null): void {
   line-height: 1.2;
 }
 
+@media (max-width: 47.99rem) {
+  .map-heading { display: flex; flex-wrap: wrap; gap: .25rem .5rem; align-items: baseline; }
+  .map-heading p { margin: 0; font-size: .75rem; }
+  .trio-atlas { --map-height: clamp(13.5rem, 34dvh, 22rem); }
+  .trio-atlas .expedition-roster { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: .35rem; gap: .25rem; }
+  .trio-atlas .expedition-entry { align-content: start; align-items: start; grid-template-columns: 1fr; gap: .15rem; border: 1px solid var(--color-iron); padding: .25rem; background: var(--color-crypt); }
+  .trio-atlas .expedition-entry > .sigil { display: none; }
+  .trio-atlas .expedition-entry .status { font-size: .8125rem; line-height: 1.08; }
+  .trio-atlas .expedition-action { font-size: .875rem; padding-inline: .15rem; line-height: 1.1; }
+  .trio-atlas .expedition-entry > div:last-child { align-self: end; }
+  .trio-atlas .expedition-entry { grid-template-rows: 1fr auto; align-content: stretch; }
+  .atlas-layout { gap: .4rem; }
+  .expedition-entry { padding-block: .15rem; }
+  .expedition-entry h3 { font-size: 1.1rem; }
+  .expedition-entry .status { margin-top: 0; }
+}
+@media (max-width: 47.99rem) and (max-height: 37.5rem) {
+  .atlas-switch { display: flex; gap: .4rem; }
+  .atlas-switch button { min-height: 2.75rem; padding-inline: .75rem; border-bottom: 2px solid transparent; font-weight: 700; }
+  .atlas-switch button[aria-pressed="true"] { border-color: var(--color-gold); color: var(--color-gold); }
+  .atlas-layout[data-view="map"] .atlas-rail, .atlas-layout[data-view="team"] :deep(.world-map) { display: none; }
+  .atlas-layout { --map-height: clamp(14rem, 53dvh, 22rem); }
+}
 @media (width < 25rem) {
+  .map-heading p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .expedition-entry h3 {
     font-size: 1.1875rem;
   }

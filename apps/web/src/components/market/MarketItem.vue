@@ -43,7 +43,7 @@ const details = computed(() => {
 <template>
   <div class="flex min-w-0 gap-3">
     <span class="tile-icon grid size-12 shrink-0 place-items-center text-parchment" aria-hidden="true">
-      <ItemArtIcon :definition-id="props.equipment?.definitionId ?? null" :fallback="presentation.icon" :size="36" />
+      <ItemArtIcon :definition-id="definitionId" :fallback="presentation.icon" :size="36" />
     </span>
     <div class="min-w-0 flex-1">
       <p class="font-bold text-parchment wrap-anywhere">{{ presentation.name }} <EnhancementTag :level="enhancement" /></p>

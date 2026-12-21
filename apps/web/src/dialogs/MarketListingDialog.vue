@@ -172,19 +172,23 @@ async function confirm(): Promise<void> {
     pending.value = false;
   }
 }
+const pane = ref<"listing" | "details">("listing");
+const panes = [{ id: "listing", label: "Oferta" }, { id: "details", label: "Referências" }] as const;
+watch(open, () => { pane.value = "listing"; });
 </script>
 
 <template>
-  <AdaptiveDialog v-model:open="open" :title="`Anunciar: ${name}`">
-    <div v-if="target" class="grid gap-4">
+  <AdaptiveDialog width="wide" v-model:open="open" :title="`Anunciar: ${name}`">
+    <div v-if="target" class="listing-layout grid gap-2">
       <p v-if="!present" role="alert" class="text-ember">Este item não está mais no inventário.</p>
       <template v-else>
-        <MarketItem
+        <FilterChips v-if="!equipped && !duplicate" v-model="pane" :options="panes" label="Seção do anúncio" />
+        <MarketItem v-if="pane === 'details' || equipped || duplicate"
           :item-id="target.kind === 'stack' ? target.itemId : null"
           :equipment="item === null ? null : asMarketEquipment(item)"
           detailed
         />
-        <p v-if="target.kind === 'stack'" class="text-sm text-ash">Você tem {{ gold(available) }} unidades livres.</p>
+
 
         <p v-if="equipped" role="alert" class="text-ember" data-testid="listing-equipped-hint">Desequipe antes de anunciar.</p>
         <p v-else-if="duplicate" role="alert" class="text-ember" data-testid="listing-duplicate-hint">
@@ -192,6 +196,8 @@ async function confirm(): Promise<void> {
         </p>
 
         <template v-else>
+          <template v-if="pane === 'listing'">
+          <div class="listing-fields">
           <label v-if="target.kind === 'stack'" class="grid gap-1">
             <span class="text-sm text-ash">Quantidade (de 1 a {{ gold(available) }})</span>
             <span class="flex gap-2">
@@ -211,7 +217,7 @@ async function confirm(): Promise<void> {
           </label>
 
           <label class="grid gap-1">
-            <span class="text-sm text-ash">Preço por unidade, em ouro (mínimo 1)</span>
+            <span class="text-sm text-ash">Preço unitário (ouro)</span>
             <input
               class="field"
               type="text"
@@ -225,6 +231,7 @@ async function confirm(): Promise<void> {
             <span v-if="priceText !== '' && unitPrice === null" class="text-sm text-ember">Informe um preço inteiro de 1 em diante.</span>
           </label>
 
+          </div>
           <fieldset class="grid gap-1">
             <legend class="text-sm text-ash">Duração</legend>
             <FilterChips v-model="duration" :options="durationOptions" label="Duração do anúncio" />
@@ -244,6 +251,8 @@ async function confirm(): Promise<void> {
               <dd class="font-bold text-gold" data-testid="listing-net">{{ preview ? `${gold(preview.net)} de ouro` : "—" }}</dd>
             </div>
           </dl>
+          </template>
+          <template v-else>
           <section aria-labelledby="listing-refs" class="grid gap-1 text-sm">
             <h3 id="listing-refs" class="font-sans text-base font-bold text-ash">Referências</h3>
             <p data-testid="listing-lowest">
@@ -266,6 +275,7 @@ async function confirm(): Promise<void> {
             anuncie de novo.
           </p>
 
+          </template>
           <p v-if="tooLarge" role="alert" class="text-ember">O valor total do anúncio excede o limite permitido.</p>
           <p v-if="belowMerchant" class="warning" role="status" data-testid="listing-below-merchant">
             Pelo que você receberia ({{ preview ? gold(preview.net) : "" }}), o Mercador paga mais ({{ npcTotal === null ? "" : gold(npcTotal) }}).
@@ -281,7 +291,8 @@ async function confirm(): Promise<void> {
 
     <template #footer>
       <button type="button" class="btn btn-secondary pixel-frame" @click="open = false">Cancelar</button>
-      <button type="button" class="btn btn-primary pixel-frame" :disabled="!canConfirm" @click="confirm">
+      <button v-if="pane === 'details'" type="button" class="btn btn-primary pixel-frame" @click="pane = 'listing'">Ver oferta</button>
+      <button v-else type="button" class="btn btn-primary pixel-frame" :disabled="!canConfirm" @click="confirm">
         {{ pending ? "Enviando…" : "Anunciar" }}
       </button>
     </template>
@@ -294,4 +305,12 @@ async function confirm(): Promise<void> {
   border-left: 3px solid var(--color-gold);
   background: var(--color-slate);
 }
+@media (min-width:48rem) {
+  .listing-layout { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:1rem; align-items:start; }
+  .listing-layout > [role="radiogroup"], .listing-layout > p,.listing-layout > [role="alert"] {grid-column:1/-1}
+}
+.listing-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8rem,100%),1fr));align-items:start;gap:.65rem;}
+.listing-fields label {min-width:0;}
+.listing-layout .warning {font-size:.875rem;padding:.35rem .55rem;}
+@media(min-width:48rem) { .listing-fields {grid-column:1/-1;} }
 </style>

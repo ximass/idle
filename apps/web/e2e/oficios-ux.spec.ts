@@ -1,0 +1,23 @@
+import { expect,test } from "@playwright/test";
+import { mockApi,populatedState,ids } from "./mock-api";
+import { emptyProfessionsMock } from "./professions-fixture";
+test("atalho de fabricação mantém a confirmação e a fila composta",async({page},info)=>{
+ await page.emulateMedia({reducedMotion:"reduce"});
+ const state=populatedState(); state.professions=emptyProfessionsMock(); state.inventory={...state.inventory,stacks:[...state.inventory.stacks,{itemId:"copper-ore",quantity:"6"}]}; await mockApi(page,state);
+ await page.goto(`/profissoes?personagem=${ids.warrior}&aba=fabricacao`);
+ const add=page.getByRole("button",{name:"Adicionar à fila: Fundir lingote de cobre"});
+ await expect(add).toBeEnabled();
+ const capture=async(name:string)=>{await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:info.outputPath(name+".png"),animations:"disabled"});};
+ await capture("catalogo");
+ await page.getByRole("button",{name:"Preparar 1 unidade"}).click();
+ const dialog=page.getByRole("dialog",{name:"Fila de fabricação"});
+ await expect(dialog.getByRole("button",{name:"Iniciar fabricação"})).toBeEnabled();
+ await expect(dialog.getByText("Minério de cobre",{exact:true})).toBeVisible();
+ await expect(dialog.getByRole("heading",{name:"Fundir lingote de cobre"})).toBeVisible();
+ await capture("revisao");
+ await page.keyboard.press("Escape");await expect(dialog).toBeHidden();
+ await expect(page.getByText("Na fila: 1 unidade")).toBeVisible();
+ await add.click();await page.getByRole("button",{name:"Abrir fila"}).click();
+ await expect(dialog.getByRole("button",{name:"Revisar reserva"})).toBeVisible();
+ await capture("fila");
+});

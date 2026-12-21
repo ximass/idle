@@ -79,7 +79,7 @@ const markers = computed(() => props.locations.flatMap((location) => {
 .world-map {
   position: relative;
   isolation: isolate;
-  aspect-ratio: 1 / 1;
+  height: var(--map-height, clamp(15rem, 40dvh, 25rem));
   overflow: hidden;
   border-bottom: 2px solid var(--color-gold);
   background: #15271b;
@@ -164,35 +164,37 @@ const markers = computed(() => props.locations.flatMap((location) => {
 
 .present {
   position: absolute;
-  bottom: calc(100% + 0.125rem);
+  top: .25rem;
+  left: calc(50% + 1.5rem);
   display: flex;
   gap: 0.125rem;
 }
 
-/* Em telas estreitas, o mapa ganha altura: seis marcadores em duas colunas, sem cobrir o título. */
-@media (width < 30rem) {
-  .world-map {
-    aspect-ratio: 5 / 8;
-  }
+.present :deep(.sigil) { width: 1.25rem; height: 1.25rem; }
+.present :deep(svg) { width: 1rem; height: 1rem; }
 
-  .name {
-    font-size: 0.9375rem;
-  }
+/* O terreno segue o espaço disponível, não a largura da janela. Os marcadores
+   mantêm coordenadas, alvos de toque e legenda; no mapa compacto a legenda vai ao lado. */
+@media (min-width: 48rem) {
+  .world-map { height: clamp(16rem, calc(100dvh - var(--hud-top-h) - var(--dock-h) - 8rem), 36rem); }
 }
-
-@media (width >= 60rem) {
-  .world-map {
-    aspect-ratio: 6 / 5;
+@media (max-width: 47.99rem), (max-height: 46rem) {
+  .marker {
+    width: min(45%, 10rem); min-height: 44px; grid-template-columns: 1.75rem minmax(0, 1fr);
+    align-items: center; justify-items: stretch; gap: 0; transform: translate(-50%, -50%);
+    background: rgb(13 16 18 / .89); border: 1px solid var(--color-iron-strong);
+    text-align: left;
   }
+  .pin { width: 1.75rem; height: 2rem; }
+  .pin :deep(svg) { width: 1.25rem; height: 1.25rem; }
+  .label { max-width: none; background: transparent; padding: .12rem .2rem; line-height: 1.03; }
+  .name { font-size: .98rem; }
+  .detail { font-size: .75rem; }
+  .present { bottom: auto; top: 100%; left: .15rem; gap: 0; z-index: 1; }
+  .present :deep(.sigil) { width: 1rem; height: 1rem; }
+  .present :deep(svg) { width: .8rem; height: .8rem; }
 }
-
-@media (width >= 48rem) {
-  .name {
-    font-size: 1.25rem;
-  }
-
-  .detail {
-    font-size: 0.8125rem;
-  }
+@media (prefers-reduced-motion: reduce) {
+  .pin { transition: none; }
 }
 </style>

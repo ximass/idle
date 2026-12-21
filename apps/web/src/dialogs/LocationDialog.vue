@@ -10,6 +10,7 @@ import ClassSigil from "../components/ClassSigil.vue";
 import DungeonStartForm from "../components/DungeonStartForm.vue";
 import EncounterCategory from "../components/EncounterCategory.vue";
 import PixelIcon from "../components/PixelIcon.vue";
+import ItemArtIcon from "../components/ItemArtIcon.vue";
 import {
   classPresentation, combatLimitText, type EncounterCategory as Category, isDungeon, itemPresentation, locationName, locationPresentation, monsterNames,
 } from "../content/labels";
@@ -31,6 +32,10 @@ const ui = useUiStore();
 /** Segundo passo das expedições solo: o personagem escolhido para partir. */
 const chosenId = ref<string | null>(null);
 const starting = ref(false);
+const section = ref<"team" | "area" | "encounters" | "supplies">("team");
+const encounterIndex = ref(0);
+const dropPage = ref(1);
+watch(encounterIndex, () => { dropPage.value = 1; });
 const dungeonPending = ref(false);
 const dungeonFormId = useId();
 
@@ -47,6 +52,9 @@ async function loadLocations(): Promise<void> {
 watch(open, (value) => {
   if (!value) return;
   chosenId.value = null;
+  section.value = "team";
+  encounterIndex.value = 0;
+  dropPage.value = 1;
   if (activities.locations === null) void loadLocations();
 });
 
@@ -125,7 +133,7 @@ function onStarted(): void {
   <AdaptiveDialog
     v-model:open="open"
     :title="title"
-    :description="location ? locationPresentation[location.id]?.summary ?? '' : ''"
+    :description="location && section === 'area' ? locationPresentation[location.id]?.summary ?? '' : ''"
   >
     <div v-if="activities.locations === null && locationFailure">
       <p role="alert" class="text-ember">{{ locationFailure }}</p>
@@ -134,7 +142,8 @@ function onStarted(): void {
     <p v-else-if="activities.locations === null" role="status" class="text-ash">Carregando localidades…</p>
     <p v-else-if="location === undefined" class="text-ash">Esta localidade não está disponível agora.</p>
 
-    <div v-else-if="chosen" class="grid grid-cols-[minmax(0,1fr)] gap-3">
+    <div v-else-if="chosen" class="grid grid-cols-[minmax(0,1fr)] gap-2">
+      <div class="flex items-center justify-between gap-2 border-b border-iron pb-1">
       <button
         type="button"
         class="inline-flex min-h-11 items-center gap-1 justify-self-start font-bold text-ash hover:text-bone"
@@ -142,14 +151,15 @@ function onStarted(): void {
         @click="chosenId = null"
       >
         <PixelIcon name="back" />
-        Escolher outro personagem
+        Trocar personagem
       </button>
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2">
         <ClassSigil :class-id="chosen.classId" size="xs" />
         <p class="min-w-0">
           <span class="block truncate font-bold text-parchment">{{ classPresentation[chosen.classId].name }}</span>
           <span class="text-sm text-ash">Nível {{ chosen.level }}</span>
         </p>
+      </div>
       </div>
       <ActivityStartForm
         :key="chosen.id"
@@ -161,8 +171,14 @@ function onStarted(): void {
       />
     </div>
 
-    <div v-else class="grid grid-cols-[minmax(0,1fr)] gap-6">
-      <dl class="facts">
+    <div v-else class="location-sheet">
+      <nav class="region-tabs" aria-label="Seções da localidade">
+        <button type="button" :aria-pressed="section === 'team'" @click="section = 'team'">{{ dungeon && ready.length === 3 ? "Formação" : "Equipe" }}</button>
+        <button v-if="dungeon && ready.length === 3 && location.reservableItems.length" type="button" :aria-pressed="section === 'supplies'" @click="section = 'supplies'">Poções</button>
+        <button type="button" :aria-pressed="section === 'encounters'" @click="section = 'encounters'">{{ dungeon ? "Etapas" : "Encontros" }}</button>
+        <button type="button" :aria-pressed="section === 'area'" @click="section = 'area'">Região</button>
+      </nav>
+      <dl v-if="section === 'area'" class="facts">
         <div>
           <dt>Grupo</dt>
           <dd>{{ dungeon ? "Trio de classes distintas" : "Solo" }}</dd>
@@ -181,7 +197,7 @@ function onStarted(): void {
         </div>
       </dl>
 
-      <section v-if="!dungeon || ready.length < 3" aria-labelledby="location-party">
+      <section v-if="section === 'team' && (!dungeon || ready.length < 3)" aria-labelledby="location-party">
         <h3 id="location-party" class="font-sans text-base font-bold text-ash">
           {{ dungeon ? "Trio" : "Enviar personagem" }}
         </h3>
@@ -218,6 +234,9 @@ function onStarted(): void {
       </section>
       <DungeonStartForm
         v-if="dungeon"
+        v-show="section === 'team' || section === 'supplies'"
+        :section="section === 'supplies' ? 'supplies' : 'formation'"
+        @invalid-supplies="section = 'supplies'"
         :key="location.id"
         v-model:pending="dungeonPending"
         :form-id="dungeonFormId"
@@ -227,7 +246,7 @@ function onStarted(): void {
         :previous="props.previous"
         @started="onDungeonStarted"
       />
-      <section aria-labelledby="location-encounters">
+      <section v-if="section === 'encounters'" aria-labelledby="location-encounters">
         <h3 id="location-encounters" class="font-sans text-base font-bold text-ash">
           {{ dungeon ? `Etapas da run (${location.encounters.length})` : "Encontros" }}
         </h3>
@@ -236,8 +255,17 @@ function onStarted(): void {
             ? "Cada etapa vencida sorteia ouro e itens. Vencer o chefe conclui a run. A atividade termina após três runs fracassadas seguidas."
             : "Cada encontro é sorteado ao fim da busca. Cada vitória sorteia o ouro e cada item de forma independente." }}
         </p>
-        <ol class="mt-3 grid gap-3">
-          <li v-for="(encounter, index) in location.encounters" :key="index" class="encounter pixel-frame" :class="{ boss: categoryOf(encounter) === 'boss' }"
+        <div v-if="location.encounters.length > 1" class="encounter-picker">
+          <button type="button" aria-label="Encontro anterior" :disabled="encounterIndex === 0" @click="encounterIndex--">‹</button>
+          <select v-model="encounterIndex" class="field" aria-label="Escolher encontro">
+            <option v-for="(encounter, i) in location.encounters" :key="i" :value="i">
+              {{ i + 1 }} / {{ location.encounters.length }} · {{ monsterGroups(encounter).map(group => group.name).join(", ") }}
+            </option>
+          </select>
+          <button type="button" aria-label="Próximo encontro" :disabled="encounterIndex >= location.encounters.length - 1" @click="encounterIndex++">›</button>
+        </div>
+        <ol class="mt-2 grid">
+          <li v-for="(encounter, index) in location.encounters.slice(encounterIndex, encounterIndex + 1)" :key="index" class="encounter pixel-frame" :class="{ boss: categoryOf(encounter) === 'boss' }"
             :data-category="encounter.category">
             <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <p class="flex flex-wrap items-center gap-x-2 font-bold text-parchment">
@@ -265,10 +293,10 @@ function onStarted(): void {
                 <tr><th scope="col">Item</th><th scope="col">Chance</th></tr>
               </thead>
               <tbody>
-                <tr v-for="drop in encounter.drops" :key="drop.itemId">
+                <tr v-for="drop in encounter.drops.slice((dropPage - 1) * 3, dropPage * 3)" :key="drop.itemId">
                   <th scope="row">
                     <span class="drop-name">
-                      <PixelIcon :name="itemPresentation(drop.itemId).icon" :size="12" class="text-parchment" />
+                      <ItemArtIcon :definition-id="drop.itemId" :fallback="itemPresentation(drop.itemId).icon" :size="12" class="text-parchment" />
                       <span>{{ itemPresentation(drop.itemId).name }}<template v-if="drop.quantity > 1"> ×{{ drop.quantity }}</template></span>
                       <span v-if="drop.kind === 'equipment'" class="tag">Equipamento</span>
                     </span>
@@ -279,11 +307,18 @@ function onStarted(): void {
                 </tr>
               </tbody>
             </table>
+            <nav v-if="encounter.drops.length > 3" class="drop-pages" aria-label="Itens do encontro">
+              <button type="button" :disabled="dropPage <= 1" @click="dropPage--">‹ Anterior</button>
+              <select v-model="dropPage" aria-label="Página de itens" class="drop-jump">
+                <option v-for="n in Math.ceil(encounter.drops.length / 3)" :key="n" :value="n">Pág. {{ n }}/{{ Math.ceil(encounter.drops.length / 3) }}</option>
+              </select>
+              <button type="button" :disabled="dropPage * 3 >= encounter.drops.length" @click="dropPage++">Próxima ›</button>
+            </nav>
           </li>
         </ol>
       </section>
 
-      <section v-if="!dungeon && location.reservableItems.length" aria-labelledby="location-supplies">
+      <section v-if="section === 'area' && !dungeon && location.reservableItems.length" aria-labelledby="location-supplies">
         <h3 id="location-supplies" class="font-sans text-base font-bold text-ash">Reserva de consumíveis</h3>
         <p class="mt-1 text-sm">
           <template v-for="(itemId, index) in location.reservableItems" :key="itemId">
@@ -294,7 +329,7 @@ function onStarted(): void {
       </section>
 
     </div>
-    <template v-if="dungeon" #footer>
+    <template v-if="dungeon && (section === 'team' || section === 'supplies')" #footer>
       <button type="submit" :form="dungeonFormId" class="btn btn-primary pixel-frame" :disabled="dungeonPending || ready.length < 3">
         <PixelIcon name="party" />
         {{ dungeonPending ? "Iniciando…" : "Entrar na dungeon" }}
@@ -304,6 +339,18 @@ function onStarted(): void {
 </template>
 
 <style scoped>
+.location-sheet { display: grid; gap: .65rem; }
+.region-tabs { display: flex; flex-wrap: wrap; gap: .25rem; border-bottom: 1px solid var(--color-iron); }
+.region-tabs button, .drop-pages button { min-height: 2.75rem; padding-inline: .5rem; font-weight: 700; color: var(--color-ash); }
+.region-tabs button[aria-pressed="true"] { box-shadow: inset 0 -2px var(--color-gold); color: var(--color-gold); }
+.encounter-picker { display: grid; grid-template-columns: 2.75rem minmax(0,1fr) 2.75rem; align-items: center; gap: .25rem; margin-top: .35rem; }
+.encounter-picker button, .drop-jump { min-height: 2.75rem; color: var(--color-parchment); background: var(--color-coal); border: 1px solid var(--color-iron); }
+.encounter-picker button { font-size: 1.25rem; }
+.encounter-picker button:disabled { opacity: .45; }
+.encounter-picker select { min-width: 0; min-height: 2.75rem; }
+.drop-pages { display: flex; align-items: center; justify-content: space-between; font-size: .875rem; }
+.drop-pages button:disabled { opacity: .5; }
+
 .facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { combatPosition, type Character, type CombatPosition, type Location, type TrioFormation } from "@medieval-rpg/contracts";
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { positionLabels } from "../activity";
 import { describeError } from "../api/client";
 import { classPresentation, itemPresentation } from "../content/labels";
@@ -14,12 +14,13 @@ import PotionThresholdField from "./PotionThresholdField.vue";
 
 const props = defineProps<{
   open: boolean;
+  section: "formation" | "supplies";
   formId: string;
   location: Location;
   ready: Character[];
   previous?: TrioFormation | undefined;
 }>();
-const emit = defineEmits<{ started: [activityId: string] }>();
+const emit = defineEmits<{ started: [activityId: string]; "invalid-supplies": [] }>();
 const activities = useActivitiesStore();
 const inventory = useInventoryStore();
 const intents = createIntentKeys();
@@ -120,6 +121,17 @@ function endDrag(event: PointerEvent): void {
   clearDrag();
 }
 
+function revealInvalidSupply(event: Event): void {
+  const field = event.target;
+  if (props.section !== "formation" || !(field instanceof HTMLInputElement)) return;
+  event.preventDefault();
+  emit("invalid-supplies");
+  void nextTick(() => {
+    field.focus();
+    field.reportValidity();
+  });
+}
+
 async function start(): Promise<void> {
   const members = formation.value;
   if (!members || pending.value) return;
@@ -128,6 +140,7 @@ async function start(): Promise<void> {
   for (const { itemId, stock } of supplies.value) {
     const quantity = quantities.value[itemId]?.trim() || "0";
     if (!/^[0-9]{1,19}$/.test(quantity) || BigInt(quantity) > BigInt(stock)) {
+      emit("invalid-supplies");
       failure.value = "Informe uma quantidade de poções dentro do estoque disponível.";
       return;
     }
@@ -151,9 +164,9 @@ async function start(): Promise<void> {
 </script>
 
 <template>
-  <form :id="props.formId" class="grid min-w-0 gap-4" @submit.prevent="start">
+  <form :id="props.formId" class="grid min-w-0 gap-4" @submit.prevent="start" @invalid.capture="revealInvalidSupply">
     <template v-if="formation">
-      <div>
+      <div v-show="props.section === 'formation'">
         <h3 class="font-sans text-base font-bold text-ash">Formação do trio</h3>
         <p class="mt-1 text-sm text-ash">Arraste pela alça ou selecione duas posições para trocar. Ataques comuns miram primeiro a linha frontal.</p>
         <ol ref="list" class="mt-2 grid gap-1.5" aria-label="Posições do trio">
@@ -176,7 +189,7 @@ async function start(): Promise<void> {
           </li>
         </ol>
       </div>
-      <fieldset v-if="supplies.length" :disabled="pending" class="grid min-w-0 gap-2">
+      <fieldset v-if="supplies.length" v-show="props.section === 'supplies'" :disabled="pending" class="grid min-w-0 gap-2">
         <legend class="mb-1 font-bold text-ash">Reserva de poções</legend>
         <label v-for="{ itemId, name, icon, stock } in supplies" :key="itemId" class="supply-row">
           <PixelIcon :name="icon" :size="24" class="text-gold" />

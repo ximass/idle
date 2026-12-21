@@ -147,18 +147,22 @@ test("lista completa: diálogo adaptativo com estados, progresso e missões bloq
   await expectAdaptiveDialog(page, dialog);
   await expect(dialog).toContainText("2 de 10 concluídas");
   const chain = dialog.locator("ol[aria-label='Cadeia de missões'] > li");
-  await expect(chain).toHaveCount(10);
-  await expect(chain.nth(0)).toContainText("Concluída");
-  await expect(chain.nth(1)).toContainText("Concluída");
-  await expect(chain.nth(2)).toContainText("Pronta para receber");
-  await expect(chain.nth(2)).toContainText("Progresso: 1/1");
-  await expect(chain.nth(2).getByRole("button", { name: "Receber recompensa" })).toBeVisible();
-  await expect(chain.nth(3)).toContainText("Bloqueada");
-  await expect(chain.nth(4)).toContainText("Bloqueada");
-  await expect(chain.nth(4)).toContainText("Progresso: 1/1");
-  await expect(chain.nth(9)).toContainText("Progresso: 0/10");
-  await expect(chain.nth(9)).toContainText("Poção de vida menor×10");
-  await expect(dialog.getByRole("button", { name: "Receber recompensa" })).toHaveCount(1);
+  const selector = dialog.getByRole("combobox", { name: "Escolher missão" });
+  await expect(selector.getByRole("option")).toHaveCount(10);
+  await expect(chain).toHaveCount(1);
+  await expect(chain).toContainText("Pronta para receber");
+  await expect(chain).toContainText("Progresso: 1/1");
+  await selector.selectOption({ index: 0 });
+  await expect(chain).toContainText("Concluída");
+  await selector.selectOption({ index: 4 });
+  await expect(chain).toContainText("Bloqueada");
+  await expect(chain).toContainText("Progresso: 1/1");
+  await selector.selectOption({ index: 9 });
+  await expect(chain).toContainText("Progresso: 0/10");
+  await expect(chain).toContainText("Poção de vida menor×10");
+  await expect(chain.getByRole("button", { name: "Receber recompensa" })).toHaveCount(0);
+  await selector.selectOption({ index: 2 });
+  expect(await dialog.locator("[data-dialog-body]").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
   await capture(page, "missoes-lista");
 
   // Receber pela lista fecha a lista e abre a confirmação; só um diálogo fica aberto.
@@ -211,6 +215,7 @@ test("cadeia concluída: o cartão diz isso de forma discreta e a lista segue ac
   await card.getByRole("button", { name: "Ver todas as missões" }).click();
   const dialog = page.getByRole("dialog", { name: "Missões" });
   await expectAdaptiveDialog(page, dialog);
-  await expect(dialog.getByText("Concluída", { exact: true })).toHaveCount(10);
+  await expect(dialog.getByRole("option", { name: /Concluída/ })).toHaveCount(10);
+  await expect(dialog.getByText("Concluída", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Receber recompensa" })).toHaveCount(0);
 });

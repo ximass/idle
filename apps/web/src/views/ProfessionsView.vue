@@ -4,9 +4,7 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { activityCategory, activityPlace, isProfessionActivity, runningLabel } from "../activity";
 import { describeError } from "../api/client";
-import ClassSigil from "../components/ClassSigil.vue";
 import CraftingSection from "../components/CraftingSection.vue";
-import FilterChips from "../components/FilterChips.vue";
 import GatheringSection from "../components/GatheringSection.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import ProfessionActivityPanel from "../components/ProfessionActivityPanel.vue";
@@ -69,9 +67,14 @@ const statusText = computed(() => {
 const busyCategory = computed(() => current.value === null ? null : activityCategory(current.value));
 
 // A fila é do personagem escolhido; trocar de personagem descarta o rascunho.
+const chapter = ref<"catalog" | "levels" | "party" | "report">("catalog");
 const queue = ref<CraftingQueueEntry[]>([]);
+watch(current, (next, previous) => {
+  if (next && previous?.id === next.id && previous.finishedAt === null && next.finishedAt !== null && isProfessionActivity(next)) chapter.value = "report";
+});
 watch(selectedId, () => {
   queue.value = [];
+  chapter.value = "catalog";
 });
 
 const catalogFailure = ref<string | null>(null);
@@ -116,13 +119,16 @@ watch(
     </section>
 
     <template v-else>
-      <p class="max-w-[60ch] text-ash">
-        Coleta e fabricação ocupam o personagem como uma expedição: uma atividade produtiva por vez, por até 12 horas.
-        O nível de cada profissão é individual; as receitas aprendidas são da conta.
-      </p>
-
-      <div class="mt-4">
-        <FilterChips v-model="chosen" :options="chooserOptions" label="Personagem" />
+      <div v-if="selected" class="profession-tools">
+        <label><span class="sr-only">Personagem</span>
+          <select v-model="chosen" class="field"><option v-for="hero in chooserOptions" :key="hero.id" :value="hero.id">{{ hero.label }}</option></select>
+        </label>
+        <label v-if="!busy"><span class="sr-only">Seção de profissões</span>
+          <select v-model="chapter" class="field">
+            <option value="catalog">Atividades</option><option value="levels">Níveis</option>
+            <option value="party">Sobre as profissões</option><option v-if="lastWasProfession" value="report">Último resultado</option>
+          </select>
+        </label>
       </div>
 
       <p v-if="catalogFailure" role="alert" class="mt-3 flex flex-wrap items-center gap-3 text-ember">
@@ -132,15 +138,6 @@ watch(
       <p v-if="!activities.loaded" role="status" class="mt-4 text-ash">Carregando atividades…</p>
 
       <template v-else-if="selected">
-        <header class="mt-5 flex items-center gap-3">
-          <ClassSigil :class-id="selected.classId" />
-          <div class="min-w-0">
-            <h2 class="text-heading wrap-anywhere">{{ classPresentation[selected.classId].name }}</h2>
-            <p class="text-sm text-ash">Nível {{ selected.level }}</p>
-            <p class="text-sm font-bold" :class="busy ? 'text-moss' : 'text-ash'">{{ statusText }}</p>
-          </div>
-        </header>
-
         <div v-if="busy && !busyWithProfession" class="notice mt-5">
           <p class="font-bold text-parchment">
             {{ classPresentation[selected.classId].name }} está {{ busyCategory === "dungeon" ? "na dungeon" : "em expedição" }}.
@@ -151,16 +148,18 @@ watch(
           </RouterLink>
         </div>
 
-        <div v-else-if="busyWithProfession" class="mt-5">
+        <div v-else-if="busyWithProfession" class="mt-2">
           <ProfessionActivityPanel :key="`${selected.id}:${current?.id}`" :character="selected" />
         </div>
 
         <template v-else>
-          <div v-if="lastWasProfession" class="mt-5 border-b border-iron pb-5">
+          <div v-if="lastWasProfession && chapter === 'report'" class="mt-2">
             <ProfessionActivityPanel :key="`${selected.id}:${current?.id}`" :character="selected" />
           </div>
 
-          <div role="tablist" aria-label="Tipo de atividade de profissão" class="tabs mt-6 flex" @keydown="onTabKey">
+          <section v-if="chapter === 'party'" class="mt-3"><h2 class="text-heading">{{ classPresentation[selected.classId].name }}</h2><p>Nível {{ selected.level }} · {{ statusText }}</p>
+            <p class="mt-2 text-ash">Coleta e fabricação ocupam o personagem como uma expedição: uma atividade produtiva por vez, por até 12 horas. O nível de cada profissão é individual; as receitas aprendidas são da conta. Na coleta, cada ciclo completo rende produtos e experiência, mesmo offline. Você pode pedir para parar ao fim do ciclo atual.</p></section>
+          <div v-if="chapter === 'catalog' || chapter === 'levels'" role="tablist" aria-label="Tipo de atividade de profissão" class="tabs mt-2 flex" @keydown="onTabKey">
             <button
               v-for="entry in tabs"
               :id="`tab-${entry.id}`"
@@ -178,12 +177,12 @@ watch(
             </button>
           </div>
 
-          <section :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="pt-5">
-            <h3 class="text-heading">{{ tab === "coleta" ? "Níveis de coleta" : "Níveis de fabricação" }}</h3>
-            <div class="mt-2">
+          <section v-if="chapter === 'catalog' || chapter === 'levels'" :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="pt-2">
+            <h3 v-if="chapter === 'levels'" class="text-heading">{{ tab === "coleta" ? "Níveis de coleta" : "Níveis de fabricação" }}</h3>
+            <div v-show="chapter === 'levels'" class="mt-2">
               <ProfessionLevels :character-id="selected.id" :kind="tab === 'coleta' ? 'gathering' : 'crafting'" />
             </div>
-            <div class="mt-6">
+            <div v-show="chapter === 'catalog'">
               <GatheringSection v-if="tab === 'coleta'" :key="selected.id" :character="selected" />
               <CraftingSection v-else :key="selected.id" v-model:queue="queue" :character="selected" />
             </div>
@@ -237,4 +236,5 @@ watch(
   border-bottom-color: var(--color-gold);
   color: var(--color-parchment);
 }
+.profession-tools { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:.45rem; }
 </style>

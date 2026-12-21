@@ -7,6 +7,7 @@ import { readInput } from "../read-input.js";
 import { ActivitiesService } from "./activities.service.js";
 
 const reportQuery = z.object({ since: z.iso.datetime().transform((value) => new Date(value)) });
+const sceneQuery = z.object({ watchingEncounter: z.string().regex(/^(0|[1-9]\d{0,9})$/).transform(Number).optional() });
 
 @Controller("activities")
 @UseGuards(SessionGuard)
@@ -64,8 +65,8 @@ export class ActivitiesController {
 
   @Get(":id/scene")
   @Header("Cache-Control", "no-store")
-  scene(@CurrentSession() { account }: SessionPrincipal, @Param("id") id: unknown) {
-    return this.activities.observe(account.id, readInput(activityId, id));
+  scene(@CurrentSession() { account }: SessionPrincipal, @Param("id") id: unknown, @Query() query: unknown) {
+    return this.activities.observe(account.id, readInput(activityId, id), readInput(sceneQuery, query).watchingEncounter);
   }
 
   @Get(":id/replay")

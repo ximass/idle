@@ -40,10 +40,13 @@ for (const mode of ["expedição", "dungeon"] as const) {
     await page.goto(dungeon ? `/dungeons/${current.id}` : `/expedicoes/${ids.warrior}`);
 
     await page.getByRole("button", { name: "Detalhes", exact: true }).click();
+    await page.getByLabel("Ver detalhes").selectOption("result");
+    await page.getByLabel("Seção do resultado").selectOption("loot");
     const list = page.getByRole("list", { name: "Itens obtidos" });
     const rare = list.getByRole("button", { name: "Anel de cobre Raro ×1" });
     await expect(list.getByRole("button", { name: "Anel de cobre Comum ×2" })).toBeVisible();
-    await rare.scrollIntoViewIfNeeded();
+    const pagination = page.getByRole("navigation", { name: "Páginas de itens obtidos" });
+    await pagination.getByRole("button", { name: "Próxima" }).click();
     await expectNoHorizontalOverflow(page);
     await capture(page, `itens-${mode}`);
     await rare.focus();
@@ -58,6 +61,7 @@ for (const mode of ["expedição", "dungeon"] as const) {
     await expect(details).toBeHidden();
     await expect(rare).toBeFocused();
 
+    await pagination.getByRole("button", { name: "Anterior" }).click();
     await list.getByRole("button", { name: /Fragmento de presa ancestral/ }).click();
     const material = page.getByRole("dialog", { name: "Fragmento de presa ancestral" });
     await expect(material.getByText("Material", { exact: true })).toBeVisible();

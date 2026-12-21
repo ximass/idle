@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useItemPagination } from "../../composables/useItemPagination";
+import ItemPagination from "../ItemPagination.vue";
+import { useLedgerCapacity } from "../../composables/useLedgerCapacity";
 import type { MarketTradeEntry } from "@medieval-rpg/contracts";
 import { onMounted, ref, watch } from "vue";
 import { describeError } from "../../api/client";
@@ -57,8 +60,11 @@ async function more(): Promise<void> {
   try {
     const page = await market.trades({ ...roleQuery(), cursor });
     if (mine !== sequence) return;
+    const before = ledgerPages.value;
+    const lastPageFull = ledgerRows.value.length === cardSize.value;
     const known = new Set(trades.value.map(({ id }) => id));
     trades.value = [...trades.value, ...page.trades.filter(({ id }) => !known.has(id))];
+    if (lastPageFull && ledgerPages.value > before) ledgerPage.value = before + 1;
     nextCursor.value = page.nextCursor;
   } catch (error) {
     if (mine === sequence) failure.value = describeError(error);
@@ -69,11 +75,14 @@ async function more(): Promise<void> {
 
 watch(role, () => void load());
 onMounted(() => void load());
+const { cardSize } = useLedgerCapacity();
+const { page: ledgerPage, totalPages: ledgerPages, pageItems: ledgerRows, resetPage } = useItemPagination(trades, cardSize);
+watch(role, resetPage);
 </script>
 
 <template>
   <div class="grid gap-4">
-    <p class="max-w-[60ch] text-sm text-ash">Suas compras e vendas, da mais recente à mais antiga.</p>
+
     <FilterChips v-model="role" :options="roles" label="Compras ou vendas" />
 
     <p v-if="failure" role="alert" class="flex flex-wrap items-center gap-3 text-ember">
@@ -84,8 +93,8 @@ onMounted(() => void load());
     <p v-else-if="trades.length === 0" class="text-ash" data-testid="history-empty">Nenhuma negociação nesta lista ainda.</p>
 
     <template v-else>
-      <ul class="grid gap-2" aria-label="Histórico de negociações">
-        <li v-for="trade in trades" :key="trade.id" class="row pixel-frame" :data-role="trade.role">
+      <ul class="ledger-cards grid gap-2" aria-label="Histórico de negociações">
+        <li v-for="trade in ledgerRows" :key="trade.id" class="row pixel-frame" :data-role="trade.role">
           <div class="min-w-0 flex-[1_1_14rem]">
             <MarketItem :item-id="trade.itemId" :equipment="trade.equipment" />
           </div>
@@ -125,7 +134,8 @@ onMounted(() => void load());
           </dl>
         </li>
       </ul>
-      <div v-if="nextCursor !== null" class="flex justify-center">
+      <ItemPagination v-model:page="ledgerPage" :total-pages="ledgerPages" label="Páginas: Histórico de negociações" />
+      <div v-if="nextCursor !== null && ledgerPage === ledgerPages" class="flex justify-center">
         <button type="button" class="btn btn-secondary pixel-frame" :disabled="loadingMore" @click="more">
           {{ loadingMore ? "Carregando…" : "Carregar mais" }}
         </button>

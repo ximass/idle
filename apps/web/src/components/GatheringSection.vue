@@ -8,7 +8,6 @@ import { createIntentKeys } from "../equipment";
 import { formatBps, formatShortDuration } from "../format";
 import { useActivitiesStore } from "../stores/activities";
 import { useProfessionsStore } from "../stores/professions";
-import FilterChips from "./FilterChips.vue";
 import PixelIcon from "./PixelIcon.vue";
 
 /** Nós de coleta do catálogo, com requisito de nível individual do personagem. */
@@ -18,6 +17,7 @@ const activities = useActivitiesStore();
 const intents = createIntentKeys();
 
 const filter = ref<ProfessionId | "all">("all");
+const picked = ref("");
 const starting = ref<string | null>(null);
 const failure = ref<string | null>(null);
 
@@ -50,6 +50,8 @@ const nodes = computed(() => (professions.catalog?.nodes ?? [])
     };
   }));
 
+const selected = computed(() => nodes.value.find(row => row.node.id === picked.value) ?? nodes.value[0]);
+
 async function start(nodeId: string): Promise<void> {
   if (starting.value !== null) return;
   const intent = `gathering:${props.character.id}:${nodeId}`;
@@ -68,17 +70,14 @@ async function start(nodeId: string): Promise<void> {
 
 <template>
   <div>
-    <p class="max-w-[60ch] text-sm text-ash">
-      A coleta rende produtos e experiência a cada ciclo concluído, também offline, por até 12 horas. Você pode encerrá-la quando quiser.
-    </p>
-    <div class="mt-3">
-      <FilterChips v-model="filter" :options="filterOptions" label="Filtrar nós por profissão" />
+    <div class="gather-controls">
+      <label><span class="sr-only">Filtrar nós por profissão</span><select v-model="filter" class="field"><option v-for="option in filterOptions" :key="option.id" :value="option.id">{{ option.label }}</option></select></label>
+      <label v-if="selected"><span class="sr-only">Local de coleta</span><select :value="selected.node.id" class="field" @change="picked = ($event.target as HTMLSelectElement).value"><option v-for="row in nodes" :key="row.node.id" :value="row.node.id">{{ row.name }}</option></select></label>
     </div>
-
     <p v-if="professions.catalog === null" role="status" class="mt-4 text-ash">Carregando o catálogo de profissões…</p>
     <p v-else-if="nodes.length === 0" class="mt-4 text-ash">Nenhum nó de coleta para este filtro.</p>
-    <ul v-else class="mt-4 grid gap-3">
-      <li v-for="entry in nodes" :key="entry.node.id" class="node pixel-frame" :class="{ blocked: entry.blocked }">
+    <ul v-else class="mt-2 grid gap-3">
+      <li v-for="entry in (selected ? [selected] : [])" :key="entry.node.id" class="node pixel-frame" :class="{ blocked: entry.blocked }">
         <div class="flex items-start gap-3">
           <span class="grid size-12 shrink-0 place-items-center bg-ink text-gold" aria-hidden="true">
             <PixelIcon :name="entry.profession.icon" />
@@ -138,5 +137,12 @@ async function start(nodeId: string): Promise<void> {
 
 .row dd {
   text-align: right;
+}
+.gather-controls { display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:.4rem; }
+@media(max-height:44rem) { .node { padding:.5rem; } .node dl {margin-top:.25rem;} .node button {margin-top:.25rem;} }
+@media (min-width:48rem) {
+  .node dl {grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1.5rem;}
+  .node .row {border-bottom:1px solid var(--color-iron);}
+  .node .row:last-child:nth-child(odd) {grid-column:1/-1;}
 }
 </style>

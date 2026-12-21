@@ -5,15 +5,15 @@ import {
 } from "@medieval-rpg/contracts";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ApiRequestError, describeError, request } from "../api/client";
-import { specializationPresentation, weaponRequirement } from "../content/labels";
-import { skillPresentation } from "../content/skills";
 import SkillBuildDialog from "../dialogs/SkillBuildDialog.vue";
 import { formatBps } from "../format";
 import { useActivitiesStore } from "../stores/activities";
 import { useBadgesStore } from "../stores/badges";
 import { useSessionStore } from "../stores/session";
 import AdaptiveDialog from "./AdaptiveDialog.vue";
-import PixelIcon from "./PixelIcon.vue";
+import SkillArtIcon from "./SkillArtIcon.vue";
+import SkillCatalog from "./SkillCatalog.vue";
+import SkillFacts from "./SkillFacts.vue";
 import PointResetButton from "./PointResetButton.vue";
 
 const props = defineProps<{ character: Character }>();
@@ -31,6 +31,7 @@ const announcement = ref("");
 const rankOpen = ref(false);
 const chosenSkill = ref<string | null>(null);
 const buildOpen = ref(false);
+const summaryOpen = ref(false);
 let loadController: AbortController | undefined;
 
 const build = computed(() => builds.value.find((entry) => entry.mode === mode.value));
@@ -39,19 +40,6 @@ const chosenInPve = computed(() => builds.value.some((entry) => entry.mode === "
 const canSpend = (skill: CharacterSkillProgress["skills"][number]) =>
   (progress.value?.availablePoints ?? 0) > 0 && props.character.level >= skill.requiredLevel && skill.rank < MAX_SKILL_RANK;
 const skillNames = computed(() => new Map(progress.value?.skills.map(({ id, name }) => [id, name])));
-const catalog = computed(() => progress.value?.skills.map((skill) => ({ ...skill, presentation: skillPresentation[skill.id] })));
-const skillKinds = { active: "Ativa", passive: "Passiva", ultimate: "Suprema" };
-/** D-220: três colunas de especialização; caminhos desconhecidos aparecem ao final, sem esconder habilidades. */
-const paths = computed(() => {
-  const skills = catalog.value ?? [];
-  const known = specializationPresentation[props.character.classId];
-  const extra = [...new Set(skills.map(({ specializationId }) => specializationId))]
-    .filter((id) => !known.some((path) => path.id === id)).map((id) => ({ id, name: id }));
-  return [...known, ...extra].map((path) => {
-    const entries = skills.filter(({ specializationId }) => specializationId === path.id);
-    return { ...path, skills: entries, learned: entries.filter(({ rank }) => rank > 0).length };
-  }).filter(({ skills: entries }) => entries.length > 0);
-});
 const actionSlots = computed(() => {
   const actions = build.value?.actions ?? [];
   const kinds = new Map(progress.value?.skills.map(({ id, kind }) => [id, kind]));
@@ -188,7 +176,7 @@ function onReset(): void {
 </script>
 
 <template>
-  <div class="grid gap-7">
+  <div class="skill-book grid gap-2">
     <p v-if="loading && progress === null" role="status" class="text-ash">Carregando habilidades…</p>
     <div v-if="loadFailure" class="flex flex-wrap items-center gap-3">
       <p role="alert" class="text-ember">{{ loadFailure }}</p>
@@ -196,80 +184,27 @@ function onReset(): void {
     </div>
 
     <template v-if="progress">
-      <section aria-labelledby="skills-title">
-        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <section aria-labelledby="skills-title" class="catalog">
+        <header class="catalog-head">
           <h3 id="skills-title" class="text-heading">Habilidades da classe</h3>
-          <p class="font-bold" :class="progress.availablePoints > 0 ? 'text-gold' : 'text-ash'">
+          <p :class="progress.availablePoints > 0 ? 'text-gold' : 'text-ash'">
             {{ progress.availablePoints === 1 ? "1 ponto de habilidade" : `${progress.availablePoints} pontos de habilidade` }}
           </p>
-        </div>
-        <p v-if="progress.availablePoints === 0" class="mt-1 text-sm text-ash">Ganhe níveis para acumular pontos de habilidade.</p>
-        <div class="paths-wrap mt-4">
-          <div class="paths">
-          <section v-for="path in paths" :key="path.id" class="path" :aria-labelledby="`path-${path.id}`">
-            <header class="path-header">
-              <h4 :id="`path-${path.id}`" class="font-display text-heading text-parchment">{{ path.name }}</h4>
-              <p class="text-sm text-ash">{{ path.learned }} de {{ path.skills.length }} aprendidas</p>
-            </header>
-            <ul class="grid gap-2">
-              <li v-for="skill in path.skills" :key="skill.id" class="skill-card pixel-frame" :class="[skill.kind, { learned: skill.rank > 0 }]">
-                <div class="flex items-start gap-2.5">
-                  <span class="skill-icon pixel-frame grid size-10 shrink-0 place-items-center" :class="skill.presentation?.tone ?? 'text-gold'">
-                    <PixelIcon :name="skill.presentation?.icon ?? 'sword'" />
-                  </span>
-                  <div class="min-w-0 flex-1">
-                    <p class="font-bold leading-tight text-parchment">{{ skill.name }}</p>
-                    <span class="kind-tag mt-1">{{ skillKinds[skill.kind] }}</span>
-                    <p class="text-sm text-ash">
-                      Nível {{ skill.requiredLevel }} ·
-                      {{ skill.rank === 0 ? "Não aprendida" : `Rank ${skill.rank}/${MAX_SKILL_RANK}` }}
-                    </p>
-                  </div>
-                </div>
-                <div class="pips mt-2" aria-hidden="true">
-                  <span v-for="index in MAX_SKILL_RANK" :key="index" :class="{ filled: index <= skill.rank }" />
-                </div>
-                <p v-if="skill.presentation" class="mt-2 text-sm">{{ skill.presentation.description }}</p>
-                <p v-if="weaponRequirement(skill)" class="mt-1 text-sm text-ash">
-                  Usa {{ weaponRequirement(skill) }}
-                </p>
-                <div class="mt-2 flex flex-wrap items-center gap-2">
-                  <span v-for="label in equippedModes(skill.id)" :key="label" class="equipped-tag">
-                    <PixelIcon name="check" :size="12" />
-                    {{ label }}
-                  </span>
-                  <button
-                    v-if="skill.rank < MAX_SKILL_RANK"
-                    type="button"
-                    class="btn btn-secondary pixel-frame ml-auto !min-h-10 !px-3"
-                    :aria-label="`${skill.rank === 0 ? 'Aprender' : 'Aprimorar'} ${skill.name}`"
-                    :disabled="!canSpend(skill) || pending || loading || loadFailure !== null"
-                    @click="openRank(skill.id)"
-                  >
-                    {{ skill.rank === 0 ? "Aprender" : "Aprimorar" }}
-                  </button>
-                </div>
-              </li>
-            </ul>
-          </section>
-          </div>
-        </div>
-        <div v-if="progress.skills.some(({ rank }) => rank > 0)" class="mt-4">
-          <PointResetButton
-            :character-id="character.id" kind="skills" :disabled="pending || loading" @completed="onReset"
-          />
+        </header>
+        <SkillCatalog :character="character" :skills="progress.skills" :equipped-modes="equippedModes" @inspect="openRank" />
+        <div class="catalog-actions">
+          <button type="button" class="btn btn-secondary pixel-frame" aria-haspopup="dialog" @click="summaryOpen = true">Configuração de combate</button>
+          <PointResetButton v-if="progress.skills.some(({ rank }) => rank > 0)"
+            :character-id="character.id" kind="skills" :disabled="pending || loading" @completed="onReset" />
         </div>
       </section>
 
-      <section aria-labelledby="combat-build-title" class="build-summary pixel-frame p-4">
-        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h3 id="combat-build-title" class="text-heading">Configuração de combate</h3>
-          <div role="group" aria-label="Modo de combate" class="flex gap-1">
-            <button
-              v-for="(label, key) in modeNames" :key="key" type="button" class="mode-button"
-              :aria-pressed="mode === key" :disabled="pending" @click="mode = key"
-            >{{ label }}</button>
-          </div>
+      <AdaptiveDialog v-model:open="summaryOpen" title="Configuração de combate">
+        <div role="group" aria-label="Modo de combate" class="flex gap-1">
+          <button
+            v-for="(label, key) in modeNames" :key="key" type="button" class="mode-button"
+            :aria-pressed="mode === key" :disabled="pending" @click="mode = key"
+          >{{ label }}</button>
         </div>
         <template v-if="build">
           <p class="mt-1 text-sm text-ash">
@@ -284,6 +219,7 @@ function onReset(): void {
               <ol v-if="build.actions.length" aria-label="Prioridade das ações" class="mt-2 grid gap-2">
                 <li v-for="(action, index) in build.actions" :key="action.skillId" class="action-slot">
                   <span class="order" aria-hidden="true">{{ index + 1 }}</span>
+                  <SkillArtIcon :skill-id="action.skillId" />
                   <span class="min-w-0">
                     <span class="block font-bold">
                       <span>{{ skillNames.get(action.skillId) ?? action.skillId }}</span>
@@ -302,7 +238,7 @@ function onReset(): void {
               </p>
               <ul aria-label="Passivas equipadas" class="mt-2 grid gap-2">
                 <li v-for="passive in build.passives" :key="passive.skillId" class="action-slot passive">
-                  <PixelIcon :name="skillPresentation[passive.skillId]?.icon ?? 'shield'" class="text-gold" />
+                  <SkillArtIcon :skill-id="passive.skillId" />
                   <span class="font-bold">{{ skillNames.get(passive.skillId) ?? passive.skillId }}</span>
                 </li>
                 <li v-for="index in Math.max(0, 2 - build.passives.length)" :key="`empty-${index}`" class="empty-slot">Espaço livre</li>
@@ -314,7 +250,7 @@ function onReset(): void {
             :disabled="!progress.skills.some(({ rank }) => rank > 0) || pending || loading || loadFailure !== null" @click="openBuild"
           >Editar configuração {{ modeNames[mode] }}</button>
         </template>
-      </section>
+      </AdaptiveDialog>
 
       <SkillBuildDialog
         v-if="build"
@@ -336,17 +272,23 @@ function onReset(): void {
     <AdaptiveDialog
       v-if="chosen"
       v-model:open="rankOpen"
-      :title="`${chosen.rank === 0 ? 'Aprender' : 'Aprimorar'} ${chosen.name}`"
+      :title="chosen.name"
     >
-      <p>Use 1 ponto de habilidade para chegar ao rank {{ chosen.rank + 1 }}.</p>
+      <SkillFacts :skill="chosen" :class-level="character.level" :equipped-modes="equippedModes(chosen.id)" />
+      <p class="mt-3 border-t border-iron pt-2 font-bold" :class="canSpend(chosen) ? 'text-gold' : 'text-ash'">
+        <template v-if="chosen.rank === MAX_SKILL_RANK">Rank máximo alcançado.</template>
+        <template v-else-if="chosen.requiredLevel > character.level">Disponível a partir do nível {{ chosen.requiredLevel }}.</template>
+        <template v-else-if="progress?.availablePoints === 0">Ganhe níveis para acumular pontos de habilidade.</template>
+        <template v-else>{{ chosen.rank === 0 ? "Aprender" : "Aprimorar" }}: use 1 ponto de habilidade para chegar ao rank {{ chosen.rank + 1 }}.</template>
+      </p>
       <p
-        v-if="activities.isCombatActive(character.id) && chosenInPve"
+        v-if="canSpend(chosen) && activities.isCombatActive(character.id) && chosenInPve"
         class="mt-2 text-ash"
       >A expedição em andamento será encerrada com as recompensas já obtidas.</p>
       <p v-if="errorText" role="alert" class="mt-2 text-ember">{{ errorText }}</p>
       <template #footer>
-        <button type="button" class="btn btn-secondary pixel-frame" @click="rankOpen = false">Cancelar</button>
-        <button type="button" class="btn btn-primary pixel-frame" :disabled="pending || !canSpend(chosen)" @click="spendPoint">
+        <button type="button" class="btn btn-secondary pixel-frame" @click="rankOpen = false">{{ canSpend(chosen) ? "Cancelar" : "Voltar" }}</button>
+        <button v-if="chosen.rank < MAX_SKILL_RANK" type="button" class="btn btn-primary pixel-frame" :disabled="pending || loading || loadFailure !== null || !canSpend(chosen)" @click="spendPoint">
           {{ pending ? "Salvando…" : "Usar 1 ponto" }}
         </button>
       </template>
@@ -355,99 +297,24 @@ function onReset(): void {
 </template>
 
 <style scoped>
-.build-summary {
-  --frame-fill: var(--color-crypt);
+.catalog { display: grid; gap: .65rem; }
+.catalog-head, .catalog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .65rem; }
+.catalog-head { justify-content: space-between; }
+.catalog-head p { font-size: .95rem; font-weight: 700; }
+.catalog-actions { padding-top: .4rem; border-top: 1px solid var(--color-iron); }
+.catalog-actions :deep(.btn) { min-height: 2.5rem; padding-inline: .7rem; }
+.kind-tag { display: inline-flex; border: 1px solid var(--color-gold); padding: 0 .3rem; color: var(--color-gold); font-size: .75rem; }
+@media (max-width: 28rem), (max-height: 43rem) {
+  .catalog { gap: .35rem; }
+  .catalog-head h3 { font-size: 1.1rem; }
+  .catalog-head p { font-size: .8125rem; }
+  .catalog-actions :deep(.btn) { min-height: 2.3rem; padding-inline: .5rem; font-size: .875rem; }
 }
-
-.paths-wrap {
-  container-type: inline-size;
+@media (max-width: 360px) {
+  .catalog, .catalog-head { gap: .15rem; }
+  .catalog-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .25rem; padding-top: .2rem; }
+  .catalog-actions :deep(.btn) { width: 100%; min-height: 2rem; padding: .2rem .25rem; font-size: .8125rem; line-height: 1.05; }
 }
-
-.paths {
-  display: grid;
-  gap: 1.25rem;
-}
-
-.path {
-  min-width: 0;
-}
-
-.path-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 0.75rem;
-  margin-bottom: 0.5rem;
-  padding-bottom: 0.25rem;
-  border-bottom: 2px solid var(--color-iron);
-}
-
-@container (width >= 42rem) {
-  .paths {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1rem;
-  }
-}
-
-.skill-card {
-  --frame-fill: var(--color-crypt);
-  padding: 0.75rem;
-}
-
-.skill-card.learned {
-  --frame-fill: var(--color-slate);
-}
-
-.skill-card.ultimate {
-  --frame-line: var(--color-gold);
-}
-
-.skill-card.active {
-  --kind-color: var(--color-ember);
-}
-
-.skill-card.passive {
-  --kind-color: var(--color-lapis);
-}
-
-.skill-icon {
-  --frame-fill: var(--color-ink);
-}
-
-.pips {
-  display: flex;
-  gap: 3px;
-}
-
-.pips span {
-  width: 1.25rem;
-  height: 0.375rem;
-  background: var(--color-iron);
-}
-
-.pips span.filled {
-  background: var(--color-gold);
-}
-
-.equipped-tag,
-.kind-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0 0.375rem;
-  border: 1px solid var(--color-moss);
-  color: var(--color-moss);
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.kind-tag {
-  border-color: var(--kind-color, var(--color-gold));
-  color: var(--kind-color, var(--color-gold));
-  vertical-align: 0.125em;
-}
-
 .strategy {
   display: grid;
   gap: 1rem;
@@ -510,5 +377,11 @@ function onReset(): void {
 .mode-button[aria-pressed="true"] {
   border-bottom-color: var(--color-gold);
   color: var(--color-parchment);
+}
+
+@media (max-height: 43rem) {
+  .strategy { gap: .4rem; margin-top: .5rem; }
+  .strategy ol, .strategy ul { gap: .2rem; margin-top: .25rem; }
+  .action-slot, .empty-slot { min-height: 2rem; padding-block: .15rem; }
 }
 </style>

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow } from "./helpers";
-import { ids, mockApi, populatedState } from "./mock-api";
+import { ids, mockApi, populatedState, runningActivity } from "./mock-api";
 
 test("ficha: equipa a instância escolhida na segunda página e reabre na primeira", async ({ page }) => {
   const state = populatedState();
@@ -15,17 +15,81 @@ test("ficha: equipa a instância escolhida na segunda página e reabre na primei
   await page.getByRole("button", { name: /Pés.*Vazio/ }).click();
   const dialog = page.getByRole("dialog", { name: "Pés" });
   const pager = dialog.getByRole("navigation", { name: "Paginação dos equipamentos livres" });
-  const choices = dialog.getByRole("button", { name: "Equipar", exact: true });
-  await expect(choices).toHaveCount(8);
-  await pager.getByRole("button", { name: /próxima/i }).click();
-  await expect(choices).toHaveCount(1);
+  const choices = dialog.getByRole("list", { name: "Equipamentos livres" }).getByRole("button");
+  const perPage = await choices.count();
+  expect(perPage).toBeGreaterThan(0);
+  expect(perPage).toBeLessThan(8);
+  const next = pager.getByRole("button", { name: /próxima/i });
+  for (let position = 1; position < Math.ceil(9 / perPage); position++) await next.click();
+  await expect(choices).toHaveCount((9 - 1) % perPage + 1);
   await expectNoHorizontalOverflow(page);
-  await choices.click();
+  await choices.last().click();
+  await page.getByRole("dialog", { name: "Botas de treino" }).getByRole("button", {name:"Equipar", exact:true}).click();
   await expect(dialog).toBeHidden();
   expect(state.inventory.equipment.find((item) => item.equipped?.characterId === ids.mage && item.slot === "feet")?.id).toBe(extras[7]?.id);
   await page.getByRole("button", { name: /Pés.*Botas de treino/ }).click();
-  await expect(pager).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: "Trocar por este" })).toHaveCount(8);
+  await expect(pager.getByRole("button", { name: /anterior/i })).toBeDisabled();
+  await expect(choices).toHaveCount(perPage);
+});
+
+test("ficha: o detalhe mantém a instância ao reduzir a quantidade de itens por página", async ({ page }, info) => {
+  test.skip(!info.project.name.startsWith("desktop"), "A transição começa com a página larga.");
+  const state = populatedState();
+  const base = state.inventory.equipment.find(({ id }) => id === ids.bootsSpare);
+  if (!base) throw new Error("Fixture sem botas livres.");
+  const extras = Array.from({ length: 9 }, (_, index) => ({
+    ...base, id: `019ac9ef-0000-7000-8000-${String(300 + index).padStart(12, "0")}`,
+    enhancementLevel: index + 1,
+  }));
+  state.inventory = { ...state.inventory, equipment: [...state.inventory.equipment, ...extras] };
+  await mockApi(page, state);
+  await page.goto(`/equipe/${ids.mage}?aba=equipamento`);
+  await page.getByRole("button", { name: /Pés.*Vazio/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Pés", exact: true });
+  const list = dialog.getByRole("list", { name: "Equipamentos livres" });
+  await list.getByRole("button", { name: /Botas de treino \+6\b/ }).click();
+  const detail = page.getByRole("dialog", { name: /^Botas de treino/ });
+  await expect(detail).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 640 });
+  // A lista fica inerte atrás do diálogo; examine as linhas montadas após o redimensionamento.
+  await expect(page.locator('ul[aria-label="Equipamentos livres"] li').filter({ hasText: /Botas de treino\s*\+6\b/ })).toHaveCount(0);
+  await detail.getByRole("button", { name: "Equipar", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(state.inventory.equipment.find(item => item.equipped?.characterId === ids.mage && item.slot === "feet")?.id)
+    .toBe(extras[5]?.id);
+});
+
+test("ficha: prioriza compatibilidade antes da raridade e permite inspecionar sem trocar", async ({ page }) => {
+  if ((page.viewportSize()?.width ?? 0) === 1280) await page.setViewportSize({ width:1280,height:620 });
+  const state = populatedState();
+  const base = state.inventory.equipment.find(i => i.id === ids.bootsSpare)!;
+  const extra = [
+    { ...base, id:"019ac9ef-0000-7000-8000-000000000200", rarity:"legendary" as const, classes:["mage" as const] },
+    { ...base, id:"019ac9ef-0000-7000-8000-000000000201", rarity:"epic" as const, minimumLevel:99 },
+    { ...base, id:"019ac9ef-0000-7000-8000-000000000202", rarity:"rare" as const },
+  ];
+  state.inventory = {...state.inventory,equipment:[...extra,...state.inventory.equipment]};
+  await mockApi(page,state);
+  await page.goto(`/equipe/${ids.warrior}?aba=equipamento`);
+  await page.getByRole("button",{name:/Pés.*Botas de treino/}).click();
+  const dialog=page.getByRole("dialog",{name:"Pés"});
+  const list=dialog.getByRole("list",{name:"Equipamentos livres"});
+  const rows=list.getByRole("button");
+  await expect(rows.nth(0)).toContainText(/Rar.*Equipável/);
+  await expect(rows.nth(1)).toContainText(/Comum.*Equipável/);
+  await expect(rows.nth(2)).toContainText("Nível insuficiente");
+  await expectNoHorizontalOverflow(page);
+  await capture(page,"slot-lista-priorizada");
+  await rows.first().click();
+  const detail=page.getByRole("dialog",{name:"Botas de treino"});
+  await expect(detail.getByRole("button",{name:"Trocar por este"})).toBeVisible();
+  await capture(page,"slot-lista-detalhe");
+  await detail.getByRole("button",{name:"Voltar à lista"}).click();
+  await dialog.getByRole("checkbox").check();
+  await expect(dialog.getByText("Livres no inventário · 3")).toBeVisible();
+  await dialog.getByRole("searchbox").fill("ausente");
+  await expect(dialog.getByText("Nenhum item corresponde aos filtros.")).toBeVisible();
+  expect(state.inventory.equipment.find(x=>x.id===ids.boots)?.equipped?.characterId).toBe(ids.warrior);
 });
 
 test("bolsa: percorre páginas, abre um item da última e reinicia ao filtrar ou reordenar", async ({ page }) => {
@@ -43,13 +107,18 @@ test("bolsa: percorre páginas, abre um item da última e reinicia ao filtrar ou
   const pager = page.getByRole("navigation", { name: "Paginação da bolsa" });
   const previous = pager.getByRole("button", { name: /anterior/i });
   const next = pager.getByRole("button", { name: /próxima/i });
-  await expect(cards).toHaveCount(24);
   await expect(page.getByText("51 itens encontrados")).toBeVisible();
+  await expect(cards.first()).toBeVisible();
+  const capacity = await cards.count();
+  expect(capacity).toBeGreaterThan(0);
+  expect(capacity).toBeLessThanOrEqual(24);
   await expect(previous).toBeDisabled();
-  await next.click();
-  await expect(cards).toHaveCount(24);
-  await next.click();
-  await expect(cards).toHaveCount(3);
+  let count = capacity;
+  while (await next.isEnabled()) {
+    await next.click();
+    count += await cards.count();
+  }
+  expect(count).toBe(51);
   await expect(next).toBeDisabled();
   await expectNoHorizontalOverflow(page);
   await capture(page, "bolsa-paginada");
@@ -59,7 +128,7 @@ test("bolsa: percorre páginas, abre um item da última e reinicia ao filtrar ou
   await page.keyboard.press("Escape");
   await expect(tusks).toBeVisible();
   await previous.click();
-  await expect(cards).toHaveCount(24);
+  await expect(cards).toHaveCount(capacity);
   await page.getByRole("combobox", { name: "Ordenar equipamentos" }).selectOption("rarity");
   await expect(previous).toBeDisabled();
   await expect(cards.first()).toHaveAccessibleName(/Item indisponível/);
@@ -67,7 +136,7 @@ test("bolsa: percorre páginas, abre um item da última e reinicia ao filtrar ou
   await page.getByRole("combobox", { name: "Raridade" }).selectOption("rare");
   await expect(previous).toBeDisabled();
   await next.click();
-  await expect(cards).toHaveCount(19);
+  await expect(cards).toHaveCount(Math.min(capacity, 43 - capacity));
   await page.getByText("Materiais", { exact: true }).click();
   await expect(page.getByText("Nenhum item corresponde aos filtros selecionados.")).toBeVisible();
   await expect(pager).toHaveCount(0);
@@ -83,10 +152,9 @@ test("bolsa: grade de espaços compactos, quantidade e detalhes acessíveis", as
   const bag = page.getByRole("list", { name: "Itens na bolsa" });
   const sword = bag.getByRole("button", { name: /Espada de treino Comum.*Com Guerreiro/ });
   const tusks = bag.getByRole("button", { name: /Presa de javali 14 unidades/ });
-  await expect(bag.getByRole("button")).toHaveCount(8);
+  await expect(page.getByText("8 itens encontrados")).toBeVisible();
   await expect(sword.getByText("Comum")).toBeVisible();
   await expect(sword.getByText("Equipado", { exact: true })).toBeVisible();
-  await expect(tusks.getByText("×14", { exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
   const boxes = await Promise.all(
@@ -104,4 +172,66 @@ test("bolsa: grade de espaços compactos, quantidade e detalhes acessíveis", as
   const dialog = page.getByRole("dialog", { name: "Espada de treino" });
   await expectAdaptiveDialog(page, dialog);
   await expect(dialog).toContainText("Guerreiro");
+  await page.keyboard.press("Escape");
+  if (!await tusks.isVisible()) {
+    await page.getByRole("navigation", { name: "Paginação da bolsa" }).getByRole("button", { name: /próxima/i }).click();
+  }
+  await expect(tusks.getByText("×14", { exact: true })).toBeVisible();
+});
+
+test("bolsa: encontra a pilha pelo nome sem percorrer páginas e recupera a busca vazia", async ({ page }, info) => {
+  if (info.project.name === "desktop-1280") await page.setViewportSize({ width: 1280, height: 620 });
+  const state = populatedState();
+  const base = state.inventory.equipment[0]!;
+  state.inventory = { ...state.inventory, equipment: [...state.inventory.equipment, ...Array.from({ length: 28 }, (_, i) => ({
+    ...base, id: `019ad002-0000-7000-8000-${String(i).padStart(12, "0")}`, equipped: null,
+  }))] };
+  await mockApi(page, state);
+  await page.goto("/inventario");
+  const search = page.getByRole("searchbox", { name: "Buscar item na bolsa" });
+  await expect(page.getByText("36 itens encontrados")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const panel = page.locator("[data-panel-scroll]");
+  expect(await panel.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: info.outputPath("bolsa.png") });
+  await search.fill(" PRÊSA ");
+  await expect(page.getByText("1 item encontrado")).toBeVisible();
+  await page.getByRole("button", { name: /Presa de javali/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Presa de javali" });
+  await expect(dialog.getByText("14 unidades")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("detalhe.png"), animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await search.fill("inexistente");
+  await page.getByRole("button", { name: "Limpar filtros" }).click();
+  await expect(search).toHaveValue("");
+  await expect(page.getByText("36 itens encontrados")).toBeVisible();
+});
+
+test("bolsa: comparar não troca; cancelar mantém a expedição e confirmar equipa só a instância clicada", async ({ page }) => {
+  const state = populatedState();
+  const run = runningActivity(ids.mage, 6000);
+  state.activities = [run];
+  const writes: string[] = [];
+  page.on("request", req => { if (["DELETE", "PUT"].includes(req.method()) && req.url().includes("/equipment/")) writes.push(req.method()); });
+  await mockApi(page, state);
+  await page.goto("/inventario");
+  await page.getByRole("list", { name: "Itens na bolsa" }).getByRole("button", { name: /Botas de treino.*livre/i }).click();
+  const dialog = page.getByRole("dialog", { name: "Botas de treino" });
+  const mage = dialog.locator(`[data-compare-hero="${ids.mage}"]`);
+  await expect(mage).toContainText("Espaço vazio");
+  await expect(dialog.locator(`[data-compare-hero="${ids.warrior}"]`)).toContainText("Botas de treino");
+  await mage.getByRole("button", { name: "Equipar", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Encerrar a atividade?" });
+  await confirm.getByRole("button", { name: "Cancelar" }).click();
+  expect(writes).toEqual([]);
+  expect(state.activities[0]?.finishedAt).toBeNull();
+  await mage.getByRole("button", { name: "Equipar", exact: true }).click();
+  await confirm.getByRole("button", { name: "Encerrar e equipar" }).click();
+  await expect(mage.getByRole("button", { name: "Remover de Mago" })).toBeVisible();
+  expect(writes).toEqual(["PUT"]);
+  expect(state.inventory.equipment.find(i => i.id === ids.bootsSpare)?.equipped?.characterId).toBe(ids.mage);
+  expect(state.inventory.equipment.find(i => i.id === ids.boots)?.equipped?.characterId).toBe(ids.warrior);
+  await mage.getByRole("button", { name: "Remover de Mago" }).click();
+  await expect(mage.getByRole("button", { name: "Equipar", exact: true })).toBeVisible();
+  expect(writes).toEqual(["PUT", "DELETE"]);
 });

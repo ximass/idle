@@ -67,6 +67,7 @@ test("anuncia, outra conta compra e o vendedor vê a venda", async ({ page, brow
     await other.keyboard.press("Escape");
 
     await other.goto("/capital?npc=mercador");
+    await other.getByRole("main").getByRole("button", { name: "Equipamentos", exact: true }).click();
     const gear = other.getByRole("main").getByRole("list", { name: "Equipamentos livres" });
     await gear.getByRole("checkbox", { name: /Vender: Arco de treino/ }).check();
     await other.getByRole("main").getByRole("button", { name: "Vender escolhidos" }).click();

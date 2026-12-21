@@ -2,7 +2,7 @@
 import type { Character } from "@medieval-rpg/contracts";
 import { computed, onMounted, ref, useId, watch } from "vue";
 import { describeError } from "../api/client";
-import { combatLimitText, type EncounterCategory as Category, encounterCategories, itemPresentation, locationName, locationPresentation } from "../content/labels";
+import { combatLimitText, type EncounterCategory as Category, encounterCategories, itemPresentation, locationName } from "../content/labels";
 import { createIntentKeys } from "../equipment";
 import { formatDecimal } from "../format";
 import { useActivitiesStore } from "../stores/activities";
@@ -42,7 +42,6 @@ const options = computed(() => (activities.locations ?? []).filter(({ mode }) =>
   categories: categoryOrder.filter((category) => location.encounters.some((encounter) => encounter.category === category)),
   bossLimitMs: location.encounters.find((encounter) => encounter.category === "boss")?.maxDurationMs,
   name: locationName(location.id),
-  summary: locationPresentation[location.id]?.summary ?? "",
   eligible: props.character.level >= location.minimumLevel,
 })));
 const selected = computed(() => options.value.find(({ id }) => id === locationId.value) ?? null);
@@ -150,32 +149,18 @@ async function start(): Promise<void> {
     </div>
     <p v-else-if="activities.locations === null" class="mt-3 text-ash">Carregando localidades…</p>
     <p v-else-if="options.length === 0" class="mt-3 text-ash">Nenhuma localidade disponível.</p>
-    <fieldset v-else class="mt-3 grid gap-2" :disabled="starting">
-      <legend class="sr-only">Localidade</legend>
-      <label
-        v-for="option in options"
-        :key="option.id"
-        class="option pixel-frame flex cursor-pointer items-center gap-3 p-3"
-        :class="{ selected: locationId === option.id, blocked: !option.eligible }"
-      >
-        <input v-model="locationId" class="sr-only" type="radio" :name="`${reserveId}-location`" :value="option.id" :disabled="!option.eligible">
-        <span class="grid size-12 shrink-0 place-items-center bg-ink text-moss" aria-hidden="true">
-          <PixelIcon name="pelt" />
-        </span>
-        <span class="min-w-0 flex-1">
-          <span class="block font-display text-heading text-parchment">{{ option.name }}</span>
-          <span class="block text-sm text-ash">
-            {{ option.eligible ? option.summary : `Requer nível ${option.minimumLevel}.` }}
-            Solo, nível {{ option.minimumLevel }}+.
-          </span>
-          <span v-if="option.categories.length" class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span class="sr-only">Encontros:</span>
-            <EncounterCategory v-for="category in option.categories" :key="category" :category="category" />
-            <span v-if="option.bossLimitMs" class="text-sm text-ash">O combate do chefe dura {{ combatLimitText(option.bossLimitMs) }}.</span>
-          </span>
-        </span>
-      </label>
-    </fieldset>
+    <div v-else class="mt-2 grid gap-1">
+      <label :for="reserveId + '-destination'" class="font-bold text-ash">Destino</label>
+      <select :id="reserveId + '-destination'" v-model="locationId" class="field" :disabled="starting">
+        <option v-for="option in options" :key="option.id" :value="option.id" :disabled="!option.eligible">
+          {{ option.name }} · nível {{ option.minimumLevel }}+{{ option.eligible ? "" : " · bloqueado" }}
+        </option>
+      </select>
+      <div v-if="selected" class="flex flex-wrap items-center gap-x-2 text-sm text-ash">
+        <EncounterCategory v-for="category in selected.categories" :key="category" :category="category" />
+        <span v-if="selected.bossLimitMs">O combate do chefe dura {{ combatLimitText(selected.bossLimitMs) }}.</span>
+      </div>
+    </div>
 
     <p v-if="selected && reservable.length === 0" class="mt-4 text-sm text-ash">
       Esta localidade não aceita itens reservados.
@@ -229,20 +214,6 @@ async function start(): Promise<void> {
 </template>
 
 <style scoped>
-.option {
-  --frame-fill: var(--color-slate);
-}
-
-.option.selected {
-  --frame-line: var(--color-gold);
-  --frame-width: 2px;
-}
-
-.option.blocked {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
 .stepper {
   display: grid;
   width: 2.75rem;

@@ -9,7 +9,7 @@ import PixelIcon from "./PixelIcon.vue";
  * Seção secundária sobreposta ao palco: modal grande no desktop (HUD e dock seguem clicáveis acima do fundo escuro) e
  * tela cheia própria no celular. Não usa `<dialog>` modal para que os diálogos das seções abram por cima.
  */
-const props = defineProps<{ title: string; gold: string | null }>();
+const props = defineProps<{ title: string; gold: string | null; expanded?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 const route = useRoute();
 const titleId = useId();
@@ -40,7 +40,7 @@ watch(() => props.title, focusTitle);
 
 <template>
   <div class="panel-layer" @click.self="emit('close')">
-    <section class="panel pixel-frame" :aria-labelledby="titleId">
+    <section class="panel pixel-frame" :class="{ 'panel-expanded': props.expanded }" :aria-labelledby="titleId">
       <header class="panel-head">
         <button type="button" class="panel-close" @click="emit('close')">
           <PixelIcon name="back" class="icon-back" />
@@ -151,7 +151,7 @@ watch(() => props.title, focusTitle);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 1rem 0.75rem 1.5rem;
+  padding: clamp(0.5rem, 1.9dvh, 1rem) 0.75rem;
 }
 
 @media (width >= 48rem) {
@@ -160,16 +160,22 @@ watch(() => props.title, focusTitle);
     inset: 0;
     align-items: center;
     justify-content: center;
-    padding: calc(var(--hud-top-h) + 0.25rem) 1.5rem var(--dock-h);
+    padding: var(--hud-top-h) clamp(0.75rem, 2vw, 1.5rem) var(--dock-h);
     background: rgb(8 10 12 / 0.72);
   }
 
   .panel {
     --frame-fill: var(--color-ink);
     --frame-line: var(--color-iron-strong);
-    flex: 0 1 72rem;
+    flex: 0 1 76rem;
     max-height: 100%;
     clip-path: var(--notch);
+  }
+
+  /* A praça e o livro usam o espaço vertical entre o HUD e a barra de navegação. */
+  .panel-expanded {
+    flex-basis: 96rem;
+    height: 100%;
   }
 
   .panel::before {
@@ -217,7 +223,7 @@ watch(() => props.title, focusTitle);
   }
 
   .panel-scroll {
-    padding: 1.5rem 1.5rem 2rem;
+    padding: clamp(0.5rem, 1.9dvh, 1.5rem) clamp(0.75rem, 2vw, 1.5rem);
   }
 }
 </style>

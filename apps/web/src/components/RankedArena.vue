@@ -8,8 +8,11 @@ import { createIntentKeys } from "../equipment";
 import { useBadgesStore } from "../stores/badges";
 import { useSessionStore } from "../stores/session";
 import ClassSigil from "./ClassSigil.vue";
+import ItemPagination from "./ItemPagination.vue";
+import { useItemPagination } from "../composables/useItemPagination";
 import PixelIcon from "./PixelIcon.vue";
 
+const emit = defineEmits<{ formation: [] }>();
 const props = defineProps<{ formationReady: boolean }>();
 const session = useSessionStore();
 const badges = useBadgesStore();
@@ -37,6 +40,7 @@ const timeToAttempt = computed(() => {
   if (hours === 0) return `${minutes} min`;
   return minutes % 60 === 0 ? `${hours} h` : `${hours} h ${minutes % 60} min`;
 });
+const { page, pageItems, totalPages } = useItemPagination(history, 1);
 const latestResult = computed(() => history.value.find(({ id }) => id === lastMatchId.value));
 
 async function load(): Promise<void> {
@@ -98,7 +102,7 @@ onUnmounted(() => clearInterval(timer));
 </script>
 
 <template>
-  <section class="mt-6" aria-labelledby="ranked-arena">
+  <section class="ranked-section" aria-labelledby="ranked-arena">
     <h2 id="ranked-arena" class="text-heading">Arena ranqueada</h2>
     <p class="mt-1 text-sm text-ash">Enfrente trios de outras contas. Seu trio também pode defender enquanto você estiver offline.</p>
     <p v-if="overview === null && !loadFailure" role="status" class="mt-3 text-ash">Carregando a ranqueada…</p>
@@ -121,7 +125,7 @@ onUnmounted(() => clearInterval(timer));
         <p v-if="timeToAttempt" class="text-sm text-ash">Próxima tentativa em {{ timeToAttempt }}</p>
       </div>
       <p v-if="!formationReady" class="mt-2 text-sm text-ash">
-        <a href="#arena-formation" class="font-bold text-gold underline underline-offset-4">Salve sua formação</a> para buscar um adversário.
+        <a href="#arena-formation" @click.prevent="emit('formation')" class="font-bold text-gold underline underline-offset-4">Salve sua formação</a> para buscar um adversário.
       </p>
       <p v-if="pending" role="status" class="mt-2 text-sm text-ash">Partida em andamento. O resultado aparecerá aqui.</p>
       <p v-if="matchFailure" role="alert" class="mt-2 text-ember">{{ matchFailure }}</p>
@@ -135,7 +139,7 @@ onUnmounted(() => clearInterval(timer));
       <h3 class="mt-5 font-bold text-parchment">Partidas recentes</h3>
       <p v-if="history.length === 0" class="mt-1 text-sm text-ash">Nenhuma partida ainda.</p>
       <ul v-else class="mt-1 divide-y divide-iron border-y border-iron">
-        <li v-for="match in history" :key="match.id" class="flex flex-wrap items-center justify-between gap-x-3 py-2">
+        <li v-for="match in pageItems" :key="match.id" class="flex flex-wrap items-center justify-between gap-x-3 py-2">
           <div class="min-w-0">
             <p class="text-sm text-ash">{{ match.side === "offense" ? "Ataque" : "Defesa" }} · {{ dateText(match.createdAt) }}</p>
             <template v-if="match.status === 'completed'">
@@ -155,6 +159,7 @@ onUnmounted(() => clearInterval(timer));
           </RouterLink>
         </li>
       </ul>
+      <ItemPagination v-model:page="page" :total-pages="totalPages" label="Páginas das partidas" />
     </template>
     <div v-if="loadFailure" class="mt-3">
       <p role="alert" class="text-ember">{{ loadFailure }}</p>
@@ -184,5 +189,11 @@ onUnmounted(() => clearInterval(timer));
   .ranked-action {
     justify-self: end;
   }
+}
+.ranked-section { margin-top:.4rem; }
+@media (max-width: 47.99rem), (max-height: 44rem) {
+  .ranked-panel { margin-top:.35rem; padding:.55rem .7rem; gap:.35rem; }
+  .ranked-section h3 { margin-top:.45rem; }
+  .ranked-section li { padding-block:.25rem; }
 }
 </style>

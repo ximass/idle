@@ -7,7 +7,7 @@ import { classPresentation, itemPresentation, rarityPresentation } from "../cont
 import { formatDecimal } from "../format";
 import { useRosterStore } from "../stores/roster";
 import { useSessionStore } from "../stores/session";
-import PixelIcon from "./PixelIcon.vue";
+import ItemArtIcon from "./ItemArtIcon.vue";
 
 const props = defineProps<{ activity: Activity }>();
 const roster = useRosterStore();
@@ -83,7 +83,7 @@ watch([() => props.activity.id, () => props.activity.finishedAt, retry],
         <div>
           <dt>{{ incompleteRarity ? "Equipamento mais raro entre os identificados" : "Equipamento mais raro na atividade" }}</dt>
           <dd v-if="topDrop && topDrop.rarity" class="flex min-w-0 items-center gap-1.5">
-            <PixelIcon :name="itemPresentation(topDrop.definitionId).icon" :size="12" />
+            <ItemArtIcon :definition-id="topDrop.definitionId" :fallback="itemPresentation(topDrop.definitionId).icon" :size="12" />
             <span :class="rarityPresentation[topDrop.rarity].className">
               {{ itemPresentation(topDrop.definitionId).name }} · {{ rarityPresentation[topDrop.rarity].name }}
             </span>

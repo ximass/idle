@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
-  type ActivityKind, combatPosition, type DungeonDebrief, equipmentAppearance, offlineActivityLimitMs, potionThresholdPercent, type ReplayCombatant, type TrioFormation,
+  type ActivityKind, combatPosition, type DungeonDebrief, encounterScene, equipmentAppearance, offlineActivityLimitMs, potionThresholdPercent, type ReplayCombatant, type TrioFormation,
 } from "@medieval-rpg/contracts";
 import { rankSkillLoadout } from "@medieval-rpg/game-engine";
 import { BPS_SCALE, type PveActivityCharacter, type PvePartyCharacter } from "@medieval-rpg/game-types";
@@ -21,7 +21,7 @@ import { claimEconomyOperation, lockEconomyAccount } from "../economy/economy-op
 import { forCharacter, ResultAccumulator, type SettlementSummary, settledEquipmentSchema, settlementSummary } from "./activity-results.js";
 import {
   type ActivityRunner, advanceRunner, type CombatActivityRunner, dungeonBatchWitness, dungeonRunWitness, type EncounterRecord, encounterRecord, indexRunners, isProfessionBatch, type ProfessionActivityDescription, type ProfessionActivityRunner,
-  replayRunner, simulationFailure, startRunner,
+  isWatchedFinisher, replayRunner, simulationFailure, startRunner, watchedFinisherWindowMs,
 } from "./activity-runner.js";
 import {
   type ActivityRow, type ActivityState, readGoldReservation, readParticipants, readReservations, settleBatch,
@@ -668,7 +668,7 @@ export class ActivitiesService {
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
   }
 
-  async observe(accountId: string, id: string) {
+  async observe(accountId: string, id: string, watchingEncounter?: number) {
     let state = await this.readState(accountId, id);
     if (this.runners.get(state.runnerId)?.mode === "profession") {
       throw new ConflictException("Coleta e fabricação não têm cena de combate.");
@@ -689,7 +689,24 @@ export class ActivitiesService {
       throw simulationFailure();
     }
     try {
-      const scene = runner.observe(state.checkpoint, elapsed, state.reserved);
+      const watching = runner.mode === "trio" ? undefined : watchingEncounter;
+      let scene = runner.observe(state.checkpoint, elapsed, state.reserved, watching);
+      // Outra consulta pode ter liquidado N antes deste poll. O checkpoint já está em N+1;
+      // recupere somente o último testemunho recente da própria atividade, nunca um KO presumido.
+      if (watching !== undefined && elapsed - state.processedMs <= watchedFinisherWindowMs
+        && (scene.phase !== "combat" || scene.encounter.encounterIndex === watching + 1)) {
+        const [latest] = await this.database.db.select({ replay: sql<unknown>`${activitySettlements.summary} -> 'replay'` })
+          .from(activitySettlements).where(and(eq(activitySettlements.activityId, id),
+            lte(activitySettlements.toMs, state.processedMs), gte(activitySettlements.toMs, elapsed - watchedFinisherWindowMs),
+            sql`${activitySettlements.summary} -> 'replay' is not null`))
+          .orderBy(desc(activitySettlements.toMs)).limit(1);
+        const record = encounterRecord.safeParse(latest?.replay);
+        if (record.success && isWatchedFinisher(record.data, elapsed, watching)) {
+          const { encounterIndex, monsterId, startedAtMs, durationMs } = record.data;
+          scene = { phase: "combat", encounter: encounterScene.parse({ encounterIndex, monsterId, startedAtMs, durationMs, completed: true,
+            ...replayRunner(runner, record.data) }) };
+        }
+      }
       if (scene.phase === "combat") {
         const combatants = combatantsWithEquipment(scene.encounter.combatants, state.participants);
         return { ...scene, encounter: { ...scene.encounter, combatants } };

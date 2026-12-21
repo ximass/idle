@@ -6,6 +6,98 @@ import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow } from "./hel
 import { ids, mockApi, populatedState, runningActivity } from "./mock-api";
 import { craftingActivity, emptyProfessionsMock, gatheringActivity } from "./professions-fixture";
 
+test("o Ladino vê as dez habilidades juntas, consulta sem gastar e reconhece o rank", async ({ page }, info) => {
+  if (info.project.name === "desktop-1280") await page.setViewportSize({ width: 1280, height: 620 });
+  const state = populatedState();
+  const [base] = state.characters;
+  if (!base) throw new Error("Falta o personagem para o Ladino.");
+  const rogue = { ...base, classId: "rogue" as const, id: "019ac9f0-0000-7000-8000-000000000013", level: 10, slot: 3 };
+  state.characters.push(rogue);
+  const skill = (id: string, name: string, kind: "active" | "passive" | "ultimate", specializationId: string, rank = 0) => ({
+    id, name, kind, specializationId, rank, requiredLevel: kind === "ultimate" ? 7 : 1,
+    ...(id === "sneak-attack" ? { allowedWeaponFamilies: ["dagger" as const] } : {}),
+  });
+  const progress: CharacterSkillProgress = { availablePoints: 8, skills: [
+    skill("sneak-attack", "Ataque Furtivo", "active", "assassination", 1),
+    skill("deadly-blade", "Lâmina Mortal", "passive", "assassination", 1),
+    skill("blade-dance", "Dança das Lâminas", "ultimate", "assassination"),
+    skill("poisoned-blade", "Lâmina Envenenada", "active", "poisons"),
+    skill("weakening-toxin", "Toxina Debilitante", "active", "poisons"),
+    skill("toxicology", "Toxicologia", "passive", "poisons"),
+    skill("epidemic", "Epidemia", "ultimate", "poisons"),
+    skill("smoke-bomb", "Bomba de Fumaça", "active", "evasion"),
+    skill("survival-instinct", "Instinto de Sobrevivência", "passive", "evasion"),
+    skill("shadow-veil", "Véu das Sombras", "ultimate", "evasion"),
+  ] };
+  await mockApi(page, state);
+  const path = `**/api/characters/${rogue.id}`;
+  const pve = characterBuild.parse({ id: ids.staff, mode: "pve", revision: 1, weaponId: "training-dagger",
+    actions: [{ skillId: "sneak-attack", rank: 1, condition: { kind: "always" } }], passives: [] });
+  await page.route(path, route => route.fulfill({ json: { ...rogue, builds: [pve] } }));
+  await page.route(`${path}/skills`, route => route.fulfill({ json: progress }));
+  let writes = 0;
+  page.on("request", request => { if (request.method() === "PUT" && request.url().includes("/skills/")) writes++; });
+  await page.goto(`/equipe/${rogue.id}?aba=habilidades`);
+  const panel = page.getByRole("tabpanel");
+  const tiles = panel.locator("button[data-skill-id]");
+  await expect(tiles).toHaveCount(10);
+  await expect(panel.getByRole("combobox")).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready);
+  const actions = panel.getByRole("button", { name: /^(Configuração de combate|Redefinir habilidades)$/ });
+  await expect(actions).toHaveCount(2);
+  const viewportFit = await tiles.or(actions).evaluateAll(elements => {
+    const host = elements[0]?.closest("[data-panel-scroll]");
+    const panelBounds = host?.getBoundingClientRect();
+    return elements.every(el => {
+      const box = el.getBoundingClientRect();
+      return box.height > 0 && box.width > 0 && box.x >= 0 && box.right <= innerWidth + 1 &&
+        box.top >= (panelBounds?.top ?? 0) - 1 && box.bottom <= (panelBounds?.bottom ?? innerHeight) + 1;
+    });
+  });
+  expect(viewportFit, "As dez habilidades e as ações devem caber juntas no painel sem rolar").toBe(true);
+  for (const entry of progress.skills) {
+    const tile = panel.locator(`button[data-skill-id="${entry.id}"]`);
+    await expect(tile).toHaveAccessibleName(`Ver habilidade: ${entry.name}`);
+    await expect(tile.locator(`[data-skill-art="${entry.id}"]`)).toBeVisible();
+    const kind = { active: "Ativa", passive: "Passiva", ultimate: "Suprema" }[entry.kind];
+    const kindLabel = tile.locator(`[data-skill-kind="${entry.kind}"]`);
+    await expect(kindLabel).toHaveText(kind);
+    await expect(kindLabel).toBeVisible();
+  }
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: info.outputPath("ladino-grade.png"), animations: "disabled" });
+  const sneak = panel.locator('button[data-skill-id="sneak-attack"]');
+  await expect(sneak).toContainText("1/5");
+  const tip = page.getByRole("tooltip");
+  if ((page.viewportSize()?.width ?? 0) >= 768) {
+    await sneak.hover();
+    await expect(tip).toContainText("retaguarda");
+    await page.screenshot({ path: info.outputPath("ladino-hover.png"), animations: "disabled" });
+    await page.keyboard.press("Escape");
+    await expect(tip).toBeHidden();
+    await page.mouse.move(0, 0);
+    await sneak.focus();
+    await expect(tip).toContainText("retaguarda");
+    await sneak.press("Enter");
+  } else {
+    await sneak.tap();
+  }
+  const detail = page.getByRole("dialog", { name: "Ataque Furtivo", exact: true });
+  await expectAdaptiveDialog(page, detail);
+  await expect(detail.getByText(/prioriza inimigos posicionados na retaguarda/)).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Usar 1 ponto" })).toBeEnabled();
+  expect(writes).toBe(0);
+  await page.screenshot({ path: info.outputPath("ladino-detalhe.png"), animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await expect(detail).toBeHidden();
+  await panel.getByRole("button", { name: "Ver habilidade: Epidemia", exact: true }).click({ timeout: 4_000 });
+  await page.keyboard.press("Escape");
+  await sneak.click({ timeout: 4_000 });
+  await expect(detail).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(writes).toBe(0);
+});
+
 test("habilidades: catálogo, aprendizado e prioridade da configuração", async ({ page }) => {
   const state = populatedState();
   await mockApi(page, state);
@@ -63,57 +155,67 @@ test("habilidades: catálogo, aprendizado e prioridade da configuração", async
   await expect(page).toHaveURL(/\?aba=habilidades$/);
   const panel = page.getByRole("tabpanel");
   const catalog = panel.getByRole("region", { name: "Habilidades da classe" });
-  for (const [kind, count] of [["Ativa", 2], ["Passiva", 3], ["Suprema", 2]] as const) {
-    const labels = catalog.getByText(kind, { exact: true });
-    await expect(labels).toHaveCount(count);
-    await expect(labels.first()).toBeVisible();
+  await expect(panel.getByRole("combobox")).toHaveCount(0);
+  await expect(catalog.locator("button[data-skill-id]")).toHaveCount(progress.skills.length);
+  for (const skill of progress.skills) {
+    const button = catalog.getByRole("button", { name: "Ver habilidade: " + skill.name, exact: true });
+    await expect(button).toBeVisible();
+    await expect(button.locator(`[data-skill-art="${skill.id}"]`)).toBeVisible();
   }
-  const fireball = panel.getByRole("listitem").filter({ has: page.getByText("Bola de Fogo", { exact: true }) });
-  await expect(fireball.getByText("Usa cajados")).toBeVisible();
-  await expect(fireball.getByText(/causa dano mágico e queima o alvo/)).toBeVisible();
-  await expect(fireball.locator("svg path")).toHaveAttribute("d", /^M/);
+  const fireball = catalog.locator('button[data-skill-id="fireball"]');
   await expect(panel.getByText("1 ponto de habilidade", { exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, "06-personagem-habilidades");
 
-  await fireball.getByRole("button", { name: "Aprender Bola de Fogo" }).click();
-  const learn = page.getByRole("dialog", { name: "Aprender Bola de Fogo" });
+  await fireball.click();
+  const learn = page.getByRole("dialog", { name: "Bola de Fogo", exact: true });
   await expectAdaptiveDialog(page, learn);
+  await expect(learn.getByText(/Usa cajados/)).toBeVisible();
+  await expect(learn.getByText(/causa dano mágico e queima o alvo/)).toBeVisible();
   await capture(page, "06-aprender-habilidade");
+  await page.keyboard.press("Escape");
+  await expect(learn).toBeHidden();
+  expect(progress.availablePoints).toBe(1);
+  await fireball.press("Enter");
   await learn.getByRole("button", { name: "Usar 1 ponto" }).click();
   await expect(learn).toBeHidden();
-  await expect(fireball.getByText(/Rank 1\/5/)).toBeVisible();
-  await expect(fireball.getByRole("button", { name: "Aprimorar Bola de Fogo" })).toBeDisabled();
+  await expect(fireball).toContainText("1/5");
+  await fireball.click();
+  await expect(learn.getByRole("button", { name: "Usar 1 ponto" })).toBeDisabled();
+  await page.keyboard.press("Escape");
 
-  await panel.getByRole("button", { name: "Editar configuração PvE" }).click();
+  const configuration = page.getByRole("dialog", { name: "Configuração de combate", exact: true });
+  await panel.getByRole("button", { name: "Configuração de combate" }).click();
+  await configuration.getByRole("button", { name: "Editar configuração PvE" }).click();
   const editor = page.getByRole("dialog", { name: "Editar configuração PvE" });
   await expectAdaptiveDialog(page, editor);
   await editor.getByRole("checkbox", { name: "Bola de Fogo", exact: true }).check();
+  await editor.getByLabel("Configurar", { exact: true }).selectOption("passive");
   await editor.getByRole("checkbox", { name: "Combustão" }).check();
   await editor.getByRole("checkbox", { name: "Fluxo Arcano" }).check();
   await expect(editor.getByRole("checkbox", { name: "Armadura de Gelo" })).toBeDisabled();
+  await editor.getByLabel("Configurar", { exact: true }).selectOption("ultimate");
   await editor.getByRole("checkbox", { name: "Meteoro" }).check();
   await expect(editor.getByRole("checkbox", { name: "Nevasca" })).toBeDisabled();
+  await editor.getByLabel("Configurar", { exact: true }).selectOption("priority");
+  await editor.getByLabel("Ação para configurar").selectOption("fireball");
   await editor.getByRole("button", { name: "Aumentar prioridade de Bola de Fogo" }).click();
   await editor.getByLabel("Condição de uso").first().selectOption("self-hp-below");
   await editor.getByLabel("Limite de vida (%)").fill("42.5");
+  await expect.poll(() => editor.locator("[data-dialog-body]").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
   await capture(page, "06-editar-configuracao-habilidades");
   await editor.getByRole("button", { name: "Salvar configuração" }).click();
   await expect(editor).toBeHidden();
-  const priority = panel.getByRole("list", { name: "Prioridade das ações" });
+  const priority = configuration.getByRole("list", { name: "Prioridade das ações" });
   await expect(priority.getByRole("listitem").first()).toContainText("Bola de Fogo");
   await expect(priority.getByText("Vida própria abaixo de 42,5%")).toBeVisible();
   await expect(priority.getByText("Meteoro", { exact: true })).toBeVisible();
-  const passives = panel.getByRole("list", { name: "Passivas equipadas" });
+  const passives = configuration.getByRole("list", { name: "Passivas equipadas" });
   await expect(passives.getByRole("listitem")).toHaveText(["Combustão", "Fluxo Arcano"]);
-  const fire = panel.getByRole("region", { name: "Fogo" });
-  await expect(fire.getByText("3 de 3 aprendidas")).toBeVisible();
-  await expect(fire.getByRole("listitem").filter({ has: page.getByText("Bola de Fogo", { exact: true }) })
-    .getByText("PvE", { exact: true })).toBeVisible();
   await capture(page, "06-configuracao-salva");
-  await panel.getByRole("button", { name: "PvP", exact: true }).click();
-  await expect(panel.getByText("Nenhuma ação equipada no PvP.")).toBeVisible();
-  await expect(panel.getByRole("list", { name: "Passivas equipadas" }).getByText("Espaço livre")).toHaveCount(2);
+  await configuration.getByRole("button", { name: "PvP", exact: true }).click();
+  await expect(configuration.getByText("Nenhuma ação equipada no PvP.")).toBeVisible();
+  await expect(configuration.getByRole("list", { name: "Passivas equipadas" }).getByText("Espaço livre")).toHaveCount(2);
   await expectNoHorizontalOverflow(page);
 });
 
@@ -154,16 +256,18 @@ for (const { label, closes, activity } of skillScenarios) {
 
     await page.goto(`/equipe/${ids.mage}?aba=habilidades`);
     const panel = page.getByRole("tabpanel");
-    await panel.getByRole("button", { name: "Aprimorar Barreira Arcana" }).click();
-    const rank = page.getByRole("dialog", { name: "Aprimorar Barreira Arcana" });
+    const barrier = panel.getByRole("button", { name: "Ver habilidade: Barreira Arcana" });
+    await barrier.click();
+    const rank = page.getByRole("dialog", { name: "Barreira Arcana", exact: true });
     await expectAdaptiveDialog(page, rank);
     await expect(rank.getByText("A expedição em andamento será encerrada com as recompensas já obtidas.")).toHaveCount(closes ? 1 : 0);
     await rank.getByRole("button", { name: "Usar 1 ponto" }).click();
     await expect(rank).toBeHidden();
-    await expect(panel.getByText(/Rank 2\/5/).first()).toBeVisible();
+    await expect(barrier).toContainText("2/5");
     expect(state.activities[0]?.finishedAt).toBeNull();
 
-    await panel.getByRole("button", { name: "Editar configuração PvE" }).click();
+    await panel.getByRole("button", { name: "Configuração de combate" }).click();
+    await page.getByRole("dialog", { name: "Configuração de combate", exact: true }).getByRole("button", { name: "Editar configuração PvE" }).click();
     const editor = page.getByRole("dialog", { name: "Editar configuração PvE" });
     await expectAdaptiveDialog(page, editor);
     await expect(editor.getByText(/encerra a expedição em andamento/)).toHaveCount(closes ? 1 : 0);

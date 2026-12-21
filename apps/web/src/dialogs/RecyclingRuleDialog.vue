@@ -81,12 +81,12 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <AdaptiveDialog
+  <AdaptiveDialog width="wide"
     v-model:open="open"
     :title="rule ? 'Editar regra de reciclagem' : 'Nova regra de reciclagem'"
-    description="A regra só escolhe os itens. Nada é reciclado sem a prévia e a sua confirmação."
+    description="A regra seleciona os itens; só a confirmação os recicla."
   >
-    <form id="recycling-rule-form" class="grid gap-4" novalidate @submit.prevent="save">
+    <form id="recycling-rule-form" class="rule-layout grid gap-2" novalidate @submit.prevent="save">
       <label class="grid gap-1">
         <span class="font-bold">Nome da regra</span>
         <input
@@ -137,7 +137,7 @@ async function save(): Promise<void> {
         <input v-model="includeEnhanced" type="checkbox" class="mt-1 size-5 shrink-0 accent-[var(--color-gold)]">
         <span>
           <span class="block font-bold">Incluir itens aprimorados</span>
-          <span class="block text-sm text-ash">Desligado, os itens com aprimoramento ficam de fora. Itens equipados nunca entram.</span>
+          <span class="block text-sm text-ash">Desligado, exclui aprimorados. Equipados nunca entram.</span>
         </span>
       </label>
 
@@ -152,3 +152,9 @@ async function save(): Promise<void> {
     </template>
   </AdaptiveDialog>
 </template>
+
+<style scoped>
+.rule-layout { grid-template-columns: repeat(2,minmax(0,1fr)); align-items:start; }
+.rule-layout > :first-child, .rule-layout > :nth-child(n+4) { grid-column:1/-1; }
+@media (min-width:48rem) { .rule-layout > :nth-child(4), .rule-layout > :nth-child(5) { grid-column:auto; } }
+</style>

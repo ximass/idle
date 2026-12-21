@@ -48,9 +48,14 @@ test("vende, recicla e aprimora com a API real", async ({ page }) => {
 
   // Mercador: o arco livre rende ouro; os equipados não aparecem.
   await main.getByRole("tab", { name: "Mercador" }).click();
+  await main.getByRole("button", { name: "Equipamentos", exact: true }).click();
   const gear = main.getByRole("list", { name: "Equipamentos livres" });
-  await expect(gear.getByRole("listitem")).toHaveCount(2);
-  await gear.getByRole("checkbox", { name: /Vender: Arco de treino/ }).check();
+  await expect(gear.getByRole("listitem").first()).toBeVisible();
+  const bow = gear.getByRole("checkbox", { name: /Vender: Arco de treino/ });
+  if (!await bow.isVisible()) {
+    await main.getByRole("navigation", { name: "Equipamentos para vender" }).getByRole("button", { name: /próxima/i }).click();
+  }
+  await bow.check();
   await main.getByRole("button", { name: "Vender escolhidos" }).click();
   const sale = page.getByRole("dialog", { name: "Confirmar venda" });
   await expect(sale.getByTestId("merchant-total")).toHaveText("6 de ouro");
@@ -63,9 +68,19 @@ test("vende, recicla e aprimora com a API real", async ({ page }) => {
   await main.getByRole("tab", { name: "Ferreiro" }).click();
   await main.getByRole("radiogroup", { name: "Serviço do Ferreiro" }).getByText("Reciclagem", { exact: true }).click();
   const list = main.getByRole("list", { name: "Equipamentos da conta" });
-  await expect(list.getByRole("listitem")).toHaveCount(2);
-  await expect(list.getByRole("checkbox", { name: /Reciclar: Espada de treino/ })).toBeDisabled();
-  await list.getByRole("checkbox", { name: /Reciclar: Cajado de aprendiz/ }).check();
+  await expect(list.getByRole("listitem").first()).toBeVisible();
+  const recyclingPages = main.getByRole("navigation", { name: "Equipamentos para reciclar" });
+  const next = recyclingPages.getByRole("button", { name: /próxima/i });
+  const previous = recyclingPages.getByRole("button", { name: /anterior/i });
+  const sword = list.getByRole("checkbox", { name: /Reciclar: Espada de treino/ });
+  if (!await sword.isVisible()) await next.click();
+  await expect(sword).toBeDisabled();
+  const staff = list.getByRole("checkbox", { name: /Reciclar: Cajado de aprendiz/ });
+  if (!await staff.isVisible()) {
+    if (await next.isEnabled()) await next.click();
+    else await previous.click();
+  }
+  await staff.check();
   await main.getByRole("button", { name: "Ver prévia" }).click();
   const recycle = page.getByRole("dialog", { name: "Reciclar itens escolhidos" });
   await expect(recycle.getByTestId("recycling-total")).toHaveText("3");
@@ -85,6 +100,7 @@ test("vende, recicla e aprimora com a API real", async ({ page }) => {
   await enhance.getByRole("button", { name: "Tentar aprimorar para +1" }).click();
   await expect(enhance.getByRole("status").filter({ has: page.getByRole("heading", { name: "Sucesso" }) }))
     .toContainText("Espada de treino subiu de +0 para +1.");
+  await enhance.getByRole("button", { name: "Ver tentativa" }).click();
   await expect(enhance.getByText("Precisa de 8, tem 1.")).toBeVisible();
   await expect(enhance.getByRole("alert")).toContainText("Ouro ou pó insuficiente");
   await expect(enhance.getByRole("button", { name: "Tentar aprimorar para +2" })).toBeDisabled();
@@ -93,6 +109,7 @@ test("vende, recicla e aprimora com a API real", async ({ page }) => {
   // O nível persiste na API: aparece no inventário depois de recarregar.
   await page.goto("/inventario");
   await expect(page.getByRole("button", { name: /Espada de treino\s*\+1\s*Comum/ })).toBeVisible();
+  await panelOf(page).getByRole("radiogroup", { name: "Filtrar itens" }).getByText("Materiais", { exact: true }).click();
   await expect(page.getByRole("button", { name: /Pó de aprimoramento\s*1 unidades/ })).toBeVisible();
   await expect(goldBalance(page, "1")).toBeVisible();
 });

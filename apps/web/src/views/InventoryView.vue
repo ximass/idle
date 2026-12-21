@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import EnhancementTag from "../components/EnhancementTag.vue";
 import ItemArtIcon from "../components/ItemArtIcon.vue";
 import ItemPagination from "../components/ItemPagination.vue";
+import { useLedgerCapacity } from "../composables/useLedgerCapacity";
 import { useItemPagination } from "../composables/useItemPagination";
 import PixelIcon from "../components/PixelIcon.vue";
 import { characterClassName, itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
@@ -25,6 +26,15 @@ type FilterId = (typeof filters)[number]["id"];
 const filter = ref<FilterId>("all");
 const rarityFilter = ref<EquipmentRarity | "all">("all");
 const sortOrder = ref<"recent" | "rarity">("recent");
+const query = ref("");
+function normalizeName(value: string): string {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").trim().toLocaleLowerCase("pt-BR");
+}
+function clearFilters(): void {
+  query.value = "";
+  filter.value = "all";
+  rarityFilter.value = "all";
+}
 const rarities = equipmentRarity.options;
 
 const entries = computed<InventoryEntry[]>(() => {
@@ -42,11 +52,16 @@ function category(entry: InventoryEntry): FilterId {
 
 const visible = computed(() => {
   const order = sortOrder.value;
+  const term = normalizeName(query.value);
   return entries.value.filter((entry) => {
     const matchesCategory = filter.value === "all" || category(entry) === filter.value;
     const matchesRarity = rarityFilter.value === "all"
       || (entry.kind !== "stack" && entry.item.rarity === rarityFilter.value);
-    return matchesCategory && matchesRarity;
+    if (!matchesCategory || !matchesRarity) return false;
+    if (!term) return true;
+    const name = entry.kind === "unavailable" ? "Item indisponível"
+      : itemPresentation(entry.kind === "equipment" ? entry.item.definitionId : entry.stack.itemId).name;
+    return normalizeName(name).includes(term);
   }).sort((a, b) => {
     // Pilhas não registram obtenções individuais. Preserve sua ordem depois dos equipamentos.
     if (a.kind === "stack") return b.kind === "stack" ? 0 : 1;
@@ -89,8 +104,8 @@ function summarizeItem(entry: InventoryEntry) {
   };
 }
 
-const { page, totalPages, pageItems, resetPage } = useItemPagination(visible, 24);
-watch([filter, rarityFilter, sortOrder], resetPage);
+const { page, totalPages, pageItems, resetPage } = useItemPagination(visible, useLedgerCapacity().bagSize);
+watch([filter, rarityFilter, sortOrder, query], resetPage);
 const slots = computed(() => pageItems.value.map((entry) => ({ entry, summary: summarizeItem(entry) })));
 
 const selected = ref<InventoryEntry | null>(null);
@@ -103,11 +118,12 @@ function openEntry(entry: InventoryEntry): void {
 </script>
 
 <template>
-  <div class="mx-auto max-w-5xl">
+  <div class="bag-layout mx-auto max-w-5xl">
     <p v-if="inventory.inventory === null" class="text-ash">Carregando o inventário…</p>
 
     <template v-else>
-      <p class="max-w-[60ch] text-sm text-ash">Bolsa compartilhada. Escolha um item para ver detalhes e comparar equipamentos.</p>
+      <input v-if="entries.length" v-model="query" type="search" aria-label="Buscar item na bolsa"
+        placeholder="Buscar item pelo nome…" class="bag-search inventory-select">
 
       <div role="radiogroup" aria-label="Filtrar itens" class="filters mt-4 flex flex-wrap gap-2">
         <label v-for="option in filters" :key="option.id" class="chip" :class="{ active: filter === option.id }">
@@ -117,7 +133,7 @@ function openEntry(entry: InventoryEntry): void {
         </label>
       </div>
 
-      <div class="mt-3 flex flex-wrap items-end gap-x-4 gap-y-2">
+      <div class="bag-tools mt-3 flex flex-wrap items-end gap-x-4 gap-y-2">
         <label class="flex max-w-full flex-col gap-1">
           <span class="text-sm leading-tight text-ash">Raridade</span>
           <select v-model="rarityFilter" class="inventory-select">
@@ -148,7 +164,7 @@ function openEntry(entry: InventoryEntry): void {
             @click="openEntry(entry)"
           >
             <span class="slot-icon" aria-hidden="true">
-              <ItemArtIcon :definition-id="entry.kind === 'equipment' ? entry.item.definitionId : null" :fallback="summary.icon" />
+              <ItemArtIcon :definition-id="entry.kind === 'equipment' ? entry.item.definitionId : entry.kind === 'stack' ? entry.stack.itemId : null" :fallback="summary.icon" />
             </span>
             <span class="slot-name">{{ summary.name }} <EnhancementTag :level="summary.enhancement" /></span>
             <span v-if="summary.rarity" class="slot-rarity" :class="summary.rarity.className">
@@ -165,7 +181,10 @@ function openEntry(entry: InventoryEntry): void {
         <h2 class="text-heading">Inventário vazio</h2>
         <p class="mt-2 text-ash">Ouro, materiais e equipamentos chegam com as recompensas das atividades da equipe.</p>
       </div>
-      <p v-else class="mt-6 text-ash">Nenhum item corresponde aos filtros selecionados.</p>
+      <div v-else class="mt-4 text-ash">
+        <p>Nenhum item corresponde aos filtros selecionados.</p>
+        <button type="button" class="btn btn-secondary pixel-frame mt-2" @click="clearFilters">Limpar filtros</button>
+      </div>
       <ItemPagination v-model:page="page" :total-pages="totalPages" label="Paginação da bolsa" />
     </template>
 
@@ -174,6 +193,7 @@ function openEntry(entry: InventoryEntry): void {
 </template>
 
 <style scoped>
+.bag-search { width: min(100%, 24rem); }
 .inventory-select {
   max-width: 100%;
   min-height: 2.5rem;
@@ -263,6 +283,10 @@ function openEntry(entry: InventoryEntry): void {
   line-height: 1.04;
 }
 
+@media (width <= 22.5rem) {
+  .slot-name { font-size: 0.85rem; }
+}
+
 .slot-rarity, .slot-mark {
   overflow-wrap: anywhere;
   font-size: 0.72rem;
@@ -302,5 +326,16 @@ function openEntry(entry: InventoryEntry): void {
 .tile:focus-visible {
   --frame-line: var(--color-gold-bright);
   --frame-width: 3px;
+}
+.bag-layout .filters { margin-top: .4rem; gap: .25rem; }
+.bag-layout .bag-tools { margin-top: .4rem; gap: .35rem; }
+.bag-layout .inventory-select { min-height: 2.25rem; padding-inline: .3rem; }
+.bag-layout .chip { min-height: 2.25rem; padding-inline: .4rem; }
+.bag-grid { margin-top: .5rem; }
+.tile { min-height: 5.7rem; padding: .28rem .18rem; }
+@media (max-width: 30rem) {
+  .bag-layout .filters { display: grid; grid-template-columns: repeat(2, 1fr); }
+  .bag-tools { display: grid; grid-template-columns: 1fr 1fr; }
+  .bag-tools .results-count { grid-column: 1 / -1; margin: 0; padding: 0; }
 }
 </style>

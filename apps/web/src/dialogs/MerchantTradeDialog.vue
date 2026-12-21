@@ -12,6 +12,7 @@ import type { MerchantSaleRequest } from "@medieval-rpg/contracts";
 import { computed, ref, watch } from "vue";
 import { ApiRequestError, describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
+import { useEconomyPageSize } from "../composables/useEconomyPageSize";
 import EnhancementTag from "../components/EnhancementTag.vue";
 import { itemPresentation } from "../content/labels";
 import { createIntentKeys, outcomeUnknown } from "../equipment";
@@ -24,6 +25,7 @@ import { useInventoryStore } from "../stores/inventory";
  * `expectedTotalGold`: se o preço mudou, o servidor recusa sem efeito (409), a cotação é relida e o jogador confirma de
  * novo com o novo total. Vender um item aprimorado não devolve o investimento: o aviso aparece antes da confirmação.
  */
+const linesPerPage = useEconomyPageSize(3, 4, 8);
 const open = defineModel<boolean>("open", { required: true });
 const props = defineProps<{ trade: MerchantTrade | null }>();
 const emit = defineEmits<{ done: [message: string] }>();
@@ -110,13 +112,13 @@ async function confirm(): Promise<void> {
     pending.value = false;
   }
 }
-const { page: linesPage, totalPages: linesPages, pageItems: linesVisible, resetPage: resetLinesPage } = useItemPagination(lines, 8);
+const { page: linesPage, totalPages: linesPages, pageItems: linesVisible, resetPage: resetLinesPage } = useItemPagination(lines, linesPerPage);
 watch(open, resetLinesPage);
 </script>
 
 <template>
-  <AdaptiveDialog v-model:open="open" title="Confirmar venda">
-    <div v-if="trade" class="grid gap-4">
+  <AdaptiveDialog width="wide" v-model:open="open" title="Confirmar venda">
+    <div v-if="trade" class="grid gap-2">
       <p v-if="merchant === null" role="status" class="text-ash">Consultando os preços do Mercador…</p>
       <template v-else>
         <p v-if="linesPages > 1" class="text-sm text-parchment">A venda inclui os {{ lines.length }} equipamentos selecionados em todas as páginas.</p>

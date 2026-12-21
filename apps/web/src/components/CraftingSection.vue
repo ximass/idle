@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { Character, CraftingQueueEntry, CraftingRecipe, ProfessionId } from "@medieval-rpg/contracts";
 import { computed, ref, watch } from "vue";
-import { useItemPagination } from "../composables/useItemPagination";
 import { unitsLabel } from "../activity";
 import { itemPresentation, rarityPresentation } from "../content/labels";
 import { craftingProfessions, professionName, professionPresentation, recipeName } from "../content/professions";
@@ -11,8 +10,8 @@ import { useInventoryStore } from "../stores/inventory";
 import { useProfessionsStore } from "../stores/professions";
 import FilterChips from "./FilterChips.vue";
 import GoldAmount from "./GoldAmount.vue";
-import ItemPagination from "./ItemPagination.vue";
 import PixelIcon from "./PixelIcon.vue";
+import ItemArtIcon from "./ItemArtIcon.vue";
 
 /**
  * Receitas do catálogo e montagem da fila fixa (D-305). Receitas são da conta (D-307), mas fabricar exige
@@ -95,9 +94,11 @@ const recipes = computed(() => (professions.catalog?.recipes ?? []).map((recipe,
   .toSorted((a, b) => craftingProfessions.indexOf(a.recipe.professionId) - craftingProfessions.indexOf(b.recipe.professionId)
     || a.recipe.minimumLevel - b.recipe.minimumLevel || a.order - b.order));
 
-const { page, totalPages, pageItems, resetPage } = useItemPagination(recipes, 8);
-watch([filter, availability], resetPage);
-
+const reviewImmediately = ref(false);
+const picked = ref("");
+const selectedRecipe = computed(() => recipes.value.find(row => row.recipe.id === picked.value) ?? recipes.value[0]);
+const catalogMode = ref<"list" | "details" | "filters" | "ingredients">("list");
+watch([filter, availability], () => { picked.value = ""; });
 const totalUnits = computed(() => queue.value.reduce((sum, { quantity }) => sum + quantity, 0));
 const totalDurationMs = computed(() => queue.value.reduce((sum, { recipeId, quantity }) =>
   sum + (professions.catalog?.recipes.find(({ id }) => id === recipeId)?.durationMs ?? 0) * quantity, 0));
@@ -116,38 +117,41 @@ function add(recipeId: string): void {
 </script>
 
 <template>
-  <div>
-    <p class="max-w-[60ch] text-sm text-ash">
+  <div class="recipe-book" :data-mode="catalogMode">
+    <div class="craft-controls">
+      <label><span class="sr-only">Painel de fabricação</span><select v-model="catalogMode" class="field"><option value="list">Montar fila</option><option value="details">Detalhes da receita</option><option value="ingredients">Insumos</option><option value="filters">Filtros e regras</option></select></label>
+      <label v-if="selectedRecipe"><span class="sr-only">Receita de fabricação</span><select class="field" :value="selectedRecipe.recipe.id" @change="picked = ($event.target as HTMLSelectElement).value"><option v-for="row in recipes" :key="row.recipe.id" :value="row.recipe.id">{{ row.name }}</option></select></label>
+    </div>
+    <p v-if="catalogMode === 'filters'" class="mt-2 max-w-[60ch] text-sm text-ash">
       Monte uma fila fixa de receitas e quantidades, com até 12 horas. Os insumos e o ouro de toda a fila ficam reservados ao iniciar.
       Produtos intermediários não alimentam as entradas seguintes da mesma fila: fabrique o refino e o produto final em filas separadas.
     </p>
 
-    <div class="mt-3 grid gap-2">
+    <div v-if="catalogMode === 'filters'" class="mt-3 grid gap-2">
       <FilterChips v-model="filter" :options="professionOptions" label="Filtrar receitas por profissão" />
       <FilterChips v-model="availability" :options="availabilityOptions" label="Filtrar receitas por disponibilidade" />
     </div>
 
-    <div class="queue-bar pixel-frame mt-4">
+    <div v-if="catalogMode === 'list' && queue.length" class="queue-bar pixel-frame mt-2">
       <div class="min-w-0 flex-1 basis-48">
         <p class="font-bold text-parchment">Fila de fabricação</p>
         <p class="text-sm text-ash" role="status" aria-live="polite">
-          <template v-if="queue.length === 0">Vazia. Adicione receitas abaixo.</template>
-          <template v-else>
+          <template v-if="queue.length">
             {{ unitsLabel(totalUnits) }} em {{ queue.length === 1 ? "1 receita" : `${queue.length} receitas` }},
             {{ formatShortDuration(totalDurationMs) }} de {{ formatDuration(limitMs) }}.
             <span v-if="lastAdded" class="sr-only">Última adição: {{ lastAdded }}.</span>
           </template>
         </p>
       </div>
-      <button type="button" class="btn btn-primary pixel-frame" :disabled="queue.length === 0" aria-haspopup="dialog" @click="dialogOpen = true">
+      <button type="button" class="btn btn-primary pixel-frame" :disabled="queue.length === 0" aria-haspopup="dialog" @click="reviewImmediately = false; dialogOpen = true">
         Abrir fila
       </button>
     </div>
 
     <p v-if="professions.catalog === null" role="status" class="mt-4 text-ash">Carregando o catálogo de profissões…</p>
     <p v-else-if="recipes.length === 0" class="mt-4 text-ash">Nenhuma receita para estes filtros.</p>
-    <ul v-else class="mt-4 grid gap-3">
-      <li v-for="entry in pageItems" :key="entry.recipe.id" class="recipe pixel-frame" :class="{ muted: !entry.allowed }">
+    <ul v-else-if="catalogMode !== 'filters'" class="mt-2 grid gap-3">
+      <li v-for="entry in (selectedRecipe ? [selectedRecipe] : [])" :key="entry.recipe.id" class="recipe pixel-frame" :class="{ muted: !entry.allowed }">
         <div class="flex items-start gap-3">
           <span class="grid size-12 shrink-0 place-items-center bg-ink text-gold" aria-hidden="true">
             <PixelIcon :name="entry.profession.icon" />
@@ -173,7 +177,7 @@ function add(recipeId: string): void {
           Ir ao Vendedor de receitas
         </RouterLink>
 
-        <dl class="mt-2 grid gap-1 text-sm">
+        <dl v-if="catalogMode === 'details'" class="mt-2 grid gap-1 text-sm">
           <div class="row"><dt class="text-ash">Duração</dt><dd>{{ formatShortDuration(entry.recipe.durationMs) }} por unidade</dd></div>
           <div class="row">
             <dt class="text-ash">Produto</dt>
@@ -189,9 +193,9 @@ function add(recipeId: string): void {
           </div>
         </dl>
 
-        <ul class="mt-2 flex flex-wrap gap-2" aria-label="Insumos por unidade">
+        <ul v-if="catalogMode === 'ingredients'" class="mt-2 flex flex-wrap gap-2" aria-label="Insumos por unidade">
           <li v-for="ingredient in entry.ingredients" :key="ingredient.itemId" class="flex items-center gap-1.5 border border-iron bg-ink px-2 py-1 text-sm">
-            <PixelIcon :name="ingredient.icon" :size="24" class="text-parchment" />
+            <ItemArtIcon :definition-id="ingredient.itemId" :fallback="ingredient.icon" :size="24" class="text-parchment" />
             <span>{{ ingredient.name }}</span>
             <span class="font-bold">×{{ ingredient.quantity }}</span>
             <span :class="ingredient.enough ? 'text-moss' : 'text-ember'">
@@ -200,10 +204,11 @@ function add(recipeId: string): void {
           </li>
         </ul>
 
-        <div class="mt-3 flex flex-wrap items-center gap-3">
+        <div v-if="catalogMode === 'list'" class="mt-3 flex flex-wrap items-center gap-3">
+          <button v-if="queue.length === 0 && entry.allowed" type="button" class="btn btn-primary pixel-frame" aria-haspopup="dialog" @click="add(entry.recipe.id); reviewImmediately = true; dialogOpen = true">Preparar 1 unidade</button>
           <button
             type="button"
-            class="btn btn-secondary pixel-frame w-full min-[30rem]:w-auto"
+            class="btn btn-secondary pixel-frame"
             :disabled="!entry.allowed || (entry.queued === 0 && queue.length >= maxEntries)"
             :aria-label="`Adicionar à fila: ${entry.name}`"
             @click="add(entry.recipe.id)"
@@ -216,8 +221,7 @@ function add(recipeId: string): void {
       </li>
     </ul>
 
-    <ItemPagination v-model:page="page" :total-pages="totalPages" label="Páginas do catálogo de fabricação" />
-    <CraftingQueueDialog v-model:open="dialogOpen" v-model:queue="queue" :character="character" />
+    <CraftingQueueDialog v-model:open="dialogOpen" v-model:queue="queue" :character="character" :review-immediately="reviewImmediately" />
   </div>
 </template>
 
@@ -276,5 +280,14 @@ function add(recipeId: string): void {
 
 .badge.unknown {
   color: var(--color-ash);
+}
+.craft-controls { display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:.4rem; }
+.queue-bar { padding:.4rem; }
+@media(min-width:48rem) and (max-height:48rem) {
+  .recipe-book[data-mode="list"] { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); align-items:start; gap:.45rem; }
+  .recipe-book[data-mode="list"] .craft-controls {grid-column:1/-1;}
+  .recipe-book[data-mode="list"] .queue-bar { position:static; }
+  .recipe-book[data-mode="list"] > ul { margin-top:0; }
+  .recipe-book:not(:has(.queue-bar)) > ul {grid-column:1/-1;}
 }
 </style>

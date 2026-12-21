@@ -10,6 +10,8 @@ import { useActivitiesStore } from "../stores/activities";
 import ActivityResultList from "./ActivityResultList.vue";
 import AdaptiveDialog from "./AdaptiveDialog.vue";
 import CharacterOverview from "./CharacterOverview.vue";
+import ItemPagination from "./ItemPagination.vue";
+import { useItemPagination } from "../composables/useItemPagination";
 import ItemChips from "./ItemChips.vue";
 import PlainFrame from "./PlainFrame.vue";
 import ProfessionWorkScene from "./ProfessionWorkScene.vue";
@@ -32,6 +34,9 @@ const gatheringInfo = computed(() => info.value?.kind === "gathering" ? info.val
 // Reserva remanescente persistida pelo servidor, não derivada da fila: cai a cada unidade concluída.
 const reserved = computed(() => crafting.value?.reserved ?? null);
 const hasReservation = computed(() => reserved.value !== null && (reserved.value.stacks.length > 0 || reserved.value.gold !== "0"));
+const book = ref<"scene" | "details" | "results" | "queue" | "stock">("scene");
+const queuePages = useItemPagination(computed(() => crafting.value?.queue ?? []), 3);
+const stockPages = useItemPagination(computed(() => reserved.value?.stacks ?? []), 2);
 const stopOpen = ref(false);
 const stopping = ref(false);
 const stopFailure = ref<string | null>(null);
@@ -99,7 +104,11 @@ function endedAt(): string {
 </script>
 
 <template>
-  <section v-if="current" aria-labelledby="profession-activity" :class="stage ? 'profession-stage' : 'grid gap-3'">
+  <section v-if="current" aria-labelledby="profession-activity" :class="stage ? 'profession-stage' : 'work-book grid gap-2'">
+    <label v-if="!stage && open"><span class="sr-only">Seção do ofício em andamento</span>
+      <select v-model="book" class="field"><option value="scene">Cena do ofício</option><option value="details">Andamento</option>
+        <option value="results">Resultado confirmado</option><option v-if="crafting" value="queue">Fila de fabricação</option><option v-if="reserved" value="stock">Reserva de insumos</option></select>
+    </label>
     <component :is="stage ? StageFrame : PlainFrame" v-if="open" :backdrop="backdrop ?? undefined" drawer-label="Detalhes da atividade">
       <template v-if="!stage" #overlay>
         <div class="flex flex-wrap items-baseline justify-between gap-x-4">
@@ -111,7 +120,7 @@ function endedAt(): string {
       </template>
 
       <template #scene>
-        <ProfessionWorkScene :activity="current" :character="character" :gathering="gathering" :now-ms="nowMs" :stage="stage"
+        <ProfessionWorkScene v-if="stage || book === 'scene'" :activity="current" :character="character" :gathering="gathering" :now-ms="nowMs" :stage="stage"
           @backdrop="backdrop = $event" />
       </template>
 
@@ -152,7 +161,7 @@ function endedAt(): string {
             continua disponível.
           </p>
 
-          <dl class="grid grid-cols-2 gap-px border border-iron bg-iron min-[30rem]:grid-cols-4">
+          <dl v-if="stage || book === 'details'" class="grid grid-cols-2 gap-px border border-iron bg-iron min-[30rem]:grid-cols-4">
             <div v-if="gatheringInfo" class="bg-ink p-2.5">
               <dt class="text-sm text-ash">Profissão</dt>
               <dd class="font-bold">{{ professionName(gatheringInfo.professionId) }}</dd>
@@ -180,16 +189,18 @@ function endedAt(): string {
           </dl>
 
           <template v-if="crafting">
-            <ol class="grid gap-1 text-sm" aria-label="Fila de fabricação">
-              <li v-for="(entry, index) in crafting.queue" :key="`${entry.recipeId}-${index}`">
-                <span class="text-ash">{{ index + 1 }}.</span> {{ recipeName(entry.recipeId) }}
+            <ol v-if="stage || book === 'queue'" class="grid gap-1 text-sm" aria-label="Fila de fabricação">
+              <li v-for="(entry, index) in (stage ? crafting.queue : queuePages.pageItems.value)" :key="`${entry.recipeId}-${index}`">
+                <span class="text-ash">{{ (stage ? 0 : (queuePages.page.value - 1) * 3) + index + 1 }}.</span> {{ recipeName(entry.recipeId) }}
                 <span class="font-bold">×{{ entry.quantity.toLocaleString("pt-BR") }}</span>
               </li>
             </ol>
-            <section v-if="reserved" aria-labelledby="profession-reserved" class="grid gap-1.5">
+            <ItemPagination v-if="!stage && book === 'queue'" v-model:page="queuePages.page.value" :total-pages="queuePages.totalPages.value" label="Páginas da fila em andamento" />
+            <section v-if="reserved && (stage || book === 'stock')" aria-labelledby="profession-reserved" class="grid gap-1.5">
               <h4 id="profession-reserved" class="font-bold text-ash">Reservado</h4>
               <template v-if="hasReservation">
-                <ItemChips v-if="reserved.stacks.length" :entries="reserved.stacks" label="Insumos ainda reservados" />
+                <ItemChips v-if="reserved.stacks.length" :entries="stage ? reserved.stacks : stockPages.pageItems.value" label="Insumos ainda reservados" />
+                <ItemPagination v-if="!stage" v-model:page="stockPages.page.value" :total-pages="stockPages.totalPages.value" label="Páginas da reserva" />
                 <p v-if="reserved.gold !== '0'" class="text-sm">
                   Ouro reservado: <span class="font-bold text-gold">{{ formatDecimal(reserved.gold) }}</span>
                 </p>
@@ -209,12 +220,12 @@ function endedAt(): string {
             <template v-else>O ciclo atual terminou. Atualize para ver o resultado e liberar {{ classPresentation[character.classId].name }}.</template>
           </p>
 
-          <p class="text-sm text-ash">
+          <p v-if="stage || book === 'details'" class="text-sm text-ash">
             Progresso confirmado pelo servidor na última atualização. A atividade continua enquanto o servidor a processa, também offline, até o limite.
           </p>
 
-          <h4 class="mt-2 font-bold text-ash">Resultado confirmado até agora</h4>
-          <ActivityResultList :result="current.result" />
+          <h4 v-if="stage || book === 'results'" class="font-bold text-ash">Resultado confirmado até agora</h4>
+          <ActivityResultList v-if="stage || book === 'results'" :result="current.result" :compact="!stage" />
 
           <template v-if="!stage">
             <p v-if="syncFailure" role="alert" class="text-ember">{{ syncFailure }}</p>
@@ -232,7 +243,7 @@ function endedAt(): string {
               </button>
             </div>
           </template>
-          <p class="text-sm text-ash">Trocar equipamento, atributos ou habilidades não interrompe a {{ noun }}.</p>
+          <p v-if="stage || book === 'details'" class="text-sm text-ash">Trocar equipamento, atributos ou habilidades não interrompe a {{ noun }}.</p>
         </div>
       </template>
     </component>
@@ -278,7 +289,7 @@ function endedAt(): string {
       <p v-if="crafting" class="text-sm text-ash">
         Unidades concluídas: {{ crafting.completedUnits.toLocaleString("pt-BR") }} de {{ crafting.units.toLocaleString("pt-BR") }}.
       </p>
-      <ActivityResultList :result="current.result" />
+      <ActivityResultList :result="current.result" :compact="!stage" />
     </template>
   </section>
 </template>
@@ -293,4 +304,6 @@ function endedAt(): string {
   gap: 0.5rem 1rem;
   padding: 0.625rem 0.875rem;
 }
+.work-book :deep(.work-scene:not(.scene-fit)) { min-height:clamp(9rem,26dvh,15rem); }
+.work-book > .grid, .work-book :deep(.grid.gap-3) { gap:.35rem; }
 </style>

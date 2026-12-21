@@ -2,10 +2,16 @@
 import { type ArenaDivisionId, type ArenaRanking, arenaRanking } from "@medieval-rpg/contracts";
 import { computed, onMounted, ref, shallowRef } from "vue";
 import { describeError, request } from "../api/client";
+import ArenaChapters from "../components/ArenaChapters.vue";
+import ItemPagination from "../components/ItemPagination.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import { classPresentation } from "../content/labels";
 import { useSessionStore } from "../stores/session";
 
+const chapter = ref<"board" | "you" | "divisions">("board");
+const sections = [{value:"board",label:"Geral"},{value:"you",label:"Você"},{value:"divisions",label:"Emblemas"}] as const;
+const rowPage = ref(1);
+const divisionPage = ref(1);
 const session = useSessionStore();
 const ranking = shallowRef<ArenaRanking | null>(null);
 const loading = ref(true);
@@ -14,18 +20,21 @@ let requestedPage = 1;
 const number = new Intl.NumberFormat("pt-BR");
 const viewer = computed(() => ranking.value?.viewer);
 const highestIndex = computed(() => ranking.value?.divisions.findIndex(({ id }) => id === viewer.value?.highestDivisionId) ?? -1);
+const rows = computed(() => ranking.value?.entries.slice((rowPage.value - 1) * 2, rowPage.value * 2) ?? []);
+const rowPages = computed(() => Math.max(1, Math.ceil((ranking.value?.entries.length ?? 0) / 2)));
 const highest = computed(() => ranking.value?.divisions[highestIndex.value]);
 
 function divisionName(id: ArenaDivisionId | null): string {
   return ranking.value?.divisions.find((division) => division.id === id)?.name ?? "Em qualificação";
 }
 
-async function load(page = requestedPage) {
+async function load(page = requestedPage, last = false) {
   requestedPage = page;
   loading.value = true;
   failure.value = "";
   try {
     ranking.value = await request(`/arena/ranked/ranking?page=${page}`, arenaRanking, { token: session.token });
+    rowPage.value = last ? rowPages.value : 1;
   } catch (error) {
     failure.value = describeError(error);
   } finally {
@@ -49,7 +58,8 @@ onMounted(() => { void load(); });
     </div>
 
     <template v-if="ranking && viewer">
-      <section class="ranking-summary mt-3" aria-labelledby="ranking-you">
+      <ArenaChapters v-model="chapter" :options="sections" label="Seção do ranking" />
+      <section v-if="chapter === 'you'" class="ranking-summary mt-3" aria-labelledby="ranking-you">
         <div class="min-w-0">
           <h2 id="ranking-you" class="text-heading">Sua classificação</h2>
           <dl class="mt-2 flex flex-wrap gap-x-6 gap-y-2">
@@ -79,8 +89,8 @@ onMounted(() => { void load(); });
         </div>
       </section>
 
-      <div class="ranking-content mt-6">
-        <section class="min-w-0" aria-labelledby="ranking-board" :aria-busy="loading">
+      <div class="mt-2">
+        <section v-if="chapter === 'board'" class="min-w-0" aria-labelledby="ranking-board" :aria-busy="loading">
           <h2 id="ranking-board" class="text-heading">Classificação</h2>
           <p v-if="!ranking.entries.length" class="mt-3 text-ash">
             {{ ranking.page === 1 ? 'Nenhum trio se classificou ainda.' : 'Nenhum trio nesta página.' }}
@@ -95,7 +105,7 @@ onMounted(() => { void load(); });
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(entry, index) in ranking.entries" :key="index" :class="{ 'entry-viewer': entry.isViewer }">
+              <tr v-for="(entry, index) in rows" :key="index" :class="{ 'entry-viewer': entry.isViewer }">
                 <td class="ranking-number">{{ number.format(entry.position) }}º</td>
                 <td>
                   <ul v-if="entry.trio.length" class="ranking-trio">
@@ -116,20 +126,20 @@ onMounted(() => { void load(); });
               </tr>
             </tbody>
           </table>
-          <nav v-if="ranking.hasNextPage || ranking.page > 1" aria-label="Páginas da classificação" class="ranking-pages">
-            <button type="button" class="btn btn-secondary pixel-frame" :disabled="loading || ranking.page === 1"
-              @click="load(ranking.page - 1)">Anterior</button>
-            <span role="status">Página {{ ranking.page }}</span>
-            <button type="button" class="btn btn-secondary pixel-frame" :disabled="loading || !ranking.hasNextPage"
-              @click="load(ranking.page + 1)">Próxima</button>
+          <nav v-if="ranking.hasNextPage || ranking.page > 1 || rowPages > 1" aria-label="Páginas da classificação" class="ranking-pages">
+            <button type="button" class="btn btn-secondary pixel-frame" :disabled="loading || (ranking.page === 1 && rowPage === 1)"
+              @click="rowPage > 1 ? rowPage-- : load(ranking.page - 1, true)">Anterior</button>
+            <span role="status">Página {{ ranking.page }}<template v-if="rowPages > 1"> · Grupo {{ rowPage }} de {{ rowPages }}</template></span>
+            <button type="button" class="btn btn-secondary pixel-frame" :disabled="loading || (!ranking.hasNextPage && rowPage === rowPages)"
+              @click="rowPage < rowPages ? rowPage++ : load(ranking.page + 1)">Próxima</button>
           </nav>
         </section>
 
-        <section class="min-w-0" aria-labelledby="ranking-divisions">
+        <section v-if="chapter === 'divisions'" class="min-w-0" aria-labelledby="ranking-divisions">
           <h2 id="ranking-divisions" class="text-heading">Títulos e emblemas</h2>
           <p class="mt-1 text-sm text-ash">As conquistas são permanentes e cosméticas.</p>
           <ul class="ranking-divisions mt-3">
-            <li v-for="(division, index) in ranking.divisions" :key="division.id">
+            <li v-for="(division, index) in ranking.divisions.slice((divisionPage - 1) * 3, divisionPage * 3)" :key="division.id">
               <span class="ranking-emblem" :data-division="division.id"><PixelIcon name="shield" /></span>
               <div class="min-w-0">
                 <p class="font-bold text-bone">{{ division.title }}</p>
@@ -137,11 +147,12 @@ onMounted(() => { void load(); });
                   {{ division.minimumRating === 0 ? 'Ao se classificar' : `${number.format(division.minimumRating)} de Elo` }}
                 </p>
               </div>
-              <span v-if="index <= highestIndex" class="ml-auto text-moss">
+              <span v-if="(divisionPage - 1) * 3 + index <= highestIndex" class="ml-auto text-moss">
                 <PixelIcon name="check" :size="12" /><span class="sr-only">Conquistado</span>
               </span>
             </li>
           </ul>
+          <ItemPagination v-model:page="divisionPage" :total-pages="Math.ceil(ranking.divisions.length / 3)" label="Páginas de emblemas" />
         </section>
       </div>
     </template>

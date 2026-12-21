@@ -294,6 +294,7 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   }
   await expect(front).toHaveAccessibleName("Mover Arqueiro, Linha frontal");
   await expect(rear).toHaveAccessibleName("Mover Guerreiro, Retaguarda");
+  await dialog.getByRole("button", { name: "Poções", exact: true }).click();
   const potion = dialog.getByLabel("Reservar Poção de vida menor");
   await potion.fill("999999");
   await dialog.getByRole("button", { name: "Entrar na dungeon" }).click();
@@ -365,10 +366,13 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   const formation = details.getByRole("list", { name: "Formação do trio" });
   await expect(formation.getByRole("listitem")).toHaveCount(3);
   await expect(formation.getByRole("listitem").first()).toContainText("Arqueiro");
+  await details.getByRole("combobox", { name: "Ver detalhes" }).selectOption("result");
   await expect(page.getByText("A dungeon não concede experiência.")).toBeVisible();
   await expect(page.getByText("Runs concluídas")).toBeVisible();
+  await details.getByRole("combobox", { name: "Ver detalhes" }).selectOption("debrief");
   const balance = details.getByRole("region", { name: "Balanço da dungeon" });
   await expect(balance.getByText("0 / 2")).toBeVisible();
+  expect(await details.locator("[data-dialog-body]").evaluate(e => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
   await capture(page, "28-detalhes-dungeon");
   await balance.scrollIntoViewIfNeeded();
   await expect(balance).toBeInViewport();
@@ -437,6 +441,7 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   await expect(stop).toBeHidden();
   await page.getByRole("button", { name: "Repetir dungeon" }).click();
   await expect(front).toHaveAccessibleName("Mover Arqueiro, Linha frontal");
+  await dialog.getByRole("button", { name: "Poções", exact: true }).click();
   await expect(potion).toHaveValue("");
   await dialog.getByRole("button", { name: "Entrar na dungeon" }).click();
   await expect(dialog).toBeHidden();

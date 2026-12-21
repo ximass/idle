@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useLedgerCapacity } from "../composables/useLedgerCapacity";
+import LedgerHelp from "./LedgerHelp.vue";
 import { useItemPagination } from "../composables/useItemPagination";
 import ItemPagination from "./ItemPagination.vue";
 import { recyclingBatchLimit, recyclingRuleLimit, type EquipmentInstance, type RecyclingRule, type RecyclingSelection } from "@medieval-rpg/contracts";
@@ -133,33 +135,51 @@ async function confirmDelete(): Promise<void> {
 
 const rules = computed(() => capital.rules ?? []);
 const rulesFull = computed(() => rules.value.length >= recyclingRuleLimit);
-const { page: rowsPage, totalPages: rowsPages, pageItems: rowsVisible } = useItemPagination(rows, 8);
+const { cardSize } = useLedgerCapacity();
+const { page: rowsPage, totalPages: rowsPages, pageItems: rowsVisible } = useItemPagination(rows, cardSize);
+const { page: rulePage, totalPages: rulePages, pageItems: visibleRules } = useItemPagination(rules, cardSize);
+const subsection = ref<"manual" | "rules">("manual");
 </script>
 
 <template>
   <div class="grid gap-6">
-    <p class="max-w-[60ch] text-sm text-ash">
+    <LedgerHelp title="Como reciclar">
+      <p class="max-w-[60ch] text-sm text-ash">
       Reciclar destrói equipamentos para sempre e devolve pó de aprimoramento, nunca ouro. Itens equipados não podem ser
       reciclados. Nada é reciclado sozinho: toda reciclagem mostra uma prévia e espera a sua confirmação.
     </p>
-
-    <p v-if="notice" role="status" class="notice text-moss">{{ notice }}</p>
-
-    <section aria-labelledby="rules-title">
-      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h3 id="rules-title" class="text-heading">Regras salvas</h3>
-        <p class="text-sm text-ash" data-testid="rule-count">{{ rules.length }} de {{ recyclingRuleLimit }}</p>
-      </div>
+      <p class="mt-1 max-w-[60ch] text-sm text-ash">
+        Marque os equipamentos livres que quer reciclar, até {{ recyclingBatchLimit }} por vez.
+      </p>
       <p class="mt-1 max-w-[60ch] text-sm text-ash">
         Uma regra escolhe itens por raridade, nível e espaço. Ao executá-la você vê a prévia e confirma; ela não age sozinha.
       </p>
+    </LedgerHelp>
+
+    <p v-if="notice" role="status" class="notice text-moss">{{ notice }}</p>
+
+    <div class="ledger-switch" role="group" aria-label="Modo de reciclagem">
+      <button type="button" :aria-pressed="subsection === 'manual'" @click="subsection = 'manual'">Escolher itens</button>
+      <button type="button" :aria-pressed="subsection === 'rules'" @click="subsection = 'rules'">Regras salvas</button>
+    </div>
+    <section v-show="subsection === 'rules'" aria-labelledby="rules-title">
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h3 id="rules-title" class="sr-only">Regras salvas</h3>
+        <div class="min-w-0 flex-1 text-sm"><p class="text-ash" data-testid="rule-count">{{ rules.length }} de {{ recyclingRuleLimit }}</p><p v-if="rulesFull" class="text-gold">Exclua uma regra para criar outra.</p></div>
+        <button type="button" class="btn btn-secondary pixel-frame" :disabled="rulesFull || capital.rules === null" @click="newRule">
+          <PixelIcon name="plus" />
+          Nova regra
+        </button>
+      </div>
+
+
       <p v-if="rulesFailure" role="alert" class="mt-2 flex flex-wrap items-center gap-3 text-ember">
         {{ rulesFailure }}
         <button type="button" class="btn btn-secondary pixel-frame" @click="loadRules">Tentar de novo</button>
       </p>
       <p v-else-if="capital.rules === null" role="status" class="mt-2 text-ash">Carregando as regras…</p>
-      <ul v-else-if="rules.length" class="mt-3 grid gap-2" aria-label="Regras de reciclagem">
-        <li v-for="rule in rules" :key="rule.id" class="rule pixel-frame">
+      <ul v-else-if="rules.length" class="ledger-cards mt-2 grid gap-2" aria-label="Regras de reciclagem">
+        <li v-for="rule in visibleRules" :key="rule.id" class="rule pixel-frame">
           <div class="min-w-0 flex-1 basis-48">
             <p class="font-bold text-parchment wrap-anywhere">{{ rule.name }}</p>
             <p class="text-sm text-ash">{{ ruleSummary(rule.rule) }}</p>
@@ -172,20 +192,13 @@ const { page: rowsPage, totalPages: rowsPages, pageItems: rowsVisible } = useIte
         </li>
       </ul>
       <p v-else class="mt-2 text-ash">Nenhuma regra salva ainda.</p>
-      <div class="mt-3">
-        <button type="button" class="btn btn-secondary pixel-frame w-full min-[30rem]:w-auto" :disabled="rulesFull || capital.rules === null" @click="newRule">
-          <PixelIcon name="plus" />
-          Nova regra
-        </button>
-        <p v-if="rulesFull" class="mt-1 text-sm text-gold">Limite de {{ recyclingRuleLimit }} regras. Exclua uma para criar outra.</p>
-      </div>
+      <ItemPagination v-model:page="rulePage" :total-pages="rulePages" label="Regras salvas" />
+
     </section>
 
-    <section aria-labelledby="manual-title">
-      <h3 id="manual-title" class="text-heading">Escolher itens</h3>
-      <p class="mt-1 max-w-[60ch] text-sm text-ash">
-        Marque os equipamentos livres que quer reciclar, até {{ recyclingBatchLimit }} por vez.
-      </p>
+    <section v-show="subsection === 'manual'" aria-labelledby="manual-title">
+      <h3 id="manual-title" class="sr-only">Escolher itens</h3>
+
 
       <div class="action-bar pixel-frame mt-3">
         <p class="min-w-0 flex-1 basis-40 text-sm" role="status" aria-live="polite">
@@ -204,7 +217,7 @@ const { page: rowsPage, totalPages: rowsPages, pageItems: rowsVisible } = useIte
 
       <p v-if="inventory.inventory === null" role="status" class="mt-3 text-ash">Carregando o inventário…</p>
       <p v-else-if="rows.length === 0" class="mt-3 text-ash">Você não tem equipamentos.</p>
-      <ul v-else class="mt-3 grid gap-2" aria-label="Equipamentos da conta">
+      <ul v-else class="ledger-cards mt-2 grid gap-2" aria-label="Equipamentos da conta">
         <li v-for="row in rowsVisible" :key="row.item.id">
           <label class="pick pixel-frame" :class="{ blocked: row.owner !== null, enhanced: row.item.enhancementLevel > 0 }">
             <input
@@ -265,7 +278,7 @@ const { page: rowsPage, totalPages: rowsPages, pageItems: rowsVisible } = useIte
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 0.75rem;
-  padding: 0.75rem;
+  padding: .5rem;
 }
 
 .action-bar {
@@ -307,6 +320,9 @@ const { page: rowsPage, totalPages: rowsPages, pageItems: rowsVisible } = useIte
   opacity: 0.75;
 }
 
+.action-bar { position: static; padding: .35rem .5rem; margin-top: .125rem; gap: .25rem; }
+.action-bar > p { flex-basis: 3rem; }
+.action-bar button { min-height: 2rem; padding: .25rem .45rem; }
 .pick input {
   margin-top: 0.125rem;
 }

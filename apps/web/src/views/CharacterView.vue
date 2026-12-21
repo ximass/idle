@@ -20,6 +20,7 @@ const router = useRouter();
 const roster = useRosterStore();
 
 const tabs = [
+  { id: "resumo", label: "Resumo" },
   { id: "equipamento", label: "Equipamento" },
   { id: "atributos", label: "Atributos" },
   { id: "habilidades", label: "Habilidades" },
@@ -28,6 +29,7 @@ const tabs = [
 type TabId = (typeof tabs)[number]["id"];
 
 const character = computed(() => roster.find(props.id));
+const companions = computed(() => (roster.characters ?? []).filter(member => member.id !== props.id));
 const tab = computed<TabId>(() => tabs.find(({ id }) => id === route.query.aba)?.id ?? "atributos");
 
 function selectTab(next: TabId): void {
@@ -70,7 +72,7 @@ async function dismiss(): Promise<void> {
 </script>
 
 <template>
-  <div class="mx-auto max-w-4xl">
+  <div class="character-book mx-auto max-w-4xl">
     <RouterLink :to="{ name: 'team' }" class="inline-flex min-h-11 items-center gap-1 font-bold text-ash hover:text-bone">
       <PixelIcon name="back" />
       Heróis
@@ -83,16 +85,14 @@ async function dismiss(): Promise<void> {
     </div>
 
     <template v-else>
-      <div class="hero-header pixel-frame mt-2" :class="{ 'with-portrait': tab !== 'equipamento' }">
-        <HeroPortrait v-if="tab !== 'equipamento'" :character="character" />
-        <div class="hero-summary">
-          <CharacterOverview :character="character" compact />
-          <div class="mt-3 border-t border-iron pt-2">
-            <ActivityStatus :character-id="character.id" />
-          </div>
-        </div>
-      </div>
-
+      <h2 class="character-name text-heading">{{ classPresentation[character.classId].name }} <small>Nível {{ character.level }}</small></h2>
+      <nav v-if="companions.length" aria-label="Trocar personagem" class="companion-switch">
+        <RouterLink v-for="member in companions" :key="member.id" replace
+          :to="{ name: 'character', params: { id: member.id }, query: { aba: tab } }"
+          :aria-label="`Ver ${classPresentation[member.classId].name} nesta aba`">
+          {{ classPresentation[member.classId].name }} ›
+        </RouterLink>
+      </nav>
       <div role="tablist" aria-label="Seções do personagem" class="tabs mt-4 flex" @keydown="onTabKey">
         <button
           v-for="entry in tabs"
@@ -114,14 +114,24 @@ async function dismiss(): Promise<void> {
         </button>
       </div>
 
-      <section :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="pt-5">
-        <AttributesPanel v-if="tab === 'atributos'" :character="character" />
+      <section :id="`panel-${tab}`" :key="character.id" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="pt-2">
+      <div v-if="tab === 'resumo'" class="hero-header with-portrait pixel-frame">
+        <HeroPortrait :character="character" />
+        <div class="hero-summary">
+          <CharacterOverview :character="character" compact />
+          <div class="mt-3 border-t border-iron pt-2">
+            <ActivityStatus :character-id="character.id" />
+          </div>
+        </div>
+      </div>
+
+        <AttributesPanel v-else-if="tab === 'atributos'" :character="character" />
         <EquipmentPanel v-else-if="tab === 'equipamento'" :character="character" />
         <SkillsPanel v-else-if="tab === 'habilidades'" :key="character.id" :character="character" />
         <ProfessionsPanel v-else :key="character.id" :character="character" />
       </section>
 
-      <section class="mt-12 border-t border-iron pt-5" aria-labelledby="dismiss-title">
+      <section v-if="tab === 'resumo'" class="mt-3 border-t border-iron pt-2" aria-labelledby="dismiss-title">
         <h3 id="dismiss-title" class="text-heading">Dispensar personagem</h3>
         <p class="mt-1 max-w-[60ch] text-ash">
           Libera a vaga e a classe para outro recrutamento. Os equipamentos voltam ao inventário.
@@ -226,5 +236,19 @@ async function dismiss(): Promise<void> {
   background: var(--color-gold);
   color: var(--color-ink);
   font-size: 0.8125rem;
+}
+
+.character-name { display: inline-flex; align-items: baseline; gap:.5rem; margin-inline-start:1rem; }
+.character-name small { font: 400 .9rem var(--font-sans); color:var(--color-ash); }
+.character-book .tabs { margin-top:.25rem; flex-wrap:wrap; overflow:visible; }
+@media(width < 28rem) { .character-book .tab-button { min-height:2.4rem; } }
+.companion-switch { display:inline-flex; vertical-align:middle; flex-wrap:wrap; gap:.25rem; margin-left:.5rem; }
+.companion-switch a { min-height:2rem; display:inline-flex; align-items:center; padding:0 .35rem; font-size:.875rem; color:var(--color-gold); border-bottom:1px solid var(--color-iron); }
+.companion-switch a:hover,.companion-switch a:focus-visible { border-color:var(--color-gold); }
+@media (width <= 24rem) {
+  .character-book > a:first-child { min-height:2.25rem; }
+  .character-name { margin-inline-start:.3rem; }
+  .character-book .companion-switch { margin-left:.25rem; }
+  .character-book .tab-button { padding-inline:.3rem; min-height:2rem; }
 }
 </style>

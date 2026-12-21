@@ -19,6 +19,7 @@ const ui = useUiStore();
 const router = useRouter();
 const restart = useRestart();
 const restarting = ref(false);
+const showRestart = ref(false);
 const outcomes = ref<RestartResult[] | null>(null);
 const failure = ref("");
 
@@ -28,13 +29,27 @@ const open = computed({
     if (!value) activities.acknowledgeReport();
   },
 });
+const selectedId = ref("");
 const entries = computed(() => (activities.report?.characters ?? []).map((entry) => ({
   ...entry, character: roster.find(entry.characterId) ?? null,
 })));
 
+const choices = computed(() => [
+  ...entries.value.map(entry => {
+    const name = characterClassName(entry.character) ?? "Personagem dispensado";
+    return { id: entry.characterId, label: entry.finishedActivities ? `${name} · ${finishedCount(entry.finishedActivities)}` : name };
+  }),
+  ...(activities.report?.parties ?? []).map(party => ({ id: party.activityId, label: locationName(party.locationId) })),
+]);
+const currentId = computed(() => choices.value.find(row => row.id === selectedId.value)?.id ?? choices.value[0]?.id);
+const shownEntries = computed(() => entries.value.filter(entry => entry.characterId === currentId.value));
+const shownParties = computed(() => (activities.report?.parties ?? []).filter(party => party.activityId === currentId.value));
+
 // Cada abertura do relatório começa sem resultado de reinício anterior.
 watch(() => activities.report, () => {
+  selectedId.value = "";
   outcomes.value = null;
+  showRestart.value = false;
   failure.value = "";
 });
 
@@ -45,6 +60,15 @@ const hasItems = computed(() => {
 });
 const freeHeroes = computed(() => (roster.characters ?? []).filter(({ id }) => restart.restartable.value.includes(id)));
 const professionFree = computed(() => restart.professionIdle.value.length);
+
+function finishedCount(count: number): string {
+  return count === 1 ? "1 atividade encerrada" : `${count} atividades encerradas`;
+}
+
+function selectReport(value: string): void {
+  showRestart.value = value === "restart";
+  if (!showRestart.value) selectedId.value = value;
+}
 
 function nameOf(characterId: string): string {
   return characterClassName(roster.find(characterId)) ?? "Personagem";
@@ -63,6 +87,7 @@ async function restartAll(): Promise<void> {
   try {
     const run = await restart.restartMany(freeHeroes.value.map(({ id }) => id));
     outcomes.value = run.results;
+    showRestart.value = true;
     if (run.trio !== undefined && run.results.every(({ ok }) => ok)) {
       open.value = false;
       await router.push(dungeonRoute(run.trio.id, battlefieldHash));
@@ -77,28 +102,35 @@ async function restartAll(): Promise<void> {
 
 <template>
   <AdaptiveDialog v-model:open="open" title="Resumo de atividades" description="Resultados já liquidados e entregues à sua conta.">
-    <ul class="grid gap-5">
-      <li v-for="entry in entries" :key="entry.characterId" class="grid gap-3">
-        <div class="flex items-center gap-3">
+    <label v-if="choices.length > 1 || outcomes" class="mb-2 grid gap-1 text-sm text-ash">
+      Resultado de
+      <select class="field" :value="showRestart ? 'restart' : currentId" @change="selectReport(($event.target as HTMLSelectElement).value)">
+        <option v-if="outcomes" value="restart">Reinício das atividades</option>
+        <option v-for="row in choices" :key="row.id" :value="row.id">{{ row.label }}</option>
+      </select>
+    </label>
+    <ul v-if="!showRestart" class="grid gap-3">
+      <li v-for="entry in shownEntries" :key="entry.characterId" class="grid gap-3">
+        <div v-if="choices.length <= 1 && !outcomes" class="flex items-center gap-3">
           <ClassSigil v-if="entry.character" :class-id="entry.character.classId" />
           <div class="min-w-0">
             <p class="truncate font-display text-heading text-parchment">{{ characterClassName(entry.character) ?? "Personagem dispensado" }}</p>
             <p v-if="entry.finishedActivities > 0" class="text-sm text-ash">
-              {{ entry.finishedActivities === 1 ? "1 atividade encerrada" : `${entry.finishedActivities} atividades encerradas` }}
+              {{ finishedCount(entry.finishedActivities) }}
             </p>
           </div>
         </div>
-        <ActivityResultList :result="entry" />
+        <ActivityResultList :result="entry" compact />
       </li>
-      <li v-for="party in activities.report?.parties" :key="party.activityId" class="grid gap-3">
+      <li v-for="party in shownParties" :key="party.activityId" class="grid gap-3">
         <div>
           <p class="font-display text-heading text-parchment">{{ locationName(party.locationId) }}</p>
           <p v-if="party.finished" class="text-sm text-ash">Atividade do trio encerrada</p>
         </div>
-        <ActivityResultList :result="party" shared />
+        <ActivityResultList :result="party" shared compact />
       </li>
     </ul>
-    <section v-if="outcomes" class="mt-5 grid gap-2 border-t border-iron pt-4" aria-labelledby="report-restart" data-testid="report-restart">
+    <section v-if="outcomes && showRestart" class="mt-5 grid gap-2 border-t border-iron pt-4" aria-labelledby="report-restart" data-testid="report-restart">
       <h3 id="report-restart" class="font-bold text-ash">Reinício</h3>
       <ul class="grid gap-2" aria-live="polite">
         <li v-for="outcome in outcomes" :key="outcome.characterId" class="flex flex-wrap gap-x-2">

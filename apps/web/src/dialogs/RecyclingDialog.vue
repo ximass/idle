@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { useItemPagination } from "../composables/useItemPagination";
+import FilterChips from "../components/FilterChips.vue";
 import ItemPagination from "../components/ItemPagination.vue";
 import type { RecyclingConfirmRequest, RecyclingPreview, RecyclingResult, RecyclingSelection } from "@medieval-rpg/contracts";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { ApiRequestError, describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
+import { useEconomyPageSize } from "../composables/useEconomyPageSize";
 import EnhancementTag from "../components/EnhancementTag.vue";
 import { ineligibleReasons } from "../capital";
 import { itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
@@ -17,6 +19,7 @@ import { useInventoryStore } from "../stores/inventory";
  * Prévia e confirmação de uma reciclagem (D-315 e D-316). A prévia é do servidor e a confirmação envia exatamente os itens
  * e o pó que ela listou; se algo mudou, o servidor recusa o lote inteiro e a prévia precisa ser refeita.
  */
+const linesPerPage = useEconomyPageSize(2, 3, 6);
 const open = defineModel<boolean>("open", { required: true });
 const props = defineProps<{ selection: RecyclingSelection | null; title: string }>();
 const emit = defineEmits<{ recycled: [result: RecyclingResult] }>();
@@ -88,6 +91,9 @@ const ineligible = computed(() => (preview.value?.ineligible ?? []).map((entry) 
   })(),
 })));
 
+const group = ref<"eligible" | "excluded">("eligible");
+const groups = computed(() => [{ id: "eligible", label: `A reciclar (${items.value.length})` }, { id: "excluded", label: `Excluídos (${ineligible.value.length})` }] as const);
+watch([open, preview], () => { group.value = "eligible"; });
 const canConfirm = computed(() => preview.value !== null && preview.value.items.length > 0 && !loading.value
   && !confirming.value && result.value === null);
 
@@ -124,14 +130,14 @@ async function confirm(): Promise<void> {
     confirming.value = false;
   }
 }
-const { page: itemsPage, totalPages: itemsPages, pageItems: itemsVisible, resetPage: resetItemsPage } = useItemPagination(items, 8);
+const { page: itemsPage, totalPages: itemsPages, pageItems: itemsVisible, resetPage: resetItemsPage } = useItemPagination(items, linesPerPage);
 watch(open, resetItemsPage);
-const { page: ineligiblePage, totalPages: ineligiblePages, pageItems: ineligibleVisible, resetPage: resetIneligiblePage } = useItemPagination(ineligible, 8);
+const { page: ineligiblePage, totalPages: ineligiblePages, pageItems: ineligibleVisible, resetPage: resetIneligiblePage } = useItemPagination(ineligible, linesPerPage);
 watch(open, resetIneligiblePage);
 </script>
 
 <template>
-  <AdaptiveDialog v-model:open="open" :title="title">
+  <AdaptiveDialog width="wide" v-model:open="open" :title="title">
     <div v-if="result" class="grid gap-3" role="status">
       <p class="text-lg font-bold text-moss">Reciclagem concluída</p>
       <p>
@@ -147,9 +153,9 @@ watch(open, resetIneligiblePage);
         <button type="button" class="btn btn-secondary pixel-frame mt-3" @click="loadPreview">Tentar de novo</button>
       </div>
 
-      <div v-else class="grid gap-4">
+      <div v-else class="grid gap-2">
         <p class="notice">
-          Reciclar destrói os itens para sempre e devolve pó de aprimoramento, nunca ouro. Confira a lista antes de confirmar.
+          Reciclar destrói os itens para sempre e devolve pó de aprimoramento, nunca ouro.
         </p>
 
         <div v-if="failure" role="alert" class="grid gap-2">
@@ -170,11 +176,12 @@ watch(open, resetIneligiblePage);
           confirmar, execute a regra de novo para os próximos.
         </p>
 
-        <section aria-labelledby="rec-items" class="grid gap-2">
+        <FilterChips v-if="ineligible.length" v-model="group" :options="groups" label="Itens da prévia de reciclagem" />
+        <section v-if="group === 'eligible'" aria-labelledby="rec-items" class="grid gap-2">
           <h3 id="rec-items" class="font-sans text-base font-bold text-ash">
             Itens a reciclar ({{ items.length }})
           </h3>
-          <ul v-if="items.length" class="grid gap-2" aria-label="Itens a reciclar">
+          <ul v-if="items.length" class="recycle-items grid gap-1" aria-label="Itens a reciclar">
             <li v-for="entry in itemsVisible" :key="entry.equipmentId" class="entry" :class="{ enhanced: entry.enhanced }">
               <div class="min-w-0 flex-1 basis-40">
                 <p class="font-bold text-parchment wrap-anywhere">{{ entry.name }} <EnhancementTag :level="entry.enhancementLevel" /></p>
@@ -200,7 +207,7 @@ watch(open, resetIneligiblePage);
           {{ enhancedCount === 1 ? "1 item aprimorado" : `${enhancedCount} itens aprimorados` }} nesta prévia.
         </p>
 
-        <section v-if="ineligible.length" aria-labelledby="rec-ineligible" class="grid gap-2">
+        <section v-if="group === 'excluded' && ineligible.length" aria-labelledby="rec-ineligible" class="grid gap-2">
           <h3 id="rec-ineligible" class="font-sans text-base font-bold text-ash">Fora desta reciclagem</h3>
           <ul class="grid gap-1 text-sm" aria-label="Itens inelegíveis">
             <li v-for="entry in ineligibleVisible" :key="entry.equipmentId">
@@ -220,7 +227,8 @@ watch(open, resetIneligiblePage);
 
     <template #footer>
       <button type="button" class="btn btn-secondary pixel-frame" @click="open = false">{{ result ? "Concluir" : "Cancelar" }}</button>
-      <button v-if="!result" type="button" class="btn btn-primary pixel-frame" :disabled="!canConfirm" @click="confirm">
+      <button v-if="!result && group === 'excluded'" type="button" class="btn btn-secondary pixel-frame" @click="group = 'eligible'">Ver selecionados</button>
+      <button v-else-if="!result" type="button" class="btn btn-primary pixel-frame" :disabled="!canConfirm" @click="confirm">
         {{ confirming ? "Reciclando…" : preview && preview.items.length ? `Reciclar ${preview.items.length === 1 ? "1 item" : `${preview.items.length} itens`}` : "Reciclar" }}
       </button>
     </template>
@@ -248,4 +256,5 @@ watch(open, resetIneligiblePage);
   border-color: var(--color-gold);
   border-left-width: 3px;
 }
+@media (min-width: 48rem) { .recycle-items { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 </style>

@@ -29,6 +29,13 @@ export const encounterRecord = z.strictObject({
 
 export type EncounterRecord = z.infer<typeof encounterRecord>;
 
+// Janela de apresentação, não de simulação: uma aba que voltar muito depois vê o presente.
+export const watchedFinisherWindowMs = 3_000;
+export function isWatchedFinisher(record: Pick<EncounterRecord, "encounterIndex" | "startedAtMs" | "durationMs">, elapsed: number, watching?: number) {
+  const age = elapsed - record.startedAtMs - record.durationMs;
+  return record.encounterIndex === watching && age >= 0 && age <= watchedFinisherWindowMs;
+}
+
 export const dungeonRunWitness = z.strictObject({
   runStart: z.int().nonnegative(), reachedStage: z.int().nonnegative(),
   completedStages: z.array(z.int().nonnegative()),
@@ -150,7 +157,7 @@ interface ActivityRunnerBase<Output extends ActivityBatchOutput> {
     closing: boolean;
     reserved: readonly ActivityStack[];
   }): Output;
-  observe?(checkpoint: unknown, toMs: number, reserved: readonly ActivityStack[]): LiveActivityScene;
+  observe?(checkpoint: unknown, toMs: number, reserved: readonly ActivityStack[], watchingEncounter?: number): LiveActivityScene;
   /** Reproduz um encontro registrado; deve chegar ao mesmo resultado gravado. */
   replay?(record: EncounterRecord): EncounterReplay;
 }

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useLedgerCapacity } from "../composables/useLedgerCapacity";
+import LedgerHelp from "./LedgerHelp.vue";
 import { useItemPagination } from "../composables/useItemPagination";
 import ItemPagination from "./ItemPagination.vue";
 import { computed, onMounted, ref } from "vue";
@@ -62,15 +64,18 @@ function buy(row: (typeof rows.value)[number]): void {
   recipeId.value = row.entry.recipeId;
   dialogOpen.value = true;
 }
-const { page: rowsPage, totalPages: rowsPages, pageItems: rowsVisible } = useItemPagination(rows, 8);
+const { cardSize } = useLedgerCapacity();
+const { page: rowsPage, totalPages: rowsPages, pageItems: rowsVisible } = useItemPagination(rows, cardSize);
 </script>
 
 <template>
   <div class="grid gap-4">
-    <p class="max-w-[60ch] text-sm text-ash">
+    <LedgerHelp title="Como aprender receitas">
+      <p class="max-w-[60ch] text-sm text-ash">
       O Vendedor de receitas vende receitas que não se aprendem subindo de nível. Cada receita é comprada uma vez e vale para a
       conta inteira, mas fabricar ainda exige o nível da profissão no personagem que vai produzir.
     </p>
+    </LedgerHelp>
 
     <p v-if="notice" role="status" class="notice">{{ notice }}</p>
     <p v-if="failure" role="alert" class="flex flex-wrap items-center gap-3 text-ember">
@@ -80,7 +85,7 @@ const { page: rowsPage, totalPages: rowsPages, pageItems: rowsVisible } = useIte
     <p v-else-if="capital.catalog === null" role="status" class="text-ash">Consultando o Vendedor de receitas…</p>
     <p v-else-if="rows.length === 0" class="text-ash">Nenhuma receita à venda agora.</p>
 
-    <ul v-else class="grid gap-3" aria-label="Receitas à venda">
+    <ul v-else class="ledger-cards grid gap-3" aria-label="Receitas à venda">
       <li v-for="row in rowsVisible" :key="row.entry.recipeId" class="recipe pixel-frame" :class="{ muted: !row.canBuy }">
         <div class="flex items-start gap-3">
           <span class="grid size-12 shrink-0 place-items-center bg-ink text-gold" aria-hidden="true">

@@ -3,6 +3,7 @@ import type { EnhancementAttempt, EnhancementQuote } from "@medieval-rpg/contrac
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { activityNoun, isProfessionActivity } from "../activity";
 import { ApiRequestError, describeError } from "../api/client";
+import FilterChips from "../components/FilterChips.vue";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import EnhancementTag from "../components/EnhancementTag.vue";
 import ItemSummary from "../components/ItemSummary.vue";
@@ -123,6 +124,7 @@ async function tryEnhance(): Promise<void> {
       target.equipmentId, { targetLevel: step.targetLevel, goldCost: step.goldCost, dustCost: step.dustCost }, intents.get(intent),
     );
     intents.settle(intent);
+    section.value = "result";
   } catch (error) {
     failure.value = describeError(error);
     reread.value = error instanceof ApiRequestError && error.status === 409;
@@ -132,22 +134,58 @@ async function tryEnhance(): Promise<void> {
   }
   await loadQuote();
 }
+const section = ref<"attempt" | "item" | "result">("attempt");
+const sections = computed(() => [{ id: "attempt", label: "Tentativa" }, { id: "item", label: "Item" }, ...(attempt.value ? [{ id: "result", label: "Resultado" } as const] : [])] as const);
+watch(open, () => { section.value = "attempt"; });
 </script>
 
 <template>
-  <AdaptiveDialog v-model:open="open" :title="title">
+  <AdaptiveDialog width="wide" v-model:open="open" :title="title">
     <p v-if="quote === null && quoteFailure === null" role="status" class="text-ash">Consultando o Ferreiro…</p>
     <div v-else-if="quote === null" role="alert">
       <p class="text-ember">{{ quoteFailure }}</p>
       <button type="button" class="btn btn-secondary pixel-frame mt-3" @click="loadQuote">Tentar de novo</button>
     </div>
 
-    <div v-else class="grid gap-5">
+    <div v-else class="enh-layout grid gap-2">
+      <FilterChips v-model="section" :options="sections" label="Seção do aprimoramento" />
+      <template v-if="section === 'item'">
       <ItemSummary v-if="item" :item="item" />
       <p v-else class="font-bold text-parchment">
         {{ name }} <EnhancementTag :level="quote.currentLevel" />
       </p>
 
+        <section v-if="next" aria-labelledby="enh-attrs" class="grid gap-1">
+          <h3 id="enh-attrs" class="font-sans text-base font-bold text-ash">Atributos do item</h3>
+          <table v-if="changes.length" class="attrs">
+            <caption class="sr-only">Atributos antes e depois, se a tentativa der certo</caption>
+            <thead>
+              <tr><th scope="col">Atributo</th><th scope="col">Agora</th><th scope="col">Se der certo</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="change in changes" :key="change.key">
+                <th scope="row">{{ change.name }}</th>
+                <td>{{ change.before }}</td>
+                <td :class="change.direction === 'gain' ? 'font-bold text-moss' : ''">{{ change.after }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-else class="text-ash">Este item não tem atributos que o aprimoramento altere.</p>
+        </section>
+      </template>
+      <section v-else-if="section === 'result' && attempt" aria-labelledby="enh-result" class="result" :class="attempt.success ? 'won' : 'lost'" role="status">
+        <h3 id="enh-result" class="font-sans text-base font-bold" :class="attempt.success ? 'text-moss' : 'text-ember'">
+          {{ attempt.success ? "Sucesso" : "Falhou" }}
+        </h3>
+        <p v-if="attempt.success">{{ name }} subiu de +{{ attempt.levelBefore }} para +{{ attempt.levelAfter }}.</p>
+        <p v-else>{{ name }} continua em +{{ attempt.levelAfter }}: nenhum nível foi perdido.</p>
+        <p class="text-sm text-ash">
+          Sorteio {{ formatDecimal(String(attempt.roll)) }} de {{ formatDecimal(String(BPS_SCALE)) }}; dava certo abaixo de
+          {{ formatDecimal(String(attempt.successBps)) }}. Gasto: {{ formatDecimal(attempt.goldSpent) }} de ouro e
+          {{ formatDecimal(attempt.dustSpent) }} de pó.
+        </p>
+      </section>
+      <template v-else>
       <p class="font-bold" data-testid="enhancement-level">
         Aprimoramento atual: <span class="text-gold">+{{ quote.currentLevel }}</span> de +{{ quote.maxLevel }}
       </p>
@@ -161,31 +199,18 @@ async function tryEnhance(): Promise<void> {
         </p>
       </div>
 
-      <section v-if="attempt" aria-labelledby="enh-result" class="result" :class="attempt.success ? 'won' : 'lost'" role="status">
-        <h3 id="enh-result" class="font-sans text-base font-bold" :class="attempt.success ? 'text-moss' : 'text-ember'">
-          {{ attempt.success ? "Sucesso" : "Falhou" }}
-        </h3>
-        <p v-if="attempt.success">{{ name }} subiu de +{{ attempt.levelBefore }} para +{{ attempt.levelAfter }}.</p>
-        <p v-else>{{ name }} continua em +{{ attempt.levelAfter }}: nenhum nível foi perdido.</p>
-        <p class="text-sm text-ash">
-          Sorteio {{ formatDecimal(String(attempt.roll)) }} de {{ formatDecimal(String(BPS_SCALE)) }}; dava certo abaixo de
-          {{ formatDecimal(String(attempt.successBps)) }}. Gasto: {{ formatDecimal(attempt.goldSpent) }} de ouro e
-          {{ formatDecimal(attempt.dustSpent) }} de pó.
-        </p>
-      </section>
 
-      <section v-if="holder" aria-labelledby="enh-holder" class="grid gap-2">
-        <h3 id="enh-holder" class="font-sans text-base font-bold text-ash">Em uso</h3>
-        <p>Equipado em {{ holder.name }}, {{ holder.slot }}. Se der certo, os atributos do personagem mudam na hora.</p>
+
+      <section v-if="holder" aria-label="Em uso" class="holder grid gap-1 text-sm">
+        <p>Equipado em {{ holder.name }}, {{ holder.slot }}.</p>
         <p v-if="holder.combat" class="notice">
-          Aprimorar este item encerra a {{ holder.noun }} de {{ holder.name }} em andamento, com ou sem sucesso. As
-          recompensas dos encontros concluídos são mantidas.
+          A tentativa encerra a {{ holder.noun }} de {{ holder.name }}, mesmo se falhar. Recompensas já obtidas são mantidas.
         </p>
         <p v-else-if="holder.profession" class="text-sm text-ash">A coleta ou a fabricação de {{ holder.name }} continua.</p>
       </section>
 
       <template v-if="next">
-        <section aria-labelledby="enh-chance" class="grid gap-2">
+        <section aria-labelledby="enh-chance" class="grid gap-1">
           <h3 id="enh-chance" class="font-sans text-base font-bold text-ash">Tentativa para +{{ next.targetLevel }}</h3>
           <p class="flex flex-wrap items-baseline justify-between gap-x-3">
             <span class="font-bold">Chance de sucesso</span>
@@ -205,7 +230,7 @@ async function tryEnhance(): Promise<void> {
         </section>
 
         <p class="notice" data-testid="enhancement-risk">
-          Se a tentativa falhar, o ouro e o pó são consumidos, mas o item não é destruído e o aprimoramento não diminui.
+          Falhar consome ouro e pó. O item e o nível atual são preservados.
         </p>
 
         <section aria-labelledby="enh-cost" class="grid gap-1">
@@ -229,31 +254,17 @@ async function tryEnhance(): Promise<void> {
           </p>
         </section>
 
-        <section aria-labelledby="enh-attrs" class="grid gap-2">
-          <h3 id="enh-attrs" class="font-sans text-base font-bold text-ash">Atributos do item</h3>
-          <table v-if="changes.length" class="attrs">
-            <caption class="sr-only">Atributos antes e depois, se a tentativa der certo</caption>
-            <thead>
-              <tr><th scope="col">Atributo</th><th scope="col">Agora</th><th scope="col">Se der certo</th></tr>
-            </thead>
-            <tbody>
-              <tr v-for="change in changes" :key="change.key">
-                <th scope="row">{{ change.name }}</th>
-                <td>{{ change.before }}</td>
-                <td :class="change.direction === 'gain' ? 'font-bold text-moss' : ''">{{ change.after }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <p v-else class="text-ash">Este item não tem atributos que o aprimoramento altere.</p>
-        </section>
+
       </template>
       <p v-else class="text-gold" role="status">Este item já está no aprimoramento máximo (+{{ quote.maxLevel }}).</p>
 
+      </template>
     </div>
 
     <template #footer>
       <button type="button" class="btn btn-secondary pixel-frame" @click="open = false">Voltar</button>
-      <button type="button" class="btn btn-primary pixel-frame" :disabled="!canTry" @click="tryEnhance">
+      <button v-if="section !== 'attempt'" type="button" class="btn btn-primary pixel-frame" @click="section = 'attempt'">Ver tentativa</button>
+      <button v-else type="button" class="btn btn-primary pixel-frame" :disabled="!canTry" @click="tryEnhance">
         <template v-if="pending">Tentando…</template>
         <template v-else-if="next">Tentar aprimorar para +{{ next.targetLevel }}</template>
         <template v-else>Aprimoramento máximo</template>
@@ -326,4 +337,13 @@ async function tryEnhance(): Promise<void> {
 .result.lost {
   border-left-color: var(--color-blood);
 }
+@media (min-width:48rem) {
+  .enh-layout { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:1rem; align-items:start; }
+  .enh-layout > :first-child, .enh-layout > [role="alert"], .enh-layout > [role="status"], .enh-layout > [data-testid="enhancement-level"], .enh-layout > [data-testid="enhancement-risk"], .enh-layout > .holder {grid-column:1/-1}
+  .enh-layout > [aria-labelledby="enh-cost"] {grid-column:1/-1;}
+  .enh-layout > [aria-labelledby="enh-cost"] ul {grid-template-columns:1fr 1fr;gap:1rem;}
+}
+.enh-layout .need {display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.5rem;padding:.15rem 0;}
+.enh-layout .need > :nth-child(2) {grid-column:1/-1; grid-row:2;}
+.enh-layout .notice {padding:.3rem .5rem; font-size:.875rem;}
 </style>

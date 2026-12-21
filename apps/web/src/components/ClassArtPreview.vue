@@ -101,4 +101,8 @@ function selectClass(next: ClassId): void {
 }
 .class-choice[aria-pressed='true'], .class-choice:hover { border-color: var(--color-gold); color: var(--color-gold); }
 @media (width >= 48rem) { .lineup { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (height < 44rem) {
+  .lineup { --class-art-size: 48px; }
+  .art-stage { --class-art-size: 96px; min-height: 6.5rem; }
+}
 </style>

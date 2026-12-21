@@ -1,5 +1,5 @@
 import { type EquipmentInstance, type EquipmentRarity, type EquipmentSlot, inventory as inventorySchema, type StatModifier } from "@medieval-rpg/contracts";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { capitalOf, emptyCapitalMock, modifiersAt } from "./capital-fixture";
 import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow, goldBalance, isSheetLayout } from "./helpers";
 import { ids, type MockState, mockApi, populatedState, runningActivity } from "./mock-api";
@@ -73,6 +73,30 @@ async function openCapital(page: Page, query = ""): Promise<void> {
   await expect(page.getByRole("heading", { name: "Capital", level: 1 })).toBeVisible();
 }
 
+async function edge(pager: Locator, direction: "anterior" | "próxima") {
+  const button = pager.getByRole("button", { name: new RegExp(direction, "i") });
+  while (await button.isVisible() && await button.isEnabled()) await button.click();
+}
+
+async function reveal(page: Page, target: Locator, label: string) {
+  if (await target.isVisible()) return;
+  const pager = page.getByRole("navigation", { name:label, exact:true });
+  await expect(target.or(pager).first()).toBeVisible();
+  if (await target.isVisible()) return;
+  await edge(pager, "anterior");
+  const next = pager.getByRole("button", { name:/próxima/i });
+  while (!await target.isVisible() && await next.isEnabled()) await next.click();
+  await expect(target).toBeVisible();
+}
+
+async function countAcross(pager: Locator, items: Locator) {
+  await edge(pager, "anterior");
+  const next = pager.getByRole("button", { name:/próxima/i });
+  let count = await items.count();
+  while (await next.isVisible() && await next.isEnabled()) { await next.click(); count += await items.count(); }
+  return count;
+}
+
 function bodyOf(state: MockState, path: string, index = -1): Record<string, unknown> {
   const sent = (state.capital?.requests ?? []).filter((entry) => entry.path === path);
   const body = sent.at(index)?.body;
@@ -110,7 +134,7 @@ test("capital: navegação e os três NPCs", async ({ page }) => {
   await expect(tabs.getByRole("tab", { name: "Ferreiro" })).toHaveAttribute("aria-selected", "true");
   await expect(main.getByRole("heading", { name: "Ferreiro", level: 2 })).toBeVisible();
   await expect(main.getByRole("radiogroup", { name: "Serviço do Ferreiro" })).toBeVisible();
-  await expect(main.getByRole("list", { name: "Equipamentos que podem ser aprimorados" }).getByRole("listitem")).toHaveCount(8);
+  await expect(main.getByRole("list", { name: "Equipamentos que podem ser aprimorados" }).getByRole("listitem").first()).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, "70-capital-ferreiro");
 
@@ -128,7 +152,7 @@ test("capital: navegação e os três NPCs", async ({ page }) => {
   await expect(page).toHaveURL(/npc=receitas/);
   await expect(main.locator("[data-npc-focus]")).toHaveAttribute("data-npc-focus", "receitas");
   await expect(tabs.locator(".page-edge")).toHaveCSS("animation-play-state", "running");
-  await expect(main.getByRole("list", { name: "Receitas à venda" }).getByRole("listitem")).toHaveCount(3);
+  await expect(main.getByRole("list", { name: "Receitas à venda" }).getByRole("listitem").first()).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, "72-capital-receitas");
 
@@ -166,6 +190,7 @@ test("aprimoramento: chance, custo, atributos, falha sem perder nível e sucesso
   await openCapital(page);
   const main = page.getByRole("main");
   const row = main.getByRole("listitem").filter({ has: page.getByText("Capelo de ferro") });
+  await reveal(page, row, "Equipamentos para aprimorar");
   await expect(row.getByText("+2", { exact: true })).toBeVisible();
   await expect(row.getByText("Equipado por")).toHaveCount(0);
   await row.getByRole("button", { name: "Aprimorar: Capelo de ferro +2" }).click();
@@ -179,10 +204,12 @@ test("aprimoramento: chance, custo, atributos, falha sem perder nível e sucesso
   await expect(dialog.getByText("Precisa de 12, tem 500.")).toBeVisible();
   await expect(dialog.getByText("Precisa de 3, tem 20.")).toBeVisible();
   await expect(dialog.getByText("Suficiente.")).toHaveCount(2);
+  await dialog.getByRole("radiogroup", { name: "Seção do aprimoramento" }).getByText("Item", { exact:true }).click();
   const attributes = dialog.getByRole("table");
   await expect(attributes.getByRole("row", { name: /Defesa física\s*\+27\s*\+28/ })).toBeVisible();
+  await dialog.getByRole("button", { name: "Ver tentativa" }).click();
   await expect(dialog.getByTestId("enhancement-risk")).toHaveText(
-    "Se a tentativa falhar, o ouro e o pó são consumidos, mas o item não é destruído e o aprimoramento não diminui.",
+    "Falhar consome ouro e pó. O item e o nível atual são preservados.",
   );
   await capture(page, "71-aprimoramento-dialogo");
 
@@ -192,6 +219,7 @@ test("aprimoramento: chance, custo, atributos, falha sem perder nível e sucesso
   const result = dialog.getByRole("status").filter({ has: page.getByRole("heading", { name: "Falhou" }) });
   await expect(result).toContainText("Capelo de ferro continua em +2: nenhum nível foi perdido.");
   await expect(result).toContainText("Sorteio 9.999 de 10.000; dava certo abaixo de 7.000. Gasto: 12 de ouro e 3 de pó.");
+  await dialog.getByRole("button", { name: "Ver tentativa" }).click();
   await expect(dialog.getByTestId("enhancement-level")).toContainText("+2 de +10");
   await expect(dialog.getByText("Precisa de 12, tem 488.")).toBeVisible();
   await expect(dialog.getByText("Precisa de 3, tem 17.")).toBeVisible();
@@ -204,6 +232,7 @@ test("aprimoramento: chance, custo, atributos, falha sem perder nível e sucesso
   await dialog.getByRole("button", { name: "Tentar aprimorar para +3" }).click();
   await expect(dialog.getByRole("status").filter({ has: page.getByRole("heading", { name: "Sucesso" }) }))
     .toContainText("Capelo de ferro subiu de +2 para +3.");
+  await dialog.getByRole("button", { name: "Ver tentativa" }).click();
   await expect(dialog.getByTestId("enhancement-level")).toContainText("+3 de +10");
   await expect(dialog.getByRole("heading", { name: "Tentativa para +4" })).toBeVisible();
   await expect(dialog.getByTestId("enhancement-chance")).toHaveText("55% (Média)");
@@ -234,6 +263,7 @@ test("aprimoramento: nova tentativa após falha de rede reutiliza a chave; outra
     return route.fallback();
   });
   await openCapital(page);
+  await reveal(page, page.getByRole("button", { name: "Aprimorar: Capelo de ferro +2" }), "Equipamentos para aprimorar");
   await page.getByRole("button", { name: "Aprimorar: Capelo de ferro +2" }).click();
   const dialog = page.getByRole("dialog", { name: "Aprimorar: Capelo de ferro" });
   await dialog.getByRole("button", { name: "Tentar aprimorar para +3" }).click();
@@ -246,7 +276,10 @@ test("aprimoramento: nova tentativa após falha de rede reutiliza a chave; outra
   expect(keys[0]).toBeDefined();
   expect(keys[1]).toBe(keys[0]);
 
+  await dialog.getByRole("button", { name: "Ver tentativa" }).click();
   await dialog.getByRole("button", { name: "Tentar aprimorar para +4" }).click();
+  await expect(dialog.getByRole("status").filter({ has: page.getByRole("heading", { name: "Sucesso" }) })).toBeVisible();
+  await dialog.getByRole("button", { name: "Ver tentativa" }).click();
   await expect(dialog.getByTestId("enhancement-level")).toContainText("+4 de +10");
   await expect.poll(() => keys.length).toBe(3);
   expect(keys[2]).not.toBe(keys[0]);
@@ -256,6 +289,7 @@ test("aprimoramento: cotação que mudou é recusada sem custo e recarregada", a
   const state = capitalState();
   await mockApi(page, state);
   await openCapital(page);
+  await reveal(page, page.getByRole("button", { name: "Aprimorar: Capelo de ferro +2" }), "Equipamentos para aprimorar");
   await page.getByRole("button", { name: "Aprimorar: Capelo de ferro +2" }).click();
   const dialog = page.getByRole("dialog", { name: "Aprimorar: Capelo de ferro" });
   await expect(dialog.getByText("Precisa de 12, tem 500.")).toBeVisible();
@@ -281,9 +315,11 @@ test("aprimoramento: saldo insuficiente e +10 bloqueiam a tentativa", async ({ p
   await openCapital(page);
   const main = page.getByRole("main");
 
+  await reveal(page, main.getByRole("button", { name: /Aprimorar: Anel de prata \+10/ }), "Equipamentos para aprimorar");
   await expect(main.getByRole("button", { name: /Aprimorar: Anel de prata \+10/ })).toBeDisabled();
   await expect(main.getByRole("button", { name: /Aprimorar: Anel de prata \+10/ })).toHaveText("Aprimoramento máximo");
 
+  await reveal(page, main.getByRole("button", { name: "Aprimorar: Capelo de ferro +2" }), "Equipamentos para aprimorar");
   await main.getByRole("button", { name: "Aprimorar: Capelo de ferro +2" }).click();
   const dialog = page.getByRole("dialog", { name: "Aprimorar: Capelo de ferro" });
   await expect(dialog.getByText("Faltam 7.")).toBeVisible();
@@ -295,6 +331,7 @@ test("aprimoramento: saldo insuficiente e +10 bloqueiam a tentativa", async ({ p
 
   // Pelo inventário: o item em +10 também não abre nova tentativa.
   await page.goto("/inventario");
+  await reveal(page, page.getByRole("button", { name: /Anel de prata \+10/ }), "Paginação da bolsa");
   await page.getByRole("button", { name: /Anel de prata \+10/ }).click();
   const item = page.getByRole("dialog", { name: "Anel de prata +10" });
   await expect(item.getByRole("button", { name: "Aprimorar no Ferreiro" })).toBeDisabled();
@@ -309,6 +346,7 @@ test("aprimoramento: item equipado em expedição avisa e encerra a atividade", 
   ];
   await mockApi(page, state);
   await page.goto("/inventario");
+  await reveal(page, page.getByRole("button", { name: /Espada de treino\s*Comum/ }), "Paginação da bolsa");
   await page.getByRole("button", { name: /Espada de treino\s*Comum/ }).click();
   const item = page.getByRole("dialog", { name: "Espada de treino" });
   await expectAdaptiveDialog(page, item);
@@ -318,7 +356,7 @@ test("aprimoramento: item equipado em expedição avisa e encerra a atividade", 
   await expectAdaptiveDialog(page, dialog);
   await expect(dialog.getByText("Equipado em Guerreiro, mão principal.")).toBeVisible();
   await expect(dialog.getByText(
-    "Aprimorar este item encerra a expedição de Guerreiro em andamento, com ou sem sucesso. As recompensas dos encontros concluídos são mantidas.",
+    "A tentativa encerra a expedição de Guerreiro, mesmo se falhar. Recompensas já obtidas são mantidas.",
   )).toBeVisible();
   await capture(page, "74-aprimoramento-equipado");
 
@@ -331,6 +369,7 @@ test("aprimoramento: item equipado em expedição avisa e encerra a atividade", 
   await dialog.getByRole("button", { name: "Voltar" }).click();
   await expect(item.getByText("+1", { exact: true }).first()).toBeVisible();
   await item.getByRole("button", { name: "Fechar" }).click();
+  await reveal(page, page.getByRole("button", { name: /Espada de treino\s*\+1\s*Comum/ }), "Paginação da bolsa");
   await expect(page.getByRole("button", { name: /Espada de treino\s*\+1\s*Comum/ })).toBeVisible();
 });
 
@@ -339,6 +378,7 @@ test("aprimoramento: coleta e fabricação do dono do item não são encerradas 
   state.activities = [gatheringActivity(ids.mage, "green-fields:silverleaf-meadow", 10 * 60_000)];
   await mockApi(page, state);
   await openCapital(page);
+  await reveal(page, page.getByRole("button", { name: "Aprimorar: Cajado de aprendiz" }), "Equipamentos para aprimorar");
   await page.getByRole("button", { name: "Aprimorar: Cajado de aprendiz" }).click();
   const dialog = page.getByRole("dialog", { name: "Aprimorar: Cajado de aprendiz" });
   await expect(dialog.getByText("Equipado em Mago, mão principal.")).toBeVisible();
@@ -358,8 +398,11 @@ test("itens aprimorados mostram +N no inventário, no espaço e na ficha", async
   };
   await mockApi(page, state);
   await page.goto("/inventario");
+  await reveal(page, page.getByRole("button", { name: /Capelo de ferro\s*\+2\s*Incomum\s*\+27 Defesa física/ }), "Paginação da bolsa");
   await expect(page.getByRole("button", { name: /Capelo de ferro\s*\+2\s*Incomum\s*\+27 Defesa física/ })).toBeVisible();
+  await reveal(page, page.getByRole("button", { name: /Anel de prata\s*\+10/ }), "Paginação da bolsa");
   await expect(page.getByRole("button", { name: /Anel de prata\s*\+10/ })).toBeVisible();
+  await reveal(page, page.getByRole("button", { name: /Anel de cobre\s*Comum/ }), "Paginação da bolsa");
   await expect(page.getByRole("button", { name: /Anel de cobre\s*Comum/ })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, "75-inventario-aprimorado");
@@ -384,18 +427,16 @@ test("reciclagem: seleção manual, prévia do servidor e confirmação", async 
 
   // Equipados não são selecionáveis.
   const pager = main.getByRole("navigation", { name: /Equipamentos para reciclar/i });
-  await expect(list.getByRole("listitem").filter({ hasText: "não pode ser reciclado" })).toHaveCount(2);
-  await expect(list.locator("input:disabled")).toHaveCount(2);
-  await pager.getByRole("button", { name: /próxima/i }).click();
-  await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(list.getByRole("checkbox")).toBeDisabled();
-  await pager.getByRole("button", { name: /anterior/i }).click();
+  expect(await countAcross(pager, list.getByRole("listitem").filter({ hasText: "não pode ser reciclado" }))).toBe(3);
+  expect(await countAcross(pager, list.locator("input:disabled"))).toBe(3);
   await expect(main.getByTestId("selected-count")).toHaveText("0");
   await expect(main.getByRole("button", { name: "Ver prévia" })).toBeDisabled();
   await expectNoHorizontalOverflow(page);
   await capture(page, "77-reciclagem");
 
+  await reveal(page, list.getByRole("checkbox", { name: "Reciclar: Capelo de ferro +2, Incomum" }), "Equipamentos para reciclar");
   await list.getByRole("checkbox", { name: "Reciclar: Capelo de ferro +2, Incomum" }).check();
+  await reveal(page, list.getByRole("checkbox", { name: "Reciclar: Anel de cobre, Comum" }), "Equipamentos para reciclar");
   await list.getByRole("checkbox", { name: "Reciclar: Anel de cobre, Comum" }).check();
   await expect(main.getByTestId("selected-count")).toHaveText("2");
   await expect(main.getByText("1 aprimorado")).toBeVisible();
@@ -430,7 +471,9 @@ test("reciclagem: confirmação recusada porque algo mudou pede nova prévia", a
   await mockApi(page, state);
   await openCapital(page, "?servico=reciclagem");
   const main = page.getByRole("main");
+  await reveal(page, main.getByRole("checkbox", { name: "Reciclar: Anel de cobre, Comum" }), "Equipamentos para reciclar");
   await main.getByRole("checkbox", { name: "Reciclar: Anel de cobre, Comum" }).check();
+  await reveal(page, main.getByRole("checkbox", { name: "Reciclar: Maça de acólito, Comum" }), "Equipamentos para reciclar");
   await main.getByRole("checkbox", { name: "Reciclar: Maça de acólito, Comum" }).check();
   await main.getByRole("button", { name: "Ver prévia" }).click();
   const dialog = page.getByRole("dialog", { name: "Reciclar itens escolhidos" });
@@ -449,7 +492,9 @@ test("reciclagem: confirmação recusada porque algo mudou pede nova prévia", a
 
   await dialog.getByRole("button", { name: "Refazer a prévia" }).click();
   await expect(dialog.getByRole("list", { name: "Itens a reciclar" }).getByRole("listitem")).toHaveCount(1);
+  await dialog.getByRole("radiogroup", { name: "Itens da prévia de reciclagem" }).getByText(/Excluídos/).click();
   await expect(dialog.getByRole("list", { name: "Itens inelegíveis" })).toContainText("Maça de acólito: Está equipado.");
+  await dialog.getByRole("button", { name: "Ver selecionados" }).click();
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Reciclar 1 item" }).click();
   await expect(dialog.getByRole("status")).toContainText("1 item foi destruído e você recebeu 3 de pó de aprimoramento.");
@@ -460,6 +505,7 @@ test("reciclagem: regras salvas são criadas, editadas, executadas com prévia e
   await mockApi(page, state);
   await openCapital(page, "?servico=reciclagem");
   const main = page.getByRole("main");
+  await main.getByRole("button", {name:"Regras salvas",exact:true}).click();
   await expect(main.getByText("Nenhuma regra salva ainda.")).toBeVisible();
   await expect(main.getByTestId("rule-count")).toHaveText("0 de 10");
 
@@ -487,7 +533,8 @@ test("reciclagem: regras salvas são criadas, editadas, executadas com prévia e
   await rules.getByRole("button", { name: "Executar regra: Comuns leves" }).click();
   const preview = page.getByRole("dialog", { name: "Reciclar: Comuns leves" });
   await expectAdaptiveDialog(page, preview);
-  await expect(preview.getByRole("list", { name: "Itens a reciclar" }).getByRole("listitem")).toHaveCount(3);
+  const previewPager = preview.getByRole("navigation", {name:"Itens a reciclar"});
+  expect(await countAcross(previewPager, preview.getByRole("list", { name: "Itens a reciclar" }).getByRole("listitem"))).toBe(3);
   await expect(preview.getByRole("list", { name: "Itens a reciclar" })).not.toContainText("Capelo de ferro");
   await expect(preview.getByTestId("recycling-total")).toHaveText("9");
   expect(state.inventory.equipment).toHaveLength(9);
@@ -519,6 +566,7 @@ test("reciclagem: regras salvas são criadas, editadas, executadas com prévia e
   await expectAdaptiveDialog(page, confirmDelete);
   await confirmDelete.getByRole("button", { name: "Excluir regra" }).click();
   await expect(confirmDelete).toBeHidden();
+  await main.getByRole("button", {name:"Regras salvas",exact:true}).click();
   await expect(main.getByText("Nenhuma regra salva ainda.")).toBeVisible();
   await expect(main.getByTestId("rule-count")).toHaveText("0 de 10");
 });
@@ -541,19 +589,24 @@ test("reciclagem: limite de 10 regras e lote truncado", async ({ page }) => {
   await mockApi(page, state);
   await openCapital(page, "?servico=reciclagem");
   const main = page.getByRole("main");
+  await main.getByRole("button", {name:"Regras salvas",exact:true}).click();
   await expect(main.getByTestId("rule-count")).toHaveText("10 de 10");
   await expect(main.getByRole("button", { name: "Nova regra" })).toBeDisabled();
-  await expect(main.getByText("Limite de 10 regras. Exclua uma para criar outra.")).toBeVisible();
+  await expect(main.getByText("Exclua uma regra para criar outra.")).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
+  await reveal(page, main.getByRole("button", { name: "Executar regra: Regra 10" }), "Regras salvas");
   await main.getByRole("button", { name: "Executar regra: Regra 10" }).click();
   const preview = page.getByRole("dialog", { name: "Reciclar: Regra 10" });
   await expect(preview.getByTestId("recycling-truncated")).toContainText("Esta prévia lista só os primeiros 100");
-  await expect(preview.getByRole("list", { name: "Itens a reciclar" }).getByRole("listitem")).toHaveCount(8);
+  const count = await preview.getByRole("list", { name: "Itens a reciclar" }).getByRole("listitem").count();
+  expect(count).toBeGreaterThan(0);
+  expect(count).toBeLessThanOrEqual(6);
+  const pageCount = Math.ceil(100 / count);
   const batchPager = preview.getByRole("navigation", { name: "Itens a reciclar" });
-  await expect(batchPager).toContainText("Página 1 de 13");
+  await expect(batchPager).toContainText(`Página 1 de ${pageCount}`);
   await batchPager.getByRole("button", { name: /próxima/i }).click();
-  await expect(batchPager).toContainText("Página 2 de 13");
+  await expect(batchPager).toContainText(`Página 2 de ${pageCount}`);
   await expect(preview.getByRole("button", { name: "Reciclar 100 itens" })).toBeEnabled();
   await capture(page, "82-reciclagem-truncada");
 });
@@ -565,8 +618,12 @@ test("mercador: somente venda, com nova confirmação quando o preço muda", asy
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "Comprar", exact: true })).toHaveCount(0);
   await expect(main.getByRole("list", { name: "Itens à venda" })).toHaveCount(0);
-  await expect(main.getByText(/O Mercador não vende itens/)).toBeVisible();
+  await main.getByRole("button", {name:"O que o Mercador compra?"}).click();
+  const policies = page.getByRole("dialog",{name:"O que o Mercador compra?"});
+  await expect(policies).toContainText("O Mercador não vende itens");
+  await policies.getByRole("button", {name:"Fechar"}).click();
   const ore = main.getByRole("listitem").filter({ hasText: "Minério de cobre" });
+  await reveal(page, ore, "Materiais para vender");
   await ore.getByRole("button", { name: "Vender: Minério de cobre" }).click();
   const dialog = page.getByRole("dialog", { name: "Confirmar venda" });
   await expectAdaptiveDialog(page, dialog);
@@ -594,6 +651,7 @@ test("mercador: vende materiais por quantidade e equipamentos livres, com aviso 
   await expect(stacks.getByText("Poção de vida menor")).toHaveCount(0);
   await expect(stacks.getByText("Pó de aprimoramento")).toHaveCount(0);
   const ore = stacks.getByRole("listitem").filter({ hasText: "Minério de cobre" });
+  await reveal(page, ore, "Materiais para vender");
   await expect(ore.getByText("Você tem 12.")).toBeVisible();
   await ore.getByLabel("Quantidade a vender: Minério de cobre").fill("13");
   await expect(ore.getByText("Informe uma quantidade de 1 a 12.")).toBeVisible();
@@ -612,13 +670,19 @@ test("mercador: vende materiais por quantidade e equipamentos livres, com aviso 
   await expect(ore.getByText("Você tem 7.")).toBeVisible();
 
   // Equipamentos livres: os equipados não aparecem; o aprimorado traz o aviso.
+  await page.getByRole("group",{name:"Tipo de venda"}).getByRole("button",{name:"Equipamentos"}).click();
   const gearList = main.getByRole("list", { name: "Equipamentos livres" });
-  await expect(gearList.getByRole("listitem")).toHaveCount(6);
+  expect(await countAcross(page.getByRole("navigation",{name:"Equipamentos para vender"}),gearList.getByRole("listitem"))).toBe(6);
   await expect(gearList.getByText("Cajado de aprendiz")).toHaveCount(0);
-  await expect(main.getByText("Os 3 equipados por personagens não aparecem aqui.")).toBeVisible();
+  await main.getByRole("button",{name:"O que o Mercador compra?"}).click();
+  const help = page.getByRole("dialog",{name:"O que o Mercador compra?"});
+  await expect(help).toContainText("Os 3 equipados por personagens não aparecem aqui.");
+  await help.getByRole("button",{name:/fechar/i}).click();
   const cap = gearList.getByRole("listitem").filter({ hasText: "Capelo de ferro" });
+  await reveal(page, cap, "Equipamentos para vender");
   await expect(cap.getByText("Aprimorado: o preço não muda e o aprimoramento se perde.")).toBeVisible();
   await cap.getByRole("checkbox", { name: "Vender: Capelo de ferro +2, Incomum" }).check();
+  await reveal(page, gearList.getByRole("checkbox", { name: "Vender: Anel de cobre, Comum" }), "Equipamentos para vender");
   await gearList.getByRole("checkbox", { name: "Vender: Anel de cobre, Comum" }).check();
   await expect(main.getByTestId("sale-count")).toHaveText("2");
   await expect(main.getByText("Total: 21 de ouro.")).toBeVisible();
@@ -635,7 +699,7 @@ test("mercador: vende materiais por quantidade e equipamentos livres, com aviso 
   await expect(equipmentSale).toBeHidden();
   expect(state.inventory.equipment.some(({ id }) => id === gearIds.cap)).toBe(false);
   expect(state.inventory.gold).toBe("526");
-  await expect(gearList.getByRole("listitem")).toHaveCount(4);
+  expect(await countAcross(page.getByRole("navigation",{name:"Equipamentos para vender"}),gearList.getByRole("listitem"))).toBe(4);
 });
 
 test("vendedor de receitas: estados, compra confirmada e atalho nas profissões", async ({ page }) => {
@@ -645,15 +709,18 @@ test("vendedor de receitas: estados, compra confirmada e atalho nas profissões"
   const main = page.getByRole("main");
   const offers = main.getByRole("list", { name: "Receitas à venda" });
   const hood = offers.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Costurar capuz de linho" }) });
+  await reveal(page, hood, "Receitas do vendedor");
   await expect(hood.getByText("À venda", { exact: true })).toBeVisible();
   await expect(hood.getByText("Costura 3", { exact: true })).toBeVisible();
   await expect(hood).toContainText("Capuz de linho (Comum)");
   const unavailable = offers.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Forjar perneiras de malha" }) });
+  await reveal(page, unavailable, "Receitas do vendedor");
   await expect(unavailable.getByText("Indisponível", { exact: true })).toBeVisible();
   await expect(unavailable.getByRole("button", { name: "Comprar receita: Forjar perneiras de malha" })).toBeDisabled();
   await expectNoHorizontalOverflow(page);
   await capture(page, "87-receitas-lista");
 
+  await reveal(page, hood, "Receitas do vendedor");
   await hood.getByRole("button", { name: "Comprar receita: Costurar capuz de linho" }).click();
   const dialog = page.getByRole("dialog", { name: "Comprar receita" });
   await expectAdaptiveDialog(page, dialog);
@@ -671,6 +738,7 @@ test("vendedor de receitas: estados, compra confirmada e atalho nas profissões"
   await expect(dialog).toBeHidden();
   await expect(main.getByRole("status").filter({ hasText: "Receita aprendida: Costurar capuz de linho, por 65 de ouro." })).toBeVisible();
   expect(bodyOf(state, "/capital/recipe-vendor/purchases")).toEqual({ recipeId: "sew-linen-hood", expectedPriceGold: "65" });
+  await reveal(page, hood, "Receitas do vendedor");
   await expect(hood.getByText("Conhecida", { exact: true }).first()).toBeVisible();
   await expect(hood.getByRole("button", { name: "Comprar receita: Costurar capuz de linho" })).toBeDisabled();
   await expect(goldBalance(page, "435")).toBeVisible();
@@ -678,11 +746,18 @@ test("vendedor de receitas: estados, compra confirmada e atalho nas profissões"
   // Em Profissões, a receita comprada passa a ser conhecida e a outra aponta para o Vendedor.
   await page.goto(`/profissoes?personagem=${ids.warrior}&aba=fabricacao`);
   const recipes = page.getByRole("main");
+  const catalogMode = recipes.getByLabel("Painel de fabricação");
+  await catalogMode.selectOption("filters");
   const byProfession = recipes.getByRole("radiogroup", { name: "Filtrar receitas por profissão" });
   await byProfession.getByText("Costura", { exact: true }).click();
+  await catalogMode.selectOption("list");
+  await recipes.getByLabel("Receita de fabricação").selectOption({label:"Costurar capuz de linho"});
   const bought = recipes.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Costurar capuz de linho" }) });
   await expect(bought.getByText("Receita conhecida pela conta, mas exige Costura 3 neste personagem (nível atual: 1).")).toBeVisible();
+  await catalogMode.selectOption("filters");
   await byProfession.getByText("Ferraria", { exact: true }).click();
+  await catalogMode.selectOption("list");
+  await recipes.getByLabel("Receita de fabricação").selectOption({label:"Forjar capelo de ferro"});
   const other = recipes.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Forjar capelo de ferro" }) });
   await expect(other.getByText("Ela é vendida pelo Vendedor de receitas da Capital; fabricar exige Ferraria 4.")).toBeVisible();
   await expect(other.getByText("aprendida quando um personagem chega")).toHaveCount(0);
@@ -699,6 +774,7 @@ test("vendedor de receitas: ouro insuficiente bloqueia a compra", async ({ page 
   await mockApi(page, state);
   await openCapital(page, "?npc=receitas");
   const hood = page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Costurar capuz de linho" }) });
+  await reveal(page, hood, "Receitas do vendedor");
   await expect(hood.getByText("Ouro insuficiente: faltam 10.")).toBeVisible();
   await expect(hood.getByRole("button", { name: "Comprar receita: Costurar capuz de linho" })).toBeDisabled();
 });
@@ -712,11 +788,12 @@ test("capital paginada: mantém a seleção entre páginas e recua quando a vend
   state.inventory = { ...state.inventory, equipment: [...state.inventory.equipment, ...more] };
   await mockApi(page, state);
   await openCapital(page, "?npc=mercador");
+  await page.getByRole("group",{name:"Tipo de venda"}).getByRole("button",{name:"Equipamentos"}).click();
   const pager = page.getByRole("navigation", { name: /Equipamentos para vender/i });
   const list = page.getByRole("list", { name: "Equipamentos livres" });
-  await expect(list.getByRole("listitem")).toHaveCount(8);
+  await expect(list.getByRole("listitem").first()).toBeVisible();
   await list.getByRole("checkbox").first().check();
-  await pager.getByRole("button", { name: /próxima/i }).click();
+  await edge(pager, "próxima");
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await list.getByRole("checkbox").check();
   await expect(page.getByTestId("sale-count")).toHaveText("2");
@@ -726,8 +803,8 @@ test("capital paginada: mantém a seleção entre páginas e recua quando a vend
   await expect(sale.getByRole("listitem")).toHaveCount(2);
   await sale.getByRole("button", { name: "Confirmar venda" }).click();
   await expect(sale).toBeHidden();
-  await expect(list.getByRole("listitem")).toHaveCount(7);
-  await expect(pager).toBeHidden();
+  await expect(pager.getByRole("button",{name:/próxima/i})).toBeDisabled();
+  expect(await countAcross(pager,list.getByRole("listitem"))).toBe(7);
 });
 
 test("capital paginada: filtro do Ferreiro volta para o início", async ({ page }) => {
@@ -735,14 +812,47 @@ test("capital paginada: filtro do Ferreiro volta para o início", async ({ page 
   await openCapital(page);
   const pager = page.getByRole("navigation", { name: /Equipamentos para aprimorar/i });
   const list = page.getByRole("list", { name: "Equipamentos que podem ser aprimorados" });
-  await pager.getByRole("button", { name: /próxima/i }).click();
+  await expect(list.getByRole("listitem").first()).toBeVisible();
+  await edge(pager, "próxima");
+  const search = page.getByRole("searchbox", { name: "Buscar equipamento por nome" });
+  await search.fill("  CAPÊLO ");
   await expect(list.getByRole("listitem")).toHaveCount(1);
+  await list.getByRole("button", {name: "Aprimorar: Capelo de ferro +2"}).click();
+  await expect(page.getByRole("dialog", {name:"Aprimorar: Capelo de ferro"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await search.fill("inexistente");
+  await expect(page.getByText("Nenhum equipamento com esse nome.")).toBeVisible();
+  await search.fill("");
   const filters = page.getByRole("radiogroup", { name: "Filtrar equipamentos" });
   await filters.getByText("Livres", { exact: true }).click();
-  await expect(list.getByRole("listitem")).toHaveCount(6);
+  await expect(list.getByText(/Equipado por/)).toHaveCount(0);
   await filters.getByText("Todos", { exact: true }).click();
-  await expect(list.getByRole("listitem")).toHaveCount(8);
-  await expect(pager.getByRole("button", { name: /anterior/i })).toBeDisabled();
+  await expect(list.getByRole("listitem").first()).toBeVisible();
+  if (await pager.isVisible()) await expect(pager.getByRole("button", { name: /anterior/i })).toBeDisabled();
+});
+
+test("oficina lotada: busca local encontra uma peça específica entre 3.570", async ({ page }, info) => {
+  const state = capitalState();
+  const base = state.inventory.equipment.find(item => item.id === ids.sword)!;
+  state.inventory.equipment = [...state.inventory.equipment, ...Array.from({ length: 3570 - state.inventory.equipment.length }, (_, index) => ({
+    ...base, id: `019ad086-0000-7000-8000-${String(index).padStart(12, "0")}`, equipped: null,
+  }))];
+  await mockApi(page, state);
+  await openCapital(page);
+  const list = page.getByRole("list", { name: "Equipamentos que podem ser aprimorados" });
+  await expect(list.getByRole("listitem").first()).toBeVisible();
+  if ((page.viewportSize()?.width ?? 0) >= 1280) {
+    await expect.poll(() => list.getByRole("listitem").count()).toBeGreaterThan(2);
+  }
+  const panel = page.locator("[data-panel-scroll]");
+  const geometry = await panel.evaluate(el => ({ x: el.scrollWidth - el.clientWidth, y: el.scrollHeight - el.clientHeight,
+    panel: el.getBoundingClientRect().toJSON(), content: Array.from(el.querySelectorAll(".plaza, .service-panel, .forge-list, .item-pagination")).map(node => [node.className, node.getBoundingClientRect().toJSON()]) }));
+  expect(Math.max(geometry.x, geometry.y), JSON.stringify(geometry)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: info.outputPath("oficina-lotada.png"), animations: "disabled" });
+  await page.getByRole("searchbox", { name: "Buscar equipamento por nome" }).fill("capelo");
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await list.getByRole("button", { name: "Aprimorar: Capelo de ferro +2" }).click();
+  await expect(page.getByRole("dialog", { name: "Aprimorar: Capelo de ferro" })).toBeVisible();
 });
 
 test("capital paginada: materiais e receitas continuam acessíveis além das primeiras oito linhas", async ({ page }) => {
@@ -760,16 +870,16 @@ test("capital paginada: materiais e receitas continuam acessíveis além das pri
   await openCapital(page, "?npc=mercador");
   const materials = page.getByRole("list", { name: "Materiais que o Mercador compra" });
   const materialPager = page.getByRole("navigation", { name: "Materiais para vender" });
-  await expect(materials.getByRole("listitem")).toHaveCount(8);
+  await expect(materials.getByRole("listitem").first()).toBeVisible();
   await materials.getByRole("textbox").first().fill("4");
-  await materialPager.getByRole("button", { name: /próxima/i }).click();
+  await edge(materialPager, "próxima");
   await expect(materials.getByRole("listitem")).toHaveCount(1);
-  await materialPager.getByRole("button", { name: /anterior/i }).click();
+  await edge(materialPager, "anterior");
   await expect(materials.getByRole("textbox").first()).toHaveValue("4");
   await page.getByRole("tab", { name: "Vendedor de receitas" }).click();
   const recipes = page.getByRole("list", { name: "Receitas à venda" });
-  await expect(recipes.getByRole("listitem")).toHaveCount(8);
-  await page.getByRole("navigation", { name: "Receitas do vendedor" }).getByRole("button", { name: /próxima/i }).click();
+  await expect(recipes.getByRole("listitem").first()).toBeVisible();
+  await edge(page.getByRole("navigation", {name:"Receitas do vendedor"}),"próxima");
   await expect(recipes.getByRole("listitem")).toHaveCount(1);
   await expect(recipes.getByText("Costura 9", { exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);

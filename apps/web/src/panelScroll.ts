@@ -9,5 +9,6 @@ export function scrollPanelTo(target: HTMLElement | null): void {
     return;
   }
   const offset = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-  scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + offset - 16) });
+  const anchorInset = Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+  scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + offset - 16 - anchorInset) });
 }

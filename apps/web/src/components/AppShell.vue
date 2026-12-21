@@ -6,7 +6,7 @@ import { describeError } from "../api/client";
 import { connectPresence } from "../api/presence";
 import { clearNotice, hudNotice, showNotice } from "../composables/hudNotice";
 import { useNavBadges } from "../composables/navBadges";
-import { activityCategory, isProfessionActivity } from "../activity";
+import { activityCategory, isCombatActivity, isProfessionActivity } from "../activity";
 import { itemPresentation } from "../content/labels";
 import QuestClaimDialog from "../dialogs/QuestClaimDialog.vue";
 import QuestListDialog from "../dialogs/QuestListDialog.vue";
@@ -26,11 +26,13 @@ import { useRosterStore } from "../stores/roster";
 import { useSessionStore } from "../stores/session";
 import { useUiStore } from "../stores/ui";
 import AdaptiveDialog from "./AdaptiveDialog.vue";
+import CombatDropRail from "./CombatDropRail.vue";
 import DropDetails from "./DropDetails.vue";
 import DropHistory from "./DropHistory.vue";
 import GameDock from "./GameDock.vue";
 import GamePanel from "./GamePanel.vue";
 import PixelIcon from "./PixelIcon.vue";
+import ItemArtIcon from "./ItemArtIcon.vue";
 import StageHud from "./StageHud.vue";
 
 const route = useRoute();
@@ -135,6 +137,17 @@ const professionActivity = computed(() => {
   return activity !== undefined && isProfessionActivity(activity) ? activity : undefined;
 });
 
+const combatDropActivityId = computed(() => {
+  const { id, activityId } = route.params;
+  const activity = route.name === "expedition" && typeof id === "string" ? activities.byCharacter.get(id)
+    : route.name === "dungeon" && typeof activityId === "string"
+      ? activities.active.find(entry => entry.id === activityId && activityCategory(entry) === "dungeon")
+      : undefined;
+  return isCombatActivity(activity) ? activity?.id : undefined;
+});
+const combatDrops = computed(() => combatDropActivityId.value === undefined ? []
+  : drops.entries.filter(entry => entry.activityId === combatDropActivityId.value));
+
 const section = computed(() => {
   if (route.name === "character") return "team";
   if (professionActivity.value !== undefined) return "professions";
@@ -229,18 +242,24 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="game">
+  <div class="game" :class="{ 'has-combat-drop-rail': combatDropActivityId !== undefined }">
     <h1 v-if="!panelOpen" class="sr-only">{{ title }}</h1>
-    <StageHud :drops-open="dropsOpen" :data-covered="panelOpen" @drops="openDrops" @menu="openMenu('Conta')" />
+    <StageHud :drops-open="dropsOpen" :data-covered="panelOpen" :data-drop-rail="combatDropActivityId !== undefined"
+      @drops="openDrops" @menu="openMenu('Conta')" />
 
     <main class="game-main">
       <div class="stage-host" :inert="panelOpen" :data-covered="panelOpen">
         <RouterView v-if="stageRoute" :route="stageRoute" />
       </div>
-      <GamePanel v-if="panelOpen" :title="title" :gold="inventory.inventory?.gold ?? null" @close="closePanel">
+      <GamePanel v-if="panelOpen" :title="title" :gold="inventory.inventory?.gold ?? null"
+        :expanded="route.name === 'capital' || route.name === 'guide'" @close="closePanel">
         <RouterView />
       </GamePanel>
     </main>
+
+    <CombatDropRail v-if="combatDropActivityId !== undefined" :key="combatDropActivityId" class="stage-drop-rail"
+      :entries="combatDrops" :open="dropsOpen" :unread="drops.hasUnread" :loaded="drops.loaded" :failed="drops.failed"
+      :newest-id="notice?.id" @history="openDrops" @inspect="inspectDrop" />
 
     <div v-if="failure" role="alert" class="sync-failure hud-card pixel-frame">
       <p class="min-w-0 flex-1 text-ember">{{ failure }}</p>
@@ -256,14 +275,14 @@ onUnmounted(() => {
     <p class="sr-only" role="status">{{ notice ? `Novo drop: ${itemPresentation(notice.itemId).name}.` : "" }}</p>
     <button v-if="notice && !dropsOpen" type="button" class="drop-notice btn btn-secondary pixel-frame"
       @click="openDrops">
-      <PixelIcon name="spark" class="text-gold" />
+      <ItemArtIcon :definition-id="notice.itemId" :fallback="itemPresentation(notice.itemId).icon" class="text-gold" />
       <span class="min-w-0 break-words">Novo drop: <strong>{{ itemPresentation(notice.itemId).name }}</strong></span>
     </button>
 
     <GameDock :section="section" :more-active="moreActive" :more-open="moreOpen" @more="openMenu('Mais')" />
 
     <AdaptiveDialog v-model:open="moreOpen" :title="menuTitle">
-      <nav aria-label="Outras seções" class="more-links mb-4 grid gap-1">
+      <nav aria-label="Outras seções" class="more-links mb-3 grid grid-cols-2 gap-1">
         <RouterLink
           v-for="item in moreItems"
           :key="item.name"
@@ -273,7 +292,7 @@ onUnmounted(() => {
           @click="moreOpen = false"
         >
           <PixelIcon :name="item.icon" />
-          <span>{{ item.label }}</span>
+          <span class="min-w-0 wrap-anywhere">{{ item.label }}</span>
           <span v-if="badges[item.name]" class="nav-badge" :data-testid="item.name === 'market' ? 'market-expired-badge-more' : `nav-badge-${item.name}-more`">
             {{ badges[item.name]?.count }}<span class="sr-only">{{ badges[item.name]?.label }}</span>
           </span>
@@ -287,7 +306,7 @@ onUnmounted(() => {
       </template>
     </AdaptiveDialog>
 
-    <AdaptiveDialog v-model:open="dropsOpen" title="Drops recentes">
+    <AdaptiveDialog v-model:open="dropsOpen" title="Drops recentes" width="wide">
       <DropHistory v-if="dropsOpen" :entries="drops.entries" :loaded="drops.loaded" :failed="drops.failed" @select="inspectDrop" @retry="drops.load" />
     </AdaptiveDialog>
     <DropDetails :item="selectedDrop" @close="selectedDrop = null" />
@@ -306,6 +325,7 @@ onUnmounted(() => {
 
 <style scoped>
 .game {
+  --combat-bar-bottom: calc(var(--dock-h) + .25rem);
   position: relative;
   height: 100dvh;
   min-width: 0;
@@ -338,6 +358,14 @@ onUnmounted(() => {
 @media (width < 48rem) {
   .stage-host[data-covered="true"],
   .game :deep(.hud-top[data-covered="true"]) {
+    visibility: hidden;
+  }
+}
+
+/* No desktop os retratos e a conta continuam acessíveis; a segunda linha invadiria a janela.
+ * Ações de atividade continuam no palco e na equipe de Mundo. */
+@media (width >= 48rem) {
+  .game :deep(.hud-top[data-covered="true"] .restart-tab) {
     visibility: hidden;
   }
 }
@@ -398,6 +426,27 @@ onUnmounted(() => {
   bottom: calc(var(--dock-h) + 4rem);
 }
 
+.stage-drop-rail { display: none; }
+
+@media (width >= 64rem) and (height >= 25rem) {
+  .has-combat-drop-rail .drop-notice,
+  .game :deep(.hud-top[data-drop-rail="true"] .drops-shortcut) {
+    display: none;
+  }
+
+  .stage-drop-rail {
+    position: absolute;
+    z-index: 34;
+    inset: auto clamp(.5rem, 1.25vw, 1rem) calc(var(--combat-bar-bottom) + 3.875rem) auto;
+    display: flex;
+    width: min(17rem, 23vw);
+  }
+}
+
+@media (width >= 80rem) {
+  .game { --combat-bar-bottom: .75rem; }
+}
+
 @media (width < 48rem) {
   .game:has(.combat-frame) .drop-notice {
     top: calc(var(--combat-top, var(--hud-top-h)) + 4rem);
@@ -409,12 +458,16 @@ onUnmounted(() => {
   display: flex;
   min-height: 2.75rem;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 0.75rem;
+  gap: 0.4rem;
+  padding: 0.35rem 0.4rem;
   border-left: 3px solid transparent;
+  background: var(--color-ink);
   color: var(--color-ash);
   font-weight: 700;
 }
+
+.more-link :deep(svg),
+.more-link .nav-badge { flex: none; }
 
 .more-link:hover {
   color: var(--color-bone);

@@ -23,7 +23,7 @@ defineProps<{ backdrop: string }>();
   grid-template-rows: minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
   gap: .5rem;
-  padding: var(--combat-top, var(--hud-top-h)) clamp(.5rem, 1.25vw, 1rem) calc(var(--dock-h) + .25rem);
+  padding: var(--combat-top, var(--hud-top-h)) clamp(.5rem, 1.25vw, 1rem) var(--combat-bar-bottom, calc(var(--dock-h) + .25rem));
   overflow: hidden;
   background: center / cover;
   image-rendering: pixelated;
@@ -69,7 +69,6 @@ defineProps<{ backdrop: string }>();
 
 /* Com espaço para os três grupos, alinhar os comandos às pontas da dock. */
 @media (width >= 80rem) {
-  .combat-frame { padding-bottom: .75rem; }
   .combat-content { margin-bottom: 1rem; }
 }
 </style>

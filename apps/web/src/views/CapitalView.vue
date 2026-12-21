@@ -59,45 +59,45 @@ function onTabKey(event: KeyboardEvent): void {
 
 <template>
   <div class="capital mx-auto">
-    <div class="plaza pixel-frame" :data-npc-focus="npc" :style="{ '--plaza-artwork': 'url(' + plazaArtwork + ')' }">
-      <div class="plaza-caption">
-        <p class="plaza-name">Praça dos Ofícios</p>
-        <p>Escolha um personagem para falar.</p>
+    <div class="town-column">
+      <div class="plaza pixel-frame" :data-npc-focus="npc" :style="{ '--plaza-artwork': 'url(' + plazaArtwork + ')' }">
+        <div class="plaza-caption">
+          <p class="plaza-name">Praça dos Ofícios</p>
+          <p>Escolha um personagem para falar.</p>
+        </div>
+        <div aria-hidden="true" class="atmosphere">
+          <span class="station-light station-light--forge" />
+          <span class="station-light station-light--market" />
+          <span class="station-light station-light--recipes" />
+          <i v-for="spark in 5" :key="spark" :style="{ '--spark': spark }" />
+          <b class="lantern" />
+        </div>
+        <div role="tablist" aria-label="NPCs da Capital" class="npc-lineup" @keydown="onTabKey">
+          <button
+            v-for="entry in npcs"
+            :id="`npc-${entry.id}`"
+            :key="entry.id"
+            type="button"
+            role="tab"
+            class="npc"
+            :class="`npc--${entry.id}`"
+            :aria-selected="npc === entry.id"
+            aria-controls="capital-service"
+            :tabindex="npc === entry.id ? 0 : -1"
+            @click="selectNpc(entry.id)"
+          >
+            <span class="npc-actor">
+              <CapitalNpcSprite :npc="entry.id" />
+              <CapitalNpcStation :npc="entry.id" />
+            </span>
+            <span class="npc-plaque">
+              <PixelIcon :name="entry.icon" />
+              <span>{{ entry.label }}</span>
+            </span>
+          </button>
+        </div>
       </div>
-      <div aria-hidden="true" class="atmosphere">
-        <span class="station-light station-light--forge" />
-        <span class="station-light station-light--market" />
-        <span class="station-light station-light--recipes" />
-        <i v-for="spark in 5" :key="spark" :style="{ '--spark': spark }" />
-        <b class="lantern" />
-      </div>
-      <div role="tablist" aria-label="NPCs da Capital" class="npc-lineup" @keydown="onTabKey">
-        <button
-          v-for="entry in npcs"
-          :id="`npc-${entry.id}`"
-          :key="entry.id"
-          type="button"
-          role="tab"
-          class="npc"
-          :class="`npc--${entry.id}`"
-          :aria-selected="npc === entry.id"
-          aria-controls="capital-service"
-          :tabindex="npc === entry.id ? 0 : -1"
-          @click="selectNpc(entry.id)"
-        >
-          <span class="npc-actor">
-            <CapitalNpcSprite :npc="entry.id" />
-            <CapitalNpcStation :npc="entry.id" />
-          </span>
-          <span class="npc-plaque">
-            <PixelIcon :name="entry.icon" />
-            <span>{{ entry.label }}</span>
-          </span>
-        </button>
-      </div>
-    </div>
 
-    <section id="capital-service" role="tabpanel" tabindex="0" :aria-labelledby="`npc-${npc}`" class="service-panel pt-4">
       <div class="service-intro">
         <div v-if="current" class="service-emblem" aria-hidden="true"><PixelIcon :name="current.icon" /></div>
         <div>
@@ -105,10 +105,13 @@ function onTabKey(event: KeyboardEvent): void {
           <p class="mt-1 max-w-[60ch] text-sm text-ash">{{ current?.summary }}</p>
         </div>
       </div>
-      <div class="mt-4">
+    </div>
+
+    <section id="capital-service" role="tabpanel" tabindex="0" :aria-labelledby="`npc-${npc}`" class="service-panel pt-4">
+      <div class="service-controls mt-4">
         <template v-if="npc === 'ferreiro'">
           <FilterChips v-model="service" :options="services" label="Serviço do Ferreiro" />
-          <div class="mt-4">
+          <div class="service-controls mt-4">
             <EnhancementSection v-if="service === 'aprimoramento'" />
             <RecyclingSection v-else />
           </div>
@@ -121,7 +124,7 @@ function onTabKey(event: KeyboardEvent): void {
 </template>
 
 <style scoped>
-.capital { width: 100%; max-width: 66rem; container-type: inline-size; }
+.capital { width: 100%; max-width: 94rem; container-type: inline-size; }
 .plaza {
   position: relative;
   isolation: isolate;
@@ -288,4 +291,35 @@ function onTabKey(event: KeyboardEvent): void {
 @media (prefers-reduced-motion: reduce) {
   .atmosphere i { display: none; }
 }
+.capital { display: grid; gap: .45rem; }
+.service-panel { width: 100%; min-width: 0; padding-top: 0; }
+.service-controls, .service-controls > div { margin-top: .25rem; }
+.service-intro { gap: .4rem; }
+.service-intro p { margin-top: 0; }
+.service-intro .service-emblem { width: 1.8rem; height: 1.8rem; }
+.capital :deep(.item-pagination) { margin-top: .25rem; padding-top: .25rem; }
+.capital :deep(.grid.gap-4), .capital :deep(.grid.gap-6) { gap: .35rem; }
+@media (min-width: 62rem) {
+  .capital { grid-template-columns: minmax(19rem, .84fr) minmax(0, 1.16fr); align-items: start; gap: clamp(.8rem, 1.5vw, 1.5rem); }
+  .plaza { height: auto; aspect-ratio: 1.8; }
+  .npc-actor { width: clamp(4.5rem, 17cqw, 8.5rem); }
+  .service-panel { max-width: none; }
+  .service-intro { border-left: 3px solid var(--color-gold); padding: .5rem .6rem; gap: .6rem; margin-top: .5rem; background: var(--color-slate); }
+  .service-controls { margin-top: 0; }
+  .capital :deep(ul.ledger-cards) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 61.99rem) {
+  .plaza { height: clamp(6.45rem, 18dvh, 10rem); }
+  .plaza-caption { top: .2rem; left: .5rem; }
+  .plaza-caption p + p { display: none; }
+  .plaza-name { font-size: .9rem; }
+  .npc { bottom: .25rem; gap: 0; }
+  .npc-actor { width: clamp(2.8rem, 8dvh, 4.3rem); }
+  .npc-plaque { min-height: 2.5rem; font-size: .8rem; }
+  .service-intro { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+}
+.capital :deep(.ledger-switch) { display: flex; gap: .375rem; }
+.capital :deep(.ledger-switch button) { padding: .25rem .5rem; min-height: 2.25rem; border-bottom: 2px solid var(--color-iron); color: var(--color-ash); }
+.capital :deep(.ledger-switch button[aria-pressed="true"]) { border-color: var(--color-gold); color: var(--color-parchment); }
+@media (min-width: 62rem) and (max-height: 43rem) { .plaza { max-height: 45dvh; } }
 </style>

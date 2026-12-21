@@ -2,7 +2,9 @@
 import { type CharacterBuild, type CharacterSkillProgress, type SkillLoadoutRequest, skillLoadoutRequest } from "@medieval-rpg/contracts";
 import { computed, ref, useId, watch } from "vue";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
-import PixelIcon from "../components/PixelIcon.vue";
+import ItemPagination from "../components/ItemPagination.vue";
+import SkillArtIcon from "../components/SkillArtIcon.vue";
+import { useItemPagination } from "../composables/useItemPagination";
 import { weaponRequirement } from "../content/labels";
 import { skillPresentation } from "../content/skills";
 
@@ -29,6 +31,17 @@ const savedLoadout = ref("");
 const skillById = computed(() => new Map(props.skills.map((skill) => [skill.id, skill])));
 const selected = computed(() => new Set([...actions.value.map(({ skillId }) => skillId), ...passives.value]));
 const choices = computed(() => props.skills.filter(({ rank }) => rank > 0));
+const sections = [
+  { id: "active", label: "Ativas" }, { id: "passive", label: "Passivas" },
+  { id: "ultimate", label: "Supremas" }, { id: "priority", label: "Prioridade e condições" },
+] as const;
+const section = ref<(typeof sections)[number]["id"]>("active");
+const category = computed(() => choices.value.filter(skill => skill.kind === section.value));
+const { page, totalPages, pageItems, resetPage } = useItemPagination(category, 3);
+const focusedAction = ref("");
+const actionIndex = computed(() => Math.max(0, actions.value.findIndex(action => action.skillId === focusedAction.value)));
+const editingAction = computed(() => actions.value[actionIndex.value]);
+watch(section, resetPage);
 const limits = { active: 3, passive: 2, ultimate: 1 };
 const counts = computed(() => {
   const result = { active: 0, passive: 0, ultimate: 0 };
@@ -41,6 +54,9 @@ const counts = computed(() => {
 
 watch(open, (isOpen) => {
   if (!isOpen) return;
+  section.value = "active";
+  focusedAction.value = "";
+  resetPage();
   const build = props.build;
   revision.value = build.revision;
   actions.value = build.actions.map(({ skillId, condition }) => ({
@@ -99,15 +115,22 @@ function save(): void {
     :description="build.mode === 'pve' && activeExpedition
       ? 'Salvar alterações encerra a expedição em andamento com as recompensas já obtidas.' : ''"
   >
-    <form :id="formId" class="grid gap-5" @submit.prevent="save">
-      <fieldset :disabled="pending">
+    <form :id="formId" class="grid gap-3" @submit.prevent="save">
+      <div class="grid gap-1 text-sm text-ash">
+        <label :for="`${formId}-section`">Configurar</label>
+        <select :id="`${formId}-section`" v-model="section" class="field text-bone">
+          <option v-for="entry in sections" :key="entry.id" :value="entry.id">{{ entry.label }}</option>
+        </select>
+      </div>
+      <fieldset v-if="section !== 'priority'" :disabled="pending">
         <legend class="font-bold text-parchment">Habilidades equipadas</legend>
         <p class="mt-1 text-sm text-ash">
           {{ counts.active }}/{{ limits.active }} ativas · {{ counts.passive }}/{{ limits.passive }} passivas ·
           {{ counts.ultimate }}/{{ limits.ultimate }} suprema
         </p>
-        <ul class="mt-2 divide-y divide-iron border-y border-iron">
-          <li v-for="skill in choices" :key="skill.id">
+        <p v-if="!category.length" class="mt-2 text-ash">Nenhuma habilidade aprendida nesta categoria.</p>
+        <ul v-else class="mt-2 divide-y divide-iron border-y border-iron">
+          <li v-for="skill in pageItems" :key="skill.id">
             <label class="flex min-h-11 items-center gap-3 py-1.5">
               <input
                 type="checkbox"
@@ -118,10 +141,7 @@ function save(): void {
                 :disabled="!selected.has(skill.id) && (!compatible(skill) || counts[skill.kind] >= limits[skill.kind])"
                 @change="toggle(skill)"
               >
-              <PixelIcon
-                :name="skillPresentation[skill.id]?.icon ?? 'sword'"
-                :class="skillPresentation[skill.id]?.tone ?? 'text-gold'"
-              />
+              <SkillArtIcon :skill-id="skill.id" :size="24" class="shrink-0" />
               <span class="min-w-0">
                 <span :id="`${formId}-name-${skill.id}`" class="block font-bold">{{ skill.name }}</span>
                 <span :id="`${formId}-description-${skill.id}`">
@@ -134,38 +154,41 @@ function save(): void {
             </label>
           </li>
         </ul>
+        <ItemPagination v-model:page="page" :total-pages="totalPages" label="Habilidades desta categoria" />
       </fieldset>
 
-      <fieldset v-if="actions.length" :disabled="pending">
+      <fieldset v-else :disabled="pending">
         <legend class="font-bold text-parchment">Prioridade das ações</legend>
         <p class="mt-1 text-sm text-ash">Em combate, a primeira ação disponível que atende à condição é usada.</p>
-        <ol class="mt-3 grid gap-3">
-          <li v-for="(action, index) in actions" :key="action.skillId" class="pixel-frame grid min-w-0 gap-2 p-3">
+        <p v-if="!editingAction" class="mt-2 text-ash">Equipe uma habilidade ativa ou suprema para definir sua prioridade.</p>
+        <div v-else class="mt-2 grid gap-2">
             <div class="flex items-center gap-2">
-              <span class="min-w-0 flex-1 font-bold">{{ index + 1 }}. {{ skillById.get(action.skillId)?.name }}</span>
+              <select class="field min-w-0 flex-1" aria-label="Ação para configurar" :value="editingAction.skillId"
+                @change="focusedAction = ($event.target as HTMLSelectElement).value">
+                <option v-for="(action, index) in actions" :key="action.skillId" :value="action.skillId">{{ index + 1 }}. {{ skillById.get(action.skillId)?.name }}</option>
+              </select>
               <button
-                type="button" class="reorder" :disabled="index === 0"
-                :aria-label="`Aumentar prioridade de ${skillById.get(action.skillId)?.name}`" @click="move(index, -1)"
+                type="button" class="reorder" :disabled="actionIndex === 0"
+                :aria-label="`Aumentar prioridade de ${skillById.get(editingAction.skillId)?.name}`" @click="focusedAction = editingAction.skillId; move(actionIndex, -1)"
               >↑</button>
               <button
-                type="button" class="reorder" :disabled="index === actions.length - 1"
-                :aria-label="`Diminuir prioridade de ${skillById.get(action.skillId)?.name}`" @click="move(index, 1)"
+                type="button" class="reorder" :disabled="actionIndex === actions.length - 1"
+                :aria-label="`Diminuir prioridade de ${skillById.get(editingAction.skillId)?.name}`" @click="focusedAction = editingAction.skillId; move(actionIndex, 1)"
               >↓</button>
             </div>
             <label class="grid gap-1 text-sm text-ash">
               Condição de uso
-              <select v-model="action.kind" class="field text-bone">
+              <select v-model="editingAction.kind" class="field text-bone">
                 <option value="always">Sempre que disponível</option>
                 <option value="self-hp-below">Vida própria abaixo de</option>
                 <option value="ally-hp-below">Membro da equipe com pouca vida</option>
               </select>
             </label>
-            <label v-if="action.kind !== 'always'" class="grid gap-1 text-sm text-ash">
+            <label v-if="editingAction.kind !== 'always'" class="grid gap-1 text-sm text-ash">
               Limite de vida (%)
-              <input v-model.number="action.threshold" class="field text-bone" type="number" min="0" max="100" step="0.01" required>
+              <input v-model.number="editingAction.threshold" class="field text-bone" type="number" min="0" max="100" step="0.01" required>
             </label>
-          </li>
-        </ol>
+        </div>
       </fieldset>
 
       <div v-if="failure">

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useLedgerCapacity } from "../composables/useLedgerCapacity";
+import LedgerHelp from "./LedgerHelp.vue";
 import { useItemPagination } from "../composables/useItemPagination";
 import ItemPagination from "./ItemPagination.vue";
 import { merchantSaleEquipmentLimit } from "@medieval-rpg/contracts";
@@ -13,6 +15,7 @@ import { useInventoryStore } from "../stores/inventory";
 import EnhancementTag from "./EnhancementTag.vue";
 import GoldAmount from "./GoldAmount.vue";
 import PixelIcon from "./PixelIcon.vue";
+import ItemArtIcon from "./ItemArtIcon.vue";
 
 /**
  * Mercador da Capital (D-317): compra materiais e equipamentos livres. Os preços vêm de `GET /capital`;
@@ -113,16 +116,25 @@ function onDone(message: string): void {
   notice.value = message;
   selected.value = [];
 }
-const { page: stackRowsPage, totalPages: stackRowsPages, pageItems: stackRowsVisible } = useItemPagination(stackRows, 8);
-const { page: equipmentRowsPage, totalPages: equipmentRowsPages, pageItems: equipmentRowsVisible } = useItemPagination(equipmentRows, 8);
+const { cardSize } = useLedgerCapacity();
+const { page: stackRowsPage, totalPages: stackRowsPages, pageItems: stackRowsVisible } = useItemPagination(stackRows, cardSize);
+const { page: equipmentRowsPage, totalPages: equipmentRowsPages, pageItems: equipmentRowsVisible } = useItemPagination(equipmentRows, cardSize);
+const subsection = ref<"materials" | "equipment">("materials");
 </script>
 
 <template>
   <div class="grid gap-6">
-    <p class="max-w-[60ch] text-sm text-ash">
+    <LedgerHelp title="O que o Mercador compra?">
+      <p class="max-w-[60ch] text-sm text-ash">
       Venda materiais e equipamentos livres por ouro. O Mercador não vende itens: obtenha os materiais em expedições,
       dungeons ou coletas. O Mercador não compra Pó de aprimoramento.
     </p>
+      <p class="mt-1 max-w-[60ch] text-sm text-ash">
+          Só equipamentos livres. O preço depende da raridade e do nível do item: o aprimoramento não altera o preço e se perde
+          na venda.
+          <template v-if="equippedCount > 0">Os {{ equippedCount }} equipados por personagens não aparecem aqui.</template>
+        </p>
+    </LedgerHelp>
 
     <p v-if="notice" role="status" class="notice">{{ notice }}</p>
     <p v-if="failure" role="alert" class="flex flex-wrap items-center gap-3 text-ember">
@@ -132,13 +144,17 @@ const { page: equipmentRowsPage, totalPages: equipmentRowsPages, pageItems: equi
     <p v-else-if="merchant === null" role="status" class="text-ash">Consultando os preços do Mercador…</p>
 
     <template v-else>
-      <section aria-labelledby="sell-stacks-title">
+      <div class="ledger-switch" role="group" aria-label="Tipo de venda">
+        <button type="button" :aria-pressed="subsection === 'materials'" @click="subsection = 'materials'">Materiais</button>
+        <button type="button" :aria-pressed="subsection === 'equipment'" @click="subsection = 'equipment'">Equipamentos</button>
+      </div>
+      <section v-show="subsection === 'materials'" aria-labelledby="sell-stacks-title">
         <h3 id="sell-stacks-title" class="text-heading">Vender materiais</h3>
         <p v-if="stackRows.length === 0" class="mt-2 text-ash">Você não tem materiais que o Mercador compre.</p>
-        <ul v-else class="mt-3 grid gap-2" aria-label="Materiais que o Mercador compra">
+        <ul v-else class="ledger-cards mt-2 grid gap-2" aria-label="Materiais que o Mercador compra">
           <li v-for="row in stackRowsVisible" :key="row.itemId" class="row pixel-frame">
             <span class="grid size-12 shrink-0 place-items-center bg-ink text-parchment" aria-hidden="true">
-              <PixelIcon :name="row.icon" />
+              <ItemArtIcon :definition-id="row.itemId" :fallback="row.icon" />
             </span>
             <div class="min-w-0 flex-1 basis-40">
               <p class="font-bold text-parchment wrap-anywhere">{{ row.name }}</p>
@@ -182,13 +198,9 @@ const { page: equipmentRowsPage, totalPages: equipmentRowsPages, pageItems: equi
         <ItemPagination v-model:page="stackRowsPage" :total-pages="stackRowsPages" label="Materiais para vender" />
       </section>
 
-      <section aria-labelledby="sell-gear-title">
+      <section v-show="subsection === 'equipment'" aria-labelledby="sell-gear-title">
         <h3 id="sell-gear-title" class="text-heading">Vender equipamentos</h3>
-        <p class="mt-1 max-w-[60ch] text-sm text-ash">
-          Só equipamentos livres. O preço depende da raridade e do nível do item: o aprimoramento não altera o preço e se perde
-          na venda.
-          <template v-if="equippedCount > 0">Os {{ equippedCount }} equipados por personagens não aparecem aqui.</template>
-        </p>
+
 
         <div class="action-bar pixel-frame mt-3">
           <p class="min-w-0 flex-1 basis-40 text-sm" role="status" aria-live="polite">
@@ -207,7 +219,7 @@ const { page: equipmentRowsPage, totalPages: equipmentRowsPages, pageItems: equi
         </div>
 
         <p v-if="equipmentRows.length === 0" class="mt-3 text-ash">Você não tem equipamentos livres para vender.</p>
-        <ul v-else class="mt-3 grid gap-2" aria-label="Equipamentos livres">
+        <ul v-else class="ledger-cards mt-2 grid gap-2" aria-label="Equipamentos livres">
           <li v-for="row in equipmentRowsVisible" :key="row.offer.equipmentId">
             <label class="pick pixel-frame" :class="{ enhanced: row.offer.enhancementLevel > 0 }">
               <input
@@ -304,4 +316,7 @@ const { page: equipmentRowsPage, totalPages: equipmentRowsPages, pageItems: equi
 .pick input {
   margin-top: 0.125rem;
 }
+.action-bar { position: static; padding: .35rem .5rem; margin-top: .125rem; gap:.25rem; }
+.action-bar > p { flex-basis: 3rem; }
+.action-bar button { min-height: 2rem; padding:.25rem .45rem; }
 </style>

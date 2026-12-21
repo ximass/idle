@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { type ClassId, combatPosition, type CombatPosition, type TrioFormation } from "@medieval-rpg/contracts";
+import ArenaChapters from "../components/ArenaChapters.vue";
 import { computed, onMounted, onUnmounted, ref, useId, watch } from "vue";
 import { ApiRequestError, describeError } from "../api/client";
 import { trainingOutcomeLabels } from "../arena";
+import ItemPagination from "../components/ItemPagination.vue";
+import { useItemPagination } from "../composables/useItemPagination";
 import ArenaFormationSlot from "../components/ArenaFormationSlot.vue";
 import ClassSigil from "../components/ClassSigil.vue";
 import PixelIcon from "../components/PixelIcon.vue";
@@ -22,6 +25,14 @@ const intents = createIntentKeys();
 const formationId = useId();
 const trainingId = useId();
 
+const chapter = ref<"formation" | "training" | "ranked" | "history">("formation");
+const chapters = computed(() => [
+  {value:"formation", label:"Formação"}, {value:"training",label:"Treino"},
+  ...(arena.overview?.rankedEnabled ? [{value:"ranked",label:"Ranqueada"} as const] : []),
+  {value:"history",label:"Histórico"},
+] as const);
+const historyRows = computed(() => arena.history ?? []);
+const { page: historyPage, pageItems: recent, totalPages: historyPages } = useItemPagination(historyRows, 3);
 const loadFailure = ref<string | null>(null);
 const formation = ref<TrioFormation>({ front: "", middle: "", rear: "" });
 const saving = ref(false);
@@ -153,6 +164,7 @@ async function train(): Promise<void> {
     const match = await arena.train(opponent, intents.get(intent));
     intents.settle(intent);
     lastMatchId.value = match.id;
+    chapter.value = "history";
   } catch (error) {
     if (error instanceof ApiRequestError && error.status === 429) {
       trainingFailure.value = "Aguarde o intervalo entre treinos.";
@@ -168,8 +180,8 @@ async function train(): Promise<void> {
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl">
-    <RouterLink v-if="arena.overview?.rankedEnabled" :to="{ name: 'arena-ranking' }" class="btn btn-secondary pixel-frame">
+  <div class="arena-book mx-auto max-w-3xl">
+    <RouterLink v-if="arena.overview?.rankedEnabled && (chapter === 'ranked' || characters.length < 3)" :to="{ name: 'arena-ranking' }" class="btn btn-secondary pixel-frame">
       <PixelIcon name="shield" />
       Ver ranking da arena
     </RouterLink>
@@ -188,9 +200,10 @@ async function train(): Promise<void> {
     </section>
 
     <template v-else>
-      <RankedArena v-if="arena.overview?.rankedEnabled" :formation-ready="savedValid && !dirty" />
+      <ArenaChapters v-model="chapter" :options="chapters" label="Área da arena" />
+      <RankedArena v-if="arena.overview?.rankedEnabled" v-show="chapter === 'ranked'" @formation="chapter = 'formation'" :formation-ready="savedValid && !dirty" />
 
-      <section :class="{ 'mt-6': arena.overview?.rankedEnabled }" aria-labelledby="arena-formation">
+      <section v-show="chapter === 'formation'" aria-labelledby="arena-formation">
         <h2 id="arena-formation" class="text-heading">Trio da arena</h2>
         <p class="mt-1 text-sm text-ash">
           Escolha um herói já em campo para trocar duas posições.
@@ -226,12 +239,10 @@ async function train(): Promise<void> {
         <p v-if="formationFailure" role="alert" class="mt-2 text-ember">{{ formationFailure }}</p>
       </section>
 
-      <section class="mt-8" aria-labelledby="arena-training">
+      <section v-show="chapter === 'training'" aria-labelledby="arena-training">
         <h2 id="arena-training" class="text-heading">Treinar contra trio de referência</h2>
-        <p class="mt-1 text-sm text-ash">
-          Adversários fixos do jogo, com builds básicas, sem pontos livres nem equipamento. Todos começam com vida e
-          mana cheias, sem consumíveis. A partida empata após {{ maxDurationText }}.
-          O treino não altera o Elo, não dá recompensas e não interrompe atividades PvE.
+        <p class="training-rules text-sm text-ash">
+          Adversários sem equipamento nem pontos livres. Vida e mana cheias, sem consumíveis. Empate em {{ maxDurationText }}. Sem Elo, prêmios ou pausa no PvE.
         </p>
         <form :id="trainingId" class="mt-3 grid" @submit.prevent="train">
           <fieldset :disabled="training" class="grid min-w-0">
@@ -247,7 +258,7 @@ async function train(): Promise<void> {
                 </select>
               </ArenaFormationSlot>
             </div>
-            <div class="arena-row mt-3">
+            <div class="arena-row mt-1">
               <label :for="`${trainingId}-level`" class="font-bold text-parchment">Nível dos adversários</label>
               <input :id="`${trainingId}-level`" v-model="level" class="arena-select" type="text" inputmode="numeric"
                 maxlength="3" :aria-invalid="!levelValid" :aria-describedby="`${trainingId}-level-hint`">
@@ -269,7 +280,8 @@ async function train(): Promise<void> {
         </div>
         <p v-if="trainingFailure" role="alert" class="mt-2 text-ember">{{ trainingFailure }}</p>
 
-        <div v-if="lastMatch" class="result pixel-frame mt-4 p-4" aria-live="polite">
+      </section>
+      <section v-if="chapter === 'history' && lastMatch" aria-label="Resultado do treino"><div v-if="lastMatch" class="result pixel-frame mt-4 p-4" aria-live="polite">
           <p class="text-heading" :class="`outcome-${lastMatch.outcome}`">{{ trainingOutcomeLabels[lastMatch.outcome] }}</p>
           <p class="mt-1 text-sm text-ash">
             Contra {{ opponentText(lastMatch.opponent) }}, em {{ seconds(lastMatch.durationMs) }} s.
@@ -280,13 +292,13 @@ async function train(): Promise<void> {
         </div>
       </section>
 
-      <section class="mt-8" aria-labelledby="arena-history">
+      <section v-show="chapter === 'history'" aria-labelledby="arena-history">
         <h2 id="arena-history" class="text-heading">Treinos recentes</h2>
         <p v-if="!arena.history?.length" class="mt-2 text-sm text-ash">Nenhum treino ainda.</p>
         <template v-else>
           <p class="mt-1 text-sm text-ash">A arena guarda os {{ rules?.historyLimit }} treinos mais recentes.</p>
           <ul class="mt-3 divide-y divide-iron border-y border-iron">
-            <li v-for="match in arena.history" :key="match.id" class="history-entry">
+            <li v-for="match in recent" :key="match.id" class="history-entry">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="flex shrink-0 gap-0.5" aria-hidden="true">
                   <ClassSigil v-for="position in combatPosition.options" :key="position"
@@ -307,6 +319,7 @@ async function train(): Promise<void> {
               </RouterLink>
             </li>
           </ul>
+          <ItemPagination v-model:page="historyPage" :total-pages="historyPages" label="Páginas dos treinos" />
         </template>
       </section>
     </template>
@@ -394,5 +407,18 @@ a.build-link {
 
 .outcome-draw {
   color: var(--color-parchment);
+}
+
+.training-rules { line-height:1.12; margin-top:.2rem; }
+@media(width < 48rem), (height <= 44rem) {
+ .arena-book :deep(.formation-slot) { min-height:0; }
+ .arena-book :deep(.slot-label) { padding-block:.12rem; }
+ .arena-book .build-link { min-height:1.25rem; }
+ .arena-book .training-rules + form { margin-top:.35rem; }
+ .arena-book .arena-select { min-height:2.25rem; padding:.15rem .35rem; }
+ .arena-board { gap:.3rem; padding:.3rem; }
+ .arena-book :deep(.slot-stage) { min-height:3.5rem; }
+ .arena-book :deep(.slot-stage .sprite) { scale:.40; bottom:.32rem; }
+ .arena-book h2 { font-size:1.25rem; }
 }
 </style>

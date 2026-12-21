@@ -168,11 +168,18 @@ test("Reiniciar todos no relatório de retorno informa o resultado de cada heró
   await expectAdaptiveDialog(page, dialog);
   // O relatório sozinho não reinicia nada (D-288).
   expect(starts).toHaveLength(0);
+  const reportBody = dialog.locator("[data-dialog-body]:visible");
+  expect(await reportBody.evaluate(e => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
   await capture(page, "80-relatorio-reiniciar");
   await dialog.getByRole("button", { name: "Reiniciar todos" }).click();
   await expect(dialog.getByText("atividade iniciada.")).toHaveCount(2);
   await expect(dialog.getByTestId("report-restart").getByText("Guerreiro:")).toBeVisible();
   await expect(dialog.getByTestId("report-restart").getByText("Mago:")).toBeVisible();
+  await dialog.getByLabel("Resultado de").selectOption(ids.mage);
+  await expect(dialog.getByTestId("report-restart")).toHaveCount(0);
+  await expect(dialog.getByText("0 XP", { exact: true })).toBeVisible();
+  await dialog.getByLabel("Resultado de").selectOption("restart");
+  await expect(dialog.getByTestId("report-restart")).toBeVisible();
   expect(starts).toHaveLength(2);
   expect(starts.find(({ body }) => body.characterId === ids.warrior)?.body).toMatchObject({
     reserved: [{ itemId: potion, quantity: "3" }], potionThresholdPercent: 45,

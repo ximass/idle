@@ -8,7 +8,7 @@ import PixelIcon from "./PixelIcon.vue";
  * fundo inerte e fechamento por Esc.
  */
 const open = defineModel<boolean>("open", { required: true });
-const props = defineProps<{ title: string; description?: string; desktop?: "side-panel" }>();
+const props = defineProps<{ title: string; description?: string; desktop?: "side-panel"; width?: "wide" }>();
 
 const dialog = ref<HTMLDialogElement | null>(null);
 const titleId = useId();
@@ -25,6 +25,8 @@ watch(open, sync, { flush: "post" });
 onMounted(() => sync(open.value));
 
 function onClose(): void {
+  // O evento nativo de fechamento pode chegar depois de reabrir o diálogo.
+  if (dialog.value?.open) return;
   open.value = false;
 }
 
@@ -38,15 +40,16 @@ function onClick(event: MouseEvent): void {
   <dialog
     ref="dialog"
     class="adaptive-dialog"
-    :class="props.desktop"
+    :class="[props.desktop, { 'dialog-wide': props.width === 'wide' }]"
     :aria-labelledby="titleId"
     :aria-describedby="props.description ? descriptionId : undefined"
+    @cancel.prevent="open = false"
     @close="onClose"
     @click="onClick"
   >
     <div class="sheet pixel-frame">
       <div class="handle" aria-hidden="true" />
-      <header class="flex items-start gap-3 px-5 pt-3 md:pt-5">
+      <header class="dialog-head">
         <h2 :id="titleId" class="min-w-0 flex-1 text-heading break-words">{{ props.title }}</h2>
         <button
           type="button"
@@ -57,8 +60,8 @@ function onClick(event: MouseEvent): void {
           <PixelIcon name="close" />
         </button>
       </header>
-      <p v-if="props.description" :id="descriptionId" class="px-5 pt-1 text-ash">{{ props.description }}</p>
-      <div class="body px-5 pt-4 pb-5">
+      <p v-if="props.description" :id="descriptionId" class="dialog-description text-ash">{{ props.description }}</p>
+      <div class="body" data-dialog-body>
         <slot />
       </div>
       <footer v-if="$slots.footer" class="actions">
@@ -70,6 +73,8 @@ function onClick(event: MouseEvent): void {
 
 <style scoped>
 .adaptive-dialog {
+  --dialog-gutter: clamp(0.75rem, 3vw, 1.25rem);
+  --dialog-space: clamp(0.5rem, 1.75dvh, 1rem);
   max-width: 100%;
   max-height: 100%;
   padding: 0;
@@ -90,18 +95,31 @@ function onClick(event: MouseEvent): void {
   flex-direction: column;
 }
 
+.dialog-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: var(--dialog-space) var(--dialog-gutter) 0;
+}
+
+.dialog-description {
+  padding: 0 var(--dialog-gutter);
+}
+
 .body {
   min-height: 0;
   flex: 1 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
+  padding: var(--dialog-space) var(--dialog-gutter);
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap-reverse;
-  gap: 0.75rem;
-  padding: 0.75rem 1.25rem calc(1rem + env(safe-area-inset-bottom));
+  gap: var(--dialog-space);
+  padding: var(--dialog-space) var(--dialog-gutter) calc(var(--dialog-space) + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--color-iron);
 }
 
@@ -117,13 +135,13 @@ function onClick(event: MouseEvent): void {
   }
 
   .sheet {
-    max-height: calc(100dvh - 1.5rem);
+    max-height: calc(100dvh - max(0.625rem, env(safe-area-inset-top, 0px)));
   }
 
   .handle {
     width: 3rem;
     height: 4px;
-    margin: 0.625rem auto 0;
+    margin: var(--dialog-space) auto 0;
     background: var(--color-iron-strong);
   }
 
@@ -140,7 +158,11 @@ function onClick(event: MouseEvent): void {
   }
 
   .sheet {
-    max-height: min(44rem, 100dvh - 4rem);
+    max-height: calc(100dvh - clamp(1.5rem, 5dvh, 3rem));
+  }
+
+  .dialog-wide {
+    width: min(52rem, 100vw - 2rem);
   }
 
   .handle {
@@ -149,7 +171,6 @@ function onClick(event: MouseEvent): void {
 
   .actions {
     justify-content: flex-end;
-    padding-bottom: 1rem;
   }
 
   .actions > :deep(*) {
@@ -174,6 +195,10 @@ function onClick(event: MouseEvent): void {
   .side-panel[open] .sheet {
     animation: panel-in 180ms ease-out;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adaptive-dialog[open] .sheet { animation: none; }
 }
 
 @keyframes sheet-in {

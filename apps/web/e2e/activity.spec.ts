@@ -8,7 +8,7 @@ test("iniciar atividade com poções reservadas e acompanhar o andamento", async
   const state = await mockApi(page, populatedState());
   await page.goto(`/expedicoes/${ids.mage}`);
   const panel = page.getByRole("main");
-  await expect(panel.getByText("Campos Verdes")).toBeVisible();
+  await expect(panel.getByLabel("Destino", { exact: true })).toHaveValue("green-fields");
   await page.getByRole("button", { name: "Reservar mais: Poção de vida menor" }).click();
   await page.getByRole("button", { name: "Reservar mais: Poção de vida menor" }).click();
   const threshold = page.getByRole("spinbutton", { name: "Limiar de vida para usar poção (%)" });
@@ -52,13 +52,17 @@ test("atividade em andamento, resultado e parada confirmada", async ({ page }) =
   const panel = page.getByRole("main");
   await expect(panel.getByText("Em expedição", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Detalhes", exact: true }).click();
-  await expect(panel.getByText("1.840 XP", { exact: true })).toBeVisible();
-  await expect(panel.getByText("Presa de javali")).toBeVisible();
+  const resultDialog = page.getByRole("dialog", { name: "Detalhes e resultado" });
+  await resultDialog.getByLabel("Ver detalhes").selectOption("result");
+  await expect(resultDialog.getByText("1.840 XP", { exact: true })).toBeVisible();
+  await resultDialog.getByLabel("Seção do resultado").selectOption("loot");
+  await expect(resultDialog.getByText("Presa de javali")).toBeVisible();
   await page.keyboard.press("Escape");
   const feed = page.getByRole("figure", { name: "Campo de batalha" });
   await expect(feed).toHaveAttribute("data-phase", "searching");
   const replay = sampleReplay(current.id, ids.warrior);
-  state.liveScene = { phase: "combat", encounter: { ...replay, durationMs: 2200, events: replay.events.filter(e => e.atMs < 2200) } };
+  // O limite visual retém o fim do parcial; o segundo golpe aos 1.800 ms já deve caber antes dele.
+  state.liveScene = { phase: "combat", encounter: { ...replay, durationMs: 2390, events: replay.events.filter(e => e.atMs < 2200) } };
   await expect(feed.getByRole("heading", { name: "Lobo Selvagem" })).toBeVisible();
   await expect(feed.locator("[data-render-state]")).toHaveAttribute("data-render-state", "running");
   await expectNoHorizontalOverflow(page);
@@ -120,7 +124,7 @@ test("expedições permitem iniciar e reiniciar atividades pela lista", async ({
   const start = page.getByRole("dialog", { name: "Iniciar atividade" });
   await expectAdaptiveDialog(page, start);
   await expect(start).toHaveAccessibleDescription("Mago");
-  await expect(start.getByRole("radio", { name: /Campos Verdes/ })).toBeChecked();
+  await expect(start.getByLabel("Destino", { exact: true })).toHaveValue("green-fields");
   await start.getByRole("button", { name: "Reservar mais: Poção de vida menor" }).click();
   await capture(page, "20-preparar-expedicao");
 

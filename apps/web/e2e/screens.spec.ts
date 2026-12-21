@@ -111,6 +111,7 @@ test("recrutar personagem", async ({ page }) => {
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
   await dialog.getByText("Paladino", { exact: true }).click();
   await expect(dialog.getByRole("radio", { name: /Paladino/ })).toBeChecked();
+  expect(await dialog.locator("[data-dialog-body]").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
   await expectNoHorizontalOverflow(page);
   await capture(page, "05-recrutar-paladino");
   await dialog.getByRole("button", { name: "Recrutar" }).click();
@@ -157,7 +158,9 @@ test("personagem: equipamento e diálogo do espaço", async ({ page }) => {
   await expectAdaptiveDialog(page, dialog);
   await capture(page, "08-dialogo-espaco");
 
-  await dialog.getByRole("button", { name: "Equipar" }).click();
+  await dialog.getByRole("list", { name: "Equipamentos livres" }).getByRole("button", { name: /Botas de treino/ }).click();
+  await page.getByRole("dialog", { name: "Botas de treino", exact: true })
+    .getByRole("button", { name: "Equipar", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("button", { name: /Pés\s*Botas de treino/ })).toBeVisible();
   await expect(boots).toBeVisible();
@@ -209,6 +212,7 @@ test("equipamento fora do catálogo aparece como indisponível sem afetar o rest
   };
   await mockApi(page, state);
   await page.goto("/inventario");
+  await page.getByRole("radiogroup", { name: "Filtrar itens" }).getByText("Materiais", { exact: true }).click();
   await expect(page.getByRole("button", { name: /Presa de javali/ })).toBeVisible();
   await page.getByText("Equipamentos", { exact: true }).click();
   const rareItem = page.getByRole("button", { name: /Item indisponível\s*Raro/ });
@@ -236,9 +240,11 @@ test("equipamento fora do catálogo aparece como indisponível sem afetar o rest
 test("dispensar personagem pede confirmação", async ({ page }) => {
   await mockApi(page, populatedState());
   await page.goto(`/equipe/${ids.mage}`);
+  await page.getByRole("tab", { name: "Resumo" }).click();
   await page.getByRole("button", { name: "Dispensar Mago" }).click();
   const dialog = page.getByRole("dialog", { name: "Dispensar Mago?" });
   await expectAdaptiveDialog(page, dialog);
+  expect(await dialog.locator("[data-dialog-body]").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
   await capture(page, "11-dispensar");
   await dialog.getByRole("button", { name: "Dispensar Mago" }).click();
   await expect(page).toHaveURL(/\/equipe$/);
@@ -284,7 +290,7 @@ test("navegação principal", async ({ page }) => {
   await panelOf(page).getByRole("link", { name: "Ver expedição de Mago" }).click();
   await expect(page).toHaveURL(new RegExp(`/expedicoes/${ids.mage}$`));
   await expect(main.getByRole("heading", { name: "Última atividade" })).toBeVisible();
-  await expect(main.getByRole("radio", { name: /Campos Verdes/ })).toBeChecked();
+  await expect(main.getByLabel("Destino", { exact: true })).toHaveValue("green-fields");
   await expectNoHorizontalOverflow(page);
   await capture(page, "14-expedicao-encerrada");
   await openPrimaryNav(page, "Heróis");

@@ -48,6 +48,7 @@ function openSlot(slot: EquipmentSlot): void {
             type="button"
             class="slot pixel-frame"
             :class="{ filled: entry.itemName }"
+            aria-haspopup="dialog"
             @click="openSlot(entry.slot)"
           >
             <span class="slot-icon" :class="entry.rarity ? rarityPresentation[entry.rarity].className : entry.itemName ? 'text-parchment' : 'text-ash'">
@@ -65,7 +66,7 @@ function openSlot(slot: EquipmentSlot): void {
         </li>
       </ul>
     </div>
-    <p class="mt-3 text-sm text-ash">Selecione um espaço para trocar a peça. O equipamento vale tanto no PvE quanto na Arena.</p>
+    <p class="mt-3 text-sm text-ash">Abra um espaço para comparar e trocar a peça. O equipamento vale tanto no PvE quanto na Arena.</p>
     <SlotDialog v-model:open="dialogOpen" :character="props.character" :slot-id="selected" />
   </div>
 </template>
@@ -93,4 +94,14 @@ function openSlot(slot: EquipmentSlot): void {
   .slot-icon svg { width: 1.2rem; height: 1.2rem; }
   .slot .font-bold { font-size: 0.95rem; }
 }
+
+@container (width < 42rem) {
+ .equipment-layout { gap:.3rem; padding:.3rem; }
+ .equipment-preview { min-height:clamp(4.75rem, 13dvh, 8rem); }
+ .equipment-layout > .equipment-preview.hero-portrait.equipment :deep(.sprite) { scale:.52; bottom:.15rem; }
+ .slot { min-height:2.75rem; }
+}
+@media(height <= 44rem) and (min-width:48rem) { .slot { min-height:3rem; } .equipment-preview { min-height:10rem; } }
+@container (width < 42rem) { .equipment-layout > .equipment-preview.hero-portrait { min-height:0; height:4.8rem; } }
+@media(height <= 44rem) and (min-width:48rem) { .equipment-layout > .equipment-preview.hero-portrait.equipment { min-height:0; } .equipment-sheet .slot { min-height:2.85rem;padding:.2rem .4rem; } }
 </style>

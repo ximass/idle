@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useItemPagination } from "../../composables/useItemPagination";
+import ItemPagination from "../ItemPagination.vue";
+import { useLedgerCapacity } from "../../composables/useLedgerCapacity";
 import { classId, equipmentRarity, equipmentSlot, ENHANCEMENT_MAX_LEVEL, type MarketBrowseListing, type MarketBrowseQuery } from "@medieval-rpg/contracts";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { describeError } from "../../api/client";
@@ -15,6 +18,7 @@ import PixelIcon from "../PixelIcon.vue";
  * recusa a mistura): cada tipo mostra só os seus. Cada mudança relê a primeira página; "Carregar mais" segue o cursor.
  */
 const market = useMarketStore();
+const filtersOpen = ref(false);
 
 const kinds = [
   { id: "all", label: "Tudo" },
@@ -97,8 +101,11 @@ async function loadMore(): Promise<void> {
   try {
     const page = await market.browse({ ...current, cursor });
     if (mine !== sequence) return;
+    const before = ledgerPages.value;
+    const lastPageFull = ledgerRows.value.length === cardSize.value;
     const known = new Set(listings.value.map(({ id }) => id));
     listings.value = [...listings.value, ...page.listings.filter(({ id }) => !known.has(id))];
+    if (lastPageFull && ledgerPages.value > before) ledgerPage.value = before + 1;
     nextCursor.value = page.nextCursor;
   } catch (error) {
     if (mine === sequence) failure.value = describeError(error);
@@ -150,18 +157,23 @@ function onDone(message: string): void {
   market.notice = message;
   void load();
 }
+const { cardSize } = useLedgerCapacity();
+const { page: ledgerPage, totalPages: ledgerPages, pageItems: ledgerRows, resetPage } = useItemPagination(listings, cardSize);
+watch(query, resetPage);
 </script>
 
 <template>
   <div class="grid gap-4">
-    <p class="max-w-[60ch] text-sm text-ash">
-      Anúncios de outros jogadores, do menor preço ao maior. O preço é por unidade e o ouro só sai da sua conta ao confirmar a compra.
-    </p>
 
-    <section aria-label="Filtros" class="grid gap-3">
+
+    <div class="browse-tools">
       <FilterChips v-model="kind" :options="kinds" label="Tipo de anúncio" />
+      <button type="button" class="ledger-filter" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen">{{ filtersOpen ? "Ver anúncios" : "Filtrar anúncios" }}</button>
+    </div>
+    <section v-show="filtersOpen" aria-label="Filtros" class="grid gap-3">
 
-      <div v-if="kind === 'stack'" class="filters">
+      <p v-if="kind === 'all'" class="text-sm text-ash">Escolha Materiais e itens para buscar um item ou Equipamentos para filtrar por classe, raridade e nível.</p>
+      <div v-else-if="kind === 'stack'" class="filters">
         <label class="grid gap-1">
           <span class="text-sm text-ash">Item procurado</span>
           <select v-model="itemId" class="field select">
@@ -234,12 +246,12 @@ function onDone(message: string): void {
     </p>
     <p v-else-if="!loaded" role="status" class="text-ash">Consultando os anúncios…</p>
 
-    <template v-else>
+    <template v-else-if="!filtersOpen">
       <p v-if="listings.length === 0" class="text-ash" data-testid="browse-empty">
         Nenhum anúncio à venda com esses filtros.
       </p>
-      <ul v-else class="grid gap-2" aria-label="Anúncios à venda" :aria-busy="loading">
-        <li v-for="listing in listings" :key="listing.id" class="row pixel-frame" :class="{ own: listing.own }" :data-listing="listing.id">
+      <ul v-else class="ledger-cards grid gap-2" aria-label="Anúncios à venda" :aria-busy="loading">
+        <li v-for="listing in ledgerRows" :key="listing.id" class="row pixel-frame" :class="{ own: listing.own }" :data-listing="listing.id">
           <div class="min-w-0 flex-[1_1_14rem]">
             <MarketItem :item-id="listing.itemId" :equipment="listing.equipment" detailed />
           </div>
@@ -265,7 +277,8 @@ function onDone(message: string): void {
           </button>
         </li>
       </ul>
-      <div v-if="nextCursor !== null" class="flex justify-center">
+      <ItemPagination v-model:page="ledgerPage" :total-pages="ledgerPages" label="Páginas: Anúncios à venda" />
+      <div v-if="nextCursor !== null && ledgerPage === ledgerPages" class="flex justify-center">
         <button type="button" class="btn btn-secondary pixel-frame" :disabled="loadingMore" @click="loadMore">
           {{ loadingMore ? "Carregando…" : "Carregar mais" }}
         </button>
@@ -277,6 +290,10 @@ function onDone(message: string): void {
 </template>
 
 <style scoped>
+.browse-tools { display:flex; align-items:center; flex-wrap:wrap; gap:.25rem .75rem; }
+.browse-tools :deep([role="radiogroup"]) { gap:.25rem; }
+.browse-tools :deep(.chip) { padding:0 .45rem; font-size:.875rem; min-height:2rem; }
+
 .filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
@@ -319,4 +336,6 @@ function onDone(message: string): void {
     align-self: center;
   }
 }
+.ledger-filter { min-height: 2.25rem; color: var(--color-gold); justify-self: start; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+@media (max-width: 40rem) { section :deep([role="radiogroup"]) { display:grid; grid-template-columns:auto 1fr 1fr; gap:.25rem; } section :deep(.chip) { justify-content:center; padding:0 .35rem; font-size:.875rem; } section[aria-label="Filtros"] { gap:.35rem; } .filters { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:.35rem .5rem; } .filters > * { min-width:0; } .filters .field { width:100%; } .filters [role="alert"] {grid-column:1 / -1;} }
 </style>

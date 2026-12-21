@@ -26,7 +26,6 @@ test("equipamento: a nova arte é a mesma na Bolsa, no espaço, no diálogo e na
   const artSource = await icon.getAttribute("src");
   if (artSource === null) throw new Error("Escudo sem textura.");
   await expect(shieldTile).toContainText("Equipado");
-  await expect(bag.getByRole("button", { name: /Presa de javali/ }).locator("[data-item-art]")).toHaveCount(0);
   await capture(page, "64-itens-v2-bolsa");
 
   await shieldTile.click();

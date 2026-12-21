@@ -9,6 +9,7 @@ import { useRosterStore } from "../stores/roster";
 import PixelIcon from "./PixelIcon.vue";
 import PointResetButton from "./PointResetButton.vue";
 
+const chapter = ref<"primary" | "combat">("primary");
 const props = defineProps<{ character: Character }>();
 const roster = useRosterStore();
 const activities = useActivitiesStore();
@@ -72,8 +73,9 @@ const secondaryOrder: readonly (keyof SecondaryStats)[] = [
 </script>
 
 <template>
-  <div class="grid gap-8">
-    <section aria-labelledby="primary-title">
+  <div class="attributes-book">
+    <label class="block"><span class="sr-only">Grupo de atributos</span><select v-model="chapter" class="field"><option value="primary">Distribuir pontos</option><option value="combat">Atributos de combate</option></select></label>
+    <section v-if="chapter === 'primary'" aria-labelledby="primary-title">
       <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h3 id="primary-title" class="text-heading">Atributos primários</h3>
         <p class="font-bold" :class="remaining > 0 ? 'text-gold' : 'text-ash'">
@@ -137,7 +139,7 @@ const secondaryOrder: readonly (keyof SecondaryStats)[] = [
       <p v-if="failure" role="alert" class="mt-3 text-ember">{{ failure }}</p>
     </section>
 
-    <section aria-labelledby="secondary-title">
+    <section v-else aria-labelledby="secondary-title">
       <h3 id="secondary-title" class="text-heading">Atributos de combate</h3>
       <p class="mt-1 text-sm text-ash">Valores atuais com o equipamento.</p>
       <dl class="mt-3 grid gap-x-8 sm:grid-cols-2">
@@ -170,4 +172,12 @@ const secondaryOrder: readonly (keyof SecondaryStats)[] = [
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+.attributes-book > section { margin-top:.45rem; }
+.attributes-book li { padding:.15rem 0; }
+.attributes-book li p { line-height:1.18; }
+.attributes-book dl { grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 .8rem; }
+.attributes-book dl > div { flex-wrap:wrap; gap:.1rem .4rem; padding-block:.25rem; }
+@media(width >= 48rem) { .attributes-book > label { max-width:23rem; } }
+@media(min-width:48rem) { .attributes-book ul { display:grid;grid-template-columns:1fr 1fr;column-gap:1rem; } }
 </style>

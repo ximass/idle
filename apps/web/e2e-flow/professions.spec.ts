@@ -72,6 +72,7 @@ test("coleta e fabricação de ponta a ponta", async ({ page, request }) => {
   await add.click();
   await main.getByRole("button", { name: "Abrir fila" }).click();
   const queue = page.getByRole("dialog", { name: "Fila de fabricação" });
+  await queue.getByRole("button", { name: "Revisar reserva" }).click();
   await expect(queue.getByRole("list", { name: "Insumos reservados" })).toContainText("Suficiente.");
   await queue.getByRole("button", { name: "Iniciar fabricação" }).click();
   await expect(queue).toBeHidden();

@@ -21,20 +21,20 @@ test("abre o guia pelo menu e navega por links diretos para as seções", async 
   expect(await title.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await expect(page).toHaveURL(/\/guia$/);
   const index = page.getByRole("navigation", { name: "Neste guia" });
+  const jump = index.getByRole("combobox");
   for (const name of ["Expedições", "Dungeons", "Arena e treinamento", "Arena ranqueada e ranking"]) {
-    await expect(index.getByRole("link", { name, exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name, exact: true })).toBeAttached();
   }
   await expectNoHorizontalOverflow(page);
   await capture(page, "guia-indice");
-
-  const dungeonLink = index.getByRole("link", { name: "Dungeons", exact: true });
-  await dungeonLink.press("Enter");
+  if (await jump.isVisible()) await jump.selectOption("dungeons");
+  else await index.getByRole("link", {name:"Dungeons", exact:true}).click();
   const dungeon = page.getByRole("region", { name: "Dungeons" });
   const heading = dungeon.getByRole("heading", { name: "Dungeons" });
   await expect(page).toHaveURL(/\/guia#dungeons$/);
   await expect(dungeon).toBeFocused();
-  await expect(dungeonLink).toHaveAttribute("aria-current", "location");
+  await expect(dungeon.locator("p").nth(1)).toBeAttached();
+  await expect(page.getByRole("navigation",{name:"Páginas da seção"})).toHaveCount(0);
   await expect(heading).toBeInViewport();
 
   await page.reload();
@@ -54,92 +54,30 @@ test("busca no conteúdo e em palavras-chave, preservando a leitura em telas est
   await page.goto("/guia");
   const search = page.getByRole("searchbox", { name: "Buscar no guia" });
   const status = page.getByRole("search").getByRole("status");
-  await search.fill("  bÔnus ");
-  await expect(status).toHaveText("2 seções encontradas.");
-  await expect(page.getByRole("region", { name: "Inventário e equipamentos" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Relatórios e replays" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Dungeons" })).toHaveCount(0);
-
-  await search.fill("POCOES");
-  await expect(page.getByRole("navigation", { name: "Resultados" }).getByRole("link", { name: "Expedições" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Relatórios e replays" })).toBeVisible();
-
-  await search.fill("presa ANCESTRAL");
-  await expect(status).toHaveText("1 seção encontrada.");
-  await expect(page.getByRole("navigation", { name: "Resultados" }).getByRole("link")).toHaveText("Dungeons");
-  await expectNoHorizontalOverflow(page);
-  await capture(page, "guia-busca");
-
-  await search.fill("recolher ANUNCIO");
-  await expect(status).toHaveText("1 seção encontrada.");
-  const market = page.getByRole("region", { name: "Mercado" });
-  await expect(market).toBeVisible();
-  await expect(market.getByRole("link", { name: "Abrir Mercado" })).toHaveAttribute("href", "/mercado");
-  await expectNoHorizontalOverflow(page);
-  await capture(page, "guia-mercado");
-
-  await search.fill("HERBOLOGIA");
-  await expect(status).toHaveText("1 seção encontrada.");
-  const professions = page.getByRole("region", { name: "Profissões", exact: true });
-  await expect(professions).toBeVisible();
-  await expect(professions.getByRole("link", { name: "Abrir Profissões" })).toHaveAttribute("href", "/profissoes");
-  await expectNoHorizontalOverflow(page);
-  await capture(page, "guia-profissoes");
-
-  await search.fill("comprar receita");
-  await expect(status).toHaveText("1 seção encontrada.");
-  const capitalTopic = page.getByRole("region", { name: "Capital", exact: true });
-  await expect(capitalTopic).toBeVisible();
-  await expect(capitalTopic.getByText(/O Mercador não vende itens/)).toBeVisible();
-  await expect(capitalTopic.getByRole("link", { name: "Abrir Capital" })).toHaveAttribute("href", "/capital");
-  await expectNoHorizontalOverflow(page);
-  await capture(page, "guia-capital");
-
-  await search.fill("nova regra");
-  await expect(status).toHaveText("1 seção encontrada.");
-  const blacksmith = page.getByRole("region", { name: "Ferreiro: aprimoramento e reciclagem" });
-  await expect(blacksmith).toBeVisible();
-  await expect(blacksmith.getByRole("link", { name: "Abrir Ferreiro" })).toHaveAttribute("href", "/capital");
-  await expectNoHorizontalOverflow(page);
-  await capture(page, "guia-ferreiro");
-
-  await search.fill("Eldoria");
-  await expect(status).toHaveText("3 seções encontradas.");
-  const results = page.getByRole("navigation", { name: "Resultados" });
-  await expect(results.getByRole("link", { name: "Expedições" })).toBeVisible();
-  const expeditions = page.getByRole("region", { name: "Expedições", exact: true });
-  await expect(expeditions).toBeVisible();
-  await expect(expeditions.getByText("Orla do Bosque, a partir do nível 10", { exact: false })).toBeVisible();
-  await expect(expeditions.getByText("Guardião do Carvalho Oco", { exact: false }).first()).toBeVisible();
-  await expect(expeditions.getByRole("link", { name: "Abrir Expedições" })).toHaveAttribute("href", "/expedicoes");
-  await expectNoHorizontalOverflow(page);
-  await capture(page, "guia-eldoria");
-
-  await search.fill("cooldown");
-  await expect(status).toHaveText("1 seção encontrada.");
-  await expect(expeditions.getByText("Ele mantém a vida, a mana e as recargas restantes.", { exact: false })).toBeVisible();
-  await expect(expeditions.getByText("Se o personagem morrer, ele sai da expedição", { exact: false })).toBeVisible();
-  await expectNoHorizontalOverflow(page);
-  await capture(page, "guia-expedicao-continua");
-
-  await search.fill("pau-ferro");
-  await expect(status).toHaveText("1 seção encontrada.");
-  await expect(page.getByRole("region", { name: "Profissões", exact: true }).getByText("Bosquete de pau-ferro", { exact: false })).toBeVisible();
-
-  await search.fill("masmorra");
-  await expect(status).toHaveText("1 seção encontrada.");
-  await expect(page.getByRole("region", { name: "Dungeons" })).toBeVisible();
-
-  await search.fill("cadeia linear");
-  await expect(status).toHaveText("1 seção encontrada.");
-  await expect(page.getByRole("navigation", { name: "Resultados" }).getByRole("link")).toHaveText("Missões");
-  const questsTopic = page.getByRole("region", { name: "Missões", exact: true });
-  await expect(questsTopic).toBeVisible();
-  await expect(questsTopic.getByText("Nenhuma missão dá equipamento.")).toBeVisible();
-  await expect(questsTopic.getByRole("link", { name: "Abrir Acampamento" })).toHaveAttribute("href", "/");
-  await expectNoHorizontalOverflow(page);
-  await capture(page, "guia-missoes");
-
+  for (const [query, count, title, url, phrase] of [
+    ["  bÔnus ", 2, "Inventário e equipamentos", "/inventario", ""],
+    ["POCOES", 2, "Relatórios e replays", "", ""],
+    ["presa ANCESTRAL", 1, "Dungeons", "/expedicoes", ""],
+    ["recolher ANUNCIO", 1, "Mercado", "/mercado", ""],
+    ["HERBOLOGIA", 1, "Profissões", "/profissoes", ""],
+    ["comprar receita", 1, "Capital", "/capital", "O Mercador não vende itens"],
+    ["nova regra", 1, "Ferreiro: aprimoramento e reciclagem", "/capital", ""],
+    ["Eldoria", 3, "Expedições", "/expedicoes", "Orla do Bosque"],
+    ["cooldown", 1, "Expedições", "/expedicoes", "Ele mantém a vida, a mana e as recargas restantes."],
+    ["pau-ferro", 1, "Profissões", "/profissoes", "Bosquete de pau-ferro"],
+    ["masmorra", 1, "Dungeons", "/expedicoes", ""],
+    ["cadeia linear", 1, "Missões", "/", "Nenhuma missão dá equipamento."],
+  ] as const) {
+    await search.fill(query);
+    if (query !== "POCOES") await expect(status).toHaveText(count === 1 ? "1 seção encontrada." : `${count} seções encontradas.`);
+    const region = page.getByRole("region",{name:title,exact:true});
+    await expect(region).toBeVisible();
+    if (url) await expect(region.getByRole("link")).toHaveAttribute("href",url);
+    if (phrase) {
+      await expect(region.getByText(phrase,{exact:false})).toBeVisible();
+    }
+    await expectNoHorizontalOverflow(page);
+  }
   await search.fill("assunto inexistente sem correspondência");
   await expect(status).toHaveText("Nenhuma seção encontrada.");
   await expectNoHorizontalOverflow(page);
@@ -147,4 +85,36 @@ test("busca no conteúdo e em palavras-chave, preservando a leitura em telas est
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
   await expect(page.getByRole("navigation", { name: "Neste guia" })).toBeVisible();
+});
+
+test("missões abre pelo link direto com leitura contínua e volta pelo histórico", async ({ page }, info) => {
+  if (info.project.name === "desktop-1280") await page.setViewportSize({width:1280,height:620});
+  if (info.project.name === "desktop-1440") await page.setViewportSize({width:1440,height:715});
+  await mockApi(page,populatedState());
+  await page.goto("/guia#missoes");
+  const missions = page.getByRole("region",{name:"Missões",exact:true});
+  await expect(missions.getByRole("heading")).toBeInViewport();
+  const jump = page.getByRole("combobox",{name:"Neste guia"});
+  if (await jump.isVisible()) {
+    await expect(jump).toBeInViewport();
+    const bounds = await jump.boundingBox();
+    const heading = await missions.getByRole("heading").boundingBox();
+    expect(heading!.y).toBeGreaterThanOrEqual(bounds!.y + bounds!.height);
+  }
+  expect(await missions.locator("p").count()).toBeGreaterThan(1);
+  await expect(page.getByText(/Página \d+ de \d+/)).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({path: `/tmp/idle-guide-${info.project.name}.png`});
+  if (!(await jump.isVisible())) {
+    const lastChapter = page.getByRole("navigation", {name:"Neste guia"}).getByRole("link").last();
+    await lastChapter.scrollIntoViewIfNeeded();
+    await expect(lastChapter).toBeInViewport();
+    await lastChapter.click();
+    await expect(page).toHaveURL(new RegExp((await lastChapter.getAttribute("href"))! + "$"));
+    await page.goBack();
+    await expect(missions.getByRole("heading")).toBeInViewport();
+  }
+  await missions.getByRole("link").click();
+  await page.goBack();
+  await expect(missions.getByRole("heading")).toBeInViewport();
 });

@@ -6,9 +6,11 @@ import { handItemSprite } from "../content/character-sprite";
 import PixelIcon from "./PixelIcon.vue";
 import type { IconName } from "./icons";
 
-const props = defineProps<{ definitionId?: string | null; fallback: IconName; size?: 24 | 36 }>();
+const stacks = import.meta.glob<string>("../assets/items/stack-v2/*.png", { eager: true, import: "default" });
+const props = defineProps<{ definitionId?: string | null; fallback: IconName; size?: 12 | 24 | 36 }>();
 const sprite = computed(() => props.definitionId == null ? undefined
-  : handItemSprite(props.definitionId) ?? accessoryArtSprite(props.definitionId) ?? armorArtSprite(props.definitionId));
+  : handItemSprite(props.definitionId) ?? accessoryArtSprite(props.definitionId) ?? armorArtSprite(props.definitionId)
+    ?? stacks[`../assets/items/stack-v2/${props.definitionId}.png`]);
 </script>
 
 <template>

@@ -20,6 +20,7 @@ test("salva o trio da arena, treina contra a referência e reproduz o combate", 
   await openArena(page);
   await expect(page).toHaveTitle("Arena | RPG Idle Medieval");
 
+  const area = page.getByRole("navigation", { name: "Área da arena" });
   const formation = page.getByRole("group", { name: "Posições do trio da arena" });
   const train = page.getByRole("button", { name: "Treinar", exact: true });
   await expect(formation.locator(".slot-front [data-layer='warrior']")).toBeVisible();
@@ -27,8 +28,11 @@ test("salva o trio da arena, treina contra a referência e reproduz o combate", 
   await expect(formation.locator(".slot-rear [data-layer='cleric']")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, "30-arena-tabuleiro");
+  expect(await page.locator("[data-panel-scroll]").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(2);
+  await area.getByRole("button", { name: "Treino", exact: true }).click();
   await expect(page.getByText("Salve a formação antes de treinar.")).toBeVisible();
   await expect(train).toBeDisabled();
+  await area.getByRole("button", { name: "Formação", exact: true }).click();
   await formation.getByLabel("Linha frontal").selectOption(clericId);
   await expect(formation.getByLabel("Retaguarda")).toHaveValue(ids.warrior);
   await expect(formation.locator(".slot-front [data-layer='cleric']")).toBeVisible();
@@ -44,6 +48,7 @@ test("salva o trio da arena, treina contra a referência e reproduz o combate", 
   await expect(page.getByText("Formação salva.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Salvar formação" })).toBeDisabled();
 
+  await area.getByRole("button", { name: "Treino", exact: true }).click();
   const opponent = page.getByRole("group", { name: "Trio adversário" });
   await expect(opponent.getByLabel("Nível dos adversários")).toHaveValue("4");
   await opponent.getByLabel("Linha frontal").selectOption("archer");
@@ -55,6 +60,7 @@ test("salva o trio da arena, treina contra a referência e reproduz o combate", 
   await opponent.getByLabel("Nível dos adversários").fill("6");
   await expectNoHorizontalOverflow(page);
   await capture(page, "30-arena-formacao");
+  expect(await page.locator("[data-panel-scroll]").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(2);
 
   const started = page.waitForRequest((request) => request.url().endsWith("/arena/training") && request.method() === "POST");
   await train.click();
@@ -66,8 +72,10 @@ test("salva o trio da arena, treina contra a referência e reproduz o combate", 
   const result = page.locator(".result");
   await expect(result.getByText("Vitória")).toBeVisible();
   await expect(result).toContainText("Contra Arqueiro, Ladino, Paladino, nível 6");
+  await area.getByRole("button", { name: "Treino", exact: true }).click();
   await expect(page.getByText(/Próximo treino em \d+ s\./)).toBeVisible();
   await expect(train).toBeDisabled();
+  await area.getByRole("button", { name: "Histórico", exact: true }).click();
   const history = page.getByRole("region", { name: "Treinos recentes" });
   await expect(history.getByRole("listitem")).toHaveCount(1);
   await expectNoHorizontalOverflow(page);
@@ -86,6 +94,7 @@ test("salva o trio da arena, treina contra a referência e reproduz o combate", 
   await expectNoHorizontalOverflow(page);
   await page.getByLabel("Modo simplificado").uncheck();
   await page.getByRole("link", { name: "Voltar à arena" }).click();
+  await area.getByRole("button", { name: "Histórico", exact: true }).click();
   await expect(page.getByRole("region", { name: "Treinos recentes" }).getByRole("listitem")).toHaveCount(1);
 });
 

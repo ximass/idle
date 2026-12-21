@@ -27,6 +27,7 @@ let controller: AbortController | null = null;
 const fresh = ref(false);
 let queuedScene: LiveActivityScene | null = null;
 let presentedEncounter: number | undefined;
+let watchCurrent = false;
 let observed: string | null = null;
 let lastSettlementAt = Date.now();
 let settling = false;
@@ -80,9 +81,13 @@ function afterEncounter(): void {
 async function refresh(signal: AbortSignal): Promise<void> {
   let delay = 500;
   try {
-    const next = await request(`/activities/${props.activityId}/scene`, liveActivityScene, { token: session.token, signal });
+    const current = scene.value;
+    const watching = watchCurrent && !simplified.value && !props.party?.length && current?.phase === "combat"
+      && !current.encounter.completed ? `?watchingEncounter=${current.encounter.encounterIndex}` : "";
+    const next = await request(`/activities/${props.activityId}/scene${watching}`, liveActivityScene, { token: session.token, signal });
     if (signal.aborted) return;
     fresh.value = true;
+    watchCurrent = true;
     error.value = "";
     loadConfirmedDrops(next, signal);
     present(next);
@@ -100,6 +105,7 @@ function visibility(): void {
   clearTimeout(timer);
   controller?.abort();
   fresh.value = false;
+  watchCurrent = false;
   if (!document.hidden) {
     controller = new AbortController();
     void refresh(controller.signal);

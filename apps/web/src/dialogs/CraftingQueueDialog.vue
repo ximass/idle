@@ -3,6 +3,10 @@ import type { Character, CraftingQuote, CraftingQueueEntry } from "@medieval-rpg
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { unitsLabel } from "../activity";
 import { describeError } from "../api/client";
+import ItemPagination from "../components/ItemPagination.vue";
+import FilterChips from "../components/FilterChips.vue";
+import { useItemPagination } from "../composables/useItemPagination";
+import { useEconomyPageSize } from "../composables/useEconomyPageSize";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import { classPresentation, itemPresentation } from "../content/labels";
@@ -16,7 +20,7 @@ import { useProfessionsStore } from "../stores/professions";
  * Revisão e início da fila fixa de fabricação (D-305). A cotação é do servidor; o início só é liberado
  * depois que ele confirma estoque e ouro para a fila exatamente como está.
  */
-const props = defineProps<{ character: Character; disabledReason?: string | undefined }>();
+const props = defineProps<{ character: Character; reviewImmediately?: boolean; disabledReason?: string | undefined }>();
 const open = defineModel<boolean>("open", { required: true });
 const queue = defineModel<CraftingQueueEntry[]>("queue", { required: true });
 
@@ -25,14 +29,15 @@ const activities = useActivitiesStore();
 const intents = createIntentKeys();
 
 const maxQuantity = 43_200;
-/** O quadro de regras começa aberto onde há espaço; no bottom sheet fica recolhido para mostrar a reserva. */
-const wide = window.matchMedia("(min-width: 48rem)").matches;
+
 const limitMs = computed(() => professions.catalog?.activityLimitMs ?? 43_200_000);
 
 const entries = computed(() => queue.value.map((entry) => {
   const recipe = professions.catalog?.recipes.find(({ id }) => id === entry.recipeId);
   return { ...entry, name: recipeName(entry.recipeId), durationMs: (recipe?.durationMs ?? 0) * entry.quantity };
 }));
+const rowCount = useEconomyPageSize(2, 3, 4);
+const { page, totalPages, pageItems: queuePage, resetPage } = useItemPagination(entries, rowCount);
 const units = computed(() => queue.value.reduce((sum, { quantity }) => sum + quantity, 0));
 const localDurationMs = computed(() => entries.value.reduce((sum, { durationMs }) => sum + durationMs, 0));
 const overLimit = computed(() => localDurationMs.value > limitMs.value);
@@ -83,6 +88,7 @@ const needs = computed(() => {
     return { itemId, name: itemPresentation(itemId).name, quantity, available, missing: missing > 0n ? missing.toString() : null };
   });
 });
+const { page: materialsPage, totalPages: materialsPages, pageItems: materials, resetPage: resetMaterialsPage } = useItemPagination(needs, rowCount);
 const goldMissing = computed(() => {
   const quote = ready.value;
   if (quote === null) return null;
@@ -131,18 +137,23 @@ async function start(): Promise<void> {
     starting.value = false;
   }
 }
+const section = ref<"queue" | "reserve" | "rules">("queue");
+const sections = [{ id: "queue", label: "Fila" }, { id: "reserve", label: "Reserva" }, { id: "rules", label: "Regras" }] as const;
+watch(open, () => { section.value = props.reviewImmediately ? "reserve" : "queue"; resetPage(); resetMaterialsPage(); });
 </script>
 
 <template>
-  <AdaptiveDialog v-model:open="open" title="Fila de fabricação" :description="`Fabricante: ${classPresentation[character.classId].name}`">
-    <p class="text-sm text-ash">A fila é fixa: para alterá-la, encerre a atividade e inicie outra.</p>
+  <AdaptiveDialog width="wide" v-model:open="open" title="Fila de fabricação" :description="`Fabricante: ${classPresentation[character.classId].name}`">
+    <FilterChips v-model="section" :options="sections" label="Seção da fila de fabricação" />
+    <template v-if="section === 'queue'">
+    <p class="mt-2 text-sm text-ash">A fila é fixa: para alterá-la, encerre a atividade e inicie outra.</p>
 
     <ol class="mt-3 grid gap-2" aria-label="Receitas da fila">
-      <li v-for="(entry, index) in entries" :key="entry.recipeId" class="entry">
-        <p class="min-w-0 flex-1 basis-40 font-bold text-parchment wrap-anywhere">{{ index + 1 }}. {{ entry.name }}</p>
+      <li v-for="(entry, index) in queuePage" :key="entry.recipeId" class="entry">
+        <p class="min-w-0 flex-1 basis-40 font-bold text-parchment wrap-anywhere">{{ (page - 1) * rowCount + index + 1 }}. {{ entry.name }}</p>
         <div class="flex items-center gap-1" role="group" :aria-label="`Quantidade: ${entry.name}`">
           <button type="button" class="stepper" :disabled="starting || entry.quantity <= 1"
-            :aria-label="`Menos uma unidade: ${entry.name}`" @click="setQuantity(index, entry.quantity - 1)">
+            :aria-label="`Menos uma unidade: ${entry.name}`" @click="setQuantity((page - 1) * rowCount + index, entry.quantity - 1)">
             <PixelIcon name="minus" />
           </button>
           <input
@@ -154,18 +165,19 @@ async function start(): Promise<void> {
             :value="entry.quantity"
             :disabled="starting"
             :aria-label="`Unidades: ${entry.name}`"
-            @change="onInput(index, $event)"
+            @change="onInput((page - 1) * rowCount + index, $event)"
           >
           <button type="button" class="stepper" :disabled="starting || entry.quantity >= maxQuantity"
-            :aria-label="`Mais uma unidade: ${entry.name}`" @click="setQuantity(index, entry.quantity + 1)">
+            :aria-label="`Mais uma unidade: ${entry.name}`" @click="setQuantity((page - 1) * rowCount + index, entry.quantity + 1)">
             <PixelIcon name="plus" />
           </button>
-          <button type="button" class="stepper" :disabled="starting" :aria-label="`Remover da fila: ${entry.name}`" @click="remove(index)">
+          <button type="button" class="stepper" :disabled="starting" :aria-label="`Remover da fila: ${entry.name}`" @click="remove((page - 1) * rowCount + index)">
             <PixelIcon name="close" />
           </button>
         </div>
       </li>
     </ol>
+    <ItemPagination v-model:page="page" :total-pages="totalPages" label="Receitas da fila de fabricação" />
 
     <div class="mt-4">
       <p class="flex flex-wrap justify-between gap-x-3">
@@ -190,8 +202,9 @@ async function start(): Promise<void> {
       </p>
     </div>
 
-    <section class="mt-5" aria-labelledby="quote-title">
-      <h3 id="quote-title" class="text-heading">Reserva de insumos e ouro</h3>
+    </template>
+    <section v-else-if="section === 'reserve'" class="mt-2" aria-labelledby="quote-title">
+      <h3 id="quote-title" class="text-heading">{{ reviewImmediately && entries[0] ? entries[0].name : "Reserva de insumos e ouro" }}</h3>
       <p v-if="overLimit" class="mt-2 text-ash">A reserva é calculada quando a fila cabe no limite.</p>
       <p v-else-if="quoteState.status === 'loading' || (quoteState.status === 'ready' && ready === null)" role="status" class="mt-2 text-ash">
         Calculando a reserva no servidor…
@@ -202,7 +215,7 @@ async function start(): Promise<void> {
       </div>
       <template v-else-if="ready">
         <ul class="mt-2 grid gap-1.5" aria-label="Insumos reservados">
-          <li v-for="need in needs" :key="need.itemId" class="need">
+          <li v-for="need in materials" :key="need.itemId" class="need">
             <span class="min-w-0 flex-1 basis-36">{{ need.name }}</span>
             <span class="text-sm text-ash">Precisa de {{ formatDecimal(need.quantity) }}, disponível {{ formatDecimal(need.available) }}.</span>
             <strong v-if="need.missing" class="text-sm text-ember">Faltam {{ formatDecimal(need.missing) }}.</strong>
@@ -217,6 +230,7 @@ async function start(): Promise<void> {
             <strong v-else class="text-sm text-moss">Suficiente.</strong>
           </li>
         </ul>
+        <ItemPagination v-model:page="materialsPage" :total-pages="materialsPages" label="Insumos da reserva" />
         <p v-if="ready.sufficient" class="mt-3 text-moss">
           Há insumos e ouro para toda a fila. A duração confirmada é de {{ formatShortDuration(ready.durationMs) }}.
         </p>
@@ -225,22 +239,23 @@ async function start(): Promise<void> {
       </template>
     </section>
 
-    <details class="note mt-5" :open="wide">
-      <summary class="cursor-pointer font-bold text-parchment">Como a fila funciona</summary>
+    <section v-else class="note mt-2">
+      <h3 class="font-bold text-parchment">Como a fila funciona</h3>
       <ul class="mt-2 grid list-disc gap-1 pl-5 text-sm">
         <li>A fila é fixa: para alterá-la, encerre a atividade e inicie outra.</li>
         <li>Os insumos e o ouro de toda a fila ficam reservados ao iniciar. Cada unidade só os consome quando termina.</li>
         <li>Produtos intermediários não alimentam as entradas seguintes da mesma fila. Fabrique o refino e o produto final em filas separadas.</li>
         <li>Ao encerrar, a unidade em andamento não gera produto e as não concluídas devolvem insumos e ouro.</li>
       </ul>
-    </details>
+    </section>
 
     <p v-if="disabledReason" class="mt-4 text-sm text-gold">{{ disabledReason }}</p>
     <p v-if="failure" role="alert" class="mt-3 text-ember">{{ failure }}</p>
 
     <template #footer>
       <button type="button" class="btn btn-secondary pixel-frame" @click="open = false">Voltar às receitas</button>
-      <button type="button" class="btn btn-primary pixel-frame" :disabled="!canStart" @click="start">
+      <button v-if="section !== 'reserve'" type="button" class="btn btn-primary pixel-frame" @click="section = 'reserve'">Revisar reserva</button>
+      <button v-else type="button" class="btn btn-primary pixel-frame" :disabled="!canStart" @click="start">
         {{ starting ? "Iniciando…" : "Iniciar fabricação" }}
       </button>
     </template>

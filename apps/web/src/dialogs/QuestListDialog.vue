@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, ref, watch } from "vue";
 import type { Quest } from "@medieval-rpg/contracts";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import PixelIcon from "../components/PixelIcon.vue";
@@ -12,6 +13,12 @@ const emit = defineEmits<{ claim: [questId: string] }>();
 
 const quests = useQuestsStore();
 
+// Abra a etapa atual; a cadeia continua acessível pelo índice sem empilhar dez cartões.
+const selectedId = ref("");
+watch([open, () => quests.current?.id, () => quests.quests.length], () => {
+  if (open.value) selectedId.value = quests.current?.id ?? quests.quests.at(-1)?.id ?? "";
+}, { immediate: true });
+const selected = computed(() => quests.quests.filter(q => q.id === selectedId.value));
 const stateLabels: Readonly<Record<Quest["state"], string>> = {
   locked: "Bloqueada",
   active: "Em andamento",
@@ -27,8 +34,14 @@ const stateLabels: Readonly<Record<Quest["state"], string>> = {
     :description="`${quests.claimedCount} de ${quests.total} concluídas. Uma missão por vez, em ordem. O progresso conta o que o servidor já liquidou.`"
   >
     <p v-if="quests.quests.length === 0" role="status" class="text-ash">Nenhuma missão disponível agora.</p>
-    <ol v-else class="grid gap-3" aria-label="Cadeia de missões">
-      <li v-for="quest in quests.quests" :key="quest.id" class="quest" :class="quest.state" :data-state="quest.state"
+    <label v-if="quests.quests.length" class="mb-3 grid gap-1 text-sm text-ash">
+      Escolher missão
+      <select v-model="selectedId" class="field">
+        <option v-for="quest in quests.quests" :key="quest.id" :value="quest.id">{{ quest.order }}. {{ quest.title }} · {{ stateLabels[quest.state] }}</option>
+      </select>
+    </label>
+    <ol v-if="selected.length" class="grid gap-3" aria-label="Cadeia de missões">
+      <li v-for="quest in selected" :key="quest.id" class="quest" :class="quest.state" :data-state="quest.state"
         :aria-current="quest.state === 'active' || quest.state === 'claimable' ? 'step' : undefined">
         <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
           <p class="min-w-0 font-bold" :class="quest.state === 'claimed' ? 'text-ash' : 'text-parchment'">

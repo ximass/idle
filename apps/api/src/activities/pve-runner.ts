@@ -17,6 +17,7 @@ import {
 } from "@medieval-rpg/game-types";
 import { z } from "zod";
 import type { ActivityRunner, ActivityStack, EncounterRecord, PartyActivityRunner, SoloActivityRunner } from "./activity-runner.js";
+import { isWatchedFinisher } from "./activity-runner.js";
 import { readEncounterInput } from "./pve-encounter-input.js";
 import { monsterCategory } from "./world-content.js";
 
@@ -132,7 +133,7 @@ const sceneCheckpoint = z.object({
 });
 
 function observeEncounter(
-  definition: PveActivityDefinition, checkpoint: unknown, toMs: number, reserved: readonly ActivityStack[],
+  definition: PveActivityDefinition, checkpoint: unknown, toMs: number, reserved: readonly ActivityStack[], watchingEncounter?: number,
 ): LiveActivityScene {
   const { processedMs } = position.parse(checkpoint);
   const { location } = definition;
@@ -143,7 +144,10 @@ function observeEncounter(
     location.mode !== "dungeon" || index === undefined ? {} : { stage: { index, total: location.stages.length + 1 } };
   // Deixa o golpe final visível por uma atualização antes de passar à busca ou ao descanso.
   const last = batch?.lastEncounter;
-  if (last && toMs - (last.startedAtMs + last.durationMs) < completedEncounterWindowMs && phase.kind !== "fighting") {
+  // Na expedição contínua, N+1 já está em fighting no mesmo instante em que N termina.
+  // Entregue o fim confirmado de N apenas a quem estava vendo N, sem atrasar o motor ou a entrada de outra aba.
+  if (last && ((location.mode === "solo" && isWatchedFinisher(last, toMs, watchingEncounter))
+    || (toMs - (last.startedAtMs + last.durationMs) < completedEncounterWindowMs && phase.kind !== "fighting"))) {
     const { input, encounterIndex, monsterId, startedAtMs, durationMs } = last;
     return { phase: "combat", encounter: { encounterIndex, monsterId, startedAtMs, durationMs, completed: true,
       ...replayEncounter(definition, input, last) }, ...stage(last.stageIndex) };
@@ -251,7 +255,8 @@ function createRunnerBase(definition: PveActivityDefinition) {
     reservableItems: [rules.potion.itemId],
     ...(rules.potion.duringCombat ? { potionThresholdPercent: (rules.potion.hpBelowBps * 100) / BPS_SCALE } : {}),
     encounters: describeEncounters(definition),
-    observe: (checkpoint: unknown, toMs: number, reserved: readonly ActivityStack[]) => observeEncounter(definition, checkpoint, toMs, reserved),
+    observe: (checkpoint: unknown, toMs: number, reserved: readonly ActivityStack[], watchingEncounter?: number) =>
+      observeEncounter(definition, checkpoint, toMs, reserved, watchingEncounter),
     replay: (record: EncounterRecord) => replayEncounter(definition, readEncounterInput(record.input), record),
   };
 }

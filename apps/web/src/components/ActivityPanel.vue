@@ -97,6 +97,8 @@ watch([battlefield, () => stage.route.value.hash, trioOpen], async ([field, hash
 }, { flush: "post" });
 
 const detailsOpen = ref(false);
+const detailsSection = ref("party");
+watch(detailsOpen, opened => { if (opened) detailsSection.value = "party"; });
 watch(() => props.current?.finishedAt, () => { detailsOpen.value = false; });
 const stopOpen = ref(false);
 const stopping = ref(false);
@@ -173,30 +175,42 @@ function clock(iso: string): string {
       </CombatFrame>
 
       <AdaptiveDialog v-model:open="detailsOpen" title="Detalhes e resultado">
+        <label class="mb-2 grid gap-1 text-sm text-ash">
+          Ver detalhes
+          <select v-model="detailsSection" class="field">
+            <option value="party">{{ party ? "Formação" : "Personagem" }}</option>
+            <option value="result">Resultado confirmado</option>
+            <option v-if="$slots['details-bottom']" value="debrief">Balanço da dungeon</option>
+          </select>
+        </label>
         <div class="drawer-card">
-          <CharacterOverview v-if="character" :character="character" hud />
-          <slot name="details-top" />
-          <ul v-if="party" :class="dungeon ? 'dungeon-formation border-y border-iron py-2.5' : 'flex flex-wrap gap-x-4 gap-y-1'"
-            class="text-sm" aria-label="Formação do trio">
-            <li v-for="{ characterId, position } in party" :key="characterId" class="wrap-anywhere">
-              <span class="text-ash">{{ positionLabels[position] }}</span>
-              <strong :class="dungeon ? 'text-parchment' : 'ml-1'">{{ characterClassName(roster.find(characterId)) ?? "Personagem" }}</strong>
-            </li>
-          </ul>
-          <p class="text-sm text-ash">
-            Iniciada em {{ clock(current.startedAt) }}.
-            <template v-if="party && current.expiresAt"> Limite em {{ clock(current.expiresAt) }}.</template>
-          </p>
-          <h3 class="font-bold text-ash">{{ party ? "Resultado do trio" : "Resultado confirmado até agora" }}</h3>
-          <div>
-            <p v-if="dungeon" class="mb-2 text-sm text-ash">Ouro e itens vão para a conta. A dungeon não concede experiência.</p>
-            <p v-else-if="party && character" class="mb-2 text-sm text-ash">Ouro e itens são compartilhados. A experiência exibida é de {{ classPresentation[character.classId].name }}.</p>
-            <ActivityResultList :result="current.result" :dungeon="dungeon" />
-          </div>
-          <p class="text-sm text-ash">
-            {{ party ? "Uma mudança de build PvE em qualquer integrante encerra a atividade do trio." : "Trocar equipamento ou aplicar pontos também encerra a atividade." }}
-          </p>
-          <slot name="details-bottom" />
+          <template v-if="detailsSection === 'party'">
+            <CharacterOverview v-if="character" :character="character" hud />
+            <slot name="details-top" />
+            <ul v-if="party" :class="dungeon ? 'dungeon-formation border-y border-iron py-2.5' : 'flex flex-wrap gap-x-4 gap-y-1'"
+              class="text-sm" aria-label="Formação do trio">
+              <li v-for="{ characterId, position } in party" :key="characterId" class="wrap-anywhere">
+                <span class="text-ash">{{ positionLabels[position] }}</span>
+                <strong :class="dungeon ? 'text-parchment' : 'ml-1'">{{ characterClassName(roster.find(characterId)) ?? "Personagem" }}</strong>
+              </li>
+            </ul>
+            <p class="text-sm text-ash">
+              Iniciada em {{ clock(current.startedAt) }}.
+              <template v-if="party && current.expiresAt"> Limite em {{ clock(current.expiresAt) }}.</template>
+            </p>
+            <p class="text-sm text-ash">
+              {{ party ? "Uma mudança de build PvE em qualquer integrante encerra a atividade do trio." : "Trocar equipamento ou aplicar pontos também encerra a atividade." }}
+            </p>
+          </template>
+          <template v-if="detailsSection === 'result'">
+            <h3 class="font-bold text-ash">{{ party ? "Resultado do trio" : "Resultado confirmado até agora" }}</h3>
+            <div>
+              <p v-if="dungeon" class="mb-2 text-sm text-ash">Ouro e itens vão para a conta. A dungeon não concede experiência.</p>
+              <p v-else-if="party && character" class="mb-2 text-sm text-ash">Ouro e itens são compartilhados. A experiência exibida é de {{ classPresentation[character.classId].name }}.</p>
+              <ActivityResultList :result="current.result" :dungeon="dungeon" compact />
+            </div>
+          </template>
+          <slot v-if="detailsSection === 'debrief'" name="details-bottom" />
         </div>
       </AdaptiveDialog>
     </section>

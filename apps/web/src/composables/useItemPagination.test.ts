@@ -44,4 +44,22 @@ describe("useItemPagination", () => {
       scope.stop();
     }
   });
+
+  it("mantém o primeiro item da página anterior acessível ao mudar a altura", () => {
+    const scope = effectScope();
+    try {
+      const size = ref(6);
+      const items = ref(Array.from({ length: 15 }, (_, index) => index + 1));
+      const pagination = scope.run(() => useItemPagination(items, size));
+      assert(pagination);
+      pagination.page.value = 3;
+      expect(pagination.pageItems.value).toEqual([13, 14, 15]);
+      size.value = 4;
+      expect(pagination.pageItems.value).toEqual([13, 14, 15]);
+      size.value = 7;
+      expect(pagination.pageItems.value).toContain(13);
+    } finally {
+      scope.stop();
+    }
+  });
 });
