@@ -35,6 +35,12 @@ test("salva o trio da arena, treina e reproduz o combate usando a API real", asy
 
   await result.getByRole("link", { name: "Ver combate" }).click();
   await expect(page.getByRole("heading", { name: "Treino contra trio de referência" })).toBeVisible();
+  await page.getByRole("checkbox", { name: "Modo simplificado" }).uncheck();
+  const stage = page.locator("[data-render-state]");
+  await expect(stage).toHaveAttribute("data-render-state", "running");
+  await expect(stage.locator("canvas")).toBeVisible();
+  await page.getByRole("button", { name: "Reproduzir", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Pausar", exact: true })).toBeVisible();
   await page.getByLabel("Modo simplificado").check();
   const fighters = page.getByRole("region", { name: /Vitória|Derrota|Empate/ }).getByRole("list");
   await expect(fighters.getByRole("listitem")).toHaveCount(6);

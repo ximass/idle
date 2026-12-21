@@ -24,14 +24,14 @@ const replay: EncounterReplay = {
 };
 
 describe("linha do tempo do replay", () => {
-  test("só o combate parcial com Ladino fora da frente reserva margem para a estocada", () => {
+  test("todo combate parcial reserva antecipação; o desfecho drena a margem", () => {
     const base = replay.combatants[0]!;
     for (const position of ["front", "middle", "rear"] as const) {
       const partial = { ...replay, combatants: [{ ...base, classId: "rogue" as const, position }] };
-      expect(partialVisualLimit(partial)).toBe(replay.durationMs - (position === "front" ? 0 : liveBufferMs));
+      expect(partialVisualLimit(partial)).toBe(replay.durationMs - liveBufferMs);
       expect(partialVisualLimit({ ...partial, completed: true })).toBe(replay.durationMs);
     }
-    expect(partialVisualLimit(replay)).toBe(replay.durationMs);
+    expect(partialVisualLimit(replay)).toBe(replay.durationMs - liveBufferMs);
   });
 
   test("aplica apenas eventos confirmados até o instante", () => {

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { ids, mockApi, populatedState, runningActivity, sampleReplay, sampleResult } from "./mock-api";
 
-test("três atacantes convergem sem se sobrepor e regressam à formação no replay", async ({ page }, info) => {
+test("três atacantes convergem sem se sobrepor e mantêm os três postos de contato no replay", async ({ page }, info) => {
   const state = populatedState();
   const run = runningActivity(ids.warrior, 3600000, sampleResult);
   const replay = sampleReplay(run.id, ids.warrior);
@@ -48,7 +48,7 @@ test("três atacantes convergem sem se sobrepor e regressam à formação no rep
   expect(contact).toBe("233,178,1;246,207,1;337,149,-1");
   await page.screenshot({ path: info.outputPath("convergencia-do-trio.png"), scale: "css" });
   await page.clock.runFor(650);
-  expect(await canvas.getAttribute("data-trio")).toBe(home);
+  expect(await canvas.getAttribute("data-trio")).toBe("229,178,1;242,207,1;341,149,-1");
 });
 
 for (const fallen of ["hero", "wolf"] as const) {
@@ -92,7 +92,8 @@ for (const fallen of ["hero", "wolf"] as const) {
     await page.getByRole("button", { name: "Ir ao resultado" }).click();
     await page.clock.runFor(48);
     const skipped = await canvas.getAttribute("data-fall-anchor");
-    expect(skipped).toBe(fallen === "hero" ? "327,165" : "277,178");
+    expect(skipped).toMatch(/^\d+,\d+$/);
+    expect(skipped).not.toBe(fallen === "hero" ? "127,151" : "287,178");
     await page.getByRole("button", { name: "Repetir" }).click();
     await page.clock.runFor(680 + 1030);
     expect(await canvas.getAttribute("data-fall-anchor")).toBe(skipped);

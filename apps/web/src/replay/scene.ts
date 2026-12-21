@@ -14,8 +14,8 @@ import { castingPoint, characterLayers, characterTextures, spriteFrame } from ".
 import { skillPresentation } from "../content/skills";
 import { battleHeight as height, battleWidth as width } from "./ambience";
 import { BattlefieldAmbience } from "./battlefield-ambience";
-import { contactAttacksAt } from "./contact-attacks";
-import { type ActorMotion, type BattleBounds, placeBattleLabel, attackLeadMs, attackMotion, meleeMotion, rogueDodge, strikeFor, strikeMotion, trioRoute, type MeleeApproach, type TrioIntent, attackRecoveryMs, type Formation, formationFor, motionAt, type Point, type Stance } from "./choreography";
+import { castsFromPlace, planEngagement } from "./engagement";
+import { type ActorMotion, type BattleBounds, placeBattleLabel, attackLeadMs, rogueDodge, strikeFor, attackRecoveryMs, type Formation, formationFor, motionAt, type Point, type Stance } from "./choreography";
 import type { createMage, poseMage } from "./mage-rig";
 import { groundImpact, meleeTrail, iceFragments, iceLance, sacredEmission, sacredShield } from "./skill-effects";
 import { heroFrame, heroPose, projectileLeadMs, spellCue, spellFrame } from "./hero-motion";
@@ -66,7 +66,7 @@ interface Actor {
 type Attack = Extract<ReplayEvent, { kind: "attack" }>;
 
 function isSpell(source: Actor, attack: Attack) {
-  return attack.skillId !== undefined && (source.fighter.classId === "mage" || source.fighter.classId === "cleric");
+  return castsFromPlace(source.fighter, attack);
 }
 
 function emissionPoint(actor: Actor, frame: number) {
@@ -261,7 +261,7 @@ class BattleScene extends Phaser.Scene {
   }
 
   private populate(): void {
-    this.fallenRoutes?.poses.clear();
+    this.engagement = undefined;
     const previous = new Map<string, Point>();
     for (const [id, actor] of this.actors) if (actor.home.direction === 1) previous.set(id, actor.motion);
     for (const actor of this.actors.values()) {
@@ -580,79 +580,7 @@ class BattleScene extends Phaser.Scene {
     return slot + 1;
   }
 
-  private fallenRoutes?: { timeline: BattleTimeline; inset: number; moving: boolean; poses: Map<string, ActorMotion> };
-
-  private moveAttackers(attacks: ReadonlyMap<string, Attack>, positions: ReadonlyMap<string, ActorMotion>, knockedOut: ReadonlyMap<string, number>): void {
-    const resolve = (at: number, actions: ReadonlyMap<string, Attack>, bases: ReadonlyMap<string, ActorMotion>) => {
-      const result = new Map(bases);
-      const close = new Map<string, { actor: Actor; target: Actor; age: number; style: MeleeApproach }>();
-      const intents = new Map<string, TrioIntent>();
-      for (const [id, attack] of actions) {
-        const actor = this.actors.get(id);
-        const target = this.actors.get(attack.targetId);
-        const base = bases.get(attack.targetId);
-        const origin = bases.get(id);
-        if (!actor || !target || !base || !origin || (knockedOut.get(id) ?? Infinity) < at) continue;
-        const age = at - attack.atMs;
-        const meleeHero = !actor.monster && !actor.home.ranged && !isSpell(actor, attack);
-        const inFormation = meleeHero && actor.fighter.position !== undefined && this.environmentMotion;
-        const style = meleeHero ? strikeFor(actor.fighter) ?? (inFormation ? "standard" : undefined) : undefined;
-        if (style) {
-          close.set(id, { actor, target, age, style });
-          if (inFormation) intents.set(id, { home: actor.home, targetHome: target.home, targetId: attack.targetId, age });
-        } else result.set(id, actor.home.ranged || isSpell(actor, attack) ? attackMotion(origin, base, age, true)
-          : meleeMotion(origin, actor.home, base, age, actor.fighter.monsterId === "hollow-oak-guardian" ? 88 : 40));
-      }
-
-      // Resolver primeiro os alvos. Em duelos, ambos partem das posições originais.
-      // Um ciclo maior usa as formações como referência, sem depender da ordem do replay.
-      const pending = new Set(close.keys());
-      let cycle = false;
-      while (pending.size) {
-        const before = pending.size;
-        for (const [id, { actor, target, age, style }] of close) {
-          if (!pending.has(id)) continue;
-          const other = close.get(target.fighter.id);
-          const counter = other?.target === actor ? other.age : undefined;
-          if (!cycle && counter === undefined && pending.has(target.fighter.id)) continue;
-          const point = (cycle || counter !== undefined ? bases : result).get(target.fighter.id);
-          const origin = bases.get(id);
-          const intent = intents.get(id);
-          if (point && origin) result.set(id, strikeMotion(style, origin, actor.home, point, age, target.fighter, counter,
-            intent ? trioRoute(intent, intents.values()) : undefined, other?.style));
-          pending.delete(id);
-        }
-        cycle = pending.size === before;
-      }
-      return result;
-    };
-    const { timeline, live, stance } = this.feed;
-    const inset = this.fieldInset();
-    if (!this.fallenRoutes || this.fallenRoutes.timeline !== timeline || this.fallenRoutes.inset !== inset
-      || this.fallenRoutes.moving !== this.environmentMotion) {
-      this.fallenRoutes = { timeline, inset, moving: this.environmentMotion, poses: new Map() };
-    }
-    const fallen = this.fallenRoutes.poses;
-    for (const [id, at] of knockedOut) {
-      if (fallen.has(id)) continue;
-      const bases = new Map<string, ActorMotion>();
-      for (const [key, member] of this.actors) {
-        bases.set(key, motionAt(member.home, stance, at, at, member.entry, live ? liveEntranceMs : entranceMs, inset));
-      }
-      const sample = resolve(at, contactAttacksAt(timeline, at, knockedOut), bases);
-      // Alvos simultâneos compartilham um só quadro, sem herdar o movimento dos sobreviventes.
-      for (const [key, ko] of knockedOut) {
-        const motion = sample.get(key);
-        if (ko === at && motion) fallen.set(key, { ...motion, stride: 0, walkDistance: null });
-      }
-    }
-    const anchors = new Map(positions);
-    for (const [id, pose] of fallen) if ((knockedOut.get(id) ?? Infinity) < this.atMs) anchors.set(id, pose);
-    const livePoses = resolve(this.atMs, attacks, anchors);
-    for (const [id, actor] of this.actors) {
-      actor.motion = (knockedOut.has(id) ? fallen.get(id) : livePoses.get(id)) ?? actor.motion;
-    }
-  }
+  private engagement: { inset: number; timeline: BattleTimeline; animated: boolean; sample: ReturnType<typeof planEngagement> } | undefined;
 
   private draw(): void {
     const { timeline, stance, live } = this.feed;
@@ -715,15 +643,20 @@ class BattleScene extends Phaser.Scene {
     for (const impact of this.impacts) impact?.setVisible(false);
 
     const ambient = live ? this.motionMs : this.atMs;
-    const positions = new Map<string, ActorMotion>();
     const inset = this.fieldInset();
+    if (stance === "combat" && (this.engagement?.timeline !== timeline || this.engagement.animated !== this.environmentMotion || this.engagement.inset !== inset)) {
+      const entries = new Map<string, Point>();
+      for (const [id, actor] of this.actors) if (actor.entry) entries.set(id, actor.entry);
+      this.engagement = { timeline, inset, animated: this.environmentMotion, sample: planEngagement(timeline, this.environmentMotion, entries, live ? liveEntranceMs : entranceMs, inset) };
+    }
+    const positions = new Map<string, ActorMotion>();
     for (const [id, actor] of this.actors) {
       const down = combatants.get(id)?.knockedOut && stance === "combat";
       const time = down ? knockedOut.get(id) ?? 0 : this.atMs;
-      actor.motion = motionAt(actor.home, stance, time, down ? time : ambient, actor.entry, live ? liveEntranceMs : entranceMs, inset);
+      actor.motion = (stance === "combat" ? this.engagement?.sample(id, this.atMs) : undefined)
+        ?? motionAt(actor.home, stance, time, down ? time : ambient, actor.entry, live ? liveEntranceMs : entranceMs, inset);
       positions.set(id, actor.motion);
     }
-    this.moveAttackers(attacks, positions, knockedOut);
     for (const [id, actor] of this.actors) {
       const attack = attacks.get(id);
       const target = attack && positions.get(attack.targetId);

@@ -157,7 +157,7 @@ for (const [classId, weapon, offHand, reduced] of [
     else expect(contact - home).toBeCloseTo(classId === "warrior" ? 22 : 29, 0);
     await page.screenshot({ path: info.outputPath("contato.png"), scale: "css" });
     await page.clock.runFor(640);
-    expect(await x()).toBe(home);
+    expect(await x()).toBe(dodge ? home : contact - 4);
   });
 }
 

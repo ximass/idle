@@ -8,16 +8,15 @@ test("rajadas simultâneas no Covil levantam cascalho abaixo dos combatentes e s
   const base = sampleReplay(run.id, ids.mage);
   const [mage, enemy] = base.combatants;
   if (!mage || !enemy) throw new Error("Confronto incompleto");
-  const impacts = [
-    { sourceId: ids.mage, targetId: enemy.id, skillId: "meteor", name: "Meteoro", ultimate: true },
-    { sourceId: enemy.id, targetId: ids.mage, skillId: "ancient-tusk-charge", name: "Investida" },
-  ] as const;
-  state.replay = { ...base, monsterId: "ancient-tusk", outcome: "draw", durationMs: 3400,
-    combatants: [{ ...mage, classId: "mage" }, { ...enemy, monsterId: "ancient-tusk" }],
-    casts: ([["start", 300], ["complete", 1700]] as const).flatMap(([stage, atMs]) =>
-      impacts.map(cast => ({ ...cast, stage, atMs }))),
-    events: impacts.map(({ sourceId, targetId, skillId }) => ({ sourceId, targetId, skillId, kind: "attack", atMs: 1700,
-      hit: true, blocked: false, critical: true, damage: 9 })),
+  // Dois atacantes à distância mantêm os impactos em lados distintos. Uma
+  // criatura corpo a corpo agora se aproxima e pode concentrar ambos no mesmo chão.
+  const meteor = { sourceId: ids.mage, targetId: enemy.id, skillId: "meteor", name: "Meteoro", ultimate: true } as const;
+  const impact = { kind: "attack", atMs: 1700, hit: true, blocked: false, critical: true, damage: 9 } as const;
+  state.replay = { ...base, monsterId: "wandering-wisp", outcome: "draw", durationMs: 3400,
+    combatants: [{ ...mage, classId: "mage" }, { ...enemy, monsterId: "wandering-wisp" }],
+    casts: [{ ...meteor, stage: "start", atMs: 300 }, { ...meteor, stage: "complete", atMs: 1700 }],
+    events: [{ ...impact, sourceId: ids.mage, targetId: enemy.id, skillId: meteor.skillId },
+      { ...impact, sourceId: enemy.id, targetId: ids.mage }],
   };
   await mockApi(page, state);
   await page.clock.install();

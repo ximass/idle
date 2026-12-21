@@ -3,20 +3,20 @@ import { expect, test } from "@playwright/test";
 import { emptyResult, ids, mockApi, populatedState, runningActivity, sampleReplay, sampleResult } from "./mock-api";
 
 for (const position of ["middle", "rear"] as const) {
-  test(`Ladino de ${position}: botas alternam ao entrar e sair do flanco e plantam no contato`, async ({ page }) => {
+  test(`Ladino de ${position}: botas alternam na aproximação, mantêm o flanco no segundo golpe e mudam de alvo`, async ({ page }) => {
     const state = populatedState();
     const run = runningActivity(ids.warrior, 3600000, sampleResult);
     const replay = sampleReplay(run.id, ids.warrior);
     const [hero, monster] = replay.combatants;
     if (!hero || !monster) throw new Error("Fixture sem dupla de combate.");
     state.activities = [run];
-    state.replay = { ...replay, durationMs: 2000, combatants: [{ ...hero, classId: "rogue", position,
+    state.replay = { ...replay, durationMs: 3900, combatants: [{ ...hero, classId: "rogue", position,
       equipmentAppearance: [
         { slot: "feet", definitionId: "training-boots", definitionVersion: "1" },
         { slot: "main-hand", definitionId: "steel-dagger", definitionVersion: "1" },
-      ] }, { ...monster, position: "front" }],
-      events: [{ kind: "attack", sourceId: hero.id, targetId: monster.id, atMs: 1000,
-        damage: 2, hit: true, blocked: false, critical: false }] };
+      ] }, { ...monster, position: "front" }, { ...monster, id: "outro", position: "middle" }],
+      events: [1000, 2000, 3200].map(atMs => ({ kind: "attack", sourceId: hero.id, targetId: atMs === 3200 ? "outro" : monster.id, atMs,
+        damage: 2, hit: true, blocked: false, critical: false })) };
     await mockApi(page, state);
     await page.clock.install();
     await page.goto(`/equipe/${hero.id}/combate/${run.id}`);
@@ -49,18 +49,22 @@ for (const position of ["middle", "rear"] as const) {
     });
     await page.clock.runFor(1040);
     const rows = await probe.jsonValue();
-    const peak = Math.max(...rows.map(r => r.x));
-    expect(peak).toBe(337);
-    const impact = rows.findIndex(r => r.x === peak);
-    const exit = rows.findLastIndex(r => r.x === peak);
-    expect(exit - impact).toBeGreaterThan(2);
-    for (const samples of [rows.slice(0, impact), rows.slice(exit + 1)]) {
-      const moving = samples.filter(r => r.x >= peak - 36 && r.x <= peak - 2);
-      expect(new Set(moving.map(r => r.boots)).size).toBeGreaterThanOrEqual(3);
-    }
-    // Sem trocar as botas durante a sustentação real, nem reaparecer em outra coordenada.
-    expect(new Set(rows.slice(impact + 1, exit).map(r => r.boots)).size).toBe(1);
-    expect(rows.at(-1)?.x).toBe(position === "middle" ? 176 : 127);
+    const impact = rows.findIndex(r => r.x === 337);
+    expect(impact).toBeGreaterThan(5);
+    const arrival = rows.slice(0, impact).filter(r => r.x >= 301 && r.x <= 335);
+    expect(new Set(arrival.map(r => r.boots)).size).toBeGreaterThanOrEqual(3);
+    const hold = rows.slice(impact + 1, rows.findIndex((r, i) => i > impact && r.x > 337));
+    expect(hold.length).toBeGreaterThan(2);
+    expect(new Set(hold.map(r => r.boots)).size).toBe(1);
+    expect(rows.at(-1)?.x).toBe(341);
+    await page.clock.runFor(2100);
+    const next = (await probe.jsonValue()).slice(rows.length);
+    const second = next.slice(0, 60);
+    expect(Math.min(...second.map(r => r.x))).toBeGreaterThanOrEqual(335);
+    expect(second.some(r => r.x === 337)).toBe(true);
+    // O segundo lobo fica no meio: a nova aproximação parte do flanco, não do slot.
+    expect(Math.min(...next.map(r => r.x))).toBeGreaterThan(328);
+    expect(next.at(-1)?.y).toBeGreaterThan(188);
     const deltas = rows.slice(1).map((r, i) => Math.hypot(r.x - rows[i]!.x, r.y - rows[i]!.y));
     expect(Math.max(...deltas)).toBeLessThan(21);
   });
@@ -129,8 +133,8 @@ test("Covil ao vivo: a próxima parcial não pula do slot ao contato e o desfech
     return f[0]!;
   });
   expect(positions[0]).toBe(127);
-  expect(Math.max(...positions)).toBe(337);
-  expect(positions.at(-1)).toBe(127);
+  expect(positions).toContain(337);
+  expect(positions.at(-1)).toBe(341);
   expect(Math.max(...positions.slice(1).map((x, i) => Math.abs(x - positions[i]!)))).toBeLessThan(21);
   await field.getByRole("button", { name: "PV dos combatentes" }).click();
   await expect(field.getByText("73 / 100 PV", { exact: true })).toBeVisible();

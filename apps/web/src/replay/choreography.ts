@@ -1,6 +1,6 @@
 import type { ReplayCombatant } from "@medieval-rpg/contracts";
 import { battleWidth } from "./ambience";
-import { entranceMs } from "./timeline";
+import { attackLeadMs, entranceMs } from "./timeline";
 import { strideLength } from "./walk-pose";
 
 export type Point = { x: number; y: number };
@@ -74,7 +74,7 @@ export function motionAt(home: Formation, stance: Stance, atMs: number, ambientM
 
 const strideAt = (distance: number | null) => distance === null ? 0 : Math.sin(distance / strideLength * Math.PI * 2);
 
-export const attackLeadMs = 420;
+export { attackLeadMs };
 export const attackRecoveryMs = 440;
 
 export function attackMotion(source: ActorMotion, target: Point, age: number, ranged: boolean, reach = 25): ActorMotion {
@@ -179,7 +179,7 @@ function strikeProgress(style: MeleeApproach, age: number) {
 }
 
 export function strikeMotion(style: MeleeApproach, source: ActorMotion, home: Formation, target: Point, age: number,
-  opponent: ReplayCombatant, counterAge = Infinity, route?: TrioRoute, counterApproach: MeleeApproach | undefined = strikeFor(opponent)): ActorMotion {
+  opponent: ReplayCombatant, counterAge = Infinity, route?: TrioRoute, counterApproach: MeleeApproach | undefined = strikeFor(opponent), allowFlank = true): ActorMotion {
   if (age <= -attackLeadMs || age >= attackRecoveryMs) return source;
   const progress = strikeProgress(style, age);
   const { advanceMs, pull, reach } = strikes[style];
@@ -191,7 +191,7 @@ export function strikeMotion(style: MeleeApproach, source: ActorMotion, home: Fo
   // Um duelista pode contra-atacar: reserve o lado próximo mesmo antes da
   // antecipação dele. Entrar/sair dessa janela não troca a estocada de lado.
   const openFlank = !opponent.classId || opponent.classId === "archer" || opponent.classId === "mage";
-  const flank = style === "thrust" && openFlank && (opponent.position === "middle"
+  const flank = allowFlank && style === "thrust" && openFlank && (opponent.position === "middle"
     || (home.lane !== 0 && opponent.position === "front"));
   // Em duelo, os dois dividem a aproximação e usam a mesma distância de contato.
   const counter = counterStyle ? strikeProgress(counterStyle, counterAge) : 0;
@@ -212,7 +212,7 @@ export function strikeMotion(style: MeleeApproach, source: ActorMotion, home: Fo
   // Nos cruzamentos, um aliado contorna por dentro e o outro por fora.
   // O desvio desaparece nos dois extremos: não muda o contato nem o retorno.
   const bendX = direction * Math.min(42, Math.abs(dx) * 0.32) * (route?.crossing ?? 0) * (1 - counter);
-  const bendY = lane * (flank ? 40 : 20) * (1 - counter);
+  const bendY = lane * (flank ? 40 : 20) * (1 - counter) * Math.min(1, Math.hypot(dx, dy) / 60);
   const curve = 4 * progress * (1 - progress);
   const x = source.x + dx * travel + bendX * curve - direction * windup;
   const span = 1 - counter / 2;

@@ -6,14 +6,13 @@ export const entranceMs = 680;
 export const aftermathMs = 1_150;
 export const liveEntranceMs = 440;
 export const liveAftermathMs = 320;
-export const liveBufferMs = 400;
+export const attackLeadMs = 420;
+export const liveBufferMs = attackLeadMs;
 
-/** Numa parcial só sabemos quais golpes existem até durationMs. Preserve a
- * antecipação da corrida longa antes de uma próxima parcial poder revelar
- * outro contato. Replays fechados e o fim confirmado não retêm esse tempo. */
+/** Uma ação acrescentada ao trace pode iniciar uma aproximação para qualquer
+ * classe. Só o encontro em aberto reserva antecipação; o final drena tudo. */
 export function partialVisualLimit(timeline: BattleTimeline): number {
-  const longRun = timeline.combatants.some(c => c.classId === "rogue" && (c.position === "middle" || c.position === "rear"));
-  return timeline.durationMs - (longRun && !timeline.completed ? liveBufferMs : 0);
+  return timeline.durationMs - (timeline.completed ? 0 : liveBufferMs);
 }
 
 export function startingTime(timeline: BattleTimeline, live: boolean): number {
