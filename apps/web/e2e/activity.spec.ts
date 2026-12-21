@@ -51,17 +51,20 @@ test("atividade em andamento, resultado e parada confirmada", async ({ page }) =
   await expect(page.getByRole("heading", { name: "Campos Verdes" })).toBeVisible();
   const panel = page.getByRole("main");
   await expect(panel.getByText("Em expedição", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Detalhes", exact: true }).click();
   await expect(panel.getByText("1.840 XP", { exact: true })).toBeVisible();
   await expect(panel.getByText("Presa de javali")).toBeVisible();
+  await page.keyboard.press("Escape");
   const feed = page.getByRole("figure", { name: "Campo de batalha" });
   await expect(feed).toHaveAttribute("data-phase", "searching");
   const replay = sampleReplay(current.id, ids.warrior);
   state.liveScene = { phase: "combat", encounter: { ...replay, durationMs: 2200, events: replay.events.filter(e => e.atMs < 2200) } };
   await expect(feed.getByRole("heading", { name: "Lobo Selvagem" })).toBeVisible();
   await expect(feed.locator("[data-render-state]")).toHaveAttribute("data-render-state", "running");
-  await expect(feed.getByText("38 / 60 PV")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, "21-atividade-andamento");
+  await feed.getByRole("button", { name: "PV dos combatentes" }).click();
+  await expect(feed.getByText("38 / 60 PV")).toBeVisible();
   state.liveScene = { phase: "combat", encounter: { ...replay, completed: true, durationMs: 2400, events: [
     ...replay.events.filter(e => e.atMs < 2200),
     { kind: "knockout", atMs: 2400, combatantId: "enemy" },
@@ -360,7 +363,7 @@ test("replay do Mago distingue preparação, impacto e dano confirmado", async (
   };
   await mockApi(page, state);
   await page.goto(`/expedicoes/${ids.mage}`);
-  await page.getByRole("link", { name: "Ver último combate" }).click();
+  await page.getByRole("link", { name: "Replay do último combate" }).click();
   await expect(page).toHaveURL(new RegExp(`/expedicoes/${ids.mage}/combate/${current.id}$`));
   const stage = page.locator("[data-render-state]");
   const canvas = stage.locator("canvas");
@@ -453,9 +456,14 @@ test("trio mostra as proteções confirmadas, o gelo e os autores fora do campo"
   const field = await canvas.boundingBox();
   const list = await skills.boundingBox();
   if (!field || !list) throw new Error("Campo ou histórico oculto.");
-  // O histórico de habilidades é uma faixa sobre a base do campo (o canvas ocupa o palco), nunca sobre a ação central.
-  expect(list.y).toBeGreaterThanOrEqual(field.y + field.height * 0.5);
-  expect(list.y + list.height).toBeLessThanOrEqual(field.y + field.height + 1);
+  // O histórico fica acima ou abaixo dos combatentes, sem cobrir os controles.
+  const controls = await page.locator(".replay-controls").boundingBox();
+  if (list.y < field.y + field.height * .5) {
+    expect(list.y + list.height).toBeLessThan(field.y + field.height * .32);
+  } else {
+    expect(list.y).toBeGreaterThanOrEqual(field.y + field.height * .72);
+  }
+  expect(list.y + list.height).toBeLessThanOrEqual(controls?.y ?? 0);
   await expectNoHorizontalOverflow(page);
   // A cruz clara no centro de cada escudo aparece nas três pistas da formação.
   await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => {

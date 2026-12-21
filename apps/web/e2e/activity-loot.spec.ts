@@ -39,6 +39,7 @@ for (const mode of ["expedição", "dungeon"] as const) {
     await mockApi(page, state);
     await page.goto(dungeon ? `/dungeons/${current.id}` : `/expedicoes/${ids.warrior}`);
 
+    await page.getByRole("button", { name: "Detalhes", exact: true }).click();
     const list = page.getByRole("list", { name: "Itens obtidos" });
     const rare = list.getByRole("button", { name: "Anel de cobre Raro ×1" });
     await expect(list.getByRole("button", { name: "Anel de cobre Comum ×2" })).toBeVisible();

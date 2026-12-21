@@ -11,10 +11,9 @@ export const monsterSheets = Object.entries(frames).map(([id, size]) => {
 });
 
 // Os quadros 0–15 seguem os tempos da folha original do lobo. O contato
-// simultâneo tem precedência sobre a reação. A queda cabe nos 320 ms finais ao vivo.
+// simultâneo tem precedência sobre a reação; a queda usa defeatPose.
 export function monsterFrame(walkMs: number | null, attackAge: number | null, hitAge: number,
-  downAge: number | null, stage: ReplayCast["stage"] | undefined, castAge: number, ranged = false): number {
-  if (downAge !== null) return downAge < 60 ? 19 : downAge < 130 ? 20 : downAge < 210 ? 21 : 22;
+  stage: ReplayCast["stage"] | undefined, castAge: number, ranged = false): number {
   const age = attackAge === null ? null : attackAge + (ranged ? projectileLeadMs : 0);
   if (age !== null && age >= 0 && age < 82) return 12;
   if (hitAge < 210) return hitAge < 65 ? 16 : hitAge < 135 ? 17 : 18;

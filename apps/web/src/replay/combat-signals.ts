@@ -11,6 +11,37 @@ function glint(ink: Ink, x: number, y: number, r: number, color: number, alpha: 
   ink.fillStyle(0xfffee3, alpha).fillRect(x-1, y-1, 3, 3);
 }
 
+/** Sinais no conjurador. A cura efetiva continua exclusiva do evento de cura. */
+export function spellFocus(ink: Ink, origin: Point, feet: Point, cleric: boolean, color: number, age: number, release: boolean) {
+  const t = release ? age / 230 : Math.min(1, age / 280);
+  const alpha = release ? 1 - t : 0.35 + 0.65 * t;
+  if (alpha <= 0) return;
+  const { x, y } = origin;
+  if (cleric) {
+    const radius = release ? 18 + 12 * t : 12 + 6 * t;
+    ink.lineStyle(2, 0xffd775, alpha * 0.8).strokeEllipse(feet.x, feet.y - 3, radius * 2, radius * 0.6);
+    for (let i = 0; i < 5; i++) {
+      const p = (i / 5 + age / 850) % 1;
+      const dx = px(Math.cos(i * 2.5) * radius);
+      const h = px(5 + p * 31);
+      ink.fillStyle(i % 2 ? color : 0xffedac, alpha * (1 - p)).fillRect(feet.x + dx, feet.y - h, 2, 5);
+    }
+    glint(ink, x, y, px(4 + 4 * t), 0xffda70, alpha);
+    ink.fillStyle(0xfffbe4, alpha).fillRect(x, y - 6, 1, 16);
+  } else {
+    // Os fragmentos convergem para o cristal. A emissão se abre só na soltura.
+    const radius = release ? 5 + 15 * t : 17 - 8 * t;
+    for (let i = 0; i < 6; i++) {
+      const a = age / 180 + i * tau / 6;
+      const dx = px(radius * Math.cos(a)), dy = px(radius * Math.sin(a) * 0.75);
+      ink.fillStyle(color, alpha * 0.6).fillRect(x + dx - 2, y + dy - 2, 4, 4);
+      ink.fillStyle(0xfff6db, alpha).fillRect(x + dx - 1, y + dy - 1, 2, 2);
+    }
+    ink.fillStyle(color, alpha * 0.4).fillCircle(x, y, 6);
+    glint(ink, x, y, px(3 + t * 3), color, alpha);
+  }
+}
+
 export function criticalBurst(ink: Ink, target: Point, age: number) {
   const t = age / 290;
   const x = target.x, y = target.y - 24;

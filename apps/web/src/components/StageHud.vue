@@ -205,7 +205,7 @@ function describe(character: (typeof heroes.value)[number]): string {
   position: relative;
 }
 
-/* Ações penduradas sob o HUD: reiniciar sob o retrato do herói livre e a missão sob o ouro. Alvo de toque de 44 px. */
+/* Reiniciar fica sob o retrato. Em retrato, a missão também usa a segunda linha. */
 .restart-tab,
 .quest-tab {
   position: absolute;
@@ -399,6 +399,11 @@ function describe(character: (typeof heroes.value)[number]): string {
     display: grid;
   }
 
+  .quest-tab {
+    position: relative;
+    top: auto;
+  }
+
   .account-toggle {
     display: inline-flex;
   }
@@ -406,7 +411,7 @@ function describe(character: (typeof heroes.value)[number]): string {
 
 @media (width >= 64rem) {
   .hero-chip {
-    width: 12.5rem;
+    width: min(11rem, 14vw);
     min-height: 3.5rem;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;

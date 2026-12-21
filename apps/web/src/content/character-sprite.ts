@@ -93,7 +93,7 @@ export const characterTextures: Readonly<Record<string, string>> = {
 type Point = readonly [x: number, y: number];
 type Layer = {
   texture: TextureId; x: number; y: number; frame?: number; label?: string; scale?: number; steps?: boolean;
-  rotation?: { pivot: Point; degrees: number }; mirror?: boolean;
+  rotation?: { pivot: Point; degrees: number }; mirror?: boolean; bowPull?: number;
 };
 
 // Coordenadas inteiras no quadro comum. A arma passa atrás dos dedos do sprite-base; a mão secundária
@@ -127,26 +127,26 @@ export function professionGrip(classId: ClassId) {
     shoulder: tilePoint(classId, classId === "paladin" ? [36,32] : art.shoulder) };
 }
 
-const grips = new Map<string, { texture: TextureId; grip: Point }>([
+const grips = new Map<string, { texture: TextureId; grip: Point; focus?: Point; bow?: boolean }>([
   ["training-sword", { texture: "training-sword", grip: [7, 26] }],
-  ["apprentice-staff", { texture: "apprentice-staff", grip: [12, 30] }],
-  ["acolyte-mace", { texture: "acolyte-mace", grip: [8, 26] }],
-  ["initiate-mace", { texture: "initiate-mace", grip: [8, 26] }],
-  ["training-bow", { texture: "training-bow", grip: [10, 16] }],
-  ["hunter-bow", { texture: "hunter-bow", grip: [10, 16] }],
+  ["apprentice-staff", { texture: "apprentice-staff", grip: [12, 30], focus: [5, -21] }],
+  ["acolyte-mace", { texture: "acolyte-mace", grip: [8, 26], focus: [12, -15] }],
+  ["initiate-mace", { texture: "initiate-mace", grip: [8, 26], focus: [12, -15] }],
+  ["training-bow", { texture: "training-bow", grip: [10, 16], bow: true }],
+  ["hunter-bow", { texture: "hunter-bow", grip: [10, 16], bow: true }],
   ["training-dagger", { texture: "training-dagger", grip: [7, 15] }],
   ["steel-dagger", { texture: "steel-dagger", grip: [7, 15] }],
   ["iron-axe", { texture: "iron-axe", grip: [8, 26] }],
   ["iron-longsword", { texture: "iron-longsword", grip: [7, 26] }],
-  ["runed-staff", { texture: "runed-staff", grip: [12, 30] }],
-  ["iron-mace", { texture: "iron-mace", grip: [8, 26] }],
+  ["runed-staff", { texture: "runed-staff", grip: [12, 30], focus: [5, -21] }],
+  ["iron-mace", { texture: "iron-mace", grip: [8, 26], focus: [12, -15] }],
   // Armas de classe (M4.06): mesmo quadro e empunhadura da arma-base da família.
   ["tuskbreaker-axe", { texture: "tuskbreaker-axe", grip: [8, 26] }],
-  ["oathkeeper-mace", { texture: "oathkeeper-mace", grip: [8, 26] }],
-  ["oakheart-longbow", { texture: "oakheart-longbow", grip: [10, 16] }],
+  ["oathkeeper-mace", { texture: "oathkeeper-mace", grip: [8, 26], focus: [12, -15] }],
+  ["oakheart-longbow", { texture: "oakheart-longbow", grip: [10, 16], bow: true }],
   ["fang-stiletto", { texture: "fang-stiletto", grip: [7, 15] }],
-  ["emberheart-staff", { texture: "emberheart-staff", grip: [12, 30] }],
-  ["pilgrim-staff", { texture: "pilgrim-staff", grip: [12, 30] }],
+  ["emberheart-staff", { texture: "emberheart-staff", grip: [12, 30], focus: [5, -21] }],
+  ["pilgrim-staff", { texture: "pilgrim-staff", grip: [12, 30], focus: [5, -21] }],
 ]);
 
 /** Centro de cada mão secundária desenhada e onde ela fica: na mão traseira ou nas costas. */
@@ -187,9 +187,30 @@ function armorLayers(classId: ClassId, equipment: EquipmentAppearance, body: Bod
   return layers;
 }
 
-export function characterLayers(classId: ClassId, equipment: EquipmentAppearance = [], pose?: {
-  weaponAngle?: number; guardAngle?: number; armAngle?: number; torsoAngle?: number; walking?: boolean;
-}): Layer[] {
+type CharacterPose = {
+  weaponAngle?: number; guardAngle?: number; guardPush?: number; armAngle?: number; torsoAngle?: number; walking?: boolean;
+  bowPull?: number;
+};
+
+function rotatePoint(point: Point, pivot: Point, angle: number): Point {
+  const dx = point[0] - pivot[0], dy = point[1] - pivot[1];
+  const a = angle * Math.PI / 180;
+  return [Math.round(pivot[0] + dx * Math.cos(a) - dy * Math.sin(a)), Math.round(pivot[1] + dx * Math.sin(a) + dy * Math.cos(a))];
+}
+
+// Mesmo ombro, punho e cintura usados na composição da textura. Os focos são
+// relativos aos pés, antes do espelhamento para o lado adversário.
+export function castingPoint(classId: "mage" | "cleric" | "archer", equipment: EquipmentAppearance = [], pose?: CharacterPose) {
+  const shoulder = tilePoint(classId, heroLayout[classId].shoulder);
+  const hand = rotatePoint(bodyFor(classId).hand, shoulder, pose?.armAngle ?? 0);
+  const item = grips.get(equipment.find(item => item.slot === "main-hand")?.definitionId ?? "");
+  const [dx, dy] = item?.focus ?? [0, 0];
+  const tip = rotatePoint([hand[0] + dx, hand[1] + dy], hand, pose?.weaponAngle ?? 0);
+  const [x, y] = rotatePoint(tip, [spriteFrame.anchorX, 48], pose?.torsoAngle ?? 0);
+  return { x: x - spriteFrame.anchorX, y: y - spriteFrame.height };
+}
+
+export function characterLayers(classId: ClassId, equipment: EquipmentAppearance = [], pose?: CharacterPose): Layer[] {
   const body = bodyFor(classId);
 
   const weaponId = equipment.find(({ slot }) => slot === "main-hand")?.definitionId ?? "";
@@ -207,26 +228,31 @@ export function characterLayers(classId: ClassId, equipment: EquipmentAppearance
   ] : [layer(armAngle ? `swing/${classId}-body` : body.texture, body.body), ...armor];
   let hand = body.hand;
   if (armAngle || articulated) {
-    const [x,y] = shoulder, [dx,dy] = [body.hand[0] - x, body.hand[1] - y];
-    const a = armAngle * Math.PI / 180;
-    hand = [Math.round(x + dx * Math.cos(a) - dy * Math.sin(a)), Math.round(y + dx * Math.sin(a) + dy * Math.cos(a))];
+    hand = rotatePoint(body.hand, shoulder, armAngle);
     layers.push({ ...layer(`swing/${classId}-arm`, body.body), rotation: { pivot: shoulder, degrees: armAngle } });
   }
   if (weapon !== undefined) {
     // Ajusta o tamanho em relação ao novo corpo, sem reaproveitar a origem do ícone.
     const scale = weapon.grip[1] >= 26 ? .85 : .94;
-    // O arco antigo tinha a curva do lado interno da mão nova. No Paladino,
-    // o cabo também precisa apontar para fora da capa, não passar por trás dela.
-    const mirror = weapon.grip[1] === 16 || classId === "paladin";
+    // Nos arcos v2 a corda já fica à esquerda da empunhadura. Só a maça
+    // do Paladino precisa ser virada para sair de trás da capa.
+    const mirror = classId === "paladin";
     const drawn = { ...layer(weapon.texture, [hand[0] - weapon.grip[0] * scale, hand[1] - weapon.grip[1] * scale]), scale, mirror };
     if (angle || mirror) drawn.rotation = { pivot: hand, degrees: mirror ? -angle : angle };
+    if (classId === "archer" && weapon.bow && pose?.bowPull !== undefined) {
+      drawn.bowPull = pose.bowPull;
+      drawn.rotation = { pivot: hand, degrees: angle };
+    }
     layers.push(drawn, layer(`grip/${classId}`, [hand[0]-2, hand[1]-2]));
   }
   const offHand = offHands.get(equipment.find(({ slot }) => slot === "off-hand")?.definitionId ?? "");
   if (offHand !== undefined) {
-    const [x, y] = offHand.texture === "poison-pouch"
+    const [gripX, gripY] = offHand.texture === "poison-pouch"
       ? tilePoint(classId, [heroLayout[classId].center - 5, 42])
       : offHand.anchor === "back" ? [body.back[0] - 2, body.back[1]] as const : body[offHand.anchor];
+    const push = offHand.texture === "wooden-shield" ? pose?.guardPush ?? 0 : 0;
+    const x = gripX + push;
+    const y = gripY - push;
     const scale = classId === "paladin" && offHand.texture === "wooden-shield" ? 1.18 : 1;
     const drawn = { ...layer(offHand.texture, [x - offHand.center[0] * scale, y - offHand.center[1] * scale]), scale };
     if (offHand.texture === "wooden-shield" && pose?.guardAngle) drawn.rotation = { pivot: [x,y], degrees: pose.guardAngle };

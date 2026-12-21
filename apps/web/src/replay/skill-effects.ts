@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import type { Point } from "./choreography";
+import type { Point, Strike } from "./choreography";
 
 const rim = [[-7, -10], [0, -15], [10, -10], [9, 2], [5, 10], [0, 15], [-6, 7]]
   .map(([x, y]) => new Phaser.Math.Vector2(x, y));
@@ -57,8 +57,49 @@ export function sacredEmission(ink: Ink, source: Point, facing: number, age: num
 }
 
 /** O arco alcança o alvo no instante confirmado e se desfaz pela cauda. */
-export function meleeTrail(ink: Ink, from: Point, to: Point, age: number, monster: boolean): void {
+export function meleeTrail(ink: Ink, from: Point, to: Point, age: number, monster: boolean, style?: Strike): void {
   const direction = Math.sign(to.x - from.x);
+  if (style === "shield") {
+    // Traços curtos junto ao aro. A barreira mágica tem seu próprio efeito.
+    const t = (age + 90) / 185;
+    if (t >= 1) return;
+    const x = from.x + direction * 22;
+    for (const dy of [-5, 0, 5]) {
+      const length = (dy ? 7 : 12) * Math.sin(Math.PI * t);
+      const y = from.y - 25 + dy;
+      ink.lineStyle(2, 0xffdf91, 0.8 * Math.sin(Math.PI * t)).lineBetween(x - direction * length, y, x, y);
+    }
+    return;
+  }
+  if (style === "heavy") {
+    // O gume descreve um arco descendente em torno do ombro.
+    const end = Math.min(1, (age + 80) / 135);
+    const start = Math.max(0, (age + 10) / 145);
+    if (end <= start) return;
+    const point = (t: number) => ({
+      x: Math.round(from.x + direction * (9 + 32 * Math.sin(0.35 + t * 1.65))),
+      y: Math.round(from.y - 31 - 30 * Math.cos(0.35 + t * 1.65)),
+    });
+    let previous = point(start);
+    for (let i = 1; i <= 12; i++) {
+      const next = point(start + (end - start) * i / 12);
+      const alpha = (1 - start) * i / 12;
+      ink.lineStyle(6, 0xd4813f, alpha * 0.6).lineBetween(previous.x, previous.y, next.x, next.y);
+      ink.lineStyle(2, 0xffefbd, alpha).lineBetween(previous.x, previous.y, next.x, next.y);
+      previous = next;
+    }
+    return;
+  }
+  if (style === "thrust") {
+    // O brilho acompanha a ponta da adaga, mesmo no recuo ou em golpes em área.
+    if (age < -32 || age >= 82) return;
+    const t = Math.min(1, 1 + age / 32);
+    const alpha = Math.min(t, 1 - age / 82);
+    const x = from.x + direction * (22 + 16 * t);
+    ink.lineStyle(3, 0x83cdff, alpha * 0.55).lineBetween(x - direction * 15, from.y - 24, x, from.y - 16);
+    ink.lineStyle(1, 0xfff2cf, alpha).lineBetween(x - direction * 15, from.y - 24, x, from.y - 16);
+    return;
+  }
   const startX = from.x + direction * 14;
   const endX = to.x - direction * 8;
   const progress = Math.min(1, 1 + age / 90);

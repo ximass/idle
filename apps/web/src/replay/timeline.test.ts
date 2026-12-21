@@ -1,6 +1,6 @@
 import type { EncounterReplay } from "@medieval-rpg/contracts";
 import { describe, expect, test } from "vitest";
-import { eventsBetween, frameAt } from "./timeline";
+import { eventsBetween, frameAt, liveBufferMs, partialVisualLimit } from "./timeline";
 
 const replay: EncounterReplay = {
   activityId: "019ad000-0000-7000-8000-000000000001",
@@ -24,6 +24,16 @@ const replay: EncounterReplay = {
 };
 
 describe("linha do tempo do replay", () => {
+  test("só o combate parcial com Ladino fora da frente reserva margem para a estocada", () => {
+    const base = replay.combatants[0]!;
+    for (const position of ["front", "middle", "rear"] as const) {
+      const partial = { ...replay, combatants: [{ ...base, classId: "rogue" as const, position }] };
+      expect(partialVisualLimit(partial)).toBe(replay.durationMs - (position === "front" ? 0 : liveBufferMs));
+      expect(partialVisualLimit({ ...partial, completed: true })).toBe(replay.durationMs);
+    }
+    expect(partialVisualLimit(replay)).toBe(replay.durationMs);
+  });
+
   test("aplica apenas eventos confirmados até o instante", () => {
     const start = frameAt(replay, 0);
     expect(start.applied).toBe(0);

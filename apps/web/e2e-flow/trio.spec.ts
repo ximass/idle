@@ -31,14 +31,16 @@ test("abre o combate da dungeon e renova o trio usando a API real", async ({ pag
   await start.getByRole("button", { name: "Entrar na dungeon" }).click();
   await expect(page).toHaveURL(/\/dungeons\/[^/]+#campo-de-batalha$/);
   const dungeonUrl = page.url().replace(/#.*$/, "");
-  await expect(page.getByRole("list", { name: "Formação do trio" }).getByRole("listitem").first()).toContainText("Ladino");
 
   expect((await request.post(`${api}/test/clock`, { data: { advanceMs: 90_000 } })).ok()).toBe(true);
   await syncNow(page);
   await expect(page.getByTestId("sync-stamp").filter({ visible: true }).first()).toHaveText(/^Atualizado /);
+  await page.getByRole("button", { name: "Detalhes", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Formação do trio" }).getByRole("listitem").first()).toContainText("Ladino");
   await expect(page.getByText("A dungeon não concede experiência.")).toBeVisible();
   await expect(page.getByRole("term").filter({ hasText: "Runs concluídas" })).toBeVisible();
-  await page.getByRole("link", { name: "Ver último combate" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Replay do último combate" }).click();
   await expect(page).toHaveURL(`${dungeonUrl}/combate`);
   await expect(page.getByRole("heading", { name: "Combate em trio" })).toBeVisible();
   await page.getByLabel("Modo simplificado").check();

@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { type Activity, type Character, type LiveActivityScene, liveActivityScene, type ReplayCombatant } from "@medieval-rpg/contracts";
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, shallowRef, useId, watch } from "vue";
 import { describeError, request } from "../api/client";
 import { useSimplifiedCombat } from "../composables/simplifiedCombat";
 import { characterClassName, classPresentation, monsterNames } from "../content/labels";
 import { equippedBy } from "../equipment";
-import { battlefieldOf, battlefieldTextures } from "../replay/sprites";
 import { type BattleTimeline, frameAt } from "../replay/timeline";
 import { useDropsStore } from "../stores/drops";
 import { useInventoryStore } from "../stores/inventory";
@@ -169,8 +168,8 @@ const timeline = computed<BattleTimeline>(() => {
     equipmentAppearance: appearance ?? equipped,
   }] };
 });
-/** Sem o canvas (modo simplificado), a caixa da cena mostra só o cenário. */
-const field = computed(() => `url("${battlefieldTextures[battlefieldOf(props.locationId, timeline.value.combatants.map(({ monsterId }) => monsterId))]}")`);
+const statsOpen = ref(false);
+const statsId = useId();
 const frame = computed(() => frameAt(timeline.value, simplified.value ? timeline.value.durationMs : playbackMs.value));
 
 function nameOf(id: string): string {
@@ -186,21 +185,23 @@ function fighterName(fighter: ReplayCombatant): string {
 
 <template>
   <figure class="battle" aria-label="Campo de batalha" :data-phase="stance">
-    <div class="battle-frame scene-fit" :style="simplified ? { backgroundImage: field } : undefined">
-      <ReplayStage v-if="!simplified" :replay="timeline" :name-of="nameOf" :speed="1" :playing="fresh && !error && stance !== 'waiting'"
-        :scene-key="encounter ? String(encounter.encounterIndex) : stance" :stance="stance" :location-id="locationId"
-        @progress="playbackMs = $event" @end="afterEncounter" />
-    </div>
+    <ReplayStage v-if="!simplified" :replay="timeline" :name-of="nameOf" :speed="1" :playing="fresh && !error && stance !== 'waiting'"
+      :scene-key="encounter ? String(encounter.encounterIndex) : stance" :stance="stance" :location-id="locationId"
+      @progress="playbackMs = $event" @end="afterEncounter" />
     <figcaption class="battle-hud hud-card pixel-frame">
       <div class="battle-title min-w-0">
         <p class="text-sm text-ash">{{ stageLabel ?? (encounter ? `Encontro ${encounter.encounterIndex + 1}` : party ? "Trio" : characterClassName(character)) }}</p>
         <h2 class="font-display text-heading leading-tight text-parchment">{{ title }}</h2>
       </div>
-      <label class="battle-simple inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ash">
-        <input v-model="simplified" type="checkbox" class="accent-[var(--color-gold)]">
-        Modo simplificado
+      <button v-if="encounter && !simplified" type="button" class="health-toggle" :aria-expanded="statsOpen"
+        :aria-controls="statsId" aria-label="PV dos combatentes" @click="statsOpen = !statsOpen">
+        PV <span aria-hidden="true">{{ statsOpen ? "−" : "+" }}</span>
+      </button>
+      <label class="battle-simple">
+        <input v-model="simplified" type="checkbox" class="size-4 accent-[var(--color-gold)]">
+        <span><span class="sr-only md:not-sr-only">Modo </span>simplificado</span>
       </label>
-      <p v-if="encounter" class="battle-stats">
+      <p v-if="encounter" v-show="simplified || statsOpen" :id="statsId" class="battle-stats">
         <span v-for="fighter in encounter.combatants" :key="fighter.id">
           {{ fighterName(fighter) }}
           <strong>{{ frame.combatants.get(fighter.id)?.hp }} / {{ fighter.maxHp }} PV</strong>
@@ -212,36 +213,52 @@ function fighterName(fighter: ReplayCombatant): string {
 </template>
 
 <style scoped>
-/* O figure só agrupa: a caixa da cena e o HUD participam direto do layout do palco. */
 .battle { display: contents; }
-.battle-frame {
-  margin: 0;
-  overflow: hidden;
-  background: var(--color-slate) center / cover;
-  border: 1px solid var(--color-iron);
-}
 .battle-hud {
+  grid-area: 1 / 1;
+  justify-self: start;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 0 .75rem;
-  margin: .375rem .75rem 0;
-  padding: .125rem .75rem .5rem;
+  gap: 0 .625rem;
+  max-width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: .375rem .75rem;
 }
-.battle-simple { font-size: .8125rem; }
+.battle-title { line-height: 1.1; }
+.battle-simple, .health-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  gap: .375rem;
+  cursor: pointer;
+  font-size: .875rem;
+}
+.health-toggle {
+  min-width: 2.75rem;
+  color: var(--color-gold-bright);
+  font-weight: 700;
+  border-inline: 1px solid var(--color-iron);
+  padding-inline: .5rem;
+}
+.battle-simple { grid-column: 3; }
 .battle-stats, .battle-error { grid-column: 1 / -1; }
-.battle-stats { display: flex; flex-wrap: wrap; gap: 0 .85rem; font-size: .875rem; }
-.battle-stats strong { margin-left: .25rem; color: var(--color-parchment); white-space: nowrap; }
-
-@media (width >= 64rem) {
-  .battle-hud {
-    position: absolute;
-    z-index: 4;
-    top: .75rem;
-    left: .75rem;
-    width: min(24rem, 44%);
-    margin: 0;
-    padding: .5rem .85rem;
-  }
+.battle-stats {
+  display: grid;
+  gap: .375rem;
+  margin-top: .375rem;
+  padding-block: .5rem .25rem;
+  border-top: 1px solid var(--color-iron);
+  font-size: .875rem;
+}
+.battle-stats > span { display: flex; justify-content: space-between; gap: .5rem; }
+.battle-stats strong { color: var(--color-parchment); white-space: nowrap; }
+@media (width < 48rem) {
+  .battle-hud { width: min(100%, 30rem); justify-self: center; gap: 0 .375rem; padding-inline: .5rem; }
+  .battle-title h2 { font-size: 1.125rem; }
+  .battle-simple { font-size: .8125rem; }
+  .battle-simple > span::first-letter { text-transform: uppercase; }
 }
 </style>

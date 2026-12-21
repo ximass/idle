@@ -2,7 +2,6 @@
 import type { ReplayCast } from "@medieval-rpg/contracts";
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import type { BattleFeed, ReplayHandle, Stance } from "../replay/scene";
-import { battlefieldOf, battlefieldTextures } from "../replay/sprites";
 import { type BattleTimeline, type ReplaySpeed, skillName } from "../replay/timeline";
 
 const props = defineProps<{ replay: BattleTimeline; speed: ReplaySpeed; playing: boolean; nameOf: (id: string) => string; sceneKey?: string; stance?: Stance; locationId?: string | null | undefined }>();
@@ -11,8 +10,6 @@ const feed = computed<BattleFeed>(() => ({
   timeline: props.replay, key: props.sceneKey ?? "replay", stance: props.stance ?? "combat", live: props.sceneKey !== undefined,
   locationId: props.locationId,
 }));
-/** Mesmo cenário do Phaser, já no fundo do contêiner enquanto o canvas carrega. */
-const backdrop = computed(() => ({ backgroundImage: `url("${battlefieldTextures[battlefieldOf(props.locationId, props.replay.combatants.map(({ monsterId }) => monsterId))]}")` }));
 const container = ref<HTMLElement | null>(null);
 const renderState = ref<"loading" | "running" | "paused">("loading");
 const failed = ref(false);
@@ -99,7 +96,7 @@ defineExpose({ seek: (atMs: number) => handle?.seek(atMs) });
 
 <template>
   <div class="stage" :data-render-state="renderState">
-    <div ref="container" class="canvas-host" :style="backdrop" aria-hidden="true" />
+    <div ref="container" class="canvas-host" aria-hidden="true" />
     <ul v-if="recentSkills.length" class="skills" aria-label="Habilidades recentes">
       <li v-for="skill in recentSkills" :key="`${skill.sourceId}:${skill.skillId}:${skill.atMs}:${skill.stage}`">
         <span>{{ nameOf(skill.sourceId) }}</span> · {{ skillName(skill) }}
@@ -108,56 +105,71 @@ defineExpose({ seek: (atMs: number) => handle?.seek(atMs) });
         <span v-else-if="skill.stage === 'fizzle'"> · Falhou</span>
       </li>
     </ul>
-    <p v-if="failed" class="p-4 text-ember">Não foi possível iniciar a animação. Use o modo simplificado.</p>
+    <p v-if="failed" class="render-error hud-card pixel-frame p-4 text-ember">Não foi possível iniciar a animação. Use o modo simplificado.</p>
   </div>
 </template>
 
 <style scoped>
-/* A cena preenche a caixa 16:9 do palco (`scene-fit`); o canvas de 512x288 só escala por CSS. */
 .stage {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  background: var(--color-ink);
-}
-/* A moldura fica por cima: o canvas ocupa a caixa inteira e mantém a proporção 16:9 exata. */
-.stage::after {
-  position: absolute;
-  z-index: 2;
-  inset: 0;
-  border: 1px solid var(--color-iron);
-  content: "";
+  grid-area: 1 / 1;
+  display: grid;
+  align-self: stretch;
+  place-content: end center;
+  min-width: 0;
   pointer-events: none;
 }
-.skills {
-  position: absolute;
-  inset: auto 0 0;
-  z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: .1rem 1rem;
-  margin: 0;
-  padding: .18rem .45rem .25rem;
-  color: var(--color-parchment);
-  text-align: center;
-  font-size: .875rem;
-  font-weight: 700;
-  background: rgb(21 25 29 / .82);
-  pointer-events: none;
-}
-.skills li { min-width: 0; overflow-wrap: anywhere; }
-.skills span { color: var(--color-ash); }
+
+/* A formação e os efeitos mantêm a escala do campo 512 × 288. Em retrato,
+   limitar o corte das laterais preserva a retaguarda dos dois times. */
 .canvas-host {
   position: absolute;
-  inset: 0;
-  background: url("../assets/combat/green-fields.png") center / cover;
+  z-index: -2;
+  top: 50%;
+  left: 50%;
+  width: min(120vw, 100dvh * 16 / 9);
+  aspect-ratio: 16 / 9;
+  translate: -50% -50%;
   image-rendering: pixelated;
 }
+
+/* Prolongar apenas as bordas do cenário nos formatos extremos. */
+@media (aspect-ratio < 40/27) {
+  .canvas-host { mask-image: linear-gradient(transparent, black 16% 82%, transparent); }
+}
+
+@media (aspect-ratio > 16/9) {
+  .canvas-host { mask-image: linear-gradient(to right, transparent, black 9% 91%, transparent); }
+}
+
 .canvas-host :deep(canvas) {
   display: block;
   width: 100% !important;
   height: 100% !important;
   image-rendering: pixelated;
+}
+
+.skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .1rem 1rem;
+  justify-content: center;
+  padding: .25rem .75rem;
+  color: var(--color-parchment);
+  text-align: center;
+  line-height: 1.2;
+  font-size: .875rem;
+  font-weight: 700;
+  background: rgb(21 25 29 / .86);
+}
+.skills li { min-width: 0; overflow-wrap: anywhere; }
+.skills span { color: var(--color-bone); }
+@media (width >= 48rem) {
+  .stage {
+    place-content: start end;
+    justify-self: end;
+    max-width: min(20rem, 42%);
+  }
+  .skills { display: grid; justify-items: end; gap: .25rem; background: transparent; padding: 0; }
+  .skills li { background: rgb(21 25 29 / .86); padding: .25rem .625rem; }
 }
 </style>

@@ -313,6 +313,17 @@ onUnmounted(() => {
   background: var(--color-ink);
 }
 
+/* Atalhos sob os retratos e a missão ocupam uma segunda linha do HUD. */
+.game:has(.restart-tab) {
+  --combat-top: calc(var(--hud-top-h) + 3.125rem);
+}
+
+@media (width < 48rem) {
+  .game:has(.quest-tab) {
+    --combat-top: calc(var(--hud-top-h) + 3.125rem);
+  }
+}
+
 .game-main {
   position: absolute;
   inset: 0;
@@ -381,6 +392,17 @@ onUnmounted(() => {
   max-width: min(19rem, calc(100vw - 1.4rem));
   padding: 0.45rem 0.7rem;
   text-align: left;
+}
+
+.game:has(.combat-frame) .drop-notice {
+  bottom: calc(var(--dock-h) + 4rem);
+}
+
+@media (width < 48rem) {
+  .game:has(.combat-frame) .drop-notice {
+    top: calc(var(--combat-top, var(--hud-top-h)) + 4rem);
+    bottom: auto;
+  }
 }
 
 .more-link {

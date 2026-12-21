@@ -1,4 +1,5 @@
 import type { ReplayCombatant } from "@medieval-rpg/contracts";
+import { battleWidth } from "./ambience";
 import { entranceMs } from "./timeline";
 import { strideLength } from "./walk-pose";
 
@@ -33,7 +34,7 @@ const ease = (progress: number) => {
   return t * t * (3 - 2 * t);
 };
 
-export function motionAt(home: Formation, stance: Stance, atMs: number, ambientMs: number, entry?: Point, approachMs = entranceMs): ActorMotion {
+export function motionAt(home: Formation, stance: Stance, atMs: number, ambientMs: number, entry?: Point, approachMs = entranceMs, inset = 0): ActorMotion {
   const { x, y, direction, lane } = home;
   if (stance !== "combat") {
     const walking = stance === "searching";
@@ -56,7 +57,8 @@ export function motionAt(home: Formation, stance: Stance, atMs: number, ambientM
     };
   }
   const arrival = ease(1 + atMs / approachMs);
-  const start = entry ?? { x: Math.min(474, Math.max(38, x - direction * (approachMs < entranceMs ? 48 : 92))),
+  const edge = 38 + inset;
+  const start = entry ?? { x: Math.min(battleWidth - edge, Math.max(edge, x - direction * (approachMs < entranceMs ? 48 : 92))),
     y: y + direction * (16 + lane * 3) };
   const length = Math.hypot(x - start.x, y - start.y);
   const distance = arrival < 1 && length > 2 ? arrival * length : null;
@@ -109,20 +111,149 @@ export function meleeMotion(source: ActorMotion, home: Formation, target: Point,
   return attackMotion(source, { x: target.x, y: home.y + flank * 44 }, age, false, reach);
 }
 
+export type Strike = "heavy" | "shield" | "thrust";
+export type MeleeApproach = Strike | "standard";
+
+export interface TrioIntent {
+  readonly home: Formation;
+  readonly targetHome: Formation;
+  readonly targetId: string;
+  readonly age: number;
+}
+
+interface TrioRoute { shared: number; crossing: number }
+
+// A ocupação é recalculada pelo cursor; não há fila, atraso de impacto ou
+// reserva persistente que mude ao pausar ou voltar no replay.
+export function trioRoute(current: TrioIntent, group: Iterable<TrioIntent>): TrioRoute {
+  let shared = 0;
+  let ahead = 0;
+  let behind = 0;
+  for (const other of group) {
+    if (other.home.direction !== current.home.direction || other.home.lane === current.home.lane) continue;
+    const weight = ease((other.age + attackLeadMs) / 160) * ease((attackRecoveryMs - other.age) / 180);
+    if (other.targetId === current.targetId) shared = Math.max(shared, weight);
+    else if ((other.home.y - current.home.y) * (other.targetHome.y - current.targetHome.y) < 0) {
+      // Não deixar a pista de trás acelerar até alcançar o companheiro
+      // da frente justamente onde eles se cruzam em profundidade.
+      const midpoint = current.home.x + current.targetHome.x - other.home.x - other.targetHome.x;
+      if ((midpoint || current.home.x - other.home.x) * current.home.direction > 0) ahead = Math.max(ahead, weight);
+      else behind = Math.max(behind, weight);
+    }
+  }
+  return { shared, crossing: ahead - behind };
+}
+
+// Comprimento da curva reservada até o progresso da passada. Usar distância,
+// não tempo, evita patinar tanto no contorno quanto na volta à formação.
+function routeDistance(dx: number, dy: number, bendX: number, bendY: number, p: number): number {
+  if (!bendX && !bendY) return Math.hypot(dx, dy) * p;
+  let length = 0;
+  for (let i = 0; i < 6; i++) {
+    const t = p * (i + 0.5) / 6;
+    length += Math.hypot(dx + bendX * 4 * (1 - 2 * t), dy + bendY * 4 * (1 - 2 * t));
+  }
+  return length * p / 6;
+}
+
+export function strikeFor(fighter: ReplayCombatant): Strike | undefined {
+  if (fighter.classId === "warrior") return "heavy";
+  if (fighter.classId === "rogue") return "thrust";
+  if (fighter.classId === "paladin" && fighter.equipmentAppearance?.some(
+    item => item.slot === "off-hand" && item.definitionId === "wooden-shield",
+  )) return "shield";
+  return undefined;
+}
+
+// Tempos visuais experimentais. O contato de todos os golpes é em age = 0.
+const strikes = {
+  standard: { advanceMs: 240, holdMs: 64, pull: 6, reach: 41 },
+  heavy:  { advanceMs: 180, holdMs: 118, pull: 12, reach: 54 },
+  shield: { advanceMs: 280, holdMs: 96, pull: 5, reach: 47 },
+  thrust: { advanceMs: 392, holdMs: 64, pull: 6, reach: 50 },
+};
+
+function strikeProgress(style: MeleeApproach, age: number) {
+  const { advanceMs, holdMs } = strikes[style];
+  return ease(1 + age / advanceMs) * (1 - ease((age - holdMs) / (attackRecoveryMs - holdMs)));
+}
+
+export function strikeMotion(style: MeleeApproach, source: ActorMotion, home: Formation, target: Point, age: number,
+  opponent: ReplayCombatant, counterAge = Infinity, route?: TrioRoute, counterApproach: MeleeApproach | undefined = strikeFor(opponent)): ActorMotion {
+  if (age <= -attackLeadMs || age >= attackRecoveryMs) return source;
+  const progress = strikeProgress(style, age);
+  const { advanceMs, pull, reach } = strikes[style];
+  const direction = home.direction;
+  // Na frente há um aliado entre o Ladino e o alvo. No meio, há a vanguarda
+  // inimiga. Na retaguarda a aproximação pelo lado de origem já fica livre.
+  const counterStyle = Number.isFinite(counterAge) ? counterApproach : undefined;
+  // O corredor pertence ao alvo, não à presença de um evento no frame.
+  // Um duelista pode contra-atacar: reserve o lado próximo mesmo antes da
+  // antecipação dele. Entrar/sair dessa janela não troca a estocada de lado.
+  const openFlank = !opponent.classId || opponent.classId === "archer" || opponent.classId === "mage";
+  const flank = style === "thrust" && openFlank && (opponent.position === "middle"
+    || (home.lane !== 0 && opponent.position === "front"));
+  // Em duelo, os dois dividem a aproximação e usam a mesma distância de contato.
+  const counter = counterStyle ? strikeProgress(counterStyle, counterAge) : 0;
+  const gap = opponent.monsterId === "hollow-oak-guardian" ? reach + 32 : opponent.monsterId ? reach
+    : blend(reach - 6, 44, counter);
+  const travel = progress * (1 - counter / 2);
+  const side = flank ? -direction : direction;
+  const dx = target.x - source.x - side * gap;
+  const offset = style === "thrust" ? (flank && opponent.position === "front" ? -13 : -9)
+    : home.lane === 0 ? (style === "shield" ? 3 : 0) : home.lane === 1 ? 15 : -15;
+  const lane = home.lane === 1 ? 1 : home.lane === 2 ? -1 : 0;
+  // Se três aliados convergem, a vanguarda segura o centro; os outros
+  // alcançam os quartos superior e inferior, não o mesmo pixel do alvo.
+  const shared = (route?.shared ?? 0) * (1 - counter);
+  const port = blend(offset, lane * 29, shared);
+  const dy = target.y - source.y + port * (1 - counter);
+  const windup = age < 0 ? pull * ease((age + attackLeadMs) / (attackLeadMs - advanceMs)) * (1 - progress) * (1 - counter) : 0;
+  // Nos cruzamentos, um aliado contorna por dentro e o outro por fora.
+  // O desvio desaparece nos dois extremos: não muda o contato nem o retorno.
+  const bendX = direction * Math.min(42, Math.abs(dx) * 0.32) * (route?.crossing ?? 0) * (1 - counter);
+  const bendY = lane * (flank ? 40 : 20) * (1 - counter);
+  const curve = 4 * progress * (1 - progress);
+  const x = source.x + dx * travel + bendX * curve - direction * windup;
+  const span = 1 - counter / 2;
+  const onRoute = routeDistance(dx * span, dy * span, bendX, bendY, progress);
+  const length = routeDistance(dx * span, dy * span, bendX, bendY, 1);
+  // Nos flancos longos a passada de exploração daria até seis ciclos em
+  // menos de 400 ms: a 60 Hz quase só se veriam posições opostas das botas.
+  // Alongue a passada da corrida sem desvinculá-la do percurso efetivo.
+  const gaitScale = style === "thrust" ? Math.min(1, 2 * strideLength / Math.max(1, length)) : 1;
+  const walk = source.walkDistance ?? (length > 14 && progress > 0
+    ? (age < 0 ? onRoute : 2 * length - onRoute) * gaitScale : null);
+  return {
+    x, y: source.y + dy * travel + bendY * curve,
+    facing: flank && (x - target.x) * direction > 0 ? -direction : direction,
+    angle: 0, stride: strideAt(walk), walkDistance: walk,
+  };
+}
+
+/** O desvio não desloca a mira do projétil ou do golpe que errou. */
+export function rogueDodge(age: number, attackAge: number, hitAge: number) {
+  if (age <= -128 || age >= 248 || hitAge < 210) return 0;
+  const evade = ease(1 + age / 128) * (1 - ease((age - 40) / 208));
+  // Preservar o contato da própria estocada numa troca de golpes.
+  return evade * (1 - strikeProgress("thrust", attackAge));
+}
+
 export interface BattleBounds extends Point {
   width: number;
   height: number;
 }
 
 /** Começa sobre o alvo e procura a posição livre mais próxima, dentro do campo. */
-export function placeBattleLabel(anchor: Point, width: number, height: number, occupied: readonly BattleBounds[]): BattleBounds | undefined {
-  const center = Math.max(0, Math.min(512 - width, Math.round(anchor.x - width / 2)));
+export function placeBattleLabel(anchor: Point, width: number, height: number, occupied: readonly BattleBounds[], inset = 0): BattleBounds | undefined {
+  const withinField = (x: number) => Math.max(inset, Math.min(battleWidth - inset - width, x));
+  const center = withinField(Math.round(anchor.x - width / 2));
   const top = Math.max(0, Math.round(anchor.y - height));
   // Reservar também a meia largura de um combatente (23 px) ao desviar de outra pista.
   const offset = Math.max(width + 4, Math.ceil(width / 2) + 25);
   for (let y = top; y >= 0; y = Math.max(0, y - height - 2)) {
     for (const shift of [0, -offset, offset]) {
-      const x = Math.max(0, Math.min(512 - width, center + shift));
+      const x = withinField(center + shift);
       if (occupied.every((box) => x + width + 2 <= box.x || x >= box.x + box.width + 2
         || y + height + 2 <= box.y || y >= box.y + box.height + 2)) return { x, y, width, height };
     }

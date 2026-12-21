@@ -11,8 +11,12 @@ const cropId = "019ad100-0000-7000-8000-000000000021";
 async function openHistory(page: Page) {
   // O HUD fica atrás do painel em tela cheia (celular): volta ao jogo antes de abrir o histórico.
   const back = page.getByRole("button", { name: "Voltar ao jogo" });
-  if (isSheetLayout(page) && await back.count() > 0) await back.click();
-  await page.getByRole("button", { name: "Ver drops", exact: true }).click();
+  const drops = page.getByRole("button", { name: "Ver drops", exact: true });
+  if (isSheetLayout(page)) {
+    await expect(back.or(drops).first()).toBeVisible();
+    if (await back.isVisible()) await back.click();
+  }
+  await drops.click();
   const modal = page.getByRole("dialog", { name: "Drops recentes" });
   await expectAdaptiveDialog(page, modal);
   return modal;

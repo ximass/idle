@@ -41,6 +41,19 @@ test("Covil v2 carrega Paladino, Mago e Ladino equipados no combate ao vivo", as
       sample.src = `data:image/png;base64,${bytes}`;
     }
     CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, source: CanvasImageSource, ...args: number[]) {
+      // No impacto só o Ladino está virado para a esquerda. O lobo atingido
+      // fica no centro, mesmo durante o bote simultâneo dos três.
+      if (this.canvas.width === 512 && document.documentElement.dataset.absorption) {
+        const { a, e, f } = this.getTransform();
+        if (source instanceof HTMLCanvasElement && source.width === 80 && source.height === 64 && a < 0) {
+          this.canvas.dataset.rogueX = String(e);
+          this.canvas.dataset.rogueY = String(f);
+        }
+        if (source instanceof HTMLImageElement && args[2] && source.naturalWidth === args[2] * 23 && Math.abs(f - 178) < 3) {
+          this.canvas.dataset.wolfX = String(e);
+          this.canvas.dataset.wolfY = String(f);
+        }
+      }
       if (source instanceof HTMLImageElement && source.naturalWidth === 64 && source.naturalHeight === 64 && !inspected.has(source)) {
         inspected.add(source);
         probes.add(fingerprint(source));
@@ -59,7 +72,7 @@ test("Covil v2 carrega Paladino, Mago e Ladino equipados no combate ao vivo", as
   state.trioLocation = true;
   const run = activity.parse({ ...runningActivity(paladin.id, 30_000), locationId: "fang-den",
     party: [paladin, mage, rogue].map(({ id }, index) => ({ position: combatPosition.options[index], characterId: id, result: emptyResult })) });
-  state.activities = [run];
+  state.activities = state.characters.map(({ id }) => ({ ...run, characterId: id }));
   state.liveScene = { phase: "combat", stage: { index: 0, total: 4 }, encounter: encounterScene.parse({
     encounterIndex: 1, monsterId: "den-wolf", startedAtMs: 0, durationMs: 2400,
     events: [
@@ -92,10 +105,42 @@ test("Covil v2 carrega Paladino, Mago e Ladino equipados no combate ao vivo", as
   await expect(field.locator("[data-render-state]")).toHaveAttribute("data-render-state", "running");
   await expect(page.locator("html")).toHaveAttribute("data-drawn-heroes", "mage,paladin,rogue");
   await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 2000)));
-  await page.clock.runFor(1400);
+  for (let elapsed = 0; elapsed < 1600 && !(await page.locator("html").getAttribute("data-absorption")); elapsed += 32) {
+    await page.clock.runFor(32);
+  }
   await expect(page.locator("html")).toHaveAttribute("data-absorption", "Absorvido ×3");
+  await page.clock.runFor(16);
+  const { dx, dy } = await canvas.evaluate(({ dataset }) => ({
+    dx: Number(dataset.rogueX) - Number(dataset.wolfX),
+    dy: Number(dataset.wolfY) - Number(dataset.rogueY),
+  }));
+  expect(dx).toBeGreaterThanOrEqual(40);
+  expect(dx).toBeLessThanOrEqual(52);
+  expect(Math.abs(dy)).toBeLessThanOrEqual(15);
   await expectNoHorizontalOverflow(page);
   await canvas.screenshot({ path: info.outputPath("covil-v2-trio-equipado.png"), scale: "css" });
+  await capture(page, "28-covil-hud");
+  const viewport = page.viewportSize();
+  const box = await canvas.boundingBox();
+  if (!viewport || !box) throw new Error("Campo sem geometria.");
+  expect(Math.abs(box.width * 9 / 16 - box.height)).toBeLessThan(1);
+  expect(box.width).toBeGreaterThanOrEqual(Math.min(viewport.width, viewport.height * 16 / 9) - 1);
+  // A formação vai de x=127 a x=385 no campo de 512 px. Reservar também a largura dos sprites.
+  expect(box.x + box.width * .16).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width * .84).toBeLessThanOrEqual(viewport.width);
+  const hud = await field.locator("figcaption").boundingBox();
+  const bar = await page.locator(".combat-actions").boundingBox();
+  if (!hud || !bar) throw new Error("HUD sem geometria.");
+  expect(hud.y + hud.height).toBeLessThan(box.y + box.height * .3);
+  // Na investida pela linha inferior, os pés chegam a y=251, perto do centro.
+  expect(bar.x > viewport.width * .65 || bar.y > box.y + box.height * .88).toBe(true);
+  const dock = await page.getByRole("navigation", { name: "Principal" }).boundingBox();
+  if (!dock) throw new Error("Navegação ausente.");
+  expect(bar.y + bar.height <= dock.y || bar.x >= dock.x + dock.width).toBe(true);
+  if (info.project.name === "desktop-1440") {
+    await page.setViewportSize({ width: 1470, height: 716 });
+    await capture(page, "28-covil-panoramico");
+  }
 });
 
 test("balanço da dungeon distingue etapa máxima, primeira queda e potes realmente reservados", async ({ page }) => {
@@ -217,6 +262,10 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   const archerId = "019ac9f0-0000-7000-8000-000000000013";
   state.characters.push({ ...warrior, id: archerId, classId: "archer", slot: 3 });
   await mockApi(page, state);
+  await page.route("**/activities/*/dungeon-debrief", (route) => route.fulfill({ json: {
+    totalStages: 4, furthestStage: 4, progressComplete: true, lastRun: null, firstFall: null,
+    potions: { used: "0", reserved: "2" },
+  } }));
   await page.goto("/expedicoes");
   await page.getByRole("button", { name: "Entrar na dungeon" }).click();
   const dialog = page.getByRole("dialog", { name: "Covil das Presas" });
@@ -307,26 +356,41 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   await expect(page.getByRole("heading", { name: "Arqueiro", exact: true })).toHaveCount(0);
   await expect(page.getByText("Vida", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Mana", { exact: true })).toHaveCount(0);
-  const formation = page.getByRole("list", { name: "Formação do trio" });
+  const details = page.getByRole("dialog", { name: "Detalhes e resultado" });
+  await expect(details).toBeHidden();
+  await expect(page.locator("figure canvas")).toBeVisible();
+  const before = await page.locator("figure canvas").boundingBox();
+  await page.getByRole("button", { name: "Detalhes", exact: true }).click();
+  await expectAdaptiveDialog(page, details);
+  const formation = details.getByRole("list", { name: "Formação do trio" });
   await expect(formation.getByRole("listitem")).toHaveCount(3);
   await expect(formation.getByRole("listitem").first()).toContainText("Arqueiro");
+  await expect(page.getByText("A dungeon não concede experiência.")).toBeVisible();
+  await expect(page.getByText("Runs concluídas")).toBeVisible();
+  const balance = details.getByRole("region", { name: "Balanço da dungeon" });
+  await expect(balance.getByText("0 / 2")).toBeVisible();
+  await capture(page, "28-detalhes-dungeon");
+  await balance.scrollIntoViewIfNeeded();
+  await expect(balance).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
+  expect(await page.locator("figure canvas").boundingBox()).toEqual(before);
   const field = page.getByRole("figure", { name: "Campo de batalha" });
   await expect(field.locator("[data-render-state]")).toHaveAttribute("data-render-state", "running");
-  await expect(field.getByText("Presa Ancestral")).toBeVisible();
   const loadedArt = await page.evaluate(() => performance.getEntriesByType("resource").map(({ name }) => new URL(name).pathname));
   for (const sprite of ["battlefield-fang-den"]) {
     expect(loadedArt.some((path) => path.split("/").at(-1)?.startsWith(sprite)), sprite).toBe(true);
   }
   await expect(field.getByText("Chefe · etapa 4 de 4")).toBeVisible();
-  await expect(page.getByText("A dungeon não concede experiência.")).toBeVisible();
-  await expect(page.getByText("Runs concluídas")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   const skills = field.getByRole("list", { name: "Habilidades recentes" });
   await expect(skills).toContainText("Barreira Arcana");
   await expect(skills).toContainText("Disparo Preciso");
   await expect(skills).toContainText("Golpe Brutal");
-  await expect(field.getByText("42 / 130 PV")).toBeVisible();
   await capture(page, "28-dungeon-em-trio");
+  await field.getByRole("button", { name: "PV dos combatentes" }).click();
+  await expect(field.getByText("Presa Ancestral")).toBeVisible();
+  await expect(field.getByText("42 / 130 PV")).toBeVisible();
   state.liveScene = { phase: "combat", encounter: { ...boss, completed: true, events: [
     ...boss.events, { kind: "knockout", atMs: 1600, combatantId: "enemy-front" },
   ] }, stage: { index: 3, total: 4 } };

@@ -1,6 +1,7 @@
 import type Phaser from "phaser";
 import { battleHeight, battleWidth, battlefieldMoods, moteAt, windAt } from "./ambience";
 import { FieldLight } from "./field-light";
+import { edgeResponse } from "./terrain-response";
 import type { BattlefieldId } from "./sprites";
 
 /** Luz e sombra são texturas macias, criadas só na troca de localidade e desenhadas abaixo dos combatentes. */
@@ -82,6 +83,7 @@ export class BattlefieldAmbience {
 
   setField(field: BattlefieldId): void {
     this.field = field;
+    this.effects.field = field;
     this.mood = battlefieldMoods[field];
     this.effects.reset();
     this.landmark.setVisible(false);
@@ -158,8 +160,9 @@ export class BattlefieldAmbience {
       const sway = index % 2 ? drift : wind;
       const gust = index === 0 ? this.effects.left : this.effects.right;
       const side = index === 0 ? -1 : 1;
-      image.setPosition(x + Math.round(side * (gust * 9 - sway * 3)), y + Math.round(sway * 2 + gust * 4))
-        .setAlpha(0.58 + Math.abs(gust) * 0.5);
+      const bend = edgeResponse(this.field, gust);
+      image.setPosition(x + Math.round(side * (bend - sway * 3)), y + Math.round(sway * 2 + bend * 0.4))
+        .setAlpha(Math.min(0.91, 0.58 + Math.abs(gust) * 0.36));
     });
     if (tick === this.drawn) return;
     this.drawn = tick;

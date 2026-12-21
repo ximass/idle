@@ -2,9 +2,10 @@ import type { ReplayEvent } from "@medieval-rpg/contracts";
 import type Phaser from "phaser";
 import { battleHeight, battleWidth } from "./ambience";
 import { heavyHit } from "./battle-feedback";
+import type { BattlefieldId } from "./sprites";
+import { groundPulseMs, groundSpecks, type GroundPulse, LightBudget, preferPulse } from "./terrain-response";
 
 type Point = { x: number; y: number };
-type Light = Point & { color: string; power: number };
 export type Contact = { event: Exclude<ReplayEvent, { kind: "knockout" }>; age: number; direct: boolean };
 
 const colors = {
@@ -43,8 +44,10 @@ export class FieldLight {
   private readonly mask: Phaser.Textures.CanvasTexture;
   private readonly shadow: Phaser.GameObjects.Image;
   private readonly pool: Phaser.GameObjects.Image;
-  private light: Light | undefined;
-  private readonly lights: Light[] = [];
+  private readonly lights = new LightBudget();
+  private readonly debris: Phaser.GameObjects.Graphics;
+  private readonly pulses: (GroundPulse | undefined)[] = [];
+  field: BattlefieldId = "fields";
   private readonly reflections: Phaser.GameObjects.Image[] = [];
   left = 0;
   right = 0;
@@ -52,6 +55,7 @@ export class FieldLight {
   constructor(private readonly scene: Phaser.Scene, private readonly texture: (color: string) => string) {
     const mask = scene.textures.createCanvas("projected-shadows", battleWidth, battleHeight);
     if (!mask) throw new Error("Camada de sombras indisponível.");
+    this.debris = scene.add.graphics().setDepth(-1);
     this.mask = mask;
     mask.context.imageSmoothingEnabled = false;
     this.shadow = scene.add.image(0, 0, mask.key).setOrigin(0).setDepth(-2).setVisible(false);
@@ -59,8 +63,9 @@ export class FieldLight {
   }
 
   reset() {
-    this.light = undefined;
-    this.lights.length = 0;
+    this.lights.clear();
+    this.pulses.length = 0;
+    this.debris.clear();
     for (const image of this.reflections) image.setVisible(false);
     this.left = this.right = 0;
     this.shadow.setVisible(false);
@@ -68,10 +73,7 @@ export class FieldLight {
   }
 
   illuminate(point: Point, color: string, power: number, elevation = 20) {
-    if (power < 0.02) return;
-    const light = { x: point.x, y: point.y - elevation, color, power };
-    if (power > (this.light?.power ?? 0)) this.light = light;
-    this.lights.push(light);
+    this.lights.offer({ x: point.x, y: point.y - elevation }, color, power);
   }
 
   contact({ event, direct, age }: Contact, point: Point) {
@@ -79,6 +81,10 @@ export class FieldLight {
     if (event.kind === "attack") {
       if (!direct || !event.hit || !event.damage) return;
       const strength = heavyHit(event) ? 1 : 0.4;
+      if (age < groundPulseMs) {
+        const side = Number(point.x >= battleWidth / 2);
+        this.pulses[side] = preferPulse(this.pulses[side], { x: point.x, y: point.y, age, strength });
+      }
       const left = strength * gust(point.x, age);
       const right = strength * gust(battleWidth - point.x, age);
       if (Math.abs(left) > Math.abs(this.left)) this.left = left;
@@ -89,24 +95,31 @@ export class FieldLight {
   }
 
   draw(actors: Iterable<{ sprite: Phaser.GameObjects.Image }>) {
-    const light = this.light;
+    for (const pulse of this.pulses) {
+      if (pulse) {
+        for (const p of groundSpecks(this.field, pulse)) {
+          this.debris.fillStyle(p.color, p.alpha).fillRect(p.x, p.y, p.w, p.h);
+        }
+      }
+    }
+    const sources = this.lights.sources();
+    const light = sources[0];
     if (!light) return;
-    const sources = [light];
-    for (const other of this.lights) {
-      if (sources.length >= 3) break;
-      if (sources.some(p => Math.hypot(other.x - p.x, other.y - p.y) < 60)) continue;
-      let image = this.reflections[sources.length - 1];
+    // Quando três magias coincidem, o total das opacidades dos reflexos continua
+    // limitado ao de um único clarão; o HUD e as silhuetas ficam acima do chão.
+    const divisor = Math.max(1, sources.reduce((sum, lamp, i) => sum + lamp.power * (i ? 0.55 : 1), 0));
+    sources.slice(1).forEach((other, i) => {
+      let image = this.reflections[i];
       if (!image) {
         image = this.scene.add.image(0, 0, "__WHITE").setDepth(-3);
-        this.reflections.push(image);
+        this.reflections[i] = image;
       }
-      image.setTexture(this.texture(other.color)).setPosition(other.x, other.y)
-        .setDisplaySize(144, 96).setAlpha(0.63 * other.power).setVisible(true);
-      sources.push(other);
-    }
+      image.setTexture(this.texture(other.color)).setPosition(other.x, other.y + 8)
+        .setDisplaySize(144, 79).setAlpha(0.82 * 0.55 * other.power / divisor).setVisible(true);
+    });
     const size = 145 + 128 * light.power;
     this.pool.setTexture(this.texture(light.color)).setPosition(light.x, light.y + 8)
-      .setDisplaySize(size, size * 0.59).setAlpha(0.82 * light.power).setVisible(true);
+      .setDisplaySize(size, size * 0.59).setAlpha(0.82 * light.power / divisor).setVisible(true);
     const ctx = this.mask.context;
     ctx.clearRect(0, 0, battleWidth, battleHeight);
     for (const { sprite } of actors) {

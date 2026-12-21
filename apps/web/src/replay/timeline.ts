@@ -8,6 +8,14 @@ export const liveEntranceMs = 440;
 export const liveAftermathMs = 320;
 export const liveBufferMs = 400;
 
+/** Numa parcial só sabemos quais golpes existem até durationMs. Preserve a
+ * antecipação da corrida longa antes de uma próxima parcial poder revelar
+ * outro contato. Replays fechados e o fim confirmado não retêm esse tempo. */
+export function partialVisualLimit(timeline: BattleTimeline): number {
+  const longRun = timeline.combatants.some(c => c.classId === "rogue" && (c.position === "middle" || c.position === "rear"));
+  return timeline.durationMs - (longRun && !timeline.completed ? liveBufferMs : 0);
+}
+
 export function startingTime(timeline: BattleTimeline, live: boolean): number {
   if (!live) return -entranceMs;
   if ((timeline.completed && timeline.durationMs > liveBufferMs) || timeline.durationMs > 2_800) {

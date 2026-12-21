@@ -91,7 +91,7 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await expect(report).toBeHidden();
 
   await page.goto(path);
-  await panel.getByRole("link", { name: "Ver último combate" }).click();
+  await panel.getByRole("link", { name: "Replay do último combate" }).click();
   await expect(page.getByRole("heading", { name: /^Guerreiro contra / })).toBeVisible();
   await page.getByRole("button", { name: "Ir ao resultado" }).click();
   await expect(page.getByRole("heading", { name: /^(Vitória|Derrota|Empate no tempo limite)$/ })).toBeVisible();

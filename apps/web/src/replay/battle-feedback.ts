@@ -1,4 +1,4 @@
-import type { ReplayEvent } from "@medieval-rpg/contracts";
+import type { ClassId, ReplayEvent } from "@medieval-rpg/contracts";
 import type Phaser from "phaser";
 import { battleWidth } from "./ambience";
 
@@ -18,25 +18,110 @@ export function impactOffset(event: ReplayEvent, direct: boolean, age: number) {
   return age < 32 ? 2 : age < 64 ? -1 : age < 96 ? 1 : -1;
 }
 
-export function sparks(ink: Ink, target: Point, direction: number, age: number) {
-  const t = age / 260;
-  for (let i = 0; i < 6; i++) {
-    const x = target.x + direction * (i % 3 === 0 ? -1 : 1) * (5 + t * (12 + i * 4));
-    const y = target.y - 26 - (10 + (i * 17 % 48)) * t + 36 * t * t;
-    ink.fillStyle(i % 2 ? 0xffac4a : 0xfff3aa, Math.min(1, 2 - 2 * t))
-      .fillRect(Math.round(x), Math.round(y), t < 0.4 ? 4 : 2, 2);
+type Attack = Extract<ReplayEvent, { kind: "attack" }>;
+
+// Valores visuais experimentais em pixels, graus e milissegundos do replay.
+const reactions = {
+  normal: { distance: 7, tilt: 0, peak: 42, duration: 240, color: 0xffac4a },
+  heavy:  { distance: 12, tilt: 8, peak: 62, duration: 310, color: 0xff9f3e },
+  dagger: { distance: 4, tilt: 0, peak: 24, duration: 132, color: 0xd9caff },
+  arrow:  { distance: 8, tilt: 0, peak: 26, duration: 184, color: 0xffce86 },
+  block:  { distance: 2, tilt: 0, peak: 32, duration: 168, color: 0xb3deff },
+  fire:   { distance: 9, tilt: 5, peak: 52, duration: 272, color: 0xff792e },
+  frost:  { distance: 4, tilt: 0, peak: 36, duration: 254, color: 0x83e5ff },
+  holy:   { distance: 6, tilt: 3, peak: 46, duration: 248, color: 0xffdc67 },
+  arcane: { distance: 6, tilt: 0, peak: 40, duration: 226, color: 0xc5a9ff },
+};
+type ReactionKind = keyof typeof reactions;
+
+function reactionKind(event: Attack, source: ClassId | null): ReactionKind {
+  if (event.blocked) return "block";
+  switch (event.skillId) {
+    case "meteor": case "fireball": return "fire";
+    case "ice-lance": case "blizzard": case "ice-prison": return "frost";
+    case "holy-judgment": case "celestial-wrath": case "divine-flame": case "divine-hammer": return "holy";
   }
+  if (source === "warrior" || heavySkills.has(event.skillId ?? "")) return "heavy";
+  if (source === "rogue") return "dagger";
+  if (source === "archer") return "arrow";
+  if (source === "mage") return "arcane";
+  return "normal";
 }
 
-export function fallDust(ink: Ink, feet: Point, monster: boolean, age: number) {
-  const t = (age - 120) / 400;
-  if (t < 0 || t >= 1) return;
-  for (let i = 0; i < 12; i++) {
-    const x = feet.x + (i % 2 ? -1 : 1) * (4 + (i * 3 + 12) * t);
-    const rise = (12 + (i * 7 % 21)) * (monster ? 2 * t * (1 - t) : t);
-    const size = Math.ceil((monster ? 5 : 3) * (1 - t));
-    ink.fillStyle(monster ? (i % 3 ? 0xd7b280 : 0x986949) : 0xaedfff, 0.9 * (1 - t))
-      .fillRect(Math.round(x), Math.round(feet.y - 3 - rise), size, size);
+export type Reaction = { event: Attack; kind: ReactionKind; age: number; critical: boolean };
+
+// Só o contato direto produz impulso. Um bloqueio parcial ainda mostra o dano.
+export function reactionFor(event: ReplayEvent, source: ClassId | null, direct: boolean, age: number): Reaction | undefined {
+  if (!direct || event.kind !== "attack" || !event.hit || age < 0 ||
+    (!event.damage && (!event.blocked || event.absorbedDamage))) return undefined;
+  const kind = reactionKind(event, source);
+  return { event, kind, age, critical: event.critical && event.damage > 0 };
+}
+
+// O contato mais recente vence. Em simultâneo, um crítico ou golpe mais forte
+// prevalece sem somar os recuos de vários atacantes.
+export function dominantReaction(current: Reaction | undefined, next: Reaction): Reaction {
+  if (!current || next.age < current.age) return next;
+  if (next.age > current.age) return current;
+  if (next.critical !== current.critical) return next.critical ? next : current;
+  return reactions[next.kind].distance > reactions[current.kind].distance ? next : current;
+}
+
+// Verificar a duração depois de escolher o contato para que um golpe longo
+// não reapareça quando a reação mais recente, porém curta, acabar.
+export function activeReaction(reaction: Reaction | undefined) {
+  return reaction && reaction.age < reactions[reaction.kind].duration ? reaction : undefined;
+}
+
+export function reactionPose(reaction: Reaction, direction: number, outgoingAtMs?: number) {
+  const { kind, age, critical } = reaction;
+  const { peak, duration, distance, tilt } = reactions[kind];
+  // Segurar o alvo no pico do crítico sem atrasar o cursor ou a próxima ação.
+  const hold = critical ? 48 : 0;
+  const elapsed = age < peak ? age : Math.max(peak, age - hold);
+  const recovery = (elapsed - peak) / (duration - hold - peak);
+  const force = elapsed < peak ? 1 - (1 - elapsed / peak) ** 2 : (1 - recovery) ** 2;
+  // Numa troca simultânea as duas armas ainda precisam alcançar seus alvos.
+  // Manter o apoio da investida, inclusive quando o Ladino golpeia por trás.
+  const trading = outgoingAtMs === reaction.event.atMs;
+  return {
+    dx: direction * (trading ? Math.min(distance, 2) : distance) * force,
+    angle: trading ? 0 : direction * tilt * force,
+    hitAge: kind === "block" ? Infinity : 210 * elapsed / (duration - hold),
+  };
+}
+
+export function sparks(ink: Ink, target: Point, direction: number, reaction: Reaction) {
+  const { kind, age } = reaction;
+  const { duration, color } = reactions[kind];
+  const t = age / duration;
+  const block = kind === "block";
+  const origin = target.x - direction * (block ? 16 : kind === "arrow" ? 9 : 0);
+  const y = target.y - 26;
+  if (kind === "arrow") {
+    // Clarão na ponta e penas da flecha ainda visíveis durante o recuo.
+    const alpha = 1 - t * t;
+    const tail = origin - direction * 19;
+    ink.lineStyle(3, 0x382733, alpha).lineBetween(tail, y - 4, origin, y)
+      .lineStyle(1, color, alpha).lineBetween(tail, y - 4, origin, y);
+    ink.fillStyle(0xd7f5fd, alpha).fillRect(tail - 2, y - 6, 5, 4);
+    ink.fillStyle(0xfff9e2, 1 - t).fillRect(origin - 1, y - 5, 3, 11);
+  }
+  if (block) {
+    // Reflexo curto na guarda, inclusive nos bloqueios sem perda de vida.
+    const r = Math.round(9 * (1 - t));
+    ink.fillStyle(0xf4fbff, 1 - t).fillRect(origin - 1, y - r, 3, 2 * r + 1)
+      .fillRect(origin - r, y - 1, 2 * r + 1, 3);
+  }
+  for (let i = 0; i < 6; i++) {
+    const side = block || i % 3 === 0 ? -1 : 1;
+    const dx = direction * side * (5 + t * (12 + i * 4));
+    const dy = block ? (i - 2.5) * (2 + 9 * t) : -(10 + (i * 17 % 48)) * t + 36 * t * t;
+    const x = Math.round(origin + dx), top = Math.round(y + dy);
+    ink.fillStyle(i % 2 ? color : 0xfff9e2, Math.min(1, 2 - 2 * t));
+    if (block) ink.fillRect(x - 2, top, 5, 2);
+    else if (kind === "fire" || kind === "holy") ink.fillRect(x, top, 2, 5);
+    else ink.fillRect(x, top, t < 0.4 ? 4 : 2, 2);
   }
 }
 

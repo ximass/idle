@@ -18,7 +18,8 @@ import CampScene from "./CampScene.vue";
 import CharacterOverview from "./CharacterOverview.vue";
 import LiveCombat from "./LiveCombat.vue";
 import ProfessionActivityPanel from "./ProfessionActivityPanel.vue";
-import StageFrame from "./StageFrame.vue";
+import CombatFrame from "./CombatFrame.vue";
+import PixelIcon from "./PixelIcon.vue";
 import SyncStamp from "./SyncStamp.vue";
 
 const props = defineProps<{ current: Activity | null; character?: Character }>();
@@ -95,6 +96,8 @@ watch([battlefield, () => stage.route.value.hash, trioOpen], async ([field, hash
   field.focus({ preventScroll: true });
 }, { flush: "post" });
 
+const detailsOpen = ref(false);
+watch(() => props.current?.finishedAt, () => { detailsOpen.value = false; });
 const stopOpen = ref(false);
 const stopping = ref(false);
 const stopFailure = ref<string | null>(null);
@@ -132,61 +135,70 @@ function clock(iso: string): string {
 
     <section v-else-if="!starting && current && current.finishedAt === null" id="campo-de-batalha" ref="battlefield" tabindex="-1"
       class="battlefield" aria-labelledby="activity-current">
-      <StageFrame :backdrop="backdrop" drawer-label="Detalhes e resultado">
-        <template #scene>
+      <CombatFrame :backdrop="backdrop">
+        <template #default>
           <LiveCombat v-if="current.stopMs === null" :key="current.id"
             :activity-id="current.id" :character="character" :party="party" :location-id="current.locationId" @finished="refreshFinished" />
         </template>
 
         <template #bar>
-          <div class="activity-bar hud-card pixel-frame">
-            <CharacterOverview v-if="character" :character="character" hud />
-            <div class="min-w-0">
-              <h2 id="activity-current" class="text-heading leading-tight">{{ locationName(current.locationId) }}</h2>
-              <p class="text-sm text-ash">{{ current.stopMs === null ? activeLabel : "Encerrando atividade" }}</p>
-            </div>
-            <dl class="summary" aria-label="Resultado confirmado">
-              <div v-for="entry in summary" :key="entry.label">
-                <dt>{{ entry.label }}</dt>
-                <dd :class="{ 'text-gold': entry.label === 'Ouro' }">{{ entry.value }}</dd>
+          <div class="activity-bar">
+            <div class="activity-status hud-card pixel-frame">
+              <div class="min-w-0">
+                <h2 id="activity-current" class="text-heading leading-tight">{{ locationName(current.locationId) }}</h2>
+                <p class="text-sm text-ash">{{ current.stopMs === null ? activeLabel : "Encerrando atividade" }}</p>
               </div>
-            </dl>
-            <p v-if="failure" role="alert" class="w-full text-ember">{{ failure }}</p>
-            <div class="flex flex-wrap gap-2">
-              <RouterLink :to="replayRoute" class="btn btn-secondary pixel-frame">Ver último combate</RouterLink>
               <SyncStamp />
-              <button type="button" class="btn btn-danger pixel-frame" @click="stopOpen = true">Parar atividade</button>
+              <dl class="summary" aria-label="Resultado confirmado">
+                <div v-for="entry in summary" :key="entry.label">
+                  <dt>{{ entry.label }}</dt>
+                  <dd :class="{ 'text-gold': entry.label === 'Ouro' }">{{ entry.value }}</dd>
+                </div>
+              </dl>
+              <p v-if="failure" role="alert" class="col-span-full text-ember">{{ failure }}</p>
+            </div>
+            <div class="combat-actions">
+              <button type="button" class="btn btn-secondary pixel-frame" aria-haspopup="dialog" @click="detailsOpen = true">
+                <PixelIcon name="book" :size="12" /> Detalhes
+              </button>
+              <RouterLink :to="replayRoute" class="btn btn-secondary pixel-frame" aria-label="Replay do último combate">
+                <PixelIcon name="dualArrow" :size="12" /> Replay
+              </RouterLink>
+              <button type="button" class="btn btn-danger pixel-frame" aria-label="Parar atividade" @click="stopOpen = true">
+                Parar
+              </button>
             </div>
           </div>
         </template>
+      </CombatFrame>
 
-        <template #drawer>
-          <div class="drawer-card hud-card pixel-frame">
-            <slot name="details-top" />
-            <ul v-if="party" :class="dungeon ? 'dungeon-formation border-y border-iron py-2.5' : 'flex flex-wrap gap-x-4 gap-y-1'"
-              class="text-sm" aria-label="Formação do trio">
-              <li v-for="{ characterId, position } in party" :key="characterId" class="wrap-anywhere">
-                <span class="text-ash">{{ positionLabels[position] }}</span>
-                <strong :class="dungeon ? 'text-parchment' : 'ml-1'">{{ characterClassName(roster.find(characterId)) ?? "Personagem" }}</strong>
-              </li>
-            </ul>
-            <p class="text-sm text-ash">
-              Iniciada em {{ clock(current.startedAt) }}.
-              <template v-if="party && current.expiresAt"> Limite em {{ clock(current.expiresAt) }}.</template>
-            </p>
-            <component :is="dungeon ? 'h3' : 'h3'" class="font-bold text-ash">{{ party ? "Resultado do trio" : "Resultado confirmado até agora" }}</component>
-            <div>
-              <p v-if="dungeon" class="mb-2 text-sm text-ash">Ouro e itens vão para a conta. A dungeon não concede experiência.</p>
-              <p v-else-if="party && character" class="mb-2 text-sm text-ash">Ouro e itens são compartilhados. A experiência exibida é de {{ classPresentation[character.classId].name }}.</p>
-              <ActivityResultList :result="current.result" :dungeon="dungeon" />
-            </div>
-            <p class="text-sm text-ash">
-              {{ party ? "Uma mudança de build PvE em qualquer integrante encerra a atividade do trio." : "Trocar equipamento ou aplicar pontos também encerra a atividade." }}
-            </p>
-            <slot name="details-bottom" />
+      <AdaptiveDialog v-model:open="detailsOpen" title="Detalhes e resultado">
+        <div class="drawer-card">
+          <CharacterOverview v-if="character" :character="character" hud />
+          <slot name="details-top" />
+          <ul v-if="party" :class="dungeon ? 'dungeon-formation border-y border-iron py-2.5' : 'flex flex-wrap gap-x-4 gap-y-1'"
+            class="text-sm" aria-label="Formação do trio">
+            <li v-for="{ characterId, position } in party" :key="characterId" class="wrap-anywhere">
+              <span class="text-ash">{{ positionLabels[position] }}</span>
+              <strong :class="dungeon ? 'text-parchment' : 'ml-1'">{{ characterClassName(roster.find(characterId)) ?? "Personagem" }}</strong>
+            </li>
+          </ul>
+          <p class="text-sm text-ash">
+            Iniciada em {{ clock(current.startedAt) }}.
+            <template v-if="party && current.expiresAt"> Limite em {{ clock(current.expiresAt) }}.</template>
+          </p>
+          <h3 class="font-bold text-ash">{{ party ? "Resultado do trio" : "Resultado confirmado até agora" }}</h3>
+          <div>
+            <p v-if="dungeon" class="mb-2 text-sm text-ash">Ouro e itens vão para a conta. A dungeon não concede experiência.</p>
+            <p v-else-if="party && character" class="mb-2 text-sm text-ash">Ouro e itens são compartilhados. A experiência exibida é de {{ classPresentation[character.classId].name }}.</p>
+            <ActivityResultList :result="current.result" :dungeon="dungeon" />
           </div>
-        </template>
-      </StageFrame>
+          <p class="text-sm text-ash">
+            {{ party ? "Uma mudança de build PvE em qualquer integrante encerra a atividade do trio." : "Trocar equipamento ou aplicar pontos também encerra a atividade." }}
+          </p>
+          <slot name="details-bottom" />
+        </div>
+      </AdaptiveDialog>
     </section>
 
     <div v-else class="free-stage">
@@ -279,23 +291,52 @@ function clock(iso: string): string {
 <style scoped>
 .battlefield { position: absolute; inset: 0; }
 .battlefield:focus { outline: none; }
-.activity-bar .btn { padding-inline: 0.875rem; }
 .activity-bar {
-  display: flex;
-  width: min(100%, 64rem);
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  padding: 0.625rem 0.875rem;
+  display: grid;
+  width: min(100%, 30rem);
+  align-items: end;
+  gap: .375rem;
 }
-.summary { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
-.summary > div { display: flex; flex-direction: column; line-height: 1.15; }
-.summary dt { color: var(--color-ash); font-size: 0.75rem; }
+.activity-status {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .25rem .75rem;
+  padding: .375rem .75rem;
+}
+.activity-status h2 { font-size: 1.25rem; }
+.combat-actions {
+  display: flex;
+  gap: .375rem;
+}
+.combat-actions .btn { flex: 1 1 auto; gap: .375rem; padding-inline: .625rem; }
+.summary { display: none; }
+.summary > div { display: flex; flex-direction: column; line-height: 1.2; }
+.summary dt { color: var(--color-ash); font-size: .8125rem; }
 .summary dd { font-weight: 700; }
-/* Em telas médias o resumo sai da faixa para a ação caber numa linha; o detalhe segue na gaveta. */
-@media (64rem <= width < 80rem) { .summary { display: none; } }
-.drawer-card { display: grid; gap: 0.75rem; padding: 0.875rem; container-type: inline-size; }
+@media (width >= 48rem) {
+  .activity-bar {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .activity-status { width: min(17.5rem, 37%); }
+  .summary {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .25rem .5rem;
+    padding-block: .375rem .125rem;
+    border-top: 1px solid var(--color-iron);
+    overflow-wrap: anywhere;
+  }
+  .combat-actions .btn { min-height: 3.5rem; padding-inline: .75rem; }
+}
+@media (width >= 86rem) {
+  .combat-actions .btn { padding-inline: 1.125rem; }
+}
+.drawer-card { display: grid; gap: .75rem; container-type: inline-size; }
 .dungeon-formation { display: grid; gap: .375rem 1rem; }
 .dungeon-formation li { display: grid; grid-template-columns: 8rem minmax(0, 1fr); column-gap: .5rem; }
 @container (min-width: 27rem) {

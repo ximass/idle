@@ -28,7 +28,7 @@ test.each(kits)("%s: a arma escalada conserva o ponto de contato durante passo e
   };
   const staticWeapon = byId(idle,main);
   const attackingWeapon = byId(attack,main);
-  expect(staticWeapon.mirror).toBe(classId === "archer" || classId === "paladin");
+  expect(staticWeapon.mirror).toBe(classId === "paladin");
   expect(idle.indexOf(byId(idle,`grip/${classId}`))).toBe(idle.indexOf(staticWeapon) + 1);
   expect(byId(walking,main)).toEqual(staticWeapon);
   expect(byId(walking,off)).toEqual(byId(idle,off));
