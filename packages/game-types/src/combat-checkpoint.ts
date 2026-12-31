@@ -35,7 +35,8 @@ export type CombatCheckpointInput =
   | DiagnosticAdvanceInput;
 
 export type CombatEvent =
-  | { readonly kind: "action" | "cast"; readonly actorId: CombatantId }
+  /** Em `wave`, `actorId` é o primeiro inimigo da onda aguardada; em `arrive`, quem chega. */
+  | { readonly kind: "action" | "cast" | "arrive" | "wave"; readonly actorId: CombatantId }
   | { readonly kind: "expire" | "tick"; readonly actorId: CombatantId; readonly statusKey: string }
   | {
       readonly kind: "trigger";
@@ -75,7 +76,20 @@ export interface CombatantCheckpoint extends CombatResources {
   } | null;
   readonly lastControlAtMs: Milliseconds | null;
   readonly resistanceBps: number;
+  /** Somente com ondas: evento de chegada de um inimigo que ainda se aproxima. */
+  readonly arriveSequence?: number;
+  /** Somente com ondas: janela pronta aguardando o próximo alvo. */
+  readonly waitingForTarget?: true;
   readonly metrics: Required<Omit<CombatantMetrics, "combatantId">>;
+}
+
+export interface WaveCheckpoint {
+  /** Instante de surgimento de cada onda já surgida. */
+  readonly spawnTimesMs: readonly Milliseconds[];
+  /** Temporizador da próxima onda; `null` depois de disparar, sem onda restante ou além do prazo. */
+  readonly timerSequence: number | null;
+  /** Inimigos derrotados, na ordem das quedas. */
+  readonly defeated: readonly CombatantId[];
 }
 
 /** Estado interno JSON de um combate em andamento, no início de um instante. */
@@ -87,6 +101,7 @@ export interface CombatCheckpoint {
   readonly combatants: readonly CombatantCheckpoint[];
   readonly measureControl: boolean;
   readonly potionsUsed?: string;
+  readonly waves?: WaveCheckpoint;
 }
 
 export type CombatAdvanceResult =

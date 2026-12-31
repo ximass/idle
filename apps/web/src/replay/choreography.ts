@@ -245,19 +245,20 @@ export interface BattleBounds extends Point {
 }
 
 /** Começa sobre o alvo e procura a posição livre mais próxima, dentro do campo. */
-export function placeBattleLabel(anchor: Point, width: number, height: number, occupied: readonly BattleBounds[], inset = 0): BattleBounds | undefined {
-  const withinField = (x: number) => Math.max(inset, Math.min(battleWidth - inset - width, x));
+export function placeBattleLabel(anchor: Point, width: number, height: number, occupied: readonly BattleBounds[], inset = 0,
+  field = { left: inset, right: battleWidth - inset, top: 0 }): BattleBounds | undefined {
+  const withinField = (x: number) => Math.max(field.left, Math.min(field.right - width, x));
   const center = withinField(Math.round(anchor.x - width / 2));
-  const top = Math.max(0, Math.round(anchor.y - height));
+  const top = Math.max(field.top, Math.round(anchor.y - height));
   // Reservar também a meia largura de um combatente (23 px) ao desviar de outra pista.
   const offset = Math.max(width + 4, Math.ceil(width / 2) + 25);
-  for (let y = top; y >= 0; y = Math.max(0, y - height - 2)) {
+  for (let y = top; y >= field.top; y = Math.max(field.top, y - height - 2)) {
     for (const shift of [0, -offset, offset]) {
       const x = withinField(center + shift);
       if (occupied.every((box) => x + width + 2 <= box.x || x >= box.x + box.width + 2
         || y + height + 2 <= box.y || y >= box.y + box.height + 2)) return { x, y, width, height };
     }
-    if (y === 0) break;
+    if (y === field.top) break;
   }
   return undefined;
 }

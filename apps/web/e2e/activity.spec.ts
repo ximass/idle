@@ -9,6 +9,8 @@ test("iniciar atividade com poções reservadas e acompanhar o andamento", async
   await page.goto(`/expedicoes/${ids.mage}`);
   const panel = page.getByRole("main");
   await expect(panel.getByLabel("Destino", { exact: true })).toHaveValue("green-fields");
+  // Sem escolha anterior, a sugestão já traz 5 (D-348); o jogador fica com 2.
+  await page.getByRole("textbox", { name: "Reservar Poção de vida menor" }).fill("0");
   await page.getByRole("button", { name: "Reservar mais: Poção de vida menor" }).click();
   await page.getByRole("button", { name: "Reservar mais: Poção de vida menor" }).click();
   const threshold = page.getByRole("spinbutton", { name: "Limiar de vida para usar poção (%)" });
@@ -41,7 +43,8 @@ test("reserva de poções: campo digitável, +10 e Máx. limitados ao estoque", 
   const more = page.getByRole("button", { name: "Reservar mais: Poção de vida menor" });
   const ten = page.getByRole("button", { name: "Somar +10 à reserva: Poção de vida menor" });
   const max = page.getByRole("button", { name: "Máx.: reservar o máximo de Poção de vida menor" });
-  await expect(field).toHaveValue("0");
+  await expect(field).toHaveValue("5");
+  await field.fill("0");
   await expect(field).toHaveAttribute("inputmode", "numeric");
   await expect(less).toBeDisabled();
   await ten.click();
@@ -125,7 +128,8 @@ test("atividade em andamento, resultado e parada confirmada", async ({ page }) =
   state.liveScene = { phase: "combat", encounter: { ...replay, encounterIndex: 42, monsterId: "wild-boar" } };
   await expect(feed.getByRole("heading", { name: "Javali" })).toBeVisible();
   await feed.getByLabel("Modo simplificado").check();
-  await expect(feed.locator("canvas")).toHaveCount(0);
+  // Sem Phaser: só o canvas do chão parado pode existir.
+  await expect(feed.locator("[data-field] canvas, [data-render-state] canvas")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Parar atividade" }).click();
   const dialog = page.getByRole("dialog", { name: "Parar a atividade?" });
@@ -176,6 +180,7 @@ test("expedições permitem iniciar e reiniciar atividades pela lista", async ({
   await expectAdaptiveDialog(page, start);
   await expect(start).toHaveAccessibleDescription("Mago");
   await expect(start.getByLabel("Destino", { exact: true })).toHaveValue("green-fields");
+  await start.getByRole("textbox", { name: "Reservar Poção de vida menor" }).fill("0");
   await start.getByRole("button", { name: "Reservar mais: Poção de vida menor" }).click();
   await capture(page, "20-preparar-expedicao");
 

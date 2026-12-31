@@ -1,3 +1,4 @@
+import { type ActivityPace, activityPace } from "@medieval-rpg/contracts";
 import { z } from "zod";
 
 /**
@@ -19,14 +20,23 @@ export interface RememberedSupplies {
 
 export interface RememberedConfig extends RememberedSupplies {
   readonly locationId: string;
+  /** O jogador nunca escolheu a reserva deste herói: a sugestão de poções continua valendo (D-348). */
+  readonly suggestReserve?: true | undefined;
+  /** Ritmo preferido do herói (D-350); vale em qualquer localidade que o permita. */
+  readonly pace?: ActivityPace | undefined;
 }
+
+/** Poções sugeridas para quem ainda não escolheu a reserva (D-348). */
+export const suggestedPotions = 5n;
 
 const quantity = z.string().regex(/^[1-9][0-9]{0,18}$/);
 const suppliesSchema = z.strictObject({
   reserved: z.array(z.strictObject({ itemId: z.string().min(1).max(64), quantity })).max(16),
   potionThresholdPercent: z.int().min(1).max(100).nullable(),
 });
-const rememberedSchema = suppliesSchema.extend({ locationId: z.string().min(1).max(64) });
+const rememberedSchema = suppliesSchema.extend({
+  locationId: z.string().min(1).max(64), suggestReserve: z.literal(true).optional(), pace: activityPace.optional(),
+});
 
 export function rememberedKey(accountId: string, characterId: string): string {
   return `medieval-rpg.last-expedition.${accountId}.${characterId}`;
@@ -133,6 +143,23 @@ export function limitConfig(
   const threshold = reserved.length > 0 && location.potionThresholdPercent !== undefined
     ? config?.potionThresholdPercent ?? location.potionThresholdPercent : undefined;
   return { reserved, potionThresholdPercent: threshold, shortfalls };
+}
+
+/** Há sugestão enquanto não houver escolha guardada para o herói; um zero escolhido continua zero. */
+export function suggestsReserve(remembered: RememberedConfig | null): boolean {
+  return remembered === null || remembered.suggestReserve === true;
+}
+
+/** As poções disponíveis que a localidade aceita, até `suggestedPotions` no total, na ordem em que ela as lista. */
+export function suggestedReserve(location: LocationLimits, stock: (itemId: string) => bigint): readonly ReservedStack[] {
+  let left = suggestedPotions;
+  return location.reservableItems.flatMap((itemId) => {
+    const available = stock(itemId);
+    const quantity = available < left ? available : left;
+    if (quantity <= 0n) return [];
+    left -= quantity;
+    return [{ itemId, quantity: quantity.toString() }];
+  });
 }
 
 /**

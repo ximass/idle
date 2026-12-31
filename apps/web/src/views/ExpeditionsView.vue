@@ -12,6 +12,7 @@ import PixelIcon from "../components/PixelIcon.vue";
 import WorldMap from "../components/WorldMap.vue";
 import { characterClassName, classPresentation, isDungeon } from "../content/labels";
 import LocationDialog from "../dialogs/LocationDialog.vue";
+import { paceText } from "../pace";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
 import { useUiStore } from "../stores/ui";
@@ -145,6 +146,7 @@ function openPlace(id: string | null): void {
               <p class="status text-sm" :class="active ? 'text-moss' : 'text-ash'">
                 <template v-if="active && activity">
                   <span>{{ runningLabel(activity) }}</span>
+                  <span v-if="activity.pace" class="text-ash">{{ paceText[activity.pace].name }}</span>
                   <span class="text-ash">{{ activityPlace(activity) }}</span>
                 </template>
                 <template v-else-if="activity">

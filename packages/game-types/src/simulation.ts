@@ -60,6 +60,17 @@ interface PveInputBase extends SimulationInputBase {
   readonly enemies: readonly [MonsterSnapshot, ...MonsterSnapshot[]];
   readonly consumables: readonly ReservedConsumable[];
   readonly autoPotion?: AutoPotion;
+  /** Surgimento em ondas (D-346). Só o motor de ondas aceita; ausente, todos começam em campo. */
+  readonly waves?: WavePlan;
+}
+
+export interface WavePlan {
+  /** IDs de `enemies`, em ordem de onda. Cada inimigo aparece exatamente uma vez. */
+  readonly waves: readonly (readonly CombatantId[])[];
+  readonly intervalMs: Milliseconds;
+  readonly approachMs: Milliseconds;
+  readonly maxAlive: number;
+  readonly maxEngaged: number;
 }
 
 export interface AutoPotion {
@@ -202,6 +213,14 @@ export type CombatTraceEvent =
       readonly kind: "knockout";
       readonly atMs: Milliseconds;
       readonly combatantId: CombatantId;
+    }
+  | {
+      readonly kind: "presence";
+      readonly change: "spawn" | "arrive" | "engage";
+      readonly atMs: Milliseconds;
+      readonly combatantId: CombatantId;
+      /** Índice da onda em `WavePlan.waves`, a partir de zero. */
+      readonly wave: number;
     };
 
 export type SimulationResult =
@@ -213,6 +232,8 @@ export type SimulationResult =
       readonly finalResources: readonly (CombatResources & { readonly combatantId: CombatantId })[];
       readonly continuity?: SoloEncounterContinuity;
       readonly potionsUsed?: string;
+      /** Somente com ondas: inimigos derrotados, na ordem das quedas. */
+      readonly defeated?: readonly CombatantId[];
       readonly metrics: {
         readonly processedEvents: number;
         readonly combatants: readonly CombatantMetrics[];

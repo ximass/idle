@@ -36,7 +36,7 @@ const potionStock = (state: MockState) => state.inventory.stacks.find(({ itemId 
 test("retrato do herói livre reinicia a expedição com o local, as reservas e o limiar lembrados", async ({ page }) => {
   const state = populatedState();
   state.activities = [finished(ids.warrior)];
-  await remember(page, state, ids.warrior, { locationId: "green-fields", reserved: [{ itemId: potion, quantity: "4" }], potionThresholdPercent: 35 });
+  await remember(page, state, ids.warrior, { locationId: "green-fields", pace: "normal", reserved: [{ itemId: potion, quantity: "4" }], potionThresholdPercent: 35 });
   await mockApi(page, state);
   const starts = watchStarts(page);
   await page.goto("/");
@@ -56,7 +56,7 @@ test("retrato do herói livre reinicia a expedição com o local, as reservas e 
   await expect(page).toHaveURL(new RegExp(`/expedicoes/${ids.warrior}#campo-de-batalha$`));
   expect(starts).toHaveLength(1);
   expect(starts[0]?.body).toEqual({
-    characterId: ids.warrior, locationId: "green-fields", reserved: [{ itemId: potion, quantity: "4" }], potionThresholdPercent: 35,
+    characterId: ids.warrior, locationId: "green-fields", pace: "normal", reserved: [{ itemId: potion, quantity: "4" }], potionThresholdPercent: 35,
   });
   expect(starts[0]?.key).toMatch(/^[0-9a-f-]{36}$/);
   expect(potionStock(state)).toBe("2");
@@ -69,7 +69,7 @@ test("retrato do herói livre reinicia a expedição com o local, as reservas e 
 test("estoque curto: o reinício rápido inicia com o disponível e avisa", async ({ page }) => {
   const state = populatedState();
   state.activities = [finished(ids.warrior)];
-  await remember(page, state, ids.warrior, { locationId: "green-fields", reserved: [{ itemId: potion, quantity: "9" }], potionThresholdPercent: 70 });
+  await remember(page, state, ids.warrior, { locationId: "green-fields", pace: "normal", reserved: [{ itemId: potion, quantity: "9" }], potionThresholdPercent: 70 });
   await mockApi(page, state);
   const starts = watchStarts(page);
   await page.goto("/");
@@ -80,16 +80,18 @@ test("estoque curto: o reinício rápido inicia com o disponível e avisa", asyn
   await expectNoHorizontalOverflow(page);
 });
 
-test("sem configuração lembrada, o reinício rápido ignora entradas inválidas e inicia sem reservas", async ({ page }) => {
+test("sem configuração lembrada, o reinício rápido ignora entradas inválidas e leva a sugestão de poções", async ({ page }) => {
   const state = populatedState();
   state.activities = [finished(ids.warrior)];
-  await remember(page, state, ids.warrior, { locationId: "green-fields", reserved: [{ itemId: potion, quantity: "-3" }], potionThresholdPercent: 35 });
+  await remember(page, state, ids.warrior, { locationId: "green-fields", pace: "normal", reserved: [{ itemId: potion, quantity: "-3" }], potionThresholdPercent: 35 });
   await mockApi(page, state);
   const starts = watchStarts(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Reiniciar expedição de Guerreiro" }).click();
   await expect(page).toHaveURL(new RegExp(`/expedicoes/${ids.warrior}#campo-de-batalha$`));
-  expect(starts[0]?.body).toEqual({ characterId: ids.warrior, locationId: "green-fields", reserved: [] });
+  expect(starts[0]?.body).toEqual({
+    characterId: ids.warrior, locationId: "green-fields", pace: "normal", reserved: [{ itemId: potion, quantity: "5" }], potionThresholdPercent: 50,
+  });
 });
 
 test("herói sem atividade anterior: a ação do retrato abre o palco com o formulário de início", async ({ page }) => {
@@ -163,7 +165,7 @@ test("cartão do herói livre: reinício visível sem rolar no desktop baixo, an
   await page.goto(`/expedicoes/${ids.warrior}`);
   const restart = page.getByRole("button", { name: "Reiniciar expedição", exact: true });
   await expect(restart).toBeInViewport({ ratio: 1 });
-  await expect(page.getByTestId("restart-card").getByText("Campos Verdes, sem poções reservadas.")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("restart-card").getByText("Campos Verdes, ritmo Normal, reservando 5 × Poção de vida menor.")).toBeInViewport({ ratio: 1 });
   expect(await page.locator(".free-scroll").evaluate((element) => element.scrollTop)).toBe(0);
   const action = await restart.boundingBox();
   const last = await page.getByRole("heading", { name: "Última atividade" }).boundingBox();
@@ -177,7 +179,7 @@ test("cartão do herói livre: reinício visível sem rolar no desktop baixo, an
 test("renovação coletiva lista o destino e as poções de cada herói, descontando o estoque em ordem", async ({ page }) => {
   const state = populatedState();
   for (const id of [ids.warrior, ids.mage]) {
-    await remember(page, state, id, { locationId: "green-fields", reserved: [{ itemId: potion, quantity: "4" }], potionThresholdPercent: 45 });
+    await remember(page, state, id, { locationId: "green-fields", pace: "normal", reserved: [{ itemId: potion, quantity: "4" }], potionThresholdPercent: 45 });
   }
   await mockApi(page, state);
   const starts = watchStarts(page);
@@ -185,8 +187,8 @@ test("renovação coletiva lista o destino e as poções de cada herói, descont
   await panelOf(page).getByRole("button", { name: "Iniciar atividades livres" }).click();
   const dialog = page.getByRole("dialog", { name: "Iniciar atividades livres" });
   const items = dialog.getByRole("listitem");
-  await expect(items.filter({ hasText: "Guerreiro" })).toContainText("Campos Verdes, reservando 4 × Poção de vida menor");
-  await expect(items.filter({ hasText: "Mago" })).toContainText("Campos Verdes, reservando 2 × Poção de vida menor");
+  await expect(items.filter({ hasText: "Guerreiro" })).toContainText("Campos Verdes, ritmo Normal, reservando 4 × Poção de vida menor");
+  await expect(items.filter({ hasText: "Mago" })).toContainText("Campos Verdes, ritmo Normal, reservando 2 × Poção de vida menor");
   await expectNoHorizontalOverflow(page);
   await capture(page, "80-renovar-destinos");
   await dialog.getByRole("button", { name: "Iniciar 2 atividades" }).click();
@@ -197,13 +199,13 @@ test("renovação coletiva lista o destino e as poções de cada herói, descont
 test("cartão do herói livre no palco: Reiniciar em destaque acima do formulário", async ({ page }) => {
   const state = populatedState();
   state.activities = [finished(ids.warrior)];
-  await remember(page, state, ids.warrior, { locationId: "green-fields", reserved: [{ itemId: potion, quantity: "2" }], potionThresholdPercent: 40 });
+  await remember(page, state, ids.warrior, { locationId: "green-fields", pace: "normal", reserved: [{ itemId: potion, quantity: "2" }], potionThresholdPercent: 40 });
   await mockApi(page, state);
   const starts = watchStarts(page);
   await page.goto(`/expedicoes/${ids.warrior}`);
   const card = page.getByTestId("restart-card");
   await expect(card).toBeVisible();
-  await expect(card).toContainText("Campos Verdes, reservando 2");
+  await expect(card).toContainText("Campos Verdes, ritmo Normal, reservando 2");
   const cardBox = await card.boundingBox();
   await page.getByRole("button", { name: "Alterar configuração" }).click();
   const formBox = await page.getByRole("button", { name: "Reiniciar atividade" }).boundingBox();
@@ -220,6 +222,7 @@ test("o formulário lembra o local, as reservas e o limiar do herói entre visit
   await mockApi(page, state);
   const starts = watchStarts(page);
   await page.goto(`/expedicoes/${ids.mage}`);
+  await page.getByRole("textbox", { name: "Reservar Poção de vida menor" }).fill("0");
   await page.getByRole("button", { name: "Reservar mais: Poção de vida menor" }).click();
   await page.getByRole("button", { name: "Reservar mais: Poção de vida menor" }).click();
   await page.getByRole("spinbutton", { name: "Limiar de vida para usar poção (%)" }).fill("65");
@@ -242,7 +245,7 @@ test("Reiniciar todos no relatório de retorno informa o resultado de cada heró
   state.report = [{ ...emptyResult, ...sampleResult, characterId: ids.warrior, finishedActivities: 1 },
     { ...emptyResult, characterId: ids.mage, finishedActivities: 1 }] as MockState["report"];
   await page.addInitScript((accountId) => localStorage.setItem(`medieval-rpg.report-seen.${accountId}`, "2026-11-28T10:00:00.000Z"), state.account.id);
-  await remember(page, state, ids.warrior, { locationId: "green-fields", reserved: [{ itemId: potion, quantity: "3" }], potionThresholdPercent: 45 });
+  await remember(page, state, ids.warrior, { locationId: "green-fields", pace: "normal", reserved: [{ itemId: potion, quantity: "3" }], potionThresholdPercent: 45 });
   await mockApi(page, state);
   const starts = watchStarts(page);
   await page.goto("/");
@@ -266,7 +269,10 @@ test("Reiniciar todos no relatório de retorno informa o resultado de cada heró
   expect(starts.find(({ body }) => body.characterId === ids.warrior)?.body).toMatchObject({
     reserved: [{ itemId: potion, quantity: "3" }], potionThresholdPercent: 45,
   });
-  expect(starts.find(({ body }) => body.characterId === ids.mage)?.body).toEqual({ characterId: ids.mage, locationId: "green-fields", reserved: [] });
+  // O Mago nunca escolheu: leva a sugestão, limitada às 3 que sobraram.
+  expect(starts.find(({ body }) => body.characterId === ids.mage)?.body).toEqual({
+    characterId: ids.mage, locationId: "green-fields", pace: "normal", reserved: [{ itemId: potion, quantity: "3" }], potionThresholdPercent: 50,
+  });
   expect(new Set(starts.map(({ key }) => key)).size).toBe(2);
   await expect(dialog.getByRole("button", { name: "Reiniciar todos" })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);

@@ -211,7 +211,7 @@ export const primaryStatHints: Readonly<Record<(typeof primaryStatOrder)[number]
 };
 
 export const locationPresentation: Readonly<Record<string, { readonly name: string; readonly summary: string; readonly dungeon?: true }>> = {
-  "green-fields": { name: "Campos Verdes", summary: "Lobos selvagens e javalis, um de cada vez." },
+  "green-fields": { name: "Campos Verdes", summary: "Lobos selvagens e javalis em ondas, nos campos abertos." },
   "green-fields-trio": { name: "Campos Verdes em trio", summary: "Grupos de lobos selvagens e javalis." },
   "fang-den": { name: "Covil das Presas", summary: "Matilhas e javalis do covil até a Presa Ancestral.", dungeon: true },
   // Bosque de Eldoria (região 2), todas solo.

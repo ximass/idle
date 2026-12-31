@@ -103,7 +103,7 @@ test("mapa: localidades, encontros e envio de personagem", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Campos Verdes" });
   await expectAdaptiveDialog(page, dialog);
   await dialog.getByRole("button", { name: "Encontros", exact: true }).click();
-  await expect(dialog.getByText("70% dos encontros", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("70% dos inimigos", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Comum", { exact: true })).toHaveCount(1);
   await expect(dialog.getByText("Elite", { exact: true })).toHaveCount(0);
   await expect(dialog.getByTestId("combat-limit")).toHaveCount(0);
@@ -136,9 +136,11 @@ test("mapa: localidades, encontros e envio de personagem", async ({ page }) => {
   await expectAdaptiveDialog(page, dungeon);
   await dungeon.getByRole("button", { name: "Região" }).click();
   await expect(dungeon.getByText("Ouro e itens, sem XP")).toBeVisible();
-  await dungeon.getByRole("button", { name: "Etapas", exact: true }).click();
+  await dungeon.getByRole("button", { name: "Salas", exact: true }).click();
   const stages = dungeon.getByRole("combobox", { name: "Escolher encontro" });
-  await expect(dungeon.getByText("Etapa 1", { exact: true })).toBeVisible();
+  await expect(dungeon.getByText("Sala 1", { exact: true })).toBeVisible();
+  // Os repetidos aparecem contados, com o número de ondas da sala.
+  await expect(dungeon.getByTestId("encounter-monsters")).toHaveText(/2 ondas\s*5× Lobo do Covil \(nível 6\)/);
   await stages.selectOption({ index: (await stages.locator("option").count()) - 1 });
   await expect(dungeon.getByTestId("combat-limit")).toHaveText("O combate do chefe dura até 2 minutos.");
   await findDrop(dungeon, /Fragmento de presa ancestral ×2.*Garantido/);
@@ -226,7 +228,7 @@ test("mapa: Bosque de Eldoria tem quatro marcadores legíveis e diálogos própr
   await outskirts.getByRole("button", { name: "Região" }).click();
   await expect(outskirts.getByText("Ursos, aranhas-gigantes", { exact: false })).toBeVisible();
   await outskirts.getByRole("button", { name: "Encontros", exact: true }).click();
-  await expect(outskirts.getByText("55% dos encontros", { exact: true })).toBeVisible();
+  await expect(outskirts.getByText("55% dos inimigos", { exact: true })).toBeVisible();
   await expect(outskirts.getByText("Comum", { exact: true })).toHaveCount(1);
   await expect(outskirts.getByText("Urso do Bosque", { exact: true })).toBeVisible();
   await findDrop(outskirts, /Pelego de urso.*30%/);
@@ -245,7 +247,7 @@ test("mapa: Bosque de Eldoria tem quatro marcadores legíveis e diálogos própr
   await clearing.getByRole("button", { name: "Encontros", exact: true }).click();
   // O chefe único aparece como "Chefe", sem a parcela de 100% dos encontros, e avisa o limite do combate.
   await expect(clearing.getByText("Chefe", { exact: true })).toBeVisible();
-  await expect(clearing.getByText("100% dos encontros")).toHaveCount(0);
+  await expect(clearing.getByText(/^100% dos/)).toHaveCount(0);
   await expect(clearing.getByTestId("combat-limit")).toHaveText("O combate do chefe dura até 3 minutos.");
   await expect(clearing.getByRole("table", { name: "Itens de Chefe" })).toBeVisible();
   await expect(clearing.getByText("Guardião do Carvalho Oco", { exact: true })).toBeVisible();

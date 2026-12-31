@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { panelOf } from "../e2e/helpers";
+import { submitRegister } from "./helpers";
 
 test("salva o trio da arena, treina e reproduz o combate usando a API real", async ({ page }) => {
   await page.goto("/");
@@ -8,7 +9,7 @@ test("salva o trio da arena, treina e reproduz o combate usando a API real", asy
   await page.getByLabel("E-mail").fill(`arena-${randomUUID()}@example.test`);
   await page.getByLabel("Nome de usuário").fill(`u${randomUUID().replaceAll("-", "").slice(0, 12)}`);
   await page.getByLabel("Senha", { exact: true }).fill("uma frase longa para testar a arena");
-  await page.getByRole("button", { name: "Criar conta" }).last().click();
+  await submitRegister(page);
   await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
 
   for (const className of ["Guerreiro", "Mago", "Clérigo"] as const) {

@@ -1,6 +1,6 @@
 # RPG Idle Medieval — Documento vivo do projeto
 
-> Versão 0.51.0 · 18/12/2026 · Metas PvE por classe, método de D-292 e metas econômicas da calibração; expedições solo curtas aceitas; Alpha e Beta como marcos internos, sem jogadores externos
+> Versão 0.53.0 · 31/12/2026 · Ondas na dungeon, ritmos de expedição, novos intervalos de armas e poções iniciais (D-347 a D-350); Combate PvE em mapa com ondas (D-346); Metas PvE por classe, método de D-292 e metas econômicas da calibração; expedições solo curtas aceitas; Alpha e Beta como marcos internos, sem jogadores externos
 >
 > Este documento centraliza as decisões do projeto. Deve ser atualizado ao longo das discussões, preservando a distinção entre decisões consolidadas, diretrizes propostas e questões em aberto.
 
@@ -730,6 +730,11 @@ Efeitos terão dados estruturados de duração, intensidade, periodicidade, orig
 - **D-338.** Nas novas expedições solo, após a busca inicial, o próximo encontro começa assim que o anterior termina com o personagem vivo. O personagem carrega o HP, o MP e as recargas do ataque básico, das habilidades e das passivas que têm recarga. As poções reservadas são usadas entre encontros conforme D-288. A primeira morte encerra a expedição e preserva os ganhos já obtidos. Ao iniciar outra manualmente com HP zero, o personagem começa com HP e MP máximos. Esta regra substitui o descanso entre encontros e a espera da recuperação da expedição solo. Atividades anteriores continuam com o executor gravado.
 - **D-339.** O jogador configura o limiar de vida ao preparar novas expedições solo e dungeons. Com poções reservadas, um personagem vivo e ferido no limiar ou abaixo dele recebe a cura automaticamente no início do encontro ou logo após sofrer dano, antes do próximo golpe do mesmo instante. A poção não ocupa uma janela de ação. Na dungeon, o limiar e a reserva valem para os três integrantes. Esta regra atualiza o momento do consumo em D-338 e D-300. Os executores anteriores preservam sua regra de consumo.
 - **D-342 (17/12/2026).** Expedições solo curtas são aceitas. Sob D-338, a expedição solo termina na primeira morte ou quando precisa de uma poção e a reserva está vazia, e pode durar poucos minutos. Não há meta de duração mínima nem de permanência offline para ela: as 12 horas por ausência de D-288 são um teto, não uma expectativa. O progresso de ausências longas fica com a dungeon e as profissões. D-338 e o reinício manual não mudam. As simulações medem a expedição solo por expedição e por hora de jogo ativo, com reinício.
+- **D-346 (31/12/2026).** O combate PvE passa a ocorrer em um mapa, com inimigos que surgem em ondas e podem se acumular. O motor controla quando cada inimigo surge, chega e ocupa uma vaga de ataque. O percurso no mapa é só visual: D-052 e D-053 continuam valendo, sem distância, colisão ou rota no resultado. A câmera acompanha o herói e tem zoom. A mudança começa pela expedição solo e chega depois à dungeon; a arena não muda. Atividades existentes terminam no executor de origem. Quantidades, intervalos e limites são experimentais e estão em [Combate em ondas no mapa](combate-em-ondas.md).
+- **D-347 (31/12/2026).** Os intervalos de armas propostos na M4.07.e valem no PvE e na arena, arredondados a 50 ms, em nova versão de conteúdo. Arenas e atividades existentes mantêm a versão de origem.
+- **D-348 (31/12/2026).** A primeira vez que a conta recruta cada classe concede 5 Poções de vida menor junto com a arma inicial. Recriar a classe não concede de novo. O início de uma expedição sem configuração lembrada sugere reservar as poções disponíveis, até 5; o jogador pode mudar.
+- **D-349 (31/12/2026).** Cada etapa da dungeon passa a ser uma sala em ondas no mapa, com o trio junto; o chefe é a última sala. A recompensa continua por sala vencida, sem XP (D-290), e a meta continua a de D-292. Uma run em andamento termina no executor de origem.
+- **D-350 (31/12/2026).** Na expedição solo em ondas, o jogador escolhe o ritmo: Cauteloso, Normal (padrão) ou Agressivo. O ritmo vale até o fim da expedição. O Agressivo só abre alguns níveis acima do mínimo da localidade, para não ser oferecido a quem não sobrevive a ele. A recompensa por abate é recalibrada para que o Normal renda por hora o mesmo que o formato anterior. Quantidades, níveis e multiplicadores são experimentais. O chefe solo continua um combate único, sem ondas nem ritmo.
 
 ### 10.5. Direção visual e responsabilidades técnicas
 
@@ -2147,6 +2152,11 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-343 | 18/12/2026 | Metas econômicas em 14A.3: profissões de 0,3 a 1,0 vez a caça, dungeon de 1 a 3 vezes as profissões na ausência, poções de 0,9 a 1,5 no perfil misto e até 3 no caçador, remoção de pelo menos 30% da emissão a partir da faixa 20–29. Sem meta para o estoque de ouro. | Consolidada |
 | D-344 | 18/12/2026 | D-292 medida com o perfil `equipped`, solo por hora com reinício, 10 poções por personagem nos dois lados e níveis 8, 15, 25, 35 e 45. | Consolidada |
 | D-345 | 18/12/2026 | Razão de até 1,4 entre classes no PvE solo; custo de mana das supremas reduzido em nova versão; primeira expedição com pelo menos 5 vitórias em 80% das sementes. | Consolidada |
+| D-346 | 31/12/2026 | Combate PvE em mapa com ondas que se acumulam. O motor controla surgimento, chegada e vagas de ataque; o percurso é visual. Câmera com zoom. Expedição solo primeiro, dungeon depois; arena sem mudança. | Consolidada (parâmetros experimentais) |
+| D-347 | 31/12/2026 | Intervalos de armas da M4.07.e aprovados para PvE e arena, arredondados a 50 ms, em nova versão de conteúdo. | Consolidada |
+| D-348 | 31/12/2026 | Cinco Poções de vida menor no primeiro recrutamento de cada classe na conta; reserva sugerida no início da expedição. | Consolidada |
+| D-349 | 31/12/2026 | Etapas da dungeon viram salas em ondas no mapa, com recompensa por sala; metas de D-290 e D-292 mantidas. | Consolidada (parâmetros experimentais) |
+| D-350 | 31/12/2026 | Escolha de ritmo na expedição em ondas; Agressivo restrito por nível; recompensa por abate recalibrada; chefe solo sem ondas. | Consolidada (parâmetros experimentais) |
 
 ## 18. Histórico de versões
 
@@ -2208,6 +2218,8 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | 0.49.0 | 18/12/2026 | D-343 aprova as metas econômicas da calibração (E-01). |
 | 0.50.0 | 18/12/2026 | D-344 define o método de medição de D-292 (E-06). |
 | 0.51.0 | 18/12/2026 | D-345 define as metas do balanceamento PvE por classe (E-04, E-05 e E-10). |
+| 0.52.0 | 31/12/2026 | D-346 leva o combate PvE a um mapa com ondas que se acumulam. |
+| 0.53.0 | 31/12/2026 | D-347 a D-350: intervalos de armas, poções iniciais, dungeon em ondas e escolha de ritmo. |
 
 ## 19. Manutenção deste documento
 

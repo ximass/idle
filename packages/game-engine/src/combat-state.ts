@@ -18,6 +18,7 @@ import type {
   TimedEffect,
   TimelineSnapshot,
   VersionRef,
+  WavePlan,
   WeaponProfile,
 } from "@medieval-rpg/game-types";
 import { applySnapshotModifiers } from "./attributes.js";
@@ -60,6 +61,18 @@ export interface StatusInstance {
   barrierRemaining: number;
 }
 
+/** Sem ondas, todos ficam `engaged` desde o início. */
+export type Presence = "pending" | "approaching" | "waiting" | "engaged";
+
+export interface WaveState {
+  readonly plan: WavePlan;
+  readonly members: readonly (readonly CombatantState[])[];
+  readonly queue: readonly CombatantState[];
+  readonly spawnTimesMs: number[];
+  timerSequence: number | undefined;
+  readonly defeated: CombatantId[];
+}
+
 export interface CombatantState {
   readonly id: CombatantId;
   readonly side: CombatSide;
@@ -99,6 +112,9 @@ export interface CombatantState {
   overheal: bigint;
   damageAbsorbed: bigint;
   controlledMs: number;
+  presence: Presence;
+  arriveSequence: number | undefined;
+  waitingForTarget: boolean;
 }
 
 export interface TeamState {
@@ -119,11 +135,17 @@ export interface CombatState {
   readonly measureControl: boolean;
   readonly continuingPlayer: CombatantState | undefined;
   readonly autoPotion?: AutoPotion & { readonly budget: bigint; used: bigint };
+  readonly waves?: WaveState;
   timeline: TimelineSnapshot<CombatEvent>;
   random: RandomState;
 }
 
 export class CombatEventLimitError extends RangeError {}
+
+/** Só quem chegou ao campo, e está vivo, pode ser alvo. */
+export function isPresent({ hp, presence }: CombatantState): boolean {
+  return hp > 0 && (presence === "engaged" || presence === "waiting");
+}
 
 export function combatStatusKey(sourceId: CombatantId, skillId: SkillId, index: number, stackIndex = 0): string {
   return JSON.stringify(stackIndex === 0 ? [sourceId, skillId, index] : [sourceId, skillId, index, stackIndex]);
@@ -189,7 +211,7 @@ export function scheduleActionWindow(state: CombatState, actor: CombatantState, 
 }
 
 export function scheduleAction(state: CombatState, actor: CombatantState, remainingMs?: number): void {
-  if (actor.hp === 0 || actor.cast !== undefined || actor.nextActionSequence !== undefined) return;
+  if (actor.hp === 0 || actor.presence !== "engaged" || actor.cast !== undefined || actor.nextActionSequence !== undefined) return;
   const interval = remainingMs ?? calculateBasicAttackIntervalMs(
     actor.weapon.baseAttackIntervalMs,
     actor.stats.attackSpeedBonusBps,

@@ -1,4 +1,4 @@
-import { currentContent, currentInventoryContent, worldCatalog, worldContent, worldExpeditionRules } from "@medieval-rpg/game-content";
+import { currentContent, currentInventoryContent, pacedContent, pacedWorldCatalog, worldExpeditionRules } from "@medieval-rpg/game-content";
 import { validateWorldCatalog } from "@medieval-rpg/game-engine";
 import type {
   ActivityDrop, CombatContent, DungeonDefinition, LocationDefinition, MonsterCategory, WorldCatalog,
@@ -7,9 +7,9 @@ import type {
 type WorldLocation = LocationDefinition | DungeonDefinition;
 
 /**
- * Localidades vigentes: as que os últimos executores de produção iniciam. Campos Verdes e o Covil seguem nos executores
- * `classGear` (o conteúdo delas não mudou na M4.06); as quatro localidades do Bosque de Eldoria vêm do conteúdo do mundo.
- * A lista é a de `currentContent`, a mesma que o teste de escopo do MVP confere.
+ * Localidades vigentes: as que os executores de produção iniciam no ritmo `normal` (etapa 3e) — expedições em ondas, a
+ * Clareira em combate único e o Covil em salas. A lista é a de `currentContent`, a mesma que o teste de escopo do MVP
+ * confere.
  */
 export const currentLocations: readonly WorldLocation[] = currentContent.locations;
 
@@ -54,11 +54,11 @@ export function loadWorldContent(content: {
 }
 
 loadWorldContent({
-  world: worldCatalog, combat: worldContent, locations: currentLocations, inventory: currentInventoryContent,
+  world: pacedWorldCatalog, combat: pacedContent, locations: currentLocations, inventory: currentInventoryContent,
   potionItemId: worldExpeditionRules.potion.itemId,
 });
 
-const categories: ReadonlyMap<string, MonsterCategory> = new Map(worldCatalog.taxonomy.map(({ monsterId, category }) => [monsterId, category]));
+const categories: ReadonlyMap<string, MonsterCategory> = new Map(pacedWorldCatalog.taxonomy.map(({ monsterId, category }) => [monsterId, category]));
 
 /** Categoria do monstro na taxonomia de mundo; ausente para monstros que o catálogo não classifica (conteúdo histórico ou de teste). */
 export function monsterCategory(monsterId: string): MonsterCategory | undefined {

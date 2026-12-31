@@ -89,7 +89,8 @@ test("login, personagem, atividade, retorno, recompensa, equipar e reiniciar", a
   expect(await call(activity, start, 201)).toEqual(started);
   expect(started.result).toMatchObject({ experience: "0", victories: 0 });
   const reservedStock = await call(inventory, { method: "GET", url: "/inventory", headers });
-  expect(reservedStock.stacks).toEqual([{ itemId: "minor-health-potion", quantity: "1" }]);
+  // 3 concedidas e 5 iniciais (D-348), menos 2 reservadas.
+  expect(reservedStock.stacks).toEqual([{ itemId: "minor-health-potion", quantity: "6" }]);
 
   // Retorno após duas horas: a consulta reconcilia o período e devolve o resultado acumulado.
   now += 2 * hourMs;
@@ -146,7 +147,7 @@ test("login, personagem, atividade, retorno, recompensa, equipar e reiniciar", a
   expect(potions(closed.result.returned)).toBe(unused);
   const afterEquip = await call(inventory, { method: "GET", url: "/inventory", headers });
   expect(afterEquip.stacks.find(({ itemId }) => itemId === "minor-health-potion")?.quantity ?? "0")
-    .toBe((1n + unused + potions(closed.result.loot)).toString());
+    .toBe((6n + unused + potions(closed.result.loot)).toString());
   expect(afterEquip.equipment.find(({ id }) => id === boots?.id)?.equipped).toEqual({ characterId, slot: "feet" });
 
   // Reiniciar abre outro período de 12 horas a partir do horário do servidor.

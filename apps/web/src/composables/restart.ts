@@ -6,8 +6,10 @@ import { describeError } from "../api/client";
 import { itemPresentation } from "../content/labels";
 import { createIntentKeys } from "../equipment";
 import {
-  chooseSoloLocation, type LimitedConfig, limitConfig, readDungeonSupplies, readRemembered, writeRemembered,
+  chooseSoloLocation, type LimitedConfig, limitConfig, readDungeonSupplies, readRemembered, suggestedReserve, suggestsReserve,
+  writeRemembered,
 } from "../restart";
+import { resolvePace } from "../pace";
 import { type RenewalOutcome, type RenewalPlan, useActivitiesStore } from "../stores/activities";
 import { useInventoryStore } from "../stores/inventory";
 import { useRosterStore } from "../stores/roster";
@@ -132,13 +134,27 @@ export function useRestart() {
     const location = chooseSoloLocation(activities.locations ?? [], character.level, [remembered?.locationId, previousSolo]);
     if (location === null) return "Nenhuma localidade solo liberada para este personagem.";
     const config = remembered?.locationId === location.id ? remembered : null;
-    return { location, config, limited: limitConfig(config, location, available) };
+    // Sem escolha guardada, o reinício leva a mesma sugestão do formulário (D-348).
+    const suggest = suggestsReserve(remembered);
+    const supplies = suggest
+      ? { reserved: suggestedReserve(location, available), potionThresholdPercent: config?.potionThresholdPercent ?? null }
+      : config;
+    // O reinício repete o ritmo preferido; sem reenviar, o servidor voltaria ao Normal (D-350).
+    const preferred = remembered?.pace ?? previous?.pace;
+    const pace = resolvePace(location, character.level, preferred);
+    return { location, config, suggest, preferred, pace, limited: limitConfig(supplies, location, available) };
   }
 
-  /** Prévia do que o reinício solo enviaria: local e reservas já limitadas ao estoque; nula quando nada serve. */
-  function soloPreview(characterId: string): { locationId: string; reserved: LimitedConfig["reserved"] } | null {
+  function previewOf(resolved: Exclude<ReturnType<typeof resolveSolo>, string>) {
+    return {
+      locationId: resolved.location.id, reserved: resolved.limited.reserved, pace: resolved.pace.pace, paceNote: resolved.pace.note,
+    };
+  }
+
+  /** Prévia do que o reinício solo enviaria: local, ritmo e reservas já limitadas ao estoque; nula quando nada serve. */
+  function soloPreview(characterId: string) {
     const resolved = resolveSolo(characterId);
-    return typeof resolved === "string" ? null : { locationId: resolved.location.id, reserved: resolved.limited.reserved };
+    return typeof resolved === "string" ? null : previewOf(resolved);
   }
 
   /** Prévia do reinício coletivo solo: cada herói vê o estoque já descontado das reservas dos anteriores. */
@@ -148,7 +164,7 @@ export function useRestart() {
       const resolved = resolveSolo(characterId, (itemId) => stock(itemId) - (used.get(itemId) ?? 0n));
       if (typeof resolved === "string") return [characterId, null];
       for (const { itemId, quantity } of resolved.limited.reserved) used.set(itemId, (used.get(itemId) ?? 0n) + BigInt(quantity));
-      return [characterId, { locationId: resolved.location.id, reserved: resolved.limited.reserved }];
+      return [characterId, previewOf(resolved)];
     }));
   }
 
@@ -156,15 +172,17 @@ export function useRestart() {
   function soloPlan(characterId: string): RenewalPlan | string {
     const resolved = resolveSolo(characterId);
     if (typeof resolved === "string") return resolved;
-    const { location, config, limited } = resolved;
+    const { location, config, suggest, preferred, pace, limited } = resolved;
     const accountId = session.account?.id;
-    const intent = JSON.stringify([characterId, location.id, limited.reserved, limited.potionThresholdPercent]);
+    const intent = JSON.stringify([characterId, location.id, limited.reserved, limited.potionThresholdPercent, pace.pace]);
+    const notes = [shortfallNote(limited.shortfalls), pace.note].filter((note) => note !== null);
     return {
       locationId: location.id,
       reserved: limited.reserved,
       potionThresholdPercent: limited.potionThresholdPercent,
+      pace: pace.pace,
       key: intents.get(intent),
-      note: shortfallNote(limited.shortfalls),
+      note: notes.length ? notes.join(" ") : null,
       onStarted: () => {
         intents.settle(intent);
         // A preferência lembrada não encolhe porque o estoque estava curto hoje.
@@ -172,6 +190,10 @@ export function useRestart() {
           locationId: location.id,
           reserved: config?.reserved ?? [],
           potionThresholdPercent: config?.potionThresholdPercent ?? null,
+          // A queda para o Normal não apaga a preferência.
+          ...(preferred ? { pace: preferred } : {}),
+          // Aceitar a sugestão num clique não a transforma em escolha.
+          ...(suggest ? { suggestReserve: true as const } : {}),
         });
       },
     };

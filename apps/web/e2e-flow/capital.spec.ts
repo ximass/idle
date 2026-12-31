@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { goldBalance, panelOf } from "../e2e/helpers";
+import { submitRegister } from "./helpers";
 
 /**
  * Aprimoramento e reciclagem com API e banco reais (M4.02): o pó só vem da reciclagem e o ouro inicial, da venda ao
@@ -13,7 +14,7 @@ test("vende, recicla e aprimora com a API real", async ({ page }) => {
   await page.getByLabel("E-mail").fill(`capital-${randomUUID()}@example.test`);
   await page.getByLabel("Nome de usuário").fill(`u${randomUUID().replaceAll("-", "").slice(0, 12)}`);
   await page.getByLabel("Senha", { exact: true }).fill("uma frase longa para testar a capital");
-  await page.getByRole("button", { name: "Criar conta" }).last().click();
+  await submitRegister(page);
   await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
 
   for (const className of ["Guerreiro", "Arqueiro", "Mago"] as const) {

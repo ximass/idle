@@ -8,6 +8,7 @@ import {
   type CombatPosition,
   type CombatResources,
   type DungeonDefinition,
+  type DungeonRoom,
   type DungeonStage,
   type ActivityDrop,
   type EquipmentDrop,
@@ -37,6 +38,7 @@ import {
   type PvePartyRecovery,
   type RandomState,
   type SecondaryStats,
+  type WaveActivityRules,
   type StatModifier,
   classIds,
   primaryStatNames,
@@ -46,6 +48,7 @@ import { advanceCombat, resumeCombat } from "./basic-combat.js";
 import { decodeCheckpointInput, readCheckpointInput, readSoloEncounterContinuity, readRankedSkillLoadout } from "./checkpoint-input.js";
 import { readCombatCheckpoint } from "./combat-checkpoint.js";
 import { needsPotion } from "./combat-potions.js";
+import { waveEngineVersion } from "./combat-versions.js";
 import { chance, integer, requireValue } from "./numeric.js";
 import { createRandomState, nextRandomInt, restoreRandomState } from "./random.js";
 import { reconcileCombatResources } from "./resources.js";
@@ -53,6 +56,8 @@ import { IncompatibleVersionsError, validateCombatBuild } from "./validate-comba
 
 const maxStoredQuantity = 9_223_372_036_854_775_807n;
 const enemyId = "encounter-enemy";
+/** Os IDs do trecho têm dois dígitos para que a ordem textual siga a ordem das ondas. */
+const maxTrechoEnemies = 99;
 const positions = ["front", "middle", "rear"] as const;
 type EncounterInput = PveSoloInput | PveTrioInput;
 type Phase = PveActivityPhase | Extract<PvePartyCheckpoint["phase"], { kind: "party-recovering" }>;
@@ -151,7 +156,37 @@ function validateRewards(
   }
 }
 
-function validateDungeon(location: DungeonDefinition, content: CombatContent) {
+/** A composição é fixa: o combate nasce inteiro da definição, sem consumir o gerador da atividade. */
+function validateRoom(
+  stage: DungeonStage, room: DungeonRoom, field: string, boss: boolean, { rules, combatRules, content }: PveActivityDefinition,
+) {
+  requireValue(combatRules.versions.engineVersion === waveEngineVersion, `${field}.room`, "versão do motor sem ondas");
+  requireValue(Array.isArray(room.waves) && room.waves.length > 0, `${field}.room.waves`, "lista vazia");
+  let total = 0;
+  let largest = 1;
+  for (const [index, wave] of room.waves.entries()) {
+    const waveField = `${field}.room.waves[${index}]`;
+    requireValue(Array.isArray(wave) && wave.length > 0, waveField, "onda vazia");
+    total += wave.length;
+    largest = Math.max(largest, wave.length);
+    for (const { monsterId, position } of wave) {
+      requireValue(content.monsters.some(({ id }) => id === monsterId), `${waveField}.monsterId`, "monstro ausente");
+      requireValue(position === undefined || positions.includes(position), `${waveField}.position`, "posição desconhecida");
+    }
+  }
+  requireValue(total <= maxTrechoEnemies, `${field}.room.waves`, "inimigos demais na sala");
+  integer(room.intervalMs, `${field}.room.intervalMs`, 1);
+  // A primeira onda precisa chegar antes do prazo do encontro.
+  integer(room.approachMs, `${field}.room.approachMs`, 1, (stage.maxDurationMs ?? rules.encounterMaxMs) - 1);
+  integer(room.maxAlive, `${field}.room.maxAlive`, largest, maxTrechoEnemies);
+  integer(room.maxEngaged, `${field}.room.maxEngaged`, 1);
+  const present = room.waves.slice(0, boss ? 1 : room.waves.length)
+    .some((wave: DungeonRoom["waves"][number]) => wave.some(({ monsterId }) => monsterId === stage.monsterId));
+  requireValue(present, `${field}.room.waves`, boss ? "o chefe deve surgir na primeira onda" : "monstro da etapa ausente da sala");
+}
+
+function validateDungeon(location: DungeonDefinition, definition: PveActivityDefinition) {
+  const { content } = definition;
   requireValue(Array.isArray(location.stages) && location.stages.length > 0, "location.stages", "lista vazia");
   requireValue(typeof location.boss === "object" && location.boss !== null, "location.boss", "chefe ausente");
   const known = (id: unknown) => content.monsters.some((monster) => monster.id === id);
@@ -162,10 +197,28 @@ function validateDungeon(location: DungeonDefinition, content: CombatContent) {
       `${field}.allies`, "formação inimiga inválida");
     if (stage.maxDurationMs !== undefined) integer(stage.maxDurationMs, `${field}.maxDurationMs`, 1);
     validateRewards(stage, field);
+    if (stage.room !== undefined) validateRoom(stage, stage.room, field, index === location.stages.length, definition);
   }
 }
 
-export function validatePveActivityDefinition({ rules, location, combatRules, content }: PveActivityDefinition): void {
+function validateWaveRules(waves: WaveActivityRules, { rules, location, combatRules }: PveActivityDefinition) {
+  requireValue(rules.continuousEncounters === true && location.mode === "solo",
+    "rules.waves", "regra exclusiva de expedição solo contínua");
+  requireValue(combatRules.versions.engineVersion === waveEngineVersion, "rules.waves", "versão do motor sem ondas");
+  requireValue(location.encounters.every(({ maxDurationMs }) => maxDurationMs === undefined),
+    "rules.waves", "encontro com duração própria não entra em trecho");
+  const count = integer(waves.waveCount, "rules.waves.waveCount", 1, maxTrechoEnemies);
+  const min = integer(waves.minGroupSize, "rules.waves.minGroupSize", 1, maxTrechoEnemies);
+  const max = integer(waves.maxGroupSize, "rules.waves.maxGroupSize", min, maxTrechoEnemies);
+  requireValue(count * max <= maxTrechoEnemies, "rules.waves", "inimigos demais no trecho");
+  integer(waves.intervalMs, "rules.waves.intervalMs", 1);
+  integer(waves.approachMs, "rules.waves.approachMs", 1);
+  integer(waves.maxAlive, "rules.waves.maxAlive", max);
+  integer(waves.maxEngaged, "rules.waves.maxEngaged", 1);
+}
+
+export function validatePveActivityDefinition(definition: PveActivityDefinition): void {
+  const { rules, location, combatRules, content } = definition;
   identifier(rules.version, "rules.version");
   validateCurve(rules.experienceCurve);
   integer(rules.searchMs, "rules.searchMs", 1);
@@ -201,8 +254,9 @@ export function validatePveActivityDefinition({ rules, location, combatRules, co
   requireValue(location.mode === "solo" || location.mode === "trio" || location.mode === "dungeon", "location.mode", "modo indisponível");
   integer(location.minimumLevel, "location.minimumLevel", 1);
   requireValue(content.contentVersion === combatRules.versions.contentVersion, "content.contentVersion", "versão incompatível");
+  if (rules.waves !== undefined) validateWaveRules(rules.waves, definition);
   if (location.mode === "dungeon") {
-    validateDungeon(location, content);
+    validateDungeon(location, definition);
     return;
   }
   requireValue(Array.isArray(location.encounters) && location.encounters.length > 0, "location.encounters", "lista vazia");
@@ -382,6 +436,8 @@ function readPhase(value: unknown, party: boolean, members: readonly MemberState
         monsterId: identifierText(record.monsterId, "phase.monsterId"),
         encounterIndex: integer(record.encounterIndex, "phase.encounterIndex"),
         combat: plainObject(record.combat, "phase.combat"),
+        ...(record.rewardedKills === undefined ? {}
+          : { rewardedKills: integer(record.rewardedKills, "phase.rewardedKills", 0, maxTrechoEnemies) }),
       };
     case "ended":
       return { kind: "ended", atMs: integer(record.atMs, "phase.atMs") };
@@ -466,11 +522,14 @@ function readCheckpoint(checkpoint: unknown, definition: PveActivityDefinition):
   if (location.mode !== "dungeon") requireValue(record.stageIndex === undefined, "checkpoint.stageIndex", "etapa fora de dungeon");
   requireValue(definition.rules.continuousEncounters || record.continuity === undefined,
     "checkpoint.continuity", "política incompatível");
+  const phase = readPhase(record.phase, isParty(location), members);
+  requireValue(phase.kind !== "fighting" || (phase.rewardedKills !== undefined) === (definition.rules.waves !== undefined),
+    "phase.rewardedKills", "política incompatível");
   return {
     seed: readSeed(record.seed),
     processedMs: integer(record.processedMs, "checkpoint.processedMs"),
     members,
-    phase: readPhase(record.phase, isParty(location), members),
+    phase,
     nextEncounterIndex: integer(record.nextEncounterIndex, "checkpoint.nextEncounterIndex"),
     consecutiveFailures: integer(record.consecutiveFailures, "checkpoint.consecutiveFailures"),
     ...(location.mode === "dungeon"
@@ -613,6 +672,34 @@ interface EncounterSpec {
   readonly monsterId: string;
   readonly allies?: readonly [string, string];
   readonly maxDurationMs?: number;
+  readonly room?: DungeonRoom;
+}
+
+/** Os IDs com dois dígitos mantêm a ordem textual igual à ordem de entrada. */
+function waveEnemyId(index: number): string {
+  return `${enemyId}-${String(index + 1).padStart(2, "0")}`;
+}
+
+/** Inimigos e plano de ondas de uma sala, na ordem do conteúdo. */
+function roomFormation(definition: PveActivityDefinition, room: DungeonRoom): Pick<PveTrioInput, "enemies" | "waves"> {
+  const enemies: MonsterSnapshot[] = [];
+  const waves = room.waves.map((wave) => wave.map(({ monsterId, position = "front" }) => {
+    const id = waveEnemyId(enemies.length);
+    enemies.push({ ...enemySnapshot(definition, monsterId, position), id });
+    return id;
+  }));
+  const [head, ...tail] = enemies;
+  requireValue(head !== undefined, "location.room", "sala sem inimigos");
+  const { intervalMs, approachMs, maxAlive, maxEngaged } = room;
+  return { enemies: [head, ...tail], waves: { waves, intervalMs, approachMs, maxAlive, maxEngaged } };
+}
+
+/** O combate retomado precisa ser o da sala definida (ou o de uma etapa sem sala). */
+function requireSavedRoom(definition: PveActivityDefinition, room: DungeonRoom | undefined, saved: EncounterInput) {
+  const shape = ({ enemies, waves }: Pick<PveTrioInput, "enemies" | "waves">) =>
+    JSON.stringify([enemies.map(({ id, monsterId, position }) => [id, monsterId, position]), waves]);
+  requireValue(room === undefined ? saved.waves === undefined : shape(saved) === shape(roomFormation(definition, room)),
+    "phase.combat", "combate incompatível com a sala da etapa");
 }
 
 function currentStage(state: ActivityState, location: DungeonDefinition): DungeonStage {
@@ -633,6 +720,14 @@ function encounterInput(state: ActivityState, definition: PveActivityDefinition,
   };
   const [front, middle, rear] = state.members;
   const player = playerSnapshot(front, definition);
+  if (encounter.room !== undefined) {
+    requireValue(middle !== undefined && rear !== undefined, "members", "trio obrigatório");
+    return {
+      ...base, mode: "pve-trio",
+      players: [player, playerSnapshot(middle, definition), playerSnapshot(rear, definition)],
+      ...roomFormation(definition, encounter.room),
+    };
+  }
   const enemy = enemySnapshot(definition, encounter.monsterId, "front");
   if (encounter.allies === undefined) {
     return { ...base, mode: "pve-solo", players: [player], enemies: [enemy],
@@ -645,6 +740,34 @@ function encounterInput(state: ActivityState, definition: PveActivityDefinition,
     players: [player, playerSnapshot(middle, definition), playerSnapshot(rear, definition)],
     enemies: [enemy, enemySnapshot(definition, encounter.allies[0], "middle"), enemySnapshot(definition, encounter.allies[1], "rear")],
   };
+}
+
+/** Sorteia as ondas do trecho com o gerador da atividade: tamanho de cada grupo e, por inimigo, o monstro. */
+function trechoInput(
+  state: ActivityState, definition: PveActivityDefinition, location: LocationDefinition, rules: WaveActivityRules,
+  index: number, available: bigint,
+): PveSoloInput {
+  const enemies: MonsterSnapshot[] = [];
+  const waves: string[][] = [];
+  let first: LocationEncounter | undefined;
+  for (let wave = 0; wave < rules.waveCount; wave += 1) {
+    const size = rules.minGroupSize + draw(state, rules.maxGroupSize - rules.minGroupSize + 1);
+    const ids: string[] = [];
+    for (let member = 0; member < size; member += 1) {
+      const encounter = pickEncounter(state, location);
+      first ??= encounter;
+      const id = waveEnemyId(enemies.length);
+      enemies.push({ ...enemySnapshot(definition, encounter.monsterId, "front"), id });
+      ids.push(id);
+    }
+    waves.push(ids);
+  }
+  requireValue(first !== undefined, "rules.waves", "trecho sem inimigos");
+  const input = encounterInput(state, definition, first, index, available);
+  const [head, ...tail] = enemies;
+  requireValue(input.mode === "pve-solo" && head !== undefined, "rules.waves", "trecho solo");
+  const { intervalMs, approachMs, maxAlive, maxEngaged } = rules;
+  return { ...input, enemies: [head, ...tail], waves: { waves, intervalMs, approachMs, maxAlive, maxEngaged } };
 }
 
 function encounterOutcome(outcome: CombatOutcome): PveEncounterRecord["outcome"] {
@@ -803,14 +926,22 @@ function runUntil(state: ActivityState, definition: PveActivityDefinition, input
     }
     if (phase.kind === "searching") {
       if (phase.untilMs >= untilMs) return;
-      const { location } = definition;
-      const encounter = location.mode === "dungeon" ? currentStage(state, location) : pickEncounter(state, location);
+      const { location, rules } = definition;
       const encounterIndex = state.nextEncounterIndex;
+      let monsterId: string;
+      let combatInput: EncounterInput;
+      if (rules.waves !== undefined && location.mode === "solo") {
+        combatInput = trechoInput(state, definition, location, rules.waves, encounterIndex, potions.available);
+        monsterId = combatInput.enemies[0].monsterId;
+      } else {
+        const encounter = location.mode === "dungeon" ? currentStage(state, location) : pickEncounter(state, location);
+        combatInput = encounterInput(state, definition, encounter, encounterIndex, potions.available);
+        monsterId = encounter.monsterId;
+      }
       state.nextEncounterIndex += 1;
-      const combatInput = encounterInput(state, definition, encounter, encounterIndex, potions.available);
       delete state.continuity;
       const result = combatResult(advanceCombat(combatInput, definition.combatRules, definition.content, untilMs - phase.untilMs, combatOptions));
-      settleCombat(state, definition, input, potions, batch, { startedAtMs: phase.untilMs, monsterId: encounter.monsterId, encounterIndex }, combatInput, result);
+      settleCombat(state, definition, input, potions, batch, { startedAtMs: phase.untilMs, monsterId, encounterIndex }, combatInput, result);
       if (state.phase.kind === "fighting") return;
       continue;
     }
@@ -836,9 +967,39 @@ function runUntil(state: ActivityState, definition: PveActivityDefinition, input
       continue;
     }
     const result = combatResult(resumeCombat(phase.combat, definition.combatRules, definition.content, untilMs - phase.startedAtMs, combatOptions));
-    settleCombat(state, definition, input, potions, batch, phase, savedEncounterInput(phase.combat, definition.location.mode), result);
+    const saved = savedEncounterInput(phase.combat, definition.location.mode);
+    const { location } = definition;
+    if (location.mode === "dungeon") requireSavedRoom(definition, currentStage(state, location).room, saved);
+    settleCombat(state, definition, input, potions, batch, phase, saved, result);
     if (state.phase.kind === "fighting") return;
   }
+}
+
+/**
+ * Recompensa os abates ainda não pagos do trecho, na ordem das quedas. Devolve o total já pago, que o
+ * checkpoint da fase registra e que precisa coincidir com as quedas do combate gravado.
+ */
+function grantKills(
+  state: ActivityState, definition: PveActivityDefinition, batch: BatchAccumulator, combatInput: EncounterInput,
+  result: Exclude<CombatAdvanceResult, { status: "technical-failure" }>, rewarded: number | undefined,
+): number {
+  const { location } = definition;
+  requireValue(location.mode === "solo", "rules.waves", "modo incompatível");
+  const defeated = result.status === "in-progress" ? result.checkpoint.waves?.defeated : result.defeated;
+  requireValue(defeated !== undefined, "combat.defeated", "quedas ausentes do resultado");
+  let paid = 0;
+  if (state.phase.kind === "fighting") {
+    const saved = plainObject(readCombatCheckpoint(state.phase.combat).waves, "combat.waves").defeated;
+    requireValue(Array.isArray(saved) && saved.length === rewarded, "phase.rewardedKills", "abates incompatíveis com o combate");
+    paid = saved.length;
+  }
+  for (const id of defeated.slice(paid)) {
+    const monsterId = combatInput.enemies.find((enemy) => enemy.id === id)?.monsterId;
+    const encounter = location.encounters.find((candidate) => candidate.monsterId === monsterId);
+    requireValue(encounter !== undefined, "combat.defeated", "inimigo ausente na localidade");
+    grantVictory(state, encounter, definition, batch);
+  }
+  return defeated.length;
 }
 
 function settleCombat(
@@ -847,7 +1008,7 @@ function settleCombat(
   { closing, untilMs }: PveActivityAdvance,
   potions: { available: bigint },
   batch: BatchAccumulator,
-  fight: { startedAtMs: number; monsterId: string; encounterIndex: number },
+  fight: { startedAtMs: number; monsterId: string; encounterIndex: number; rewardedKills?: number },
   combatInput: EncounterInput,
   result: Exclude<CombatAdvanceResult, { status: "technical-failure" }>,
 ) {
@@ -874,12 +1035,15 @@ function settleCombat(
   }
   if (result.status === "in-progress") {
     for (const member of state.members) member.resources = characterResources(member.character.id, result.checkpoint.combatants);
+    const rewardedKills = definition.rules.waves === undefined
+      ? undefined : grantKills(state, definition, batch, combatInput, result, fight.rewardedKills);
     if (closing) {
       batch.totals.interrupted += 1;
       state.phase = { kind: "ended", atMs: untilMs };
       return;
     }
-    state.phase = { kind: "fighting", ...fight, combat: result.checkpoint };
+    state.phase = { kind: "fighting", ...fight, combat: result.checkpoint,
+      ...(rewardedKills === undefined ? {} : { rewardedKills }) };
     return;
   }
   const endedAtMs = fight.startedAtMs + result.durationMs;
@@ -887,7 +1051,8 @@ function settleCombat(
   const encounterSummary = {
     monsterId: fight.monsterId, startedAtMs: fight.startedAtMs, durationMs: result.durationMs, outcome: encounterOutcome(result.outcome),
   };
-  batch.encounters?.push(encounterSummary);
+  batch.encounters?.push({ ...encounterSummary,
+    ...(combatInput.mode === "pve-solo" && combatInput.waves !== undefined ? { input: combatInput } : {}) });
   batch.lastEncounter = {
     encounterIndex: fight.encounterIndex, ...encounterSummary,
     ...(state.stageIndex === undefined ? {} : { stageIndex: state.stageIndex }),
@@ -917,8 +1082,11 @@ function settleCombat(
   }
   const encounter = location.encounters.find(({ monsterId }) => monsterId === fight.monsterId);
   requireValue(encounter !== undefined, "phase.monsterId", "encontro ausente na localidade");
+  const trecho = definition.rules.waves !== undefined;
+  // Com ondas, cada abate vale uma vitória, inclusive em trecho perdido ou empatado.
+  if (trecho) grantKills(state, definition, batch, combatInput, result, fight.rewardedKills);
   if (result.outcome.kind === "victory" && result.outcome.winner === "players") {
-    grantVictory(state, encounter, definition, batch);
+    if (!trecho) grantVictory(state, encounter, definition, batch);
   } else {
     if (result.outcome.kind === "draw") batch.totals.draws += 1;
     else batch.totals.defeats += 1;

@@ -1,5 +1,5 @@
 import { activity as activityDto, encounterReplay, liveActivityScene, locationList } from "@medieval-rpg/contracts";
-import { eldoriaLocations, fangDenClassGear, greenFieldsGear, worldCatalog, worldExpeditionRules } from "@medieval-rpg/game-content";
+import { calibratedSoloLocations, fangDenRooms, greenFieldsGear, pacedWorldCatalog, worldExpeditionRules } from "@medieval-rpg/game-content";
 import { experienceForLevel } from "@medieval-rpg/game-engine";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
@@ -102,7 +102,11 @@ test("personagem de nível 10 inicia a expedição do Orla do Bosque, liquida e 
   expect(replay.activityId).toBe(created.id);
   expect(["forest-bear", "giant-spider", "veiled-weaver"]).toContain(replay.monsterId);
   expect(replay.events.length).toBeGreaterThan(0);
-  expect(replay.combatants.filter(({ side }) => side === "enemy").every(({ monsterId }) => monsterId === replay.monsterId)).toBe(true);
+  // Etapa 3e: o trecho é uma sequência de ondas, com inimigos sorteados da própria localidade.
+  expect(replay.waves?.total).toBeGreaterThan(1);
+  for (const { monsterId } of replay.combatants.filter(({ side }) => side === "enemy")) {
+    expect(["forest-bear", "giant-spider", "veiled-weaver"]).toContain(monsterId);
+  }
   expect(replay.combatants.find(({ id }) => id === characterId)).toMatchObject({ side: "player", classId: "warrior", level: expect.any(Number) });
 }, 30_000);
 
@@ -172,7 +176,7 @@ test("GET /activities/locations lista as quatro localidades do Bosque com encont
   expect(locations.map(({ id }) => id).toSorted()).toEqual(
     ["eldoria-outskirts", "fang-den", "green-fields", "hollow-oak-clearing", "mist-hollow", "whispering-thicket"]);
 
-  const wood = eldoriaLocations.map((definition) => {
+  const wood = calibratedSoloLocations.filter(({ id }) => id !== greenFieldsGear.id).map((definition) => {
     const published = locations.find(({ id }) => id === definition.id);
     if (published === undefined) throw new Error(`Localidade ausente: ${definition.id}.`);
     return { definition, published };
@@ -185,7 +189,7 @@ test("GET /activities/locations lista as quatro localidades do Bosque com encont
     const totalWeight = definition.encounters.reduce((sum, { weight }) => sum + weight, 0);
     for (const [index, encounter] of definition.encounters.entries()) {
       const shown = published.encounters[index];
-      const category = worldCatalog.taxonomy.find(({ monsterId }) => monsterId === encounter.monsterId)?.category;
+      const category = pacedWorldCatalog.taxonomy.find(({ monsterId }) => monsterId === encounter.monsterId)?.category;
       expect(category).toBeDefined();
       expect(shown).toMatchObject({
         category, experience: encounter.experience, gold: encounter.gold,
@@ -211,7 +215,7 @@ test("GET /activities/locations lista as quatro localidades do Bosque com encont
   // Campos Verdes e o Covil seguem publicados, agora com a categoria; o Covil publica a duração do chefe de 120 s.
   const fields = locations.find(({ id }) => id === greenFieldsGear.id);
   expect(fields?.encounters.map(({ category }) => category)).toEqual(["common", "common"]);
-  const den = locations.find(({ id }) => id === fangDenClassGear.id);
+  const den = locations.find(({ id }) => id === fangDenRooms.id);
   expect(den).toMatchObject({ mode: "trio", dungeon: { stages: 4 } });
   expect(den?.encounters.map(({ category, boss }) => [category, boss])).toEqual(
     [["common", undefined], ["elite", undefined], ["elite", undefined], ["boss", true]]);

@@ -33,14 +33,15 @@ for (const [locationId, monsterId] of regions) {
     await expect(stage).toHaveAttribute("data-render-state", "running");
     await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
     const canvas = stage.locator("canvas");
-    // Contar somente a máscara de silhuetas com pixels preenchidos, sem incluir o fundo pintado.
+    // Contar somente a máscara de silhuetas com pixels preenchidos, sem incluir o fundo pintado. Ela tem o tamanho do
+    // quadro: 512 × 288 no campo fixo, o da vista no mapa.
     await canvas.evaluate((el: HTMLCanvasElement) => {
       const ctx = el.getContext("2d");
       if (!ctx) throw new Error("Campo ausente");
       const draw = ctx.drawImage;
       ctx.drawImage = (source: CanvasImageSource, ...args: number[]) => {
-        if (source instanceof HTMLCanvasElement && source.width === 512 && source.height === 288) {
-          const pixels = source.getContext("2d")?.getImageData(0, 0, 512, 288).data;
+        if (source instanceof HTMLCanvasElement && source.width === el.width && source.height === el.height) {
+          const pixels = source.getContext("2d")?.getImageData(0, 0, el.width, el.height).data;
           if (pixels?.some((v, i) => i % 4 === 3 && v > 0)) el.dataset.shadow = "yes";
         }
         Reflect.apply(draw, ctx, [source, ...args]);

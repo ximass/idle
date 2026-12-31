@@ -64,15 +64,15 @@ watch([() => props.activity.id, () => props.activity.finishedAt, retry],
     <template v-if="report">
       <dl class="debrief-stats grid grid-cols-2 gap-2 text-sm">
         <div>
-          <dt>Etapa mais alta na atividade</dt>
+          <dt>Sala mais alta na atividade</dt>
           <dd v-if="report.furthestStage !== null">
             {{ report.progressComplete ? "" : "Pelo menos " }}{{ report.furthestStage }} de {{ report.totalStages }}
           </dd>
-          <dd v-else>{{ report.progressComplete ? "Nenhuma etapa confirmada" : "Sem registro" }}</dd>
+          <dd v-else>{{ report.progressComplete ? "Nenhuma sala confirmada" : "Sem registro" }}</dd>
         </div>
         <div>
           <dt>Última tentativa concluída</dt>
-          <dd v-if="report.lastRun">{{ stateLabel[report.lastRun.outcome] }} · etapa {{ report.lastRun.stage }}</dd>
+          <dd v-if="report.lastRun">{{ stateLabel[report.lastRun.outcome] }} · sala {{ report.lastRun.stage }}</dd>
           <dd v-else>{{ activity.finishedAt ? "Sem registro completo" : "Ainda não confirmada" }}</dd>
         </div>
         <div>
@@ -95,7 +95,7 @@ watch([() => props.activity.id, () => props.activity.finishedAt, retry],
         <h3 class="font-bold text-parchment">Primeira queda aliada</h3>
         <p v-if="report.firstFall" class="mt-1 text-sm text-ash">
           {{ report.firstFall.scope === "last-run" ? "Na última tentativa concluída" : "No último encontro registrado" }}
-          <template v-if="report.firstFall.stage !== null"> · etapa {{ report.firstFall.stage }}</template>
+          <template v-if="report.firstFall.stage !== null"> · sala {{ report.firstFall.stage }}</template>
         </p>
         <p v-if="report.firstFall?.characters.length === 0" class="text-sm">Nenhuma queda aliada nesse recorte.</p>
         <p v-else-if="!report.firstFall" class="mt-1 text-sm text-ash">Ainda não há registro suficiente para identificar quem caiu primeiro.</p>

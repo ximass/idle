@@ -1,4 +1,4 @@
-import { currentInventoryContent, eligibleEquipmentClasses, starterWeapons } from "@medieval-rpg/game-content";
+import { currentInventoryContent, eligibleEquipmentClasses, starterPotions, starterWeapons } from "@medieval-rpg/game-content";
 import { skillAcceptsWeapon } from "@medieval-rpg/game-engine";
 import type { ClassId, EquipmentSlot } from "@medieval-rpg/game-types";
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
@@ -9,6 +9,7 @@ import { readLoadout } from "../characters/character-skill-loadout.js";
 import { currentCombatContent, initialWeapon } from "../characters/combat-profile.js";
 import type { DatabaseTransaction } from "../db/database.service.js";
 import { accountStarterWeaponGrants, characterBuilds, characterEquipment, characters, equipmentInstances, inventoryMovements } from "../db/schema.js";
+import { applyAssetChanges } from "./asset-changes.js";
 import { claimEconomyOperation } from "./economy-operation.js";
 import { equipmentDefinition } from "./equipment-definition.js";
 
@@ -37,6 +38,10 @@ export async function releaseCharacterEquipment(tx: DatabaseTransaction, account
  * perfil da arma inicial (D-294). O chamador mantém o lock econômico da conta (que serializa as concessões) e acabou de
  * inserir o personagem; a chave da operação é o ID do personagem. A chave primária da concessão é a segunda barreira.
  * Retorna `null` quando a conta já recebeu a arma desta classe.
+ *
+ * As poções iniciais (D-348) acompanham a primeira concessão, na mesma transação e em operação própria do histórico,
+ * com chave igual ao ID da instância da arma. O registro da arma também vale para elas: quem já o tem não recebe nada
+ * retroativo.
  */
 export async function grantStarterWeapon(tx: DatabaseTransaction, accountId: string, characterId: string, classId: ClassId) {
   const [granted] = await tx.select({ classId: accountStarterWeaponGrants.classId }).from(accountStarterWeaponGrants)
@@ -62,6 +67,9 @@ export async function grantStarterWeapon(tx: DatabaseTransaction, accountId: str
     { operationId: operation.id, kind: "grant", equipmentId: instance.id },
     placementMovement(operation.id, "equip", assignment),
   ]);
+  await applyAssetChanges(tx, accountId, {
+    operationKey: instance.id, reason: "starter-potions", stacks: [{ ...starterPotions }],
+  });
   return { slot: assignment.slot, definitionId, definitionVersion };
 }
 

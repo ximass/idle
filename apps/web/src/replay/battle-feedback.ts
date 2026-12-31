@@ -125,13 +125,14 @@ export function sparks(ink: Ink, target: Point, direction: number, reaction: Rea
   }
 }
 
-export function victoryBanner(ink: Ink, title: Phaser.GameObjects.Text, age: number, motion: boolean) {
+export function victoryBanner(ink: Ink, title: Phaser.GameObjects.Text, age: number, motion: boolean,
+  place: { readonly x: number; readonly y: number } = { x: battleWidth / 2, y: 42 }) {
   ink.clear();
   title.setVisible(age >= 0);
   if (age < 0) return;
-  const x = battleWidth / 2;
+  const x = Math.round(place.x);
   const t = motion ? Math.min(1, age / 220) : 1;
-  const y = 42 - Math.round(12 * (1 - t) ** 2);
+  const y = Math.round(place.y) - Math.round(12 * (1 - t) ** 2);
   title.setPosition(x, y).setAlpha(t);
   ink.setAlpha(t);
   ink.fillStyle(0x100f1d, 0.95).fillRect(x - 121, y - 18, 242, 37);

@@ -1,14 +1,19 @@
 <script setup lang="ts">
+import type { EncounterScene } from "@medieval-rpg/contracts";
 import { computed, ref, watch } from "vue";
 import { useSimplifiedCombat } from "../composables/simplifiedCombat";
+import { useFieldMap } from "../field/registry";
+import { dungeonRoomOf, replayMapLocation } from "../field/selection";
+import { wavePresence } from "../field/waves";
 import { type BattleTimeline, frameAt, type ReplaySpeed, replaySpeeds } from "../replay/timeline";
 import { battlefieldOf, battlefieldTextures } from "../replay/sprites";
+import FieldStill from "./FieldStill.vue";
 import ReplayStage from "./ReplayStage.vue";
 import CombatFrame from "./CombatFrame.vue";
 
 /** Controles, cena, resultado e registro de um combate confirmado pelo servidor. */
 const props = defineProps<{
-  replay: BattleTimeline;
+  replay: BattleTimeline & Pick<EncounterScene, "waves">;
   outcomeText: string;
   nameOf: (id: string) => string;
   /** Localidade do combate, para o cenário; ausente na arena, que mantém o campo padrão. */
@@ -28,6 +33,16 @@ watch(simplified, () => {
 
 const backdrop = computed(() => battlefieldTextures[battlefieldOf(props.locationId, props.replay.combatants.map(({ monsterId }) => monsterId))]);
 const finalFrame = computed(() => frameAt(props.replay, props.replay.durationMs));
+// Trechos de ondas, salas do Covil e o chefe solo usam o mapa. Os demais combates ficam no campo fixo.
+const { map, pending: mapPending } = useFieldMap(() => replayMapLocation(props.locationId, props.replay.combatants, !!props.replay.waves));
+const room = computed(() => props.replay.combatants.filter(({ side }) => side === "player").length > 1
+  ? dungeonRoomOf(props.replay.combatants) : undefined);
+const presence = computed(() => props.replay.waves ? wavePresence(props.replay.waves) : undefined);
+/** No fim de um trecho de ondas, os inimigos caídos viram uma contagem. */
+const outcomeRows = computed(() => props.replay.waves
+  ? props.replay.combatants.filter(({ id, side }) => side === "player" || !finalFrame.value.combatants.get(id)?.knockedOut)
+  : props.replay.combatants);
+const fallenCount = computed(() => props.replay.combatants.length - outcomeRows.value.length);
 
 const log = computed(() => props.replay.events.map((event, index) => {
   const time = `${(event.atMs / 1000).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
@@ -66,26 +81,33 @@ function onEnd(): void {
 <template>
   <CombatFrame :backdrop="backdrop">
     <template #default>
+      <div v-if="mapPending" class="field-wait" aria-hidden="true" />
       <ReplayStage
-        v-if="!simplified"
+        v-else-if="!simplified"
+        :key="map?.id ?? 'fixed'"
         ref="stage"
         :replay="replay"
         :name-of="nameOf"
         :speed="speed"
         :playing="playing"
         :location-id="locationId"
+        :map="map"
+        :presence="presence"
+        :room="room"
         @progress="atMs = $event"
         @end="onEnd"
       />
+      <FieldStill v-else-if="map" :map="map" :room="room" />
       <div class="replay-info" :class="{ simplified }">
         <div class="replay-header hud-card pixel-frame">
           <slot name="header" />
           <section v-if="simplified || ended" aria-labelledby="replay-result" aria-live="polite" class="mt-2 border-t border-iron pt-2">
             <h3 id="replay-result" class="text-heading">{{ outcomeText }}</h3>
             <ul class="mt-1 grid gap-0.5 text-sm">
-              <li v-for="combatant in replay.combatants" :key="combatant.id">
+              <li v-for="combatant in outcomeRows" :key="combatant.id">
                 {{ nameOf(combatant.id) }}: {{ finalFrame.combatants.get(combatant.id)?.hp ?? 0 }} / {{ combatant.maxHp }} de vida
               </li>
+              <li v-if="fallenCount">Inimigos derrotados: {{ fallenCount }}</li>
             </ul>
           </section>
         </div>

@@ -1684,7 +1684,7 @@ Os passos a e b correm em paralelo. Depois deles, c leva a d, e e leva a g, e f 
 
 Hoje os sinais 1, 2 e 4 falham em todas as faixas medidas. O 3 falha no `hunter` e, na semente de validação, no `mixed` da faixa 20–29 (0,78). A M4.07.h calibra contra eles.
 
-**M4.07.e em andamento (18/12/2026): proposta de valores, a aprovar.** Nada foi aplicado ao conteúdo.
+**M4.07.e em andamento (31/12/2026): intervalos aprovados por D-347 e aplicados em conteúdo novo, ainda fora da API.** Arredondados a 50 ms (`oathkeeper-mace` em 1.150 ms), estão no conteúdo de combate `0.1.0-experimental.14`, com definições `paced*` em `packages/game-content/src/weapon-pacing.ts`; `test/weapon-pacing.test.ts`. Desde a etapa 3e, as novas atividades usam esse conteúdo ([resultados](combate-em-ondas.md#resultados-da-etapa-3e)). A [medição](combate-em-ondas.md#resultados-da-etapa-3a) confirma E-10 com as poções de D-348 e deixa como resíduo de E-04 Campos Verdes e a Clareira no nível 30. Seguem sem aprovação as células de aceite de E-04, a revisão de E-05 e o limite do chefe. O texto abaixo é a proposta de 18/12/2026.
 
 **Método.**
 
@@ -1775,6 +1775,23 @@ As armas iniciais do Arqueiro e do Ladino não mudam: atrasá-las derruba a prim
 
 
 
+### Combate em ondas no mapa (D-346)
+
+Aberta em 31/12/2026, com a especificação em [Combate em ondas no mapa](combate-em-ondas.md). A expedição solo muda antes da dungeon, e a arena não muda. As medições de PvE e de economia da M4.07 feitas com encontros de um monstro precisam ser refeitas quando as ondas valerem para o jogador.
+
+| Etapa | Estado |
+| --- | --- |
+| 1a. Ondas no motor, atividade e simulador, com medição | [x] 31/12/2026: `test/combat-waves.test.ts` e `test/pve-waves.test.ts`. As metas de D-345 não foram todas atingidas; ver a [medição](combate-em-ondas.md#resultados-da-etapa-1a) |
+| 1b. Arte e dados do mapa de Campos Verdes | [x] 31/12/2026: `test/field-map.test.ts` com 6 testes e composição revisada em 1×, 2× e 3× |
+| 1c. Cena do mapa, câmera e zoom com as regras atuais | [x] 31/12/2026: testes unitários, `e2e/field-camera.spec.ts` e validação no Chrome (zoom, arraste, centralizar) |
+| 2. Executor, contrato e cena das ondas na expedição solo; guia do jogo | [x] 31/12/2026: `wave-expedition.test.ts`, `wave-expedition.integration.ts`, `e2e/field-waves.spec.ts` e validação no Chrome; ver os [resultados](combate-em-ondas.md#resultados-da-etapa-2) |
+| 3a. Intervalos de armas (D-347), poções iniciais (D-348) e medição | [x] 31/12/2026: intervalos aprovados por D-347 em conteúdo novo (`test/weapon-pacing.test.ts`), poções iniciais na API (`starter-weapon-grant.integration.ts`) e [medição](combate-em-ondas.md#resultados-da-etapa-3a). A API os usa desde a etapa 3e |
+| 3b. Motor e atividade da dungeon em salas de ondas (D-349) | [x] 31/12/2026: `test/dungeon-waves.test.ts` e [medição](combate-em-ondas.md#resultados-da-etapa-3b) |
+| 3c. Mapas da Orla, Matagal, Vale, Clareira e Covil | [x] 31/12/2026: `test/field-map-eldoria-west.test.ts`, `test/field-map-eldoria-east.test.ts` e revisão das composições; vistos no jogo na etapa 3f |
+| 3d. Acabamento da cena de Campos Verdes e testes de fluxo | [x] 31/12/2026: `src/field/entrance.test.ts`, `e2e/expedition-polish.spec.ts` e fluxo com 22 de 22; os objetos do mapa no modo simplificado entraram na etapa 3f |
+| 3e. Calibração, API, ritmos (D-350) e ondas em Eldoria e no Covil | [x] 31/12/2026: `apps/api/test/paced-expeditions.test.ts`, `paced-expeditions.integration.ts`, `test/paced-expeditions-content.test.ts` e [medição, com o que não atende](combate-em-ondas.md#resultados-da-etapa-3e). Interface e guia na etapa 3f |
+| 3f. Dungeon, Eldoria e escolha de ritmo na web; validação no Chrome | [x] 31/12/2026: `src/field/party.test.ts`, `src/pace.test.ts`, `e2e/field-maps.spec.ts`, `e2e/pace.spec.ts` e [validação no Chrome](combate-em-ondas.md#validação-no-chrome) |
+
 ## 7. Marco 5 — MVP público
 
 | ID / estado | Entrega | Critério de aceite |
@@ -1840,4 +1857,4 @@ Formato sugerido de registro: `ID | estado | evidência (comandos/arquivos) | pe
 
 Não implementar monetização, loja, assinaturas, passe, pagamentos, temporadas e reset sazonal, guildas, torneios, chat, amigos, mensagens, eventos mundiais, conjuntos de equipamentos, gemas, encantamentos, dificuldades superiores de dungeon, ordens de compra, comércio direto ou apps nativos. Funcionalidades desejáveis (bestiário, auto-reciclagem, fragmentos, rankings secundários, conquistas gerais) somente após o essencial e com revisão de prioridade. Não criar infraestrutura antecipada para a visão futura.
 
-**Próxima tarefa do plano** — M4.07, simulação econômica, balanceamento e ativação da arena ranqueada. Sem validação com jogadores externos por ora (D-341). Da M4.07.a à M4.07.d, estão concluídas. Decididas: E-11 (D-342), E-01 (D-343), E-06 (D-344) e E-04, E-05 e E-10 (D-345). A M4.07.e tem proposta de valores à espera de aprovação: intervalos de armas, células de aceite de E-04, revisão de E-05 e limite do chefe. Depois de aprovada, aplicar em novas versões de conteúdo e medir de novo. A g depende da e e de E-08. Em paralelo, E-07 libera a M4.07.f.
+**Próxima tarefa do plano** — M4.07, simulação econômica, balanceamento e ativação da arena ranqueada. Sem validação com jogadores externos por ora (D-341). Da M4.07.a à M4.07.d, estão concluídas. Decididas: E-11 (D-342), E-01 (D-343), E-06 (D-344) e E-04, E-05 e E-10 (D-345). Na M4.07.e, os intervalos de armas foram aprovados por D-347, aplicados em conteúdo novo e medidos de novo (etapa 3a); a API os usa desde a etapa 3e. Ainda aguardam aprovação as células de aceite de E-04, a revisão de E-05 e o limite do chefe. A g depende da e e de E-08. Em paralelo, E-07 libera a M4.07.f.

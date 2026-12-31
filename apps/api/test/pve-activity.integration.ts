@@ -1,7 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import {
-  currentInventoryContent, expeditionActivityRules, greenFields, greenFieldsGear, mvpGearActivityRules, mvpGearContent, mvpGearRules, starterWeapons,
-  verticalSliceActivityRules, verticalSliceContent, verticalSliceRules,
+  currentInventoryContent, expeditionActivityRules, greenFields, greenFieldsGear, mvpGearActivityRules, mvpGearContent, mvpGearRules, starterPotions, starterWeapons, verticalSliceActivityRules, verticalSliceContent, verticalSliceRules,
 } from "@medieval-rpg/game-content";
 import { activity as activityDto, activityDropFeed, activityList, capitalCatalog, characterDetail, encounterReplay, equipmentInstance, liveActivityScene, locationList, offlineReport } from "@medieval-rpg/contracts";
 import { Pool } from "pg";
@@ -364,7 +363,8 @@ test("Campos Verdes liquida 12 horas segmentadas como a execução contínua, co
   expect((await startActivity(owner, payload)).statusCode).toBe(409);
   const listed = await api().inject({ method: "GET", url: "/activities", headers: owner.headers });
   expect(z.array(activitySchema).parse(listed.json()).map(({ id }) => id)).toEqual([started.id]);
-  expect((await inventoryOf(owner)).stacks).toEqual([{ itemId: potion, quantity: "2" }]);
+  // 7 concedidas e 5 iniciais (D-348), menos 5 reservadas.
+  expect((await inventoryOf(owner)).stacks).toEqual([{ itemId: potion, quantity: "7" }]);
 
   const initial = await stored(started.id);
   const expected = greenFieldsRunner.advance({
@@ -394,7 +394,7 @@ test("Campos Verdes liquida 12 horas segmentadas como a execução contínua, co
   const inventory = await inventoryOf(owner);
   expect(inventory.gold).toBe(expected.gold.toString());
   expect(inventory.stacks).toEqual(expected.loot.map(({ itemId, quantity }) => ({
-    itemId, quantity: (itemId === potion ? quantity + 2n + 5n - used : quantity).toString(),
+    itemId, quantity: (itemId === potion ? quantity + 2n + 5n + starterPotions.quantity - used : quantity).toString(),
   })));
   expect(obtained(inventory.equipment).map(({ definitionId }) => definitionId)).toEqual(expected.equipmentGrants);
   expect(dropped).toBeGreaterThan(0n);
@@ -427,7 +427,9 @@ test("valida localidade, reservas, chave idempotente e propriedade do personagem
   expect((await startActivity(owner, { ...base, locationId: "unknown-place" })).statusCode).toBe(404);
   expect((await startActivity(owner, { ...base, reserved: [{ itemId: "wolf-pelt", quantity: "1" }] })).statusCode).toBe(400);
   expect((await startActivity(owner, { ...base, reserved: [{ itemId: potion, quantity: "0" }] })).statusCode).toBe(400);
-  expect((await startActivity(owner, { ...base, reserved: [{ itemId: potion, quantity: "1" }] })).statusCode).toBe(409);
+  // Uma acima das poções iniciais (D-348), que são o estoque da conta.
+  const beyondStock = (starterPotions.quantity + 1n).toString();
+  expect((await startActivity(owner, { ...base, reserved: [{ itemId: potion, quantity: beyondStock }] })).statusCode).toBe(409);
   expect((await api().inject({ method: "POST", url: "/activities", headers: owner.headers, payload: base })).statusCode).toBe(400);
   expect((await startActivity(other, base)).statusCode).toBe(404);
   const started = activitySchema.parse((await startActivity(owner, base)).json());
@@ -517,7 +519,8 @@ test("três derrotas consecutivas encerram a atividade antes do prazo e liberam 
   expect(periods.rows).toEqual([{ closing: true, summary: expect.objectContaining({ experience: "0", totals: expect.objectContaining({ defeats: 3 }) }) }]);
   const character = await characterOf(owner, characterId);
   expect(character).toMatchObject({ level: 1, experience: "0", resources: { hp: 0 } });
-  expect((await inventoryOf(owner)).stacks).toEqual([{ itemId: potion, quantity: "2" }]);
+  // As 2 devolvidas e as 5 iniciais (D-348).
+  expect((await inventoryOf(owner)).stacks).toEqual([{ itemId: potion, quantity: "7" }]);
 
   const again = await startActivity(owner, { characterId, locationId: greenFields.id });
   expect(again.statusCode).toBe(201);
@@ -649,7 +652,9 @@ test("valida a formação e não reserva personagens nem poções quando um inte
   expect((await startTrio(owner, { locationId, formation, reserved: [{ itemId: potion, quantity: "3" }] })).statusCode).toBe(409);
   const active = activityList.parse((await api().inject({ method: "GET", url: "/activities", headers: owner.headers })).json());
   expect(active.map(({ characterId }) => characterId)).toEqual([formation.middle]);
-  expect((await inventoryOf(owner)).stacks.find(({ itemId }) => itemId === potion)?.quantity).toBe("3");
+  // As 3 concedidas seguem na conta, além das poções iniciais dos três heróis (D-348).
+  expect((await inventoryOf(owner)).stacks.find(({ itemId }) => itemId === potion)?.quantity)
+    .toBe((3n + 3n * starterPotions.quantity).toString());
 });
 
 test("liquida a dungeon uma vez, sem XP, preserva formações no replay e encerra os três ao alterar a build PvE", async () => {
@@ -744,7 +749,7 @@ test("liquida a dungeon uma vez, sem XP, preserva formações no replay e encerr
   }
   expect((await inventoryOf(owner)).gold).toBe(stopped.result.gold);
   expect((await inventoryOf(owner)).stacks.find(({ itemId }) => itemId === potion)?.quantity ?? "0").toBe(
-    String(BigInt(stopped.result.returned.find(({ itemId }) => itemId === potion)?.quantity ?? "0") +
+    String(3n * starterPotions.quantity + BigInt(stopped.result.returned.find(({ itemId }) => itemId === potion)?.quantity ?? "0") +
       BigInt(stopped.result.loot.find(({ itemId }) => itemId === potion)?.quantity ?? "0")),
   );
 

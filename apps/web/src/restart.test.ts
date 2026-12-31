@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { chooseSoloLocation, limitConfig, type LocationLimits, parseRemembered, rememberedKey } from "./restart";
+import {
+  chooseSoloLocation, limitConfig, type LocationLimits, parseRemembered, rememberedKey, suggestedReserve, suggestsReserve,
+} from "./restart";
 
 const greenFields: LocationLimits = {
   id: "green-fields", mode: "solo", minimumLevel: 1, reservableItems: ["minor-health-potion"], potionThresholdPercent: 50,
@@ -35,6 +37,13 @@ describe("configuração lembrada da expedição", () => {
     expect(parseRemembered(JSON.stringify({
       locationId: "x", reserved: [{ itemId: "p", quantity: "1" }, { itemId: "p", quantity: "2" }], potionThresholdPercent: null,
     }))).toBeNull();
+  });
+
+  it("guarda o ritmo preferido e recusa um que não existe", () => {
+    const base = { locationId: "green-fields", reserved: [], potionThresholdPercent: null };
+    expect(parseRemembered(JSON.stringify({ ...base, pace: "aggressive" }))?.pace).toBe("aggressive");
+    expect(parseRemembered(JSON.stringify(base))?.pace).toBeUndefined();
+    expect(parseRemembered(JSON.stringify({ ...base, pace: "frantic" }))).toBeNull();
   });
 
   it("separa a chave por conta e personagem", () => {
@@ -113,5 +122,29 @@ describe("localidade do reinício solo", () => {
   it("devolve nulo sem localidade solo liberada", () => {
     expect(chooseSoloLocation([eldoria, dungeon], 3, ["eldoria-outskirts"])).toBeNull();
     expect(chooseSoloLocation([], 3, [])).toBeNull();
+  });
+});
+
+describe("sugestão de poções (D-348)", () => {
+  const stock = (quantities: Record<string, bigint>) => (itemId: string) => quantities[itemId] ?? 0n;
+
+  it("leva o que houver até 5 e nada quando não há estoque", () => {
+    expect(suggestedReserve(greenFields, stock({ "minor-health-potion": 12n }))).toEqual([{ itemId: "minor-health-potion", quantity: "5" }]);
+    expect(suggestedReserve(greenFields, stock({ "minor-health-potion": 2n }))).toEqual([{ itemId: "minor-health-potion", quantity: "2" }]);
+    expect(suggestedReserve(greenFields, stock({}))).toEqual([]);
+  });
+
+  it("o total de 5 vale entre os tipos aceitos", () => {
+    const two = { ...greenFields, reservableItems: ["a", "b"] };
+    expect(suggestedReserve(two, stock({ a: 3n, b: 9n }))).toEqual([{ itemId: "a", quantity: "3" }, { itemId: "b", quantity: "2" }]);
+  });
+
+  it("uma escolha guardada, mesmo zero, não é substituída", () => {
+    const zero = parseRemembered(JSON.stringify({ locationId: "green-fields", reserved: [], potionThresholdPercent: null }));
+    expect(suggestsReserve(zero)).toBe(false);
+    expect(suggestsReserve(null)).toBe(true);
+    expect(suggestsReserve(parseRemembered(JSON.stringify({
+      locationId: "green-fields", reserved: [], potionThresholdPercent: null, suggestReserve: true,
+    })))).toBe(true);
   });
 });

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { panelOf } from "../e2e/helpers";
-import { submitLogin } from "./helpers";
+import { submitLogin, submitRegister } from "./helpers";
 
 const api = "http://127.0.0.1:3012";
 const hourMs = 3_600_000;
@@ -21,7 +21,7 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Nome de usuário").fill(`u${randomUUID().replaceAll("-", "").slice(0, 12)}`);
   await page.getByLabel("Senha", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Criar conta" }).last().click();
+  await submitRegister(page);
   await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
   const expeditions = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Mundo" });
 
@@ -45,7 +45,7 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await expeditions.click();
   await page.getByRole("button", { name: "Iniciar atividade de Guerreiro" }).click();
   const start = page.getByRole("dialog", { name: "Iniciar atividade" });
-  await start.getByText("test-boots-fields").click();
+  await start.getByRole("combobox", { name: "Destino" }).selectOption("test-boots-fields");
   await start.getByRole("button", { name: "Iniciar atividade" }).click();
   await expect(start).toBeHidden();
   await page.getByRole("link", { name: "Ver expedição de Guerreiro" }).click();
@@ -86,6 +86,7 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   const report = page.getByRole("dialog", { name: "Resumo de atividades" });
   await expect(report).toBeVisible();
   await expect(report.getByText("Guerreiro")).toBeVisible();
+  await report.getByRole("combobox", { name: "Seção do resultado" }).selectOption({ label: "Itens obtidos" });
   await expect(report.getByText("Botas de treino")).toBeVisible();
   await report.getByRole("button", { name: "Continuar" }).click();
   await expect(report).toBeHidden();
@@ -99,9 +100,10 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await page.goto("/inventario");
   await page.getByRole("button", { name: /Botas de treino.*Pés, livre/ }).first().click();
   const item = page.getByRole("dialog", { name: "Botas de treino" });
-  await expect(item.getByText("Em atividade; equipar encerra a atividade.")).toBeVisible();
+  await expect(item.getByText("Equipar encerra a atividade.")).toBeVisible();
   await item.getByRole("button", { name: "Equipar" }).click();
-  await expect(item.getByText("Em uso")).toBeVisible();
+  await page.getByRole("dialog", { name: "Encerrar a atividade?" }).getByRole("button", { name: "Encerrar e equipar" }).click();
+  await expect(item.getByRole("button", { name: "Remover de Guerreiro" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   await expeditions.click();
@@ -116,7 +118,7 @@ test("primeiro ciclo jogável completo", async ({ page, request }) => {
   await expeditions.click();
   await page.getByRole("button", { name: "Reiniciar atividade de Guerreiro" }).click();
   const restart = page.getByRole("dialog", { name: "Reiniciar atividade" });
-  await restart.getByText("Campos Verdes").click();
+  await restart.getByRole("combobox", { name: "Destino" }).selectOption("green-fields");
   await restart.getByRole("button", { name: "Reiniciar atividade" }).click();
   await expect(restart).toBeHidden();
   await page.getByRole("link", { name: "Ver expedição de Guerreiro" }).click();

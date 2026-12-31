@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { panelOf } from "../e2e/helpers";
+import { submitRegister } from "./helpers";
 
 /**
  * Missões com API e banco reais (M4.06.e3): um jogador novo recruta o primeiro personagem, a missão "Primeiro herói" fica
@@ -13,7 +14,7 @@ test("recruta o primeiro herói e reivindica a primeira missão", async ({ page 
   await page.getByLabel("E-mail").fill(`${username}-${randomUUID()}@example.test`);
   await page.getByLabel("Nome de usuário").fill(username);
   await page.getByLabel("Senha", { exact: true }).fill("uma frase longa para testar as missões");
-  await page.getByRole("button", { name: "Criar conta" }).last().click();
+  await submitRegister(page);
   await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
 
   // Sem personagem, a primeira missão está ativa, sem botão de recompensa.

@@ -6,6 +6,7 @@ import { describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import { characterClassName, classPresentation, locationName } from "../content/labels";
 import { reservedText, useRestart } from "../composables/restart";
+import { paceText } from "../pace";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
 import { useUiStore } from "../stores/ui";
@@ -46,7 +47,9 @@ function nameOf(characterId: string): string {
 function planOf(characterId: string): string {
   if (activities.locations === null) return "Carregando destino…";
   const preview = previews.value.get(characterId);
-  return preview ? `${locationName(preview.locationId)}, ${reservedText(preview.reserved)}` : "Sem localidade solo liberada";
+  if (!preview) return "Sem localidade solo liberada";
+  const pace = preview.pace ? `, ritmo ${paceText[preview.pace].name}` : "";
+  return `${locationName(preview.locationId)}${pace}, ${reservedText(preview.reserved)}${preview.paceNote ? `. ${preview.paceNote}` : ""}`;
 }
 
 async function renew(): Promise<void> {

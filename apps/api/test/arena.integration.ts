@@ -164,7 +164,7 @@ test("treino usa snapshots reais com HP e MP cheios, sem alterar PvE, recursos, 
   const result = await train(owner);
   expect(result.statusCode).toBe(201);
   const match = trainingMatch.parse(result.json());
-  expect(match).toMatchObject({ opponent, formation, rulesVersion: "pvp-training-0.1.0-experimental.3" });
+  expect(match).toMatchObject({ opponent, formation, rulesVersion: "pvp-training-0.1.0-experimental.4" });
 
   const input = await storedInput(match.id);
   expect(input.attackers.map(({ id, position }) => [position, id])).toEqual([
@@ -183,7 +183,7 @@ test("treino usa snapshots reais com HP e MP cheios, sem alterar PvE, recursos, 
   expect((await pool.query("select * from game.character_resources where character_id = any($1) order by character_id", [Object.values(formation)])).rows).toEqual(resourcesBefore);
   expect((await pool.query("select revision, processed_ms, checkpoint from game.activities where id = $1", [activityId])).rows)
     .toEqual(activityBefore);
-  expect((await pool.query("select count(*)::int as count from game.economy_operations where account_id = $1 and reason not in ('test-arena', 'starter-weapon')",
+  expect((await pool.query("select count(*)::int as count from game.economy_operations where account_id = $1 and reason not in ('test-arena', 'starter-weapon', 'starter-potions')",
     [owner.id])).rows).toEqual([{ count: 2 }]);
 
   const replayResult = await get(owner, `/arena/training/${match.id}/replay`);

@@ -18,12 +18,18 @@ import { castsFromPlace, planEngagement } from "./engagement";
 import { type ActorMotion, type BattleBounds, placeBattleLabel, attackLeadMs, rogueDodge, strikeFor, attackRecoveryMs, type Formation, formationFor, motionAt, type Point, type Stance } from "./choreography";
 import type { createMage, poseMage } from "./mage-rig";
 import { groundImpact, meleeTrail, iceFragments, iceLance, sacredEmission, sacredShield } from "./skill-effects";
+import { monsterNames } from "../content/labels";
+import { type EncounterStage, type FieldPose, partyOffsets, type Presence, remainsAlpha } from "../field/encounter";
+import { type FieldOptions, type FieldView, FieldWorld } from "../field/field-world";
+import type { ViewRect } from "../field/entrance";
+import { castChange, chooseNames, enterFrom, type NameCandidate, fitName } from "../field/waves";
 import { heroFrame, heroPose, projectileLeadMs, spellCue, spellFrame } from "./hero-motion";
 import { type BattlefieldId, battlefieldOf, battlefieldTextures, monsterTextureAliases } from "./sprites";
 import { afflictionsAt, aftermathMs, type BattleTimeline, entranceMs, frameAt, liveAftermathMs, liveEntranceMs, partialVisualLimit, type ReplaySpeed, sacredBarriersAt, startingTime } from "./timeline";
 import { paintWalkPose, strideLength, walkFrame } from "./walk-pose";
 import { drawUltimateSignature } from "./ultimate-effects";
 
+const bossMonsters = new Set(["ancient-tusk", "hollow-oak-guardian"]);
 const effectSize = 32;
 const effectFrames = 5;
 const effectFrameMs = 42;
@@ -37,6 +43,10 @@ export interface BattleFeed {
   live: boolean;
   /** Localidade da atividade; define o cenário. Sem ela, o cenário vem dos monstros e, por fim, do campo padrão. */
   locationId?: string | null | undefined;
+  /** Só no mapa: quando cada inimigo surge, chega e engaja. Ausente, a cena deduz do trace atual. */
+  presence?: ReadonlyMap<string, Presence> | undefined;
+  /** Só no mapa e com o trio: sala da dungeon (0 é a primeira) do encontro ou a que o grupo procura. */
+  room?: number | undefined;
 }
 
 const battlefieldOfFeed = (feed: BattleFeed): BattlefieldId =>
@@ -49,6 +59,8 @@ export interface ReplayCallbacks {
 }
 
 interface Actor {
+  /** No mapa: há quanto tempo caiu, para o corpo continuar sumindo depois da troca de encontro. */
+  fallenMs?: number | undefined;
   sprite: Phaser.GameObjects.Image;
   shadow: Phaser.GameObjects.Ellipse;
   home: Formation;
@@ -61,6 +73,16 @@ interface Actor {
   attackStep: number | undefined;
   mage: ReturnType<typeof createMage> | null;
   pose: MagePose;
+  /** Nome sobre o inimigo, só no mapa. */
+  name: Phaser.GameObjects.Text | null;
+  /** Só no mapa: contraluz suave que separa o herói do chão escuro. */
+  halo: Phaser.GameObjects.Image | null;
+  /** Ordem de criação na cena: muda se o ator for refeito. */
+  serial: number;
+  /** Nas ondas, nome e barra só aparecem quando cabem ou quando importam. */
+  named: boolean;
+  nameShift: number;
+  barred: boolean;
 }
 
 type Attack = Extract<ReplayEvent, { kind: "attack" }>;
@@ -107,8 +129,20 @@ class BattleScene extends Phaser.Scene {
   private banner!: Phaser.GameObjects.Graphics;
   private victory!: Phaser.GameObjects.Text;
   private ink!: Phaser.GameObjects.Graphics;
-  private background!: Phaser.GameObjects.Image;
-  private ambience!: BattlefieldAmbience;
+  private background: Phaser.GameObjects.Image | undefined;
+  private ambience!: Pick<BattlefieldAmbience, "effects" | "draw" | "setEnabled" | "setField">;
+  /** Presente só na expedição solo ao vivo com mapa; sem ele, a cena é o campo fixo de 512 × 288. */
+  private readonly world: FieldWorld | null;
+  private stage: EncounterStage | null = null;
+  /** Caídos já sumidos e liberados neste encontro; não voltam à cena. */
+  private readonly released = new Set<string>();
+  /** Instante do cursor em que cada recém-chegado foi descoberto. */
+  private readonly seen = new Map<string, number>();
+  private presence: BattleFeed["presence"];
+  private serial = 0;
+  private roaming = false;
+  private roamedMs = 0;
+  private frameMs = 0;
   private battlefield: BattlefieldId;
   private atMs = 0;
   private motionMs = 0;
@@ -120,33 +154,75 @@ class BattleScene extends Phaser.Scene {
   private ended = false;
 
   constructor(private feed: BattleFeed, private readonly callbacks: ReplayCallbacks, private readonly rig: MageRig | null,
-    private environmentMotion: boolean) {
+    private environmentMotion: boolean, field?: FieldOptions) {
     super("battle");
-    this.battlefield = battlefieldOfFeed(feed);
+    this.world = field ? new FieldWorld(field) : null;
+    this.presence = feed.presence;
+    this.battlefield = field ? "fields" : battlefieldOfFeed(feed);
     this.atMs = feed.stance === "combat" ? startingTime(feed.timeline, feed.live) : 0;
   }
 
   preload(): void {
-    this.load.image(this.battlefield, battlefieldTextures[this.battlefield]);
+    if (this.world) this.world.preload(this);
+    else this.load.image(this.battlefield, battlefieldTextures[this.battlefield]);
     for (const [id, url] of Object.entries(characterTextures)) this.load.image(id, url);
     for (const { id, url, size } of monsterSheets) this.load.spritesheet(id, url, size);
     this.load.spritesheet("combat-effects", effects, { frameWidth: effectSize, frameHeight: effectSize });
     this.rig?.preloadMage(this);
   }
 
+  /** Primeira profundidade acima dos atores: a altura do campo ou, no mapa, a do mapa. */
+  private get top(): number { return this.world?.top ?? height; }
+
+  private createBackdrop(): void {
+    const world = this.world;
+    if (!world) {
+      this.background = this.add.image(0, 0, this.battlefield).setOrigin(0).setScrollFactor(0).setDepth(-30);
+      const ambience = new BattlefieldAmbience(this, this.environmentMotion);
+      ambience.setField(this.battlefield);
+      this.ambience = ambience;
+      this.showBattlefield(battlefieldOfFeed(this.feed));
+      return;
+    }
+    world.create(this, color => this.glow(color));
+    let enabled = this.environmentMotion;
+    this.ambience = {
+      effects: world.effects,
+      setField: () => undefined,
+      setEnabled: next => { enabled = next; world.effects.reset(); world.drawMotes(next); },
+      draw: () => world.drawMotes(enabled),
+    };
+  }
+
+  /** Clarão macio para as luzes das habilidades no mapa. */
+  private glow(color: string): string {
+    const key = `field-light:${color}`;
+    if (this.textures.exists(key)) return key;
+    const texture = this.textures.createCanvas(key, 96, 96);
+    if (!texture) return "__WHITE";
+    const gradient = texture.context.createRadialGradient(48, 48, 0, 48, 48, 47);
+    gradient.addColorStop(0, color);
+    gradient.addColorStop(0.47, `${color}91`);
+    gradient.addColorStop(0.77, `${color}39`);
+    gradient.addColorStop(1, `${color}00`);
+    texture.context.fillStyle = gradient;
+    texture.context.fillRect(0, 0, 96, 96);
+    texture.update();
+    return key;
+  }
+
   create(): void {
-    this.background = this.add.image(0, 0, this.battlefield).setOrigin(0).setScrollFactor(0).setDepth(-30);
-    this.ambience = new BattlefieldAmbience(this, this.environmentMotion);
-    this.ambience.setField(this.battlefield);
-    this.showBattlefield(battlefieldOfFeed(this.feed));
+    this.createBackdrop();
     this.seals = this.add.graphics().setDepth(2);
-    // Uma barra não deve cortar a silhueta de quem cruza a pista.
-    this.healthBars = this.add.graphics().setDepth(3);
-    this.ink = this.add.graphics().setDepth(height + 1);
-    this.banner = this.add.graphics().setDepth(height + 4);
+    // Uma barra não deve cortar a silhueta de quem cruza a pista. No mapa, atores e árvores não a cobrem.
+    this.healthBars = this.add.graphics().setDepth(this.world ? this.top + 2 : 3);
+    this.ink = this.add.graphics().setDepth(this.top + 1);
+    this.banner = this.add.graphics().setDepth(this.top + 4);
     this.victory = this.add.text(0, 0, "Dungeon concluída", {
       fontFamily: "monospace", fontStyle: "bold", fontSize: "17px", color: "#fff2b5",
-    }).setOrigin(0.5).setDepth(height + 5);
+    }).setOrigin(0.5).setDepth(this.top + 5);
+    // No mapa o aviso fica preso à tela, não a um ponto do terreno.
+    if (this.world) { this.banner.setScrollFactor(0); this.victory.setScrollFactor(0); }
     this.ready = true;
     this.populate();
     this.draw();
@@ -256,6 +332,7 @@ class BattleScene extends Phaser.Scene {
 
   /** Parte do campo ocultada em cada lateral pelo enquadramento, em pixels do Phaser. */
   private fieldInset(): number {
+    if (this.world) return 0;
     const size = this.game.canvas.clientWidth;
     return size > window.innerWidth ? Math.ceil((size - window.innerWidth) * width / (2 * size)) + 2 : 0;
   }
@@ -264,39 +341,83 @@ class BattleScene extends Phaser.Scene {
     this.engagement = undefined;
     const previous = new Map<string, Point>();
     for (const [id, actor] of this.actors) if (actor.home.direction === 1) previous.set(id, actor.motion);
+    this.released.clear();
+    this.seen.clear();
+    this.presence = this.feed.presence;
     for (const actor of this.actors.values()) {
+      actor.name?.destroy();
+      actor.halo?.destroy();
+      actor.mage?.destroy();
+      // No mapa, quem caiu fica no chão onde caiu e some aos poucos.
+      if (this.world && actor.monster && actor.fallenMs !== undefined && actor.sprite.visible) {
+        this.world.keepRemains(actor.sprite, actor.shadow, actor.fighter.monsterId, actor.fallenMs);
+        continue;
+      }
       actor.sprite.destroy();
       actor.shadow.destroy();
-      actor.mage?.destroy();
     }
     this.actors.clear();
-    const { timeline, stance, live } = this.feed;
     const nextIndex = { player: 0, enemy: 0 };
-    const inset = this.fieldInset();
-    for (const fighter of timeline.combatants) {
-      const home = formationFor(fighter, nextIndex[fighter.side]++);
-      const entry = previous.get(fighter.id);
-      const motion = motionAt(home, stance, this.atMs, 0, entry, live ? liveEntranceMs : entranceMs, inset);
-      const { x, y } = motion;
-      const monster = fighter.classId === null;
-      const size = spriteFrame;
-      const sprite = this.add.image(x, y, this.textureFor(fighter), monster ? 0 : undefined)
-        .setOrigin(fighter.classId === null ? 0.5 : size.anchorX / size.width, 1);
-      const mage = fighter.classId === "mage" && this.rig ? this.rig.createMage(this, x, y) : null;
-      if (mage) {
-        this.rig?.equipMage(mage, fighter.equipmentAppearance);
-        sprite.setVisible(false);
-      }
-      // Espaço para o machado erguido e o brilho no alto do cajado.
-      const clearance = fighter.classId === "mage" || fighter.classId === "cleric" ? 9 : fighter.classId === "warrior" ? 6 : 0;
-      const bodyHeight = monster ? sprite.height - 12 : sprite.height + clearance;
-      const shadowWidth = monster ? Math.min(64, (sprite.width - 40) * 0.65) : 32;
-      const shadow = this.add.ellipse(x, y - 3, shadowWidth, 10, 0x17251a, 0.42).setDepth(1);
-      this.actors.set(fighter.id, {
-        sprite, shadow, home, entry, motion, monster,
-        fighter, bodyHeight, animationFrame: 0, attackStep: undefined, mage, pose: { name: "idle", elapsedMs: 0 },
-      });
+    for (const fighter of this.feed.timeline.combatants) this.createActor(fighter, nextIndex[fighter.side]++, previous.get(fighter.id));
+  }
+
+  private createActor(fighter: ReplayCombatant, sideIndex: number, entry: Point | undefined): void {
+    const { stance, live } = this.feed;
+    const home = formationFor(fighter, sideIndex);
+    const motion = motionAt(home, stance, this.atMs, 0, entry, live ? liveEntranceMs : entranceMs, this.fieldInset());
+    const { x, y } = motion;
+    const monster = fighter.classId === null;
+    const size = spriteFrame;
+    const sprite = this.add.image(x, y, this.textureFor(fighter), monster ? 0 : undefined)
+      .setOrigin(fighter.classId === null ? 0.5 : size.anchorX / size.width, 1);
+    const mage = fighter.classId === "mage" && this.rig ? this.rig.createMage(this, x, y) : null;
+    if (mage) {
+      this.rig?.equipMage(mage, fighter.equipmentAppearance);
+      sprite.setVisible(false);
     }
+    // Espaço para o machado erguido e o brilho no alto do cajado.
+    const clearance = fighter.classId === "mage" || fighter.classId === "cleric" ? 9 : fighter.classId === "warrior" ? 6 : 0;
+    const bodyHeight = monster ? sprite.height - 12 : sprite.height + clearance;
+    const shadowWidth = monster ? Math.min(64, (sprite.width - 40) * 0.65) : 32;
+    const shadow = this.add.ellipse(x, y - 3, shadowWidth, 10, 0x17251a, 0.42).setDepth(1);
+    const name = this.world && fighter.monsterId !== null
+      ? this.add.text(x, y, monsterNames[fighter.monsterId] ?? fighter.monsterId, { fontFamily: "monospace", fontSize: "11px",
+        fontStyle: "bold", color: "#f4e7c3", stroke: "#1b1712", strokeThickness: 3 }).setOrigin(0.5, 1).setDepth(this.top + 2)
+      : null;
+    const halo = this.world && !monster ? this.add.image(x, y, this.glow("#f4e6bd")).setDisplaySize(62, 74).setDepth(0) : null;
+    this.actors.set(fighter.id, {
+      sprite, shadow, halo, home, entry, motion, monster, name, serial: ++this.serial, named: true, nameShift: 0, barred: true,
+      fighter, bodyHeight, animationFrame: 0, attackStep: undefined, mage, pose: { name: "idle", elapsedMs: 0 },
+    });
+  }
+
+  /** Quem acabou de surgir entra pelo ponto de surgimento, mesmo que o cursor já tenha passado do instante. */
+  private enter(added: readonly ReplayCombatant[]): void {
+    for (const fighter of added) {
+      const index = this.feed.timeline.combatants.filter(({ side }) => side === fighter.side).findIndex(({ id }) => id === fighter.id);
+      this.createActor(fighter, index, undefined);
+      this.seen.set(fighter.id, this.atMs);
+    }
+  }
+
+  private presenceNow(): BattleFeed["presence"] {
+    const presence = this.feed.presence;
+    if (!presence || !this.seen.size) return presence;
+    return new Map([...presence].map(([id, entry]) => {
+      const seenAt = this.seen.get(id);
+      return [id, seenAt === undefined ? entry : enterFrom(entry, seenAt)] as const;
+    }));
+  }
+
+  /** O corpo já sumiu: solta os objetos do Phaser sem mexer no resto da cena. */
+  private release(id: string, actor: Actor): void {
+    actor.name?.destroy();
+    actor.halo?.destroy();
+    actor.mage?.destroy();
+    actor.sprite.destroy();
+    actor.shadow.destroy();
+    this.actors.delete(id);
+    this.released.add(id);
   }
 
   /** Troca o cenário quando a localidade muda; o fundo novo é carregado sob demanda. */
@@ -305,7 +426,7 @@ class BattleScene extends Phaser.Scene {
     this.battlefield = next;
     const apply = () => {
       if (next !== this.battlefield) return;
-      this.background.setTexture(next);
+      this.background?.setTexture(next);
       this.ambience.setField(next);
       this.drawAmbience();
     };
@@ -321,7 +442,8 @@ class BattleScene extends Phaser.Scene {
   setFeed(next: BattleFeed): void {
     const changed = next.key !== this.feed.key;
     this.feed = next;
-    if (this.ready) this.showBattlefield(battlefieldOfFeed(next));
+    if (changed) { this.roamedMs = 0; this.roaming = false; }
+    if (this.ready && !this.world) this.showBattlefield(battlefieldOfFeed(next));
     if (changed || (next.live && !next.timeline.completed && next.timeline.durationMs - this.atMs > 6_000)) {
       this.atMs = next.stance === "combat" ? startingTime(next.timeline, next.live) : 0;
       this.motionMs = 0;
@@ -331,8 +453,14 @@ class BattleScene extends Phaser.Scene {
     }
     if (this.ready) {
       const combatants = next.timeline.combatants;
-      if (changed || combatants.length !== this.actors.size || combatants.some(({ id }) => !this.actors.has(id))) this.populate();
+      // No mapa, a lista de um mesmo encontro só cresce: quem já está em cena não é refeito.
+      const cast = !changed && this.world ? castChange(this.actors.keys(), this.released, combatants) : undefined;
+      const rebuild = changed || (cast ? cast.kind === "rebuild"
+        : combatants.length !== this.actors.size || combatants.some(({ id }) => !this.actors.has(id)));
+      if (rebuild) this.populate();
       else {
+        if (cast?.kind === "update") this.enter(cast.added);
+        this.presence = this.presenceNow();
         for (const fighter of combatants) {
           const actor = this.actors.get(fighter.id);
           if (!actor) continue;
@@ -357,6 +485,11 @@ class BattleScene extends Phaser.Scene {
     } else actor.sprite.setTexture(this.textureFor(actor.fighter, frame, attackStep));
   }
 
+  /** Lado para o qual o ator está voltado: o da formação no campo fixo; no mapa, o do movimento. */
+  private facingOf(actor: Actor): 1 | -1 {
+    return this.world ? (actor.motion.facing < 0 ? -1 : 1) : actor.home.direction;
+  }
+
   private drawActor(actor: Actor, defeat: ReturnType<typeof defeatPose>, reaction: ReturnType<typeof reactionPose> | undefined, dodge: number): void {
     const { sprite, shadow, motion, home } = actor;
     const fall = defeat.progress;
@@ -368,9 +501,10 @@ class BattleScene extends Phaser.Scene {
     sprite.setScale(facing, 1);
     // Limitar a rotação das criaturas largas, cujo apoio fica longe do pivô central.
     const tilt = (reaction?.angle ?? 0) * (actor.monster ? 0.5 : 1);
-    sprite.setAngle(tilt - home.direction * defeat.degrees).setAlpha(defeat.alpha).clearTint();
+    sprite.setAngle(tilt - this.facingOf(actor) * defeat.degrees).setAlpha(defeat.alpha).clearTint();
     if (reaction && reaction.hitAge < 80) sprite.setTint(0xffb1a3);
     shadow.setPosition(sprite.x, feet - 2).setAlpha((0.42 - bob * 0.05) * defeat.shadow);
+    actor.halo?.setPosition(sprite.x, feet - 24).setVisible(sprite.visible).setAlpha(0.3 * (1 - fall));
     if (dodge > 0.35) {
       const start = sprite.x + facing * 13;
       const end = start + facing * 19 * dodge;
@@ -394,11 +528,14 @@ class BattleScene extends Phaser.Scene {
   private drawHealth(id: string, hp: number, maxHp: number): void {
     const actor = this.actors.get(id);
     if (!actor) return;
-    if (actor.monster && hp === 0) return;
+    const hidden = !actor.sprite.visible || (actor.monster && hp === 0);
+    actor.name?.setVisible(!hidden && actor.named);
+    if (hidden || !actor.barred) return;
     const { sprite, home } = actor;
     const ally = home.direction === 1;
     const left = Math.round(sprite.x - 23);
     const top = sprite.y - actor.bodyHeight - (actor.monster ? 12 : 3);
+    actor.name?.setPosition(Math.round(sprite.x + actor.nameShift), Math.round(top) - 1).setAlpha(sprite.alpha);
     this.healthBars.fillStyle(0x211d18).fillRect(left, top, 46, 7);
     this.healthBars.fillStyle(0x57453b).fillRect(left + 1, top + 1, 44, 5);
     const fill = Math.round(42 * hp / maxHp);
@@ -474,7 +611,7 @@ class BattleScene extends Phaser.Scene {
         sacredEmission(this.ink, source.sprite, source.motion.facing, age, cast.skillId === "holy-bastion");
         // Nos replays antigos só há confirmação do alvo inicial, sem o ciclo da barreira.
         if (!this.feed.timeline.barriers && cast.skillId === "holy-shield" && age < 420) {
-          sacredShield(this.ink, target.sprite, target.home.direction, age);
+          sacredShield(this.ink, target.sprite, this.facingOf(target), age);
         }
       }
       return;
@@ -503,7 +640,8 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
-  private drawEvent(event: Exclude<ReplayEvent, { kind: "knockout" }>, age: number, slot: number, direct: boolean, occupied: BattleBounds[], absorptionCount: number, inset: number): number {
+  private drawEvent(event: Exclude<ReplayEvent, { kind: "knockout" }>, age: number, slot: number, direct: boolean, occupied: BattleBounds[], absorptionCount: number, inset: number,
+    area: { left: number; top: number; right: number } | undefined): number {
     const source = this.actors.get(event.sourceId);
     const target = this.actors.get(event.targetId);
     if (!target || !source) return slot;
@@ -513,7 +651,7 @@ class BattleScene extends Phaser.Scene {
       const id = source.fighter.monsterId;
       const oak = id === "hollow-oak-guardian";
       if (age >= 0 && age < 260 && (oak || id === "ancient-tusk" || id === "forest-bear" || id === "bristleback-boar")) {
-        groundImpact(this.ink, source.sprite, source.home.direction, age, oak);
+        groundImpact(this.ink, source.sprite, this.facingOf(source), age, oak);
       }
       if (age >= -90 && age < 135) meleeTrail(this.ink, source.sprite, aim, age, source.monster, strikeFor(source.fighter));
       const active = !source.monster && age >= -132 && age < 0 ? artOf(event.skillId) : undefined;
@@ -535,7 +673,7 @@ class BattleScene extends Phaser.Scene {
       if (event.kind === "heal" && event.amount > 0 && age < 600) healingLight(this.ink, target.sprite, age);
     }
     if (event.kind === "attack" && event.absorbedDamage && age < 240) {
-      const x = target.sprite.x + target.home.direction * 17;
+      const x = target.sprite.x + this.facingOf(target) * 17;
       const y = target.sprite.y - 29;
       this.ink.lineStyle(3, 0xffefb6, 1 - age / 240).strokeEllipse(x, y, 14 + age / 14, 27 + age / 14);
     }
@@ -549,7 +687,7 @@ class BattleScene extends Phaser.Scene {
       const frame = row * effectFrames + Math.floor(age / effectFrameMs);
       let impact = this.impacts[slot];
       if (!impact) {
-        impact = this.add.image(0, 0, "combat-effects").setDepth(height + 2);
+        impact = this.add.image(0, 0, "combat-effects").setDepth(this.top + 2);
         this.impacts[slot] = impact;
       }
       impact.setVisible(true).setFrame(frame).setFlipX(source.sprite.x > target.sprite.x)
@@ -564,14 +702,14 @@ class BattleScene extends Phaser.Scene {
     let label = this.labels[slot];
     if (!label) {
       label = this.add.text(0, 0, "", { fontFamily: "monospace", fontSize: "13px", fontStyle: "bold",
-        stroke: "#211c22", strokeThickness: 3 }).setOrigin(0).setDepth(height + 3);
+        stroke: "#211c22", strokeThickness: 3 }).setOrigin(0).setDepth(this.top + 3);
       this.labels.push(label);
     }
-    const fontSize = this.game.canvas.clientWidth < 400 ? "19px" : "14px";
+    const fontSize = !this.world && this.game.canvas.clientWidth < 400 ? "19px" : "14px";
     if (label.style.fontSize !== fontSize) label.setFontSize(fontSize);
     label.setText(msg).setColor(color).setAlpha(Math.min(1, (780 - age) / 210));
     const anchor = { x: target.sprite.x, y: target.sprite.y - target.bodyHeight - 16 - age / 55 };
-    const box = placeBattleLabel(anchor, label.width, label.height, occupied, inset);
+    const box = placeBattleLabel(anchor, label.width, label.height, occupied, inset, area);
     label.setVisible(!!box);
     if (box) {
       label.setPosition(box.x, box.y);
@@ -631,12 +769,12 @@ class BattleScene extends Phaser.Scene {
 
     const victoryAge = stance === "combat" && timeline.dungeonCleared && (!live || timeline.completed)
       ? this.atMs - timeline.durationMs - (this.environmentMotion ? 320 : 0) : -1;
-    victoryBanner(this.banner, this.victory, victoryAge, this.environmentMotion);
+    victoryBanner(this.banner, this.victory, victoryAge, this.environmentMotion, this.world?.bannerPlace());
     let offset = 0;
     if (this.environmentMotion && stance === "combat" && !this.ended && (!live || timeline.completed || this.atMs < timeline.durationMs)) {
       for (const { event, direct, age } of effects) offset = impactOffset(event, direct, age) || offset;
     }
-    this.cameras.main.setScroll(offset, offset === 2 ? -1 : 0);
+    if (!this.world) this.cameras.main.setScroll(offset, offset === 2 ? -1 : 0);
     this.seals.clear();
     this.healthBars.clear();
     this.ink.clear();
@@ -644,21 +782,48 @@ class BattleScene extends Phaser.Scene {
 
     const ambient = live ? this.motionMs : this.atMs;
     const inset = this.fieldInset();
-    if (stance === "combat" && (this.engagement?.timeline !== timeline || this.engagement.animated !== this.environmentMotion || this.engagement.inset !== inset)) {
+    const party = this.isParty();
+    this.stage = this.world && stance === "combat"
+      ? this.world.stage(this.feed.key, timeline, this.environmentMotion, this.presence, party ? this.feed.room ?? 0 : undefined) : null;
+    if (this.stage && !this.roaming) this.world?.setHeroDistance(this.stage.heroDistance(this.atMs));
+    if (!this.world && stance === "combat" && (this.engagement?.timeline !== timeline || this.engagement.animated !== this.environmentMotion || this.engagement.inset !== inset)) {
       const entries = new Map<string, Point>();
       for (const [id, actor] of this.actors) if (actor.entry) entries.set(id, actor.entry);
       this.engagement = { timeline, inset, animated: this.environmentMotion, sample: planEngagement(timeline, this.environmentMotion, entries, live ? liveEntranceMs : entranceMs, inset) };
     }
     const positions = new Map<string, ActorMotion>();
+    let area: { left: number; top: number; right: number } | undefined;
     for (const [id, actor] of this.actors) {
       const down = combatants.get(id)?.knockedOut && stance === "combat";
       const time = down ? knockedOut.get(id) ?? 0 : this.atMs;
-      actor.motion = (stance === "combat" ? this.engagement?.sample(id, this.atMs) : undefined)
-        ?? motionAt(actor.home, stance, time, down ? time : ambient, actor.entry, live ? liveEntranceMs : entranceMs, inset);
+      if (this.world) {
+        const roam = !actor.monster && !down && (stance !== "combat" || this.roaming);
+        const staged = roam ? this.roamPose(actor) : this.stage?.sample(id, this.atMs);
+        actor.sprite.setVisible(!actor.mage && staged?.visible !== false);
+        actor.shadow.setVisible(staged?.visible !== false);
+        actor.motion = staged ?? actor.motion;
+      } else {
+        actor.motion = (stance === "combat" ? this.engagement?.sample(id, this.atMs) : undefined)
+          ?? motionAt(actor.home, stance, time, down ? time : ambient, actor.entry, live ? liveEntranceMs : entranceMs, inset);
+      }
       positions.set(id, actor.motion);
     }
+    const waves = !!this.world && stance === "combat" && this.presence !== undefined;
+    if (this.world) {
+      // Num trecho de ondas a câmera não acompanha as investidas: o campo inteiro tremeria a cada golpe.
+      const hero = (this.roaming ? undefined : this.stage?.focus(this.atMs))
+        ?? (party ? this.world.partyCenter() : [...this.actors.values()].find(actor => !actor.monster)?.motion) ?? this.world.roamPose(false);
+      // Quem ainda se aproxima pode sair de trás de uma árvore sem que ela fique translúcida.
+      const watched = waves ? [...this.actors].filter(([id, actor]) => actor.monster && actor.sprite.visible && !knockedOut.has(id)
+        && (this.presence?.get(id)?.arriveAtMs ?? 0) <= this.atMs).map(([, actor]) => actor.motion) : [];
+      if (party) watched.push(...[...this.actors.values()].filter(actor => !actor.monster).map(actor => actor.motion));
+      // Câmera antes dos avisos: eles se ajustam à área visível.
+      area = this.world.applyCamera(this.cameras.main, hero, this.frameMs, this.environmentMotion, offset, watched);
+      this.frameMs = 0;
+    }
     for (const [id, actor] of this.actors) {
-      const attack = attacks.get(id);
+      // Ao seguir caminho depois da vitória, o herói deixa a pose do último golpe.
+      const attack = this.roaming && !actor.monster ? undefined : attacks.get(id);
       const target = attack && positions.get(attack.targetId);
       const down = combatants.get(id)?.knockedOut && stance === "combat";
       const age = attack ? (knockedOut.get(id) ?? this.atMs) - attack.atMs : Infinity;
@@ -703,6 +868,19 @@ class BattleScene extends Phaser.Scene {
         : walkMs === null ? { name: "idle", elapsedMs: this.environmentMotion ? Math.max(0, ambient) : 0 }
         : { name: "walk", elapsedMs: walkMs };
       this.drawActor(actor, defeat, recoil, dodge);
+      if (this.world) {
+        const fallen = downAge === null ? undefined : downAge + this.roamedMs;
+        actor.fallenMs = fallen;
+        const spawned = (actor.motion as { alpha?: number }).alpha ?? 1;
+        const fade = actor.monster && fallen !== undefined ? remainsAlpha(fallen) : 1;
+        actor.sprite.setAlpha(actor.sprite.alpha * spawned * fade);
+        actor.shadow.setAlpha(actor.shadow.alpha * spawned * fade);
+        // Ao vivo não se volta no tempo: o corpo sumido libera os objetos. No replay, ele fica para o retorno.
+        if (waves && live && actor.monster && fade === 0) {
+          this.release(id, actor);
+          continue;
+        }
+      }
       if (reaction && !down && this.environmentMotion) sparks(this.ink, actor.sprite, direction, reaction);
       if (downAge !== null) {
         for (const p of defeatParticles(actor.fighter.monsterId, this.battlefield, downAge, actor.motion.facing, this.environmentMotion)) {
@@ -762,14 +940,20 @@ class BattleScene extends Phaser.Scene {
     for (const [id, barrier] of sacredBarriersAt(timeline.barriers ?? [], this.atMs)) {
       const actor = this.actors.get(id);
       if (actor && !combatants.get(id)?.knockedOut) {
-        sacredShield(this.ink, actor.sprite, actor.home.direction, this.atMs - barrier.atMs);
+        sacredShield(this.ink, actor.sprite, this.facingOf(actor), this.atMs - barrier.atMs);
       }
     }
+    const free = this.world?.freeRect();
+    this.chooseLabels(waves, combatants, free);
     const occupied: BattleBounds[] = [];
-    for (const { sprite, bodyHeight, fighter, monster } of this.actors.values()) {
-      if (monster && knockedOut.has(fighter.id)) continue;
+    for (const { sprite, bodyHeight, fighter, monster, name, named, nameShift } of this.actors.values()) {
+      if (!sprite.visible || monster && knockedOut.has(fighter.id)) continue;
+      // No mapa o nome fica acima da barra: os números de dano desviam dele.
+      if (name && named) occupied.push({ x: sprite.x + nameShift - name.width / 2, y: sprite.y - bodyHeight - 12 - name.height, width: name.width, height: name.height });
       occupied.push({ x: sprite.x - 23, y: sprite.y - bodyHeight - 12, width: 46, height: bodyHeight + 12 });
     }
+    // Os avisos também não sobem para baixo do cartão do combate.
+    if (waves && area && this.world) area = { ...area, top: area.top + this.world.hudTop };
     let slot = 0;
     // Prioridade ao aviso mais recente de cada alvo.
     for (const { event, age, direct } of effects.reverse()) {
@@ -778,21 +962,130 @@ class BattleScene extends Phaser.Scene {
         count = absorptions.get(event.targetId) ?? 0;
         absorptions.delete(event.targetId);
       }
-      slot = this.drawEvent(event, age, slot, direct, occupied, count, inset);
+      slot = this.drawEvent(event, age, slot, direct, occupied, count, inset, area);
     }
     for (const cast of casts.values()) {
       if (cast.stage !== "start" || !combatants.get(cast.sourceId)?.knockedOut) this.drawSkill(cast, this.atMs - cast.atMs);
     }
-    if (this.environmentMotion && stance === "combat") lighting.draw(this.actors.values());
+    if (this.environmentMotion && stance === "combat") lighting.draw(this.actors.values(), area && { x: area.left, y: area.top });
     this.drawAmbience();
     if (stance === "combat") {
       for (const [id, state] of combatants) this.drawHealth(id, state.hp, state.maxHp);
     }
     for (let i = slot; i < this.labels.length; i++) this.labels[i]?.setVisible(false);
+    this.publishActors();
+  }
+
+  /** Barra inteira dentro da vista: quem entra ou sai pela borda não deixa uma barra cortada. */
+  private barFits({ sprite }: Actor, free: ViewRect | undefined): boolean {
+    return !free || sprite.x - 23 >= free.left && sprite.x + 23 <= free.right;
+  }
+
+  private chooseLabels(waves: boolean, combatants: ReturnType<typeof frameAt>["combatants"], free: ViewRect | undefined): void {
+    if (!waves) {
+      for (const actor of this.actors.values()) {
+        const { name, sprite } = actor;
+        const inward = name && free ? fitName({ x: sprite.x - name.width / 2, y: sprite.y - actor.bodyHeight - 12 - name.height,
+          width: name.width, height: name.height }, free) : 0;
+        actor.named = inward !== null;
+        actor.nameShift = inward ?? 0;
+        actor.barred = this.barFits(actor, free);
+      }
+      return;
+    }
+    const heroes = [...this.actors.values()].filter(actor => !actor.monster);
+    // Referência de distância e de lado: o herói ou o meio do trio.
+    const hero = heroes[0] && { x: heroes.reduce((sum, { sprite }) => sum + sprite.x, 0) / heroes.length,
+      y: heroes.reduce((sum, { sprite }) => sum + sprite.y, 0) / heroes.length };
+    const candidates: NameCandidate[] = [];
+    const engaged = new Set<string>();
+    for (const [id, actor] of this.actors) {
+      if (!actor.monster || !actor.sprite.visible || combatants.get(id)?.knockedOut) continue;
+      if ((this.presence?.get(id)?.engageAtMs ?? Infinity) <= this.atMs) engaged.add(id);
+      if (!actor.name) continue;
+      const { x, y } = actor.sprite;
+      const top = y - actor.bodyHeight - 12;
+      candidates.push({ id, engaged: engaged.has(id), distance: Math.hypot(x - (hero?.x ?? x), y - (hero?.y ?? y)),
+        boss: bossMonsters.has(actor.fighter.monsterId ?? ""),
+        name: { x: x - actor.name.width / 2, y: top - actor.name.height, width: actor.name.width, height: actor.name.height },
+        body: { x: x - 23, y: top, width: 46, height: actor.bodyHeight + 12 }, away: x < (hero?.x ?? x) ? -1 : 1 });
+    }
+    const shown = chooseNames(candidates, heroes.map(({ sprite, bodyHeight }) =>
+      ({ x: sprite.x - 23, y: sprite.y - bodyHeight - 3, width: 46, height: bodyHeight + 3 })), free);
+    for (const [id, actor] of this.actors) {
+      const state = combatants.get(id);
+      actor.named = !actor.monster || shown.has(id);
+      actor.nameShift = shown.get(id) ?? 0;
+      actor.barred = !actor.monster || this.barFits(actor, free) && (shown.has(id) || engaged.has(id) || (!!state && state.hp < state.maxHp));
+    }
+  }
+
+  /** `id#ordem:x,y,opacidade,nome,barra` de cada ator em cena. */
+  private publishActors(): void {
+    if (!this.world) return;
+    this.world.publish([...this.actors].map(([id, { sprite, serial, name, barred }]) =>
+      `${id}#${serial}:${Math.round(sprite.x)},${Math.round(sprite.y)},${sprite.visible ? sprite.alpha.toFixed(2) : "0.00"},${
+        name?.visible ? 1 : 0},${barred ? 1 : 0}`).join(";"));
+  }
+
+  /** Trio em cena no mapa: anda de sala em sala, em formação. */
+  private isParty(): boolean {
+    return !!this.world && this.feed.timeline.combatants.filter(({ side }) => side === "player").length > 1;
+  }
+
+  /** Sala para a qual o trio caminha: a que ele procura ou, depois de vencer, a seguinte. */
+  private targetRoom(): number {
+    return (this.feed.room ?? 0) + (this.roaming ? 1 : 0);
+  }
+
+  /** Sem encontro, ou depois da vitória: cada herói no circuito, na sua posição da formação. */
+  private roamPose(actor: Actor): FieldPose {
+    const world = this.world as FieldWorld;
+    const searching = this.feed.stance === "searching" || this.roaming;
+    if (!this.isParty()) return world.roamPose(searching);
+    const index = this.feed.timeline.combatants.filter(({ side }) => side === "player").findIndex(({ id }) => id === actor.fighter.id);
+    const position = actor.fighter.position ?? (["front", "middle", "rear"] as const)[index] ?? "rear";
+    return world.roamPose(searching && world.awayFrom(this.targetRoom()), partyOffsets[position]);
+  }
+
+  /** Sem inimigo de pé num encontro encerrado, o herói segue para a próxima clareira. */
+  private roams(): boolean {
+    const { timeline, stance } = this.feed;
+    if (!this.world || stance !== "combat" || !timeline.completed) return false;
+    const { combatants, knockedOut } = frameAt(timeline, this.atMs);
+    let last = 0;
+    const party = this.isParty();
+    // No trio, quem caiu fica no chão e os outros seguem; concluída a dungeon, ficam para comemorar.
+    if (party && (timeline.dungeonCleared || timeline.combatants.every(({ id, side }) => side !== "player" || combatants.get(id)?.knockedOut))) return false;
+    for (const { id, side } of timeline.combatants) {
+      const down = combatants.get(id)?.knockedOut;
+      if (side === "player" && down && !party) return false;
+      if (side === "enemy" && !down) return false;
+      if (side === "enemy") last = Math.max(last, knockedOut.get(id) ?? 0);
+    }
+    return this.atMs >= last + 260;
+  }
+
+  private tickWorld(delta: number): void {
+    const world = this.world;
+    if (!world || !this.ready) return;
+    this.frameMs += delta;
+    world.tick(delta, this.environmentMotion);
+    if (this.playing) {
+      this.roaming = this.roams();
+      if (this.roaming) this.roamedMs += delta;
+      if (this.roaming || this.feed.stance === "searching") {
+        if (this.isParty()) world.walkToRoom(this.targetRoom(), delta);
+        else world.walk(delta);
+      }
+    }
   }
 
   override update(_time: number, delta: number): void {
+    this.tickWorld(delta);
     if (!this.playing) {
+      // A câmera responde a arraste e zoom mesmo com a cena parada.
+      if (this.world && this.ready) this.draw();
       if (this.feed.live && this.feed.stance === "waiting" && this.environmentMotion) {
         this.atmosphereMs += delta;
         this.drawAmbience();
@@ -830,16 +1123,35 @@ class BattleScene extends Phaser.Scene {
     this.draw();
   }
 
+  /** No replay, voltar no tempo desfaz a caminhada de depois da vitória. */
+  private rewind(): void {
+    this.roaming = false;
+    this.roamedMs = 0;
+  }
+
   play(): void {
     if (!this.feed.live && this.ended) {
       this.atMs = startingTime(this.feed.timeline, false);
       this.ended = false;
+      this.rewind();
     }
     this.playing = true;
   }
   pause(): void { this.playing = false; }
   setSpeed(speed: ReplaySpeed): void { this.speed = speed; }
+
+  /** Comandos da câmera; sem efeito no campo fixo. */
+  setView(view: FieldView): void {
+    // Antes do `create` o Phaser ainda não tem escala; `onReady` mede de novo.
+    if (!this.world || !this.ready) return;
+    if (this.scale.width !== view.width || this.scale.height !== view.height) this.scale.resize(view.width, view.height);
+    this.world.resize(view);
+    this.draw();
+  }
+  pan(dx: number, dy: number): void { this.world?.pan(dx, dy); if (this.ready) this.draw(); }
+  recenter(): void { this.world?.recenter(); if (this.ready) this.draw(); }
   seek(atMs: number): void {
+    this.rewind();
     this.atMs = Phaser.Math.Clamp(atMs, 0, this.feed.timeline.durationMs);
     this.ended = this.atMs === this.feed.timeline.durationMs;
     const cursor = this.atMs;
@@ -856,10 +1168,11 @@ export async function loadMageRig(): Promise<MageRig | null> {
   return null;
 }
 
-export function mountReplay(parent: HTMLElement, feed: BattleFeed, callbacks: ReplayCallbacks, rig: MageRig | null, environmentMotion: boolean) {
-  const scene = new BattleScene(feed, callbacks, rig, environmentMotion);
+export function mountReplay(parent: HTMLElement, feed: BattleFeed, callbacks: ReplayCallbacks, rig: MageRig | null, environmentMotion: boolean,
+  field?: FieldOptions) {
+  const scene = new BattleScene(feed, callbacks, rig, environmentMotion, field);
   const game = new Phaser.Game({
-    type: Phaser.CANVAS, parent, width, height, pixelArt: true, roundPixels: true,
+    type: Phaser.CANVAS, parent, width: field?.view.width ?? width, height: field?.view.height ?? height, pixelArt: true, roundPixels: true,
     backgroundColor: "#253b2c", banner: false, audio: { noAudio: true }, scene,
     scale: { mode: Phaser.Scale.NONE },
     ...(rig ? { plugins: { scene: [{ key: "spine", plugin: rig.SpinePlugin, mapping: "spine" }] } } : {}),
@@ -869,6 +1182,9 @@ export function mountReplay(parent: HTMLElement, feed: BattleFeed, callbacks: Re
     setSpeed: (speed: ReplaySpeed) => scene.setSpeed(speed), seek: (atMs: number) => scene.seek(atMs),
     setFeed: (next: BattleFeed) => scene.setFeed(next),
     setEnvironmentMotion: (enabled: boolean) => scene.setEnvironmentMotion(enabled),
+    setView: (view: FieldView) => scene.setView(view),
+    pan: (dx: number, dy: number) => scene.pan(dx, dy),
+    recenter: () => scene.recenter(),
     sleep: () => game.loop.sleep(), wake: () => game.loop.wake(), destroy: () => game.destroy(true),
   };
 }

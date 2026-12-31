@@ -10,8 +10,10 @@ import { economyProfileIds, simulateEconomy } from "./economy.js";
 import { economyReference } from "./economy-reference.js";
 import { runExperiment } from "./experiment.js";
 import { simulateLocationReport } from "./location-report.js";
+import { pacedReportLocationIds, simulatePacedDungeon, simulatePacedLocation } from "./paced.js";
 import { simulateRankedPopulation } from "./ranked-population.js";
 import { compareSoloCareers, simulatePvpMatrix } from "./six-classes.js";
+import { simulateWaveReport } from "./waves.js";
 import {
   availableVersions, createScenario, mvpBuildScenarioIds, mvpBuildVersions, mvpStarterScenarioIds,
   mvpStarterVersions, mvpTrioScenario, scenarioIds, soloReferenceScenarioIds,
@@ -21,12 +23,13 @@ import {
 } from "./targets.js";
 
 const defaults = { scenario: "pve-solo", seed: "m1-simulator", runs: "1", format: "json" };
-const activities = ["dungeon-vs-solo", "solo-career", "solo-location", "pvp-matrix", "ranked-population", "economy", "economy-reference"] as const;
+const activities = ["dungeon-vs-solo", "solo-career", "solo-location", "pvp-matrix", "ranked-population", "economy", "economy-reference", "waves"] as const;
 const activityDefaults = {
   "dungeon-vs-solo": { level: "6", hours: "12", runs: "1" },
   "solo-career": { level: "1", hours: "12", runs: "100" },
   "solo-location": { level: "10", hours: "12", runs: "1" },
   "pvp-matrix": { level: "10", hours: "12", runs: "20" },
+  waves: { level: "1", hours: "12", runs: "200" },
 } as const;
 /** Atividades que executam definições de um alvo de simulação; as demais usam a arena e a Alpha. */
 const targetActivities: readonly string[] = ["dungeon-vs-solo", "solo-career", "solo-location"];
@@ -61,6 +64,11 @@ function usage(): string {
     "                                                por fluxo e dia (M4.07.c; perfis experimentais de E-02)",
     "                               economy-reference  tabelas do conteúdo vigente: custo esperado do aprimoramento,",
     "                                                preço efetivo do pó e arbitragem do Mercador contra a fabricação",
+    "                               waves            Campos Verdes: executor atual contra os três ritmos de ondas, por",
+    "                                                classe e nível (--levels, padrão 1,5,10; --hours por célula;",
+    "                                                --runs sementes de recruta, padrão 200). Com --location, a",
+    "                                                calibração da etapa 3e de uma localidade ou do Covil",
+    `                                                (${pacedReportLocationIds.join(", ")})`,
     "  --days <n>                 Dias simulados na economy (1 a 60, padrão 7)",
     "  --ranked                  Usar as regras experimentais da ranqueada na matriz PvP",
     `  --target <id>              Alvo de simulação: ${simulationTargets.map(({ id }) => id).join(", ")} (padrão alpha)`,
@@ -156,14 +164,16 @@ export function main(args = process.argv.slice(2)): number {
     }
     if (values.ranked && values.activity !== "pvp-matrix") throw new RangeError("--ranked exige --activity pvp-matrix");
     for (const flag of ["target", "location"] as const) {
-      if (values[flag] !== undefined && !targetActivities.includes(values.activity ?? "")) {
+      if (values[flag] !== undefined && !targetActivities.includes(values.activity ?? "") && !(flag === "location" && values.activity === "waves")) {
         throw new RangeError(`--${flag} exige --activity ${targetActivities.join(", ")}`);
       }
     }
     if (values.dungeon !== undefined && values.activity !== "dungeon-vs-solo") {
       throw new RangeError("--dungeon exige --activity dungeon-vs-solo");
     }
-    if (values.levels !== undefined && values.activity !== "solo-location") throw new RangeError("--levels exige --activity solo-location");
+    if (values.levels !== undefined && values.activity !== "solo-location" && values.activity !== "waves") {
+      throw new RangeError("--levels exige --activity solo-location ou waves");
+    }
     if (values.profiles !== undefined && values.activity !== "solo-location" && values.activity !== "economy") {
       throw new RangeError("--profiles exige --activity solo-location ou economy");
     }
@@ -196,6 +206,31 @@ export function main(args = process.argv.slice(2)): number {
       if (activity === "ranked-population") {
         const report = simulateRankedPopulation(values.seed);
         process.stdout.write(values.format === "csv" ? formatRowsCsv(report.scenarios) : serializeReport(report, "json"));
+        return 0;
+      }
+      if (activity === "waves") {
+        const hours = positiveInteger(values.hours ?? activityDefaults.waves.hours, "--hours");
+        if (hours > 168) throw new RangeError("--hours aceita até 168 nas ondas");
+        const levels = parseList(values.levels ?? values.level ?? "1,5,10", "--levels").map((value) => positiveInteger(value, "--levels"));
+        const recruitRuns = positiveInteger(values.runs ?? activityDefaults.waves.runs, "--runs");
+        if (values.location === undefined) {
+          const report = simulateWaveReport({ baseSeed: values.seed, hours, levels, recruitRuns });
+          process.stdout.write(values.format === "csv" ? formatRowsCsv(report.rows) : serializeReport(report, "json"));
+          return 0;
+        }
+        if (!pacedReportLocationIds.includes(values.location)) {
+          throw new RangeError(`--location nas ondas aceita ${pacedReportLocationIds.join(", ")}`);
+        }
+        if (values.location === "fang-den") {
+          if (hours > 12) throw new RangeError("--hours aceita até 12 na dungeon");
+          const report = simulatePacedDungeon({ baseSeed: values.seed, hours, levels });
+          process.stdout.write(values.format === "csv"
+            ? formatRowsCsv(report.results.flatMap(({ level, variants }) => variants.map(({ rooms: _, ...row }) => ({ level, ...row }))))
+            : serializeReport(report, "json"));
+          return 0;
+        }
+        const report = simulatePacedLocation(values.location, { baseSeed: values.seed, hours, levels, recruitRuns });
+        process.stdout.write(values.format === "csv" ? formatRowsCsv(report.summary) : serializeReport(report, "json"));
         return 0;
       }
       const fallback = activityDefaults[activity];

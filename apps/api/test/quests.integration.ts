@@ -262,7 +262,8 @@ test("a cadeia é linear estrita: só a primeira não reivindicada paga, e o pro
   expect(first.statusCode, first.body).toBe(200);
   expect(questClaimResult.parse(first.json())).toEqual({ questId: "recruit-first-hero", reward: { gold: "50", stacks: [{ itemId: potion, quantity: "5" }] } });
   expect(await f.goldOf(owner)).toBe(50n);
-  expect(await f.stackOf(owner, potion)).toBe(5n);
+  // 5 poções iniciais do primeiro recrutamento (D-348) e 5 da missão.
+  expect(await f.stackOf(owner, potion)).toBe(10n);
   // A Q2 já estava cumprida (fato retroativo) e agora é a reivindicável.
   const after = await listOf(owner);
   expect(after.quests.slice(0, 3).map(({ state, current }) => [state, current])).toEqual([["claimed", 1], ["claimable", 1], ["locked", 0]]);
@@ -355,7 +356,8 @@ test("repetir a chave devolve a mesma resposta sem novo efeito, e a mesma chave 
   const first = await claim(owner, "recruit-first-hero", key);
   expect(first.statusCode, first.body).toBe(200);
   const paid = await snapshot(owner);
-  expect(paid).toMatchObject({ gold: 50n, potions: 5n, operations: 1, claims: 1, wallet: 1, movements: 1 });
+  // Um movimento das poções iniciais (D-348) e um do pagamento da missão.
+  expect(paid).toMatchObject({ gold: 50n, potions: 10n, operations: 1, claims: 1, wallet: 1, movements: 2 });
 
   const repeat = await claim(owner, "recruit-first-hero", key);
   expect(repeat.statusCode, repeat.body).toBe(200);
@@ -384,7 +386,7 @@ test("reivindicações concorrentes pagam uma única vez, com chaves diferentes 
   await f.newCharacter(owner, "warrior", 1);
   const racers = await Promise.all(Array.from({ length: 6 }, () => claim(owner, "recruit-first-hero")));
   expect(racers.map(({ statusCode }) => statusCode).toSorted()).toEqual([200, 409, 409, 409, 409, 409]);
-  expect(await snapshot(owner)).toMatchObject({ gold: 50n, potions: 5n, operations: 1, claims: 1, wallet: 1, movements: 1 });
+  expect(await snapshot(owner)).toMatchObject({ gold: 50n, potions: 10n, operations: 1, claims: 1, wallet: 1, movements: 2 });
 
   const twin = await f.newAccount();
   await f.newCharacter(twin, "warrior", 1);
@@ -392,7 +394,7 @@ test("reivindicações concorrentes pagam uma única vez, com chaves diferentes 
   const same = await Promise.all(Array.from({ length: 5 }, () => claim(twin, "recruit-first-hero", key)));
   expect(same.map(({ statusCode }) => statusCode)).toEqual([200, 200, 200, 200, 200]);
   expect(new Set(same.map(({ body }) => body)).size).toBe(1);
-  expect(await snapshot(twin)).toMatchObject({ gold: 50n, potions: 5n, operations: 1, claims: 1, wallet: 1, movements: 1 });
+  expect(await snapshot(twin)).toMatchObject({ gold: 50n, potions: 10n, operations: 1, claims: 1, wallet: 1, movements: 2 });
   await f.expectLedgerMatchesBalances(owner.id);
   await f.expectLedgerMatchesBalances(twin.id);
 });

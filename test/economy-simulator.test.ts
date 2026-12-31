@@ -77,10 +77,13 @@ describe("simulador econômico (M4.07.c)", () => {
     }
   });
 
-  test("o primeiro dia recruta o trio com as armas iniciais e paga a primeira missão", () => {
+  test("o primeiro dia recruta o trio com as armas e as poções iniciais e paga a primeira missão", () => {
     const crafter = days.get("crafter")?.days[0]?.ledger ?? [];
     expect(crafter.filter(({ flowId }) => flowId === "starter-weapon").map(({ itemId, quantity }) => [itemId, quantity]))
       .toEqual([["acolyte-mace", 1n], ["apprentice-staff", 1n], ["training-sword", 1n]]);
+    // D-348: 5 poções por classe recrutada.
+    expect(crafter.filter(({ flowId }) => flowId === "starter-potions").map(({ itemId, quantity }) => [itemId, quantity]))
+      .toEqual([["minor-health-potion", 15n]]);
     expect(crafter.find(({ flowId, asset }) => flowId === "quest-reward" && asset === "gold")?.quantity).toBe(50n);
   });
 

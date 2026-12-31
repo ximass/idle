@@ -15,6 +15,7 @@ import {
   secondaryStatNames,
   type VersionRef,
 } from "@medieval-rpg/game-types";
+import { readWavePlan } from "./combat-waves.js";
 import { chance, integer, requireValue } from "./numeric.js";
 
 export function readRecord(value: unknown, field: string): Record<string, unknown> {
@@ -192,6 +193,7 @@ export function readCheckpointInput(value: unknown): CombatCheckpointInput {
   };
   if (mode === "diagnostic-duel" || mode === "pvp-trio") {
     requireValue(!("consumables" in input || "autoPotion" in input), "initialInput.consumables", "fora do modo PvE");
+    requireValue(!("waves" in input), "initialInput.waves", "fora do modo PvE");
     if (mode === "diagnostic-duel") {
       return {
         ...base,
@@ -222,7 +224,10 @@ export function readCheckpointInput(value: unknown): CombatCheckpointInput {
       quantity: readDecimal(quantity, "consumable.quantity"),
     };
   });
-  const policy = input.autoPotion === undefined ? {} : { autoPotion: readAutoPotion(input.autoPotion) };
+  const policy = {
+    ...(input.autoPotion === undefined ? {} : { autoPotion: readAutoPotion(input.autoPotion) }),
+    ...(input.waves === undefined ? {} : { waves: readWavePlan(input.waves) }),
+  };
   if (mode === "pve-trio") return { ...base, mode, players: readTrio(input.players, "players"), enemies, consumables, ...policy };
   const players = readCharacters(input.players, "players");
   const [player] = players;

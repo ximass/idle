@@ -93,7 +93,7 @@ test("o campo ao vivo preserva a comemoração e libera a próxima etapa", async
   const field = page.getByRole("figure", { name: "Campo de batalha" });
   await expect(field.getByRole("heading", { name: "Dungeon concluída" })).toBeVisible();
   state.liveScene = { phase: "searching", remainingMs: 1200, stage: { index: 0, total: 4 } };
-  await expect(field.getByText("Etapa 1 de 4")).toBeVisible();
+  await expect(field.getByText("Sala 1 de 4")).toBeVisible();
   await expect(field.getByText("Dungeon concluída")).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 });

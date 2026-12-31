@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import {
-  classGearContent, autoPotionDungeonRules, classGearRules, autoPotionExpeditionRules, currentContent, fangDen, fangDenClassGear,
-  greenFields, greenFieldsGear, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaRules, mvpDungeonActivityRules,
+  calibratedDungeonRules, calibratedWaveExpeditionRules, classGearContent, autoPotionDungeonRules, classGearRules, autoPotionExpeditionRules,
+  currentContent, eldoriaLocations, fangDen, fangDenClassGear, pacedContent, greenFields, greenFieldsGear, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaRules, mvpDungeonActivityRules,
   mvpDungeonContent, mvpDungeonRules, worldContent, worldRules,
 } from "../packages/game-content/src/index.js";
 import {
@@ -60,29 +60,42 @@ describe("registro de alvos de simulação", () => {
     expect(locationIds(target, "dungeon")).toEqual(["fang-den"]);
   });
 
-  test("world espelha os executores de produção e os IDs e versões de currentContent", () => {
+  test("world espelha os executores de produção da M4.06, com o inventário vigente", () => {
     const target = findSimulationTarget("world");
-    expect(target.activities.map(({ location }) => location)).toEqual(currentContent.locations);
+    const locations = [greenFieldsGear, fangDenClassGear, ...eldoriaLocations];
+    expect(target.activities.map(({ location }) => location)).toEqual(locations);
     expect(locationIds(target, "solo")).toEqual([
       "green-fields", "eldoria-outskirts", "whispering-thicket", "mist-hollow", "hollow-oak-clearing"]);
     expect(locationIds(target, "dungeon")).toEqual(["fang-den"]);
     expect(resolveSoloActivity(target)).toEqual(resolveSoloActivity(findSimulationTarget("class-gear")));
     for (const locationId of locationIds(target, "solo").slice(1)) {
       expect(resolveSoloActivity(target, locationId)).toEqual({
-        rules: autoPotionExpeditionRules, location: currentContent.locations.find(({ id }) => id === locationId),
+        rules: autoPotionExpeditionRules, location: locations.find(({ id }) => id === locationId),
         combatRules: worldRules, content: worldContent,
       });
     }
-    expect(worldContent).toBe(currentContent.combat);
-    expect(worldRules.versions.contentVersion).toBe(currentContent.combat.contentVersion);
     expect(target.inventory).toEqual(currentContent.inventory);
     expect(target.inventory?.version).toBe("inventory-0.1.0-experimental.8");
     for (const definition of target.activities) expect(() => validatePveActivityDefinition(definition)).not.toThrow();
   });
 
+  test("paced espelha os executores que iniciam as novas atividades e as versões de currentContent", () => {
+    const target = findSimulationTarget("paced");
+    expect(target.activities.map(({ location }) => location)).toEqual(currentContent.locations);
+    expect(locationIds(target, "dungeon")).toEqual(["fang-den"]);
+    expect(resolveDungeonActivity(target).rules).toEqual(calibratedDungeonRules);
+    expect(resolveSoloActivity(target).rules).toEqual(calibratedWaveExpeditionRules.normal);
+    expect(pacedContent).toEqual(currentContent.combat);
+    for (const { content, combatRules } of target.activities) {
+      expect(content).toEqual(currentContent.combat);
+      expect(combatRules.versions.contentVersion).toBe(currentContent.combat.contentVersion);
+    }
+    expect(target.inventory).toEqual(currentContent.inventory);
+  });
+
   test("os identificadores são únicos e toda definição é válida para o motor", () => {
     expect(new Set(simulationTargetIds).size).toBe(simulationTargets.length);
-    expect(simulationTargetIds).toEqual(["alpha", "class-gear", "world"]);
+    expect(simulationTargetIds).toEqual(["alpha", "class-gear", "world", "paced"]);
     for (const target of simulationTargets) {
       const keys = target.activities.map(({ location }) => `${location.mode}:${location.id}`);
       expect(new Set(keys).size).toBe(keys.length);

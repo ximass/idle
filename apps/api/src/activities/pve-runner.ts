@@ -1,19 +1,22 @@
-import type { LiveActivityScene, LocationEncounter, ReplayAffliction, ReplayBarrier, ReplayCast, ReplayEvent } from "@medieval-rpg/contracts";
+import type {
+  LiveActivityScene, LocationEncounter, ReplayAffliction, ReplayBarrier, ReplayCast, ReplayEvent, ReplayPresence,
+} from "@medieval-rpg/contracts";
 import {
-  autoPotionDungeonRules, autoPotionExpeditionRules, classGearContent, classGearDungeonRules, classGearExpeditionRules, classGearRules, continuousExpeditionRules, eldoriaLocations,
-  eldoriaOutskirts, expeditionActivityRules, fangDen, fangDenClassGear, fangDenGear, greenFields, greenFieldsGear, greenFieldsParty, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaPartyRules, mvpAlphaRules,
+  autoPotionDungeonRules, autoPotionExpeditionRules, calibratedDungeonRules, calibratedLocations, calibratedWaveExpeditionRules, classGearContent, classGearDungeonRules, classGearExpeditionRules, classGearRules, continuousExpeditionRules, eldoriaLocations,
+  eldoriaOutskirts, expeditionActivityRules, fangDen, fangDenClassGear, fangDenGear, fangDenRooms, greenFields, greenFieldsGear, greenFieldsParty, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaPartyRules, mvpAlphaRules,
   mvpCombatActivityRules, mvpCombatContent, mvpCombatRules,
   mvpDungeonActivityRules, mvpDungeonContent, mvpDungeonEntryRules, mvpDungeonPacingRules, mvpDungeonRecoveryRules, mvpDungeonRules, mvpDungeonRunResetRules,
   mvpExpeditionActivityRules, mvpExpeditionContent, mvpExpeditionPacingRules, mvpExpeditionRules,
-  mvpGearActivityRules, mvpGearContent, mvpGearDungeonActivityRules, mvpGearRules, mvpSkillCatalog,
+  mvpGearActivityRules, mvpGearContent, mvpGearDungeonActivityRules, mvpGearRules, mvpSkillCatalog, waveCombatRules, waveExpeditionRules,
   hollowOakClearing, mistHollow, soloReferenceActivityRules, soloReferenceContent, soloReferenceRules,
   verticalSliceActivityRules, verticalSliceContent, verticalSliceRules, whisperingThicket, worldContent, worldExpeditionRules, worldRules,
+  pacedContent, pacedExpeditionRules, pacedLocationIds, pacedRules, pacedWaveCombatRules, wavePaces,
 } from "@medieval-rpg/game-content";
 import {
   advanceCombat, advancePveActivity, advancePveParty, type PveActivityDefinition, simulate, startPveActivity, startPveParty, validatePveActivityDefinition,
 } from "@medieval-rpg/game-engine";
 import {
-  type ActivityDrop, BPS_SCALE, type CombatTraceEvent, type LocationDefinition, type MonsterId, PVE_ACTIVITY_SCHEMA_VERSION, type PveDungeonRunWitness, type PveEncounterRecord, type PveSoloInput, type PveTrioInput,
+  type ActivityDrop, BPS_SCALE, type CombatTraceEvent, type LocationDefinition, type MonsterId, type MonsterSnapshot, PVE_ACTIVITY_SCHEMA_VERSION, type PveDungeonRunWitness, type PveEncounterRecord, type PveSoloInput, type PveTrioInput,
 } from "@medieval-rpg/game-types";
 import { z } from "zod";
 import type { ActivityRunner, ActivityStack, EncounterRecord, PartyActivityRunner, SoloActivityRunner } from "./activity-runner.js";
@@ -101,13 +104,37 @@ function replayEncounter(definition: PveActivityDefinition, input: EncounterInpu
   if (result.durationMs !== record.durationMs || outcome !== record.outcome) throw new Error("Replay divergente.");
   const { location } = definition;
   const cleared = location.mode === "dungeon" && outcome === "victory" && record.stageIndex === location.stages.length;
-  return { combatants: publicCombatants(input), ...publicTrace(result.trace), ...(cleared ? { dungeonCleared: true as const } : {}) };
+  return { ...publicEncounter(input, result.trace), ...(cleared ? { dungeonCleared: true as const } : {}) };
 }
 
-function publicCombatants(input: EncounterInput) {
+/**
+ * Projeção de um combate até o ponto do trace. Em trechos de ondas, só entram os inimigos que já surgiram, em ordem de
+ * surgimento; a composição das próximas ondas é entrada privada e não sai do servidor (D-346).
+ */
+function publicEncounter(input: EncounterInput, trace: readonly CombatTraceEvent[] = []) {
+  const plan = input.waves;
+  if (plan === undefined) return { combatants: publicCombatants(input, input.enemies), ...publicTrace(trace) };
+  const spawned = new Map<string, ReplayPresence>();
+  for (const event of trace) {
+    if (event.kind !== "presence") continue;
+    const { change, atMs, combatantId, wave } = event;
+    // A chegada é certa desde o surgimento; o engajamento depende de uma vaga e só aparece quando acontece.
+    if (change === "spawn") spawned.set(combatantId, { combatantId, wave, spawnAtMs: atMs, arriveAtMs: atMs + plan.approachMs });
+    const entry = spawned.get(combatantId);
+    if (change === "engage" && entry !== undefined) entry.engageAtMs = atMs;
+  }
+  const enemies = new Map(input.enemies.map((enemy) => [enemy.id, enemy]));
+  return {
+    combatants: publicCombatants(input, [...spawned.keys()].flatMap((id) => enemies.get(id) ?? [])),
+    ...publicTrace(trace),
+    waves: { total: plan.waves.length, presence: [...spawned.values()] },
+  };
+}
+
+function publicCombatants(input: EncounterInput, enemies: readonly MonsterSnapshot[]) {
   return [
     ...input.players.map((player) => ({ ...player, side: "player" as const })),
-    ...input.enemies.map((enemy) => ({ ...enemy, side: "enemy" as const })),
+    ...enemies.map((enemy) => ({ ...enemy, side: "enemy" as const })),
   ].map((entry) => ({
     id: entry.id, side: entry.side,
     ...(input.mode === "pve-trio" ? { position: entry.position } : {}),
@@ -165,7 +192,7 @@ function observeEncounter(
   });
   if (result.status !== "in-progress") throw new Error("Encontro divergente.");
   return { phase: "combat", encounter: { encounterIndex: phase.encounterIndex, monsterId: phase.monsterId,
-    startedAtMs: phase.startedAtMs, durationMs, combatants: publicCombatants(input), ...publicTrace(result.trace) },
+    startedAtMs: phase.startedAtMs, durationMs, ...publicEncounter(input, result.trace) },
     ...stage(stageIndex) };
 }
 
@@ -223,7 +250,9 @@ export function describeEncounters({ location, content }: PveActivityDefinition)
       ...category(stage.monsterId),
       ...duration(stage.maxDurationMs),
       chanceBps: BPS_SCALE,
-      monsters: [stage.monsterId, ...stage.allies].map(monster),
+      ...(stage.room === undefined
+        ? { monsters: [stage.monsterId, ...stage.allies].map(monster) }
+        : { monsters: stage.room.waves.flat().map((enemy) => monster(enemy.monsterId)), waves: stage.room.waves.length }),
       experience: 0,
       gold: { ...stage.gold },
       drops: drops(stage.drops),
@@ -244,11 +273,16 @@ export function describeEncounters({ location, content }: PveActivityDefinition)
 function createRunnerBase(definition: PveActivityDefinition) {
   validatePveActivityDefinition(definition);
   const { location, rules, combatRules } = definition;
+  // O ritmo faz parte da versão das regras de ondas, e portanto do identificador gravado na atividade.
+  const pace = location.mode === "solo" && rules.waves !== undefined
+    ? wavePaces.find((candidate) => rules.version.endsWith(`-${candidate}`))
+    : undefined;
   return {
     id: `pve-${location.mode}:${location.id}:${rules.version}`,
     versions: { ...combatRules.versions, schemaVersion: PVE_ACTIVITY_SCHEMA_VERSION },
     continuous: rules.termination === "death-or-supplies",
     ...(rules.characterSkills ? { characterSkills: true as const } : {}),
+    ...(pace === undefined ? {} : { pace }),
     locationId: location.id,
     minimumLevel: location.minimumLevel,
     ...(location.mode === "dungeon" ? { dungeonStages: location.stages.length + 1 } : {}),
@@ -405,4 +439,32 @@ export const autoPotionExpeditionRunners: readonly SoloActivityRunner[] = [
 
 export const autoPotionDungeonRunner = createPartyRunner({
   rules: autoPotionDungeonRules, location: fangDenClassGear, combatRules: classGearRules, content: classGearContent,
+});
+
+/**
+ * D-346: Campos Verdes em trechos de ondas, no ritmo `normal`, com a mesma localidade e conteúdo do executor anterior.
+ * Os outros ritmos existem só no conteúdo e no simulador.
+ */
+export const greenFieldsWaveRunner = createPveRunner({
+  rules: waveExpeditionRules.normal, location: greenFieldsGear, combatRules: waveCombatRules, content: classGearContent,
+});
+
+/**
+ * Etapa 3e: expedições em ondas nos três ritmos (D-346, D-350), com as armas de D-347 e a recompensa calibrada. O
+ * `normal` de cada localidade inicia a atividade quando o ritmo não é informado.
+ */
+export const pacedExpeditionRunners: readonly SoloActivityRunner[] = pacedLocationIds.flatMap((id) => wavePaces.map((pace) =>
+  createPveRunner({
+    rules: calibratedWaveExpeditionRules[pace], location: calibratedLocations[id][pace], combatRules: pacedWaveCombatRules,
+    content: pacedContent,
+  })));
+
+/** Clareira do Carvalho Oco: o chefe segue em combate único, sem ritmo, com as armas de D-347. */
+export const pacedHollowOakClearingRunner = createPveRunner({
+  rules: pacedExpeditionRules, location: hollowOakClearing, combatRules: pacedRules, content: pacedContent,
+});
+
+/** D-349: Covil das Presas em salas de ondas. */
+export const fangDenRoomsRunner = createPartyRunner({
+  rules: calibratedDungeonRules, location: fangDenRooms, combatRules: pacedWaveCombatRules, content: pacedContent,
 });

@@ -49,6 +49,23 @@ export interface LocationDefinition {
   readonly encounters: readonly [LocationEncounter, ...LocationEncounter[]];
 }
 
+/** Inimigo de uma sala em ondas: monstro e posição fixos no conteúdo (D-349). */
+export interface DungeonRoomEnemy {
+  readonly monsterId: MonsterId;
+  /** Posição na formação inimiga; ausente vale `front`. */
+  readonly position?: CombatPosition;
+}
+
+/** Sala em ondas de uma etapa de dungeon (D-349). A composição não é sorteada. */
+export interface DungeonRoom {
+  /** Ondas em ordem de surgimento; na mesma posição, os heróis atacam primeiro quem vem antes na lista. */
+  readonly waves: readonly (readonly DungeonRoomEnemy[])[];
+  readonly intervalMs: Milliseconds;
+  readonly approachMs: Milliseconds;
+  readonly maxAlive: number;
+  readonly maxEngaged: number;
+}
+
 /** Etapa de dungeon: formação inimiga fixa, sem XP (D-290). */
 export interface DungeonStage {
   readonly monsterId: MonsterId;
@@ -56,8 +73,14 @@ export interface DungeonStage {
   readonly allies: readonly [MonsterId, MonsterId];
   readonly gold: { readonly min: number; readonly max: number };
   readonly drops: readonly ActivityDrop[];
-  /** Duração máxima do encontro; ausente usa `encounterMaxMs` das regras. */
+  /** Duração máxima do encontro; ausente usa `encounterMaxMs` das regras. Na sala, conta desde o início dela. */
   readonly maxDurationMs?: Milliseconds;
+  /**
+   * Sala em ondas. Presente, define todos os inimigos do combate, e `allies` não entra nele; `monsterId` segue como
+   * o monstro que identifica a etapa e precisa estar na sala (no chefe, na primeira onda). Ausente, a etapa é o
+   * trio `monsterId` mais `allies`.
+   */
+  readonly room?: DungeonRoom;
 }
 
 /** Dungeon em trio com etapas em ordem fixa e chefe final (D-291). */
@@ -67,6 +90,17 @@ export interface DungeonDefinition {
   readonly minimumLevel: number;
   readonly stages: readonly [DungeonStage, ...DungeonStage[]];
   readonly boss: DungeonStage;
+}
+
+/** Composição de um trecho (D-346): grupos sorteados pelos pesos da localidade e parâmetros das ondas. */
+export interface WaveActivityRules {
+  readonly waveCount: number;
+  readonly minGroupSize: number;
+  readonly maxGroupSize: number;
+  readonly intervalMs: Milliseconds;
+  readonly approachMs: Milliseconds;
+  readonly maxAlive: number;
+  readonly maxEngaged: number;
 }
 
 export interface PveActivityRules {
@@ -81,6 +115,8 @@ export interface PveActivityRules {
   readonly characterSkills?: true;
   /** Expedição solo sem descanso, com recursos e recargas entre os encontros. */
   readonly continuousEncounters?: true;
+  /** Expedição solo em trechos de ondas, com recompensa por abate; `encounterMaxMs` limita o trecho. */
+  readonly waves?: WaveActivityRules;
   /** Dungeon: após vitória, só poções reservadas podem alterar os recursos antes do próximo encontro. */
   readonly carryDungeonResourcesAfterVictory?: true;
   /** Restaura HP e MP do trio ao concluir ou falhar uma run. */
@@ -144,6 +180,8 @@ export type PveActivityPhase =
       readonly encounterIndex: number;
       /** Checkpoint JSON do combate em andamento, conforme a M1.09. */
       readonly combat: unknown;
+      /** Somente com ondas: abates deste trecho já recompensados. */
+      readonly rewardedKills?: number;
     }
   | { readonly kind: "ended"; readonly atMs: Milliseconds };
 
@@ -226,6 +264,11 @@ export interface PveDungeonRunWitness {
   readonly firstFall?: PveEncounterRecord<PveTrioInput>;
 }
 
+export interface PveEncounterSummary extends Pick<PveEncounterRecord, "monsterId" | "startedAtMs" | "durationMs" | "outcome"> {
+  /** Somente em trechos de ondas: entrada do combate, para o simulador reproduzir o trecho. */
+  readonly input?: PveSoloInput;
+}
+
 export interface PveActivityBatch {
   readonly checkpoint: PveActivityCheckpoint;
   readonly resources: CombatResources;
@@ -243,5 +286,5 @@ export interface PveActivityBatch {
   readonly totals: PveActivityTotals;
   readonly lastEncounter: PveEncounterRecord | null;
   /** Resumos ordenados do lote, quando solicitados pelo simulador. */
-  readonly encounters?: readonly Pick<PveEncounterRecord, "monsterId" | "startedAtMs" | "durationMs" | "outcome">[];
+  readonly encounters?: readonly PveEncounterSummary[];
 }

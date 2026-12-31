@@ -3,7 +3,7 @@ defineProps<{ backdrop: string }>();
 </script>
 
 <template>
-  <div class="combat-frame" :style="{ backgroundImage: `url('${backdrop}')` }">
+  <div class="combat-frame" :style="{ '--combat-backdrop': `url('${backdrop}')` }">
     <div class="combat-content">
       <slot />
     </div>
@@ -25,9 +25,12 @@ defineProps<{ backdrop: string }>();
   gap: .5rem;
   padding: var(--combat-top, var(--hud-top-h)) clamp(.5rem, 1.25vw, 1rem) var(--combat-bar-bottom, calc(var(--dock-h) + .25rem));
   overflow: hidden;
-  background: center / cover;
+  background: var(--combat-backdrop) center / cover;
   image-rendering: pixelated;
 }
+
+/* Onde há mapa, o cenário pintado não aparece por baixo dele, nem enquanto ele carrega. */
+.combat-frame:has(.field-host, .field-still, .field-wait) { background: #0a090b; }
 
 .combat-frame::before {
   content: "";
@@ -50,6 +53,12 @@ defineProps<{ backdrop: string }>();
     background-size: auto 320%;
   }
 }
+
+/* Sobre o mapa, só os cartões e botões recebem o ponteiro; o resto arrasta a câmera. */
+.combat-frame:has(.field-host) :is(.combat-content, .combat-bar) { pointer-events: none; }
+.combat-frame:has(.field-host) .combat-content :deep(.battle-hud),
+.combat-frame:has(.field-host) .combat-content :deep(.replay-info > *),
+.combat-frame:has(.field-host) .combat-bar > :deep(*) { pointer-events: auto; }
 
 .combat-content {
   display: grid;

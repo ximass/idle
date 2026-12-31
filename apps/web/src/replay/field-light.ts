@@ -52,14 +52,23 @@ export class FieldLight {
   left = 0;
   right = 0;
 
-  constructor(private readonly scene: Phaser.Scene, private readonly texture: (color: string) => string) {
-    const mask = scene.textures.createCanvas("projected-shadows", battleWidth, battleHeight);
+  /** `size` é a área desenhada (o campo fixo ou a vista do mapa); `bounds`, até onde o chão responde. */
+  constructor(private readonly scene: Phaser.Scene, private readonly texture: (color: string) => string,
+    private size = { width: battleWidth, height: battleHeight }, private readonly bounds: { width: number; height: number } = size) {
+    const mask = scene.textures.createCanvas("projected-shadows", size.width, size.height);
     if (!mask) throw new Error("Camada de sombras indisponível.");
     this.debris = scene.add.graphics().setDepth(-1);
     this.mask = mask;
     mask.context.imageSmoothingEnabled = false;
     this.shadow = scene.add.image(0, 0, mask.key).setOrigin(0).setDepth(-2).setVisible(false);
     this.pool = scene.add.image(0, 0, "__WHITE").setDepth(-3).setVisible(false);
+  }
+
+  resize(width: number, height: number) {
+    this.size = { width, height };
+    this.mask.setSize(width, height);
+    this.mask.context.imageSmoothingEnabled = false;
+    this.shadow.setTexture(this.mask.key).setVisible(false);
   }
 
   reset() {
@@ -94,10 +103,10 @@ export class FieldLight {
     } else if (event.amount > 0) this.illuminate(point, colors.healing, 0.72 * (1 - age / 760) ** 2);
   }
 
-  draw(actors: Iterable<{ sprite: Phaser.GameObjects.Image }>) {
+  draw(actors: Iterable<{ sprite: Phaser.GameObjects.Image }>, origin: Point = { x: 0, y: 0 }) {
     for (const pulse of this.pulses) {
       if (pulse) {
-        for (const p of groundSpecks(this.field, pulse)) {
+        for (const p of groundSpecks(this.field, pulse, this.bounds)) {
           this.debris.fillStyle(p.color, p.alpha).fillRect(p.x, p.y, p.w, p.h);
         }
       }
@@ -121,7 +130,7 @@ export class FieldLight {
     this.pool.setTexture(this.texture(light.color)).setPosition(light.x, light.y + 8)
       .setDisplaySize(size, size * 0.59).setAlpha(0.82 * light.power / divisor).setVisible(true);
     const ctx = this.mask.context;
-    ctx.clearRect(0, 0, battleWidth, battleHeight);
+    ctx.clearRect(0, 0, this.size.width, this.size.height);
     for (const { sprite } of actors) {
       if (!sprite.visible || sprite.alpha < 1) continue;
       const nearest = sources.reduce((best, candidate) =>
@@ -133,7 +142,7 @@ export class FieldLight {
       if (!source || !alpha) continue;
       ctx.save();
       ctx.globalAlpha = alpha * nearest.power / light.power;
-      ctx.setTransform(sprite.scaleX, 0, -x, -y, sprite.x, sprite.y - 2);
+      ctx.setTransform(sprite.scaleX, 0, -x, -y, sprite.x - origin.x, sprite.y - 2 - origin.y);
       ctx.drawImage(source, frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight,
         -sprite.displayOriginX, -sprite.displayOriginY, frame.cutWidth, frame.cutHeight);
       ctx.restore();
@@ -141,8 +150,8 @@ export class FieldLight {
     ctx.save();
     ctx.globalCompositeOperation = "source-in";
     ctx.fillStyle = "#100f22";
-    ctx.fillRect(0, 0, battleWidth, battleHeight);
+    ctx.fillRect(0, 0, this.size.width, this.size.height);
     ctx.restore();
-    this.shadow.setAlpha(0.56 * light.power).setVisible(true);
+    this.shadow.setPosition(origin.x, origin.y).setAlpha(0.56 * light.power).setVisible(true);
   }
 }

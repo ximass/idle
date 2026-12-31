@@ -1,4 +1,6 @@
-import { currentContent, economyFlows, type EconomyAsset, type EconomyFlowClass, starterWeapons } from "@medieval-rpg/game-content";
+import {
+  currentContent, economyFlows, type EconomyAsset, type EconomyFlowClass, pacedLocationIds, starterPotions, starterWeapons,
+} from "@medieval-rpg/game-content";
 import {
   advanceCraftingActivity, advanceGatheringActivity, advancePveActivity, advancePveParty, createRandomState,
   earnedFreeAttributePoints, equipmentTierIndex, evaluateQuests, nextRandomInt, npcEquipmentPurchasePrice,
@@ -11,7 +13,7 @@ import {
 } from "@medieval-rpg/game-types";
 import { deriveActivitySeed, stackQuantity } from "./activity.js";
 import { type BuildOptions, simulatedBuild } from "./builds.js";
-import { classGearNormalDungeon, classGearSoloExpedition, worldSoloExpeditions } from "./targets.js";
+import { pacedRoomDungeon, pacedWaveExpedition } from "./targets.js";
 
 /**
  * Modelo econômico da M4.07.c. Uma conta sintética de três personagens percorre dias de jogo compondo o mesmo motor da
@@ -37,11 +39,10 @@ const potionItemId = "minor-health-potion";
 const content = currentContent;
 const professionContent = content.professions;
 const build: BuildOptions = { profile: "equipped", variant: 1, inventory: content.inventory };
-/** Localidades solo escolhidas por nível. A clareira do chefe fica fora: ela não é caça de rotina. */
-const soloLocations: readonly PveActivityDefinition[] = [classGearSoloExpedition, ...worldSoloExpeditions]
-  .filter(({ location }) => location.mode === "solo" && location.id !== "hollow-oak-clearing")
+/** Localidades de caça no ritmo `normal`, escolhidas por nível. A clareira do chefe fica fora: ela não é caça de rotina. */
+const soloLocations: readonly PveActivityDefinition[] = pacedLocationIds.map((id) => pacedWaveExpedition(id, "normal"))
   .toSorted((first, second) => first.location.minimumLevel - second.location.minimumLevel);
-const dungeon = classGearNormalDungeon;
+const dungeon = pacedRoomDungeon;
 const equipmentById = new Map(content.inventory.equipment.map((item) => [item.id, item]));
 const merchantStackPrices = new Map(content.npc.merchant.stackPurchases.map(({ itemId, priceGold }) => [itemId, priceGold]));
 
@@ -698,6 +699,8 @@ function recruit(recorder: DayRecorder, state: EconomyState, profile: EconomyPro
   for (const [index, classId] of profile.classes.entries()) {
     state.characters.push({ id: `${profile.id}:${index}:${classId}`, classId, experience: 0n, level: 1, resources: null, professions: {} });
     recorder.grant("starter-weapon", { definitionId: starterWeapons[classId], rarity: "common" }, true);
+    // D-348: as poções iniciais acompanham a primeira arma da classe.
+    recorder.stack("starter-potions", starterPotions.itemId, starterPotions.quantity);
   }
   for (const recipeId of starterRecipeIds(professionContent)) if (!state.knownRecipeIds.includes(recipeId)) state.knownRecipeIds.push(recipeId);
   claimQuests(recorder, state);
@@ -805,7 +808,8 @@ export function measureByLevelBand(days: readonly EconomyDay[]) {
     const productiveMs = selected.reduce((sum, { characterMs }) => sum + characterMs.solo + characterMs.dungeon + characterMs.gathering + characterMs.crafting, 0);
     const emission = netGold(rows, "emission");
     const removal = -netGold(rows, "removal");
-    const produced = potionsIn(rows, "combat-rewards") + potionsIn(rows, "quest-reward") + potionsIn(rows, "crafting-products");
+    const produced = potionsIn(rows, "starter-potions") + potionsIn(rows, "combat-rewards") + potionsIn(rows, "quest-reward")
+      + potionsIn(rows, "crafting-products");
     const consumed = -potionsIn(rows, "potion-consumption");
     return [{
       band: id, days: selected.map(({ day }) => day), productiveHours: round2(productiveMs / hourMs),
@@ -878,7 +882,8 @@ function profileReport(profile: EconomyProfile, baseSeed: string, days: number) 
       removalPerProductiveHour: ratio(-byClass("gold", "removal"), activeHours),
     },
     potions: {
-      combat: potions("combat-rewards").toString(), quests: potions("quest-reward").toString(), crafting: potions("crafting-products").toString(),
+      starter: potions("starter-potions").toString(), combat: potions("combat-rewards").toString(),
+      quests: potions("quest-reward").toString(), crafting: potions("crafting-products").toString(),
       consumed: (-potions("potion-consumption")).toString(), sold: (-potions("merchant-sale")).toString(),
     },
     flows: flows.map((flow) => ({ ...flow, added: flow.added.toString(), removed: flow.removed.toString() })),

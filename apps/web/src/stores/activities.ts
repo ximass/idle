@@ -1,5 +1,5 @@
 import {
-  type Activity, activity as activitySchema, activityList, type CraftingQueueEntry, type Location, locationList, offlineReport, type OfflineReport, type TrioFormation,
+  type Activity, type ActivityPace, activity as activitySchema, activityList, type CraftingQueueEntry, type Location, locationList, offlineReport, type OfflineReport, type TrioFormation,
 } from "@medieval-rpg/contracts";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
@@ -29,6 +29,8 @@ export interface RenewalPlan {
   readonly locationId: string;
   readonly reserved: readonly ReservedItem[];
   readonly potionThresholdPercent?: number | undefined;
+  /** Ausente em localidades sem ritmos. */
+  readonly pace?: ActivityPace | undefined;
   readonly key: string;
   readonly note?: string | null;
   readonly onStarted?: () => void;
@@ -74,6 +76,8 @@ export const useActivitiesStore = defineStore("activities", () => {
   const loaded = ref(false);
   /** Instante (relógio do navegador) da última sincronização concluída com sucesso. */
   const lastSyncedAt = ref<number | null>(null);
+  /** Instante em que o resultado de uma atividade aberta foi relido sozinho, sem sincronizar a conta. */
+  const refreshedAt = ref(new Map<string, number>());
   let reportBaseline: string | null = null;
 
   const active = computed(() => [...new Map([...byCharacter.value.values()]
@@ -152,12 +156,23 @@ export const useActivitiesStore = defineStore("activities", () => {
     }
   }
 
+  /**
+   * Atualiza só o resultado de uma atividade em andamento, sem recarregar a conta. O encerramento fica para `sync`:
+   * a cena ainda pode estar mostrando o golpe final.
+   */
+  async function refreshOpen(id: string, signal?: AbortSignal): Promise<void> {
+    const entry = await request(`/activities/${id}`, activitySchema, { token: session.token, ...(signal === undefined ? {} : { signal }) });
+    if (entry.finishedAt !== null) return;
+    remember(entry);
+    refreshedAt.value = new Map(refreshedAt.value).set(id, Date.now());
+  }
+
   async function start(
     characterId: string, locationId: string, reserved: readonly ReservedItem[], idempotencyKey: string,
-    potionThresholdPercent?: number,
+    potionThresholdPercent?: number, pace?: ActivityPace,
   ): Promise<Activity> {
     const started = await request("/activities", activitySchema, {
-      method: "POST", body: { characterId, locationId, reserved, potionThresholdPercent }, token: session.token, idempotencyKey,
+      method: "POST", body: { characterId, locationId, reserved, potionThresholdPercent, pace }, token: session.token, idempotencyKey,
     });
     remember(started, true);
     await useInventoryStore().load();
@@ -217,7 +232,7 @@ export const useActivitiesStore = defineStore("activities", () => {
           outcomes.push({ characterId, ok: false, message: resolved, note: null });
           continue;
         }
-        await start(characterId, resolved.locationId, resolved.reserved, resolved.key, resolved.potionThresholdPercent);
+        await start(characterId, resolved.locationId, resolved.reserved, resolved.key, resolved.potionThresholdPercent, resolved.pace);
         resolved.onStarted?.();
         outcomes.push({ characterId, ok: true, message: null, note: resolved.note ?? null });
       } catch (error) {
@@ -276,13 +291,14 @@ export const useActivitiesStore = defineStore("activities", () => {
     byCharacter.value = new Map();
     loaded.value = false;
     lastSyncedAt.value = null;
+    refreshedAt.value = new Map();
     locations.value = null;
     report.value = null;
     reportBaseline = null;
   }
 
   return {
-    byCharacter, locations, report, syncing, loaded, lastSyncedAt, active, isActive, isCombatActive,
-    loadLocations, sync, start, startTrio, startGathering, startCrafting, stop, renew, loadReport, acknowledgeReport, forgetDismissedCharacter, reset,
+    byCharacter, locations, report, syncing, loaded, lastSyncedAt, refreshedAt, active, isActive, isCombatActive,
+    loadLocations, sync, refreshOpen, start, startTrio, startGathering, startCrafting, stop, renew, loadReport, acknowledgeReport, forgetDismissedCharacter, reset,
   };
 });

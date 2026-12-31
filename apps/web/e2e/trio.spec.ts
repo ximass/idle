@@ -169,10 +169,10 @@ test("balanço da dungeon distingue etapa máxima, primeira queda e potes realme
   await page.goto(`/dungeons/${current.id}`);
   const debrief = page.getByRole("region", { name: "Balanço da dungeon" });
   await expect(debrief.getByText("4 de 4")).toBeVisible();
-  await expect(debrief.getByText("Derrota · etapa 2")).toBeVisible();
+  await expect(debrief.getByText("Derrota · sala 2")).toBeVisible();
   await expect(debrief.getByText("3 / 7")).toBeVisible();
   await expect(debrief.getByText(/Anel de cobre · Raro/)).toBeVisible();
-  await expect(debrief.getByText(/Na última tentativa concluída\s*·\s*etapa 1/)).toBeVisible();
+  await expect(debrief.getByText(/Na última tentativa concluída\s*·\s*sala 1/)).toBeVisible();
   await expect(debrief.getByRole("link", { name: "Revisar build de Mago" }))
     .toHaveAttribute("href", `/equipe/${ids.mage}?aba=habilidades`);
   await expectNoHorizontalOverflow(page);
@@ -235,6 +235,7 @@ test("o trio muda a pose dos pés ao caminhar e planta os pés quando toma posi�
     phase: "combat", stage: { index: 0, total: 4 },
     encounter: encounterScene.parse({
       encounterIndex: 1, monsterId: "den-wolf", startedAtMs: 0, durationMs: 2200, events: [],
+      waves: { total: 1, presence: [{ combatantId: "enemy-front", wave: 0, spawnAtMs: 0, arriveAtMs: 500, engageAtMs: 500 }] },
       combatants: [
         ...members.map((id, i) => ({
           id, position: combatPosition.options[i], side: "player", monsterId: null,
@@ -245,9 +246,21 @@ test("o trio muda a pose dos pés ao caminhar e planta os pés quando toma posi�
     }),
   };
   await page.clock.runFor(1500);
-  await expect(field.getByText("Combate em trio")).toBeVisible();
-  await page.clock.runFor(620);
-  const standing = await still();
+  await expect(field.getByText("Onda 1 de 1")).toBeVisible();
+  // O lobo surge e anda até o lugar, a partir da consulta que trouxe o combate; só depois disso o quadro para.
+  const wolfShown = async () => {
+    const actors = await field.locator("[data-field]").getAttribute("data-actors") ?? "";
+    const wolf = actors.split(";").find((entry) => entry.startsWith("enemy-front#"));
+    return Number(wolf?.split(":")[1]?.split(",")[2] ?? 0) === 1;
+  };
+  let standing = "", settled = false;
+  for (let step = 0; step < 20 && !settled; step++) {
+    await page.clock.runFor(320);
+    const next = await still();
+    settled = await wolfShown() && next === standing;
+    standing = next;
+  }
+  expect(settled).toBe(true);
   await page.clock.runFor(320);
   expect(await still()).toBe(standing);
 });
@@ -359,6 +372,9 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   await expect(page.getByText("Mana", { exact: true })).toHaveCount(0);
   const details = page.getByRole("dialog", { name: "Detalhes e resultado" });
   await expect(details).toBeHidden();
+  // Sem ondas, o combate antigo vai para o campo fixo: mede só depois da troca.
+  await expect(page.getByRole("figure", { name: "Campo de batalha" }).getByRole("heading", { name: "Combate em trio" })).toBeVisible();
+  await expect(page.locator("[data-field]")).toHaveCount(0);
   await expect(page.locator("figure canvas")).toBeVisible();
   const before = await page.locator("figure canvas").boundingBox();
   await page.getByRole("button", { name: "Detalhes", exact: true }).click();
@@ -385,7 +401,7 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   for (const sprite of ["battlefield-fang-den"]) {
     expect(loadedArt.some((path) => path.split("/").at(-1)?.startsWith(sprite)), sprite).toBe(true);
   }
-  await expect(field.getByText("Chefe · etapa 4 de 4")).toBeVisible();
+  await expect(field.getByText("Sala 4 de 4 · Chefe")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   const skills = field.getByRole("list", { name: "Habilidades recentes" });
   await expect(skills).toContainText("Barreira Arcana");
@@ -403,7 +419,7 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
     ...boss, encounterIndex: 4, monsterId: "den-wolf", startedAtMs: 7600, durationMs: 100, events: [], casts: [],
     combatants: boss.combatants.map((fighter) => fighter.monsterId === "ancient-tusk" ? { ...fighter, monsterId: "den-wolf" } : fighter),
   }, stage: { index: 0, total: 4 } };
-  await expect(field.getByText("Etapa 1 de 4")).toBeVisible({ timeout: 1500 });
+  await expect(field.getByText("Sala 1 de 4")).toBeVisible({ timeout: 1500 });
   await expect(field.getByText("Presa Ancestral")).toHaveCount(0);
   await page.goto(`/expedicoes/${ids.mage}#campo-de-batalha`);
   await expect(page).toHaveURL(`/dungeons/${entered.id}#campo-de-batalha`);

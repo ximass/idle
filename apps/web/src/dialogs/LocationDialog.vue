@@ -87,7 +87,7 @@ function monsterGroups(encounter: LocationEncounter) {
   }));
 }
 
-/** Categoria mostrada no chip: o chefe da dungeon é sempre "Chefe"; etapas comuns da dungeon dispensam o chip. */
+/** Categoria mostrada no chip: o chefe da dungeon é sempre "Chefe"; salas comuns da dungeon dispensam o chip. */
 function categoryOf(encounter: LocationEncounter): Category | undefined {
   const category = encounter.boss ? "boss" : encounter.category;
   return dungeon.value && category === "common" ? undefined : category;
@@ -96,8 +96,8 @@ function categoryOf(encounter: LocationEncounter): Category | undefined {
 /** Texto ao lado do chip. O chefe é identificado só pelo chip: a parcela de 100% de um chefe único não diz nada. */
 function encounterTitle(encounter: LocationEncounter): string | null {
   if (categoryOf(encounter) === "boss") return null;
-  if (encounter.stage !== undefined) return `Etapa ${encounter.stage}`;
-  return `${formatBps(encounter.chanceBps)} dos encontros`;
+  if (encounter.stage !== undefined) return `Sala ${encounter.stage}`;
+  return `${formatBps(encounter.chanceBps)} dos ${location.value?.paces ? "inimigos" : "encontros"}`;
 }
 
 function encounterName(encounter: LocationEncounter): string {
@@ -175,7 +175,7 @@ function onStarted(): void {
       <nav class="region-tabs" aria-label="Seções da localidade">
         <button type="button" :aria-pressed="section === 'team'" @click="section = 'team'">{{ dungeon && ready.length === 3 ? "Formação" : "Equipe" }}</button>
         <button v-if="dungeon && ready.length === 3 && location.reservableItems.length" type="button" :aria-pressed="section === 'supplies'" @click="section = 'supplies'">Poções</button>
-        <button type="button" :aria-pressed="section === 'encounters'" @click="section = 'encounters'">{{ dungeon ? "Etapas" : "Encontros" }}</button>
+        <button type="button" :aria-pressed="section === 'encounters'" @click="section = 'encounters'">{{ dungeon ? "Salas" : "Encontros" }}</button>
         <button type="button" :aria-pressed="section === 'area'" @click="section = 'area'">Região</button>
       </nav>
       <dl v-if="section === 'area'" class="facts">
@@ -249,12 +249,14 @@ function onStarted(): void {
       />
       <section v-if="section === 'encounters'" aria-labelledby="location-encounters">
         <h3 id="location-encounters" class="font-sans text-base font-bold text-ash">
-          {{ dungeon ? `Etapas da run (${location.encounters.length})` : "Encontros" }}
+          {{ dungeon ? `Salas da run (${location.encounters.length})` : "Encontros" }}
         </h3>
         <p class="mt-1 text-sm text-ash">
           {{ dungeon
-            ? "Cada etapa vencida sorteia ouro e itens. Vencer o chefe conclui a run. A atividade termina após três runs fracassadas seguidas."
-            : "Cada encontro é sorteado ao fim da busca. Cada vitória sorteia o ouro e cada item de forma independente." }}
+            ? "Os inimigos de cada sala chegam em ondas. A sala paga ouro e itens quando todas caem, e o chefe conclui a run. A atividade termina após três runs fracassadas seguidas."
+            : location.paces
+              ? "Cada inimigo das ondas é sorteado. Cada abate rende ouro e sorteia cada item de forma independente."
+              : "Cada vitória sorteia o ouro e cada item de forma independente." }}
         </p>
         <div v-if="location.encounters.length > 1" class="encounter-picker">
           <button type="button" aria-label="Encontro anterior" :disabled="encounterIndex === 0" @click="encounterIndex--">‹</button>
@@ -278,10 +280,11 @@ function onStarted(): void {
                 {{ gold(encounter) }} de ouro
               </p>
             </div>
-            <p class="mt-1">
+            <p class="mt-1" data-testid="encounter-monsters">
+              <span v-if="encounter.waves" class="block text-sm font-bold text-ash">{{ encounter.waves === 1 ? "1 onda" : `${encounter.waves} ondas` }}</span>
               <template v-for="(group, position) in monsterGroups(encounter)" :key="group.key">
                 <template v-if="position > 0">, </template>
-                <span class="text-bone">{{ group.name }}</span><template v-if="group.count > 1"> ×{{ group.count }}</template>
+                <span class="text-bone"><template v-if="group.count > 1">{{ group.count }}× </template>{{ group.name }}</span>
                 <span class="text-sm text-ash"> (nível {{ group.level }})</span>
               </template>
             </p>

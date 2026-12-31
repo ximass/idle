@@ -27,6 +27,7 @@ export {
   regionTwoInventoryContent,
   regionTwoStackIds,
   sharedEquipmentClasses,
+  starterPotions,
   starterWeapons,
 } from "./experimental-inventory.js";
 export { experimentalMvpSkillContent, experimentalMvpSkillRules } from "./experimental-mvp-skills.js";
@@ -87,3 +88,12 @@ export {
   economyFlowClasses, economyFlowOf, economyFlows, isKnownEconomyOperation, neutralEconomyOperations, settlementEconomyOperations,
   type EconomyAsset, type EconomyFlow, type EconomyFlowClass, type EconomyFlowOrigin,
 } from "./economy-flows.js";
+export { waveCombatRules, waveExpeditionRules, type WavePace, wavePaceParameters, wavePaces } from "./waves.js";
+export {
+  pacedArenaTraining, pacedArenaTrainingRules, pacedContent, pacedDungeonRules, pacedExpeditionRules, pacedRankedArena, pacedRules,
+  pacedWaveCombatRules, pacedWaveExpeditionRules, pacedWeaponIntervalsMs, pacedWorldCatalog,
+} from "./weapon-pacing.js";
+export {
+  calibratedDungeonRules, calibratedLocations, calibratedSoloLocations, calibratedWaveExpeditionRules, calibratedWaveParameters, fangDenRooms,
+  locationRewardBps, pacedLocationIds, type PacedLocationId, paceMinimumLevels, paceRewardBps, roomPotionDropBps, roomRewardBps, scaleLocationRewards,
+} from "./paced-expeditions.js";

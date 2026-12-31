@@ -61,7 +61,9 @@ import {
   expandedSkillEngineVersion,
   skillEngineVersion,
   supportsAdvancedSkills,
+  waveEngineVersion,
 } from "./combat-versions.js";
+import { advanceWaves, arriveEnemies, createWaveState, spawnWave } from "./combat-waves.js";
 import { integer, NumericLimitError, requireValue, validateResidue } from "./numeric.js";
 import { createRandomState } from "./random.js";
 import { MANA_REGEN_RESIDUE_SCALE, regenerateMana } from "./resources.js";
@@ -173,6 +175,9 @@ function createTeam(
       overheal: 0n,
       damageAbsorbed: 0n,
       controlledMs: 0,
+      presence: "engaged",
+      arriveSequence: undefined,
+      waitingForTarget: false,
     };
     return actor;
   });
@@ -219,10 +224,13 @@ function finish(state: CombatState, outcome: CombatOutcome): SimulationResult {
     durationMs: state.timeline.nowMs,
     finalResources: state.actors.map(({ id, hp, mp }) => ({ combatantId: id, hp, mp })),
     ...(state.autoPotion === undefined ? {} : { potionsUsed: state.autoPotion.used.toString() }),
+    ...(state.waves === undefined ? {} : { defeated: [...state.waves.defeated] }),
     ...(player === undefined ? {} : {
       continuity: {
         manaResidue: player.manaResidue.toString(),
-        nextActionMs: player.nextActionAtMs === undefined ? null : remaining(player.nextActionAtMs),
+        // Uma janela à espera de alvo já está pronta no próximo trecho.
+        nextActionMs: player.waitingForTarget ? 0
+          : player.nextActionAtMs === undefined ? null : remaining(player.nextActionAtMs),
         actionsMs: player.actions.map(({ readyAtMs }) => remaining(readyAtMs)),
         triggersMs: player.triggers.map(({ readyAtMs }) => remaining(readyAtMs)),
       },
@@ -257,6 +265,7 @@ function startCombat(state: CombatState): CombatOutcome | undefined {
   const initialOutcome = eliminationAt(state.teams);
   if (initialOutcome === undefined) {
     for (const actor of state.actors) scheduleAction(state, actor, actor.nextActionAtMs);
+    if (state.waves !== undefined) spawnWave(state, state.waves);
   }
   return initialOutcome;
 }
@@ -283,6 +292,14 @@ function runCombat(state: CombatState, untilMs: number): CombatOutcome | undefin
         dirtyStats.add(actor);
     }
     for (const actor of dirtyStats) refreshCombatantStats(actor, state.rules, combatAllies(state, actor));
+
+    // Chegadas precedem as ações do mesmo instante. O evento `wave` só cria o instante em que a onda vence.
+    if (state.waves !== undefined) {
+      arriveEnemies(state, step.events.flatMap(({ payload, sequence }) => {
+        const actor = payload.kind === "arrive" ? state.actorsById.get(payload.actorId) : undefined;
+        return actor === undefined ? [] : [{ actor, sequence }];
+      }));
+    }
 
     const casting = new Set(
       state.actors
@@ -323,6 +340,7 @@ function runCombat(state: CombatState, untilMs: number): CombatOutcome | undefin
         return outcome;
       }
     }
+    advanceWaves(state);
     for (const actor of readyAgain) scheduleAction(state, actor);
   }
 }
@@ -381,6 +399,13 @@ function createCombatState<Input extends SimulationInput | DiagnosticDuelInput>(
       }
     }
   }
+  const plan = "waves" in input ? input.waves : undefined;
+  if (plan !== undefined && engineVersion !== waveEngineVersion) {
+    throw new IncompatibleVersionsError("waves: versão do motor sem ondas");
+  }
+  const waves = plan === undefined || !("enemies" in input)
+    ? undefined
+    : createWaveState(plan, input.enemies.map(({ id }) => id), second.actors);
   const actors = [...first.actors, ...second.actors].sort(compareCombatantIds);
   const continuity = "mode" in input && input.mode === "pve-solo" ? input.continuity : undefined;
   const continuingPlayer = continuity === undefined ? undefined : first.actors[0];
@@ -412,6 +437,7 @@ function createCombatState<Input extends SimulationInput | DiagnosticDuelInput>(
     measureControl: skillsEnabled && options.measureControl === true,
     continuingPlayer,
     ...(autoPotion === undefined ? {} : { autoPotion }),
+    ...(waves === undefined ? {} : { waves }),
     versions: {
       engineVersion,
       contentVersion: content.contentVersion,

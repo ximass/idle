@@ -658,6 +658,7 @@ test("relatório offline resume produção de profissões", async ({ page }) => 
   await expect(report.getByText("Unidades fabricadas")).toBeVisible();
   await expect(report.getByText("Ciclos concluídos")).toBeVisible();
   await expect(report.getByText("Vitórias")).toHaveCount(0);
+  await expect(report.getByText("Abates")).toHaveCount(0);
   await report.getByRole("combobox", { name: "Seção do resultado" }).selectOption("products");
   expect(await report.locator("[data-dialog-body]").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
   await expect(report.getByRole("list", { name: "Produtos obtidos" })).toContainText("Tecido de linho×3");

@@ -9,6 +9,7 @@ import { useStage } from "../stage";
 import { characterClassName, classPresentation, isDungeon, locationName } from "../content/labels";
 import LocationDialog from "../dialogs/LocationDialog.vue";
 import { reservedText, useRestart } from "../composables/restart";
+import { paceText } from "../pace";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
 import ActivityResultList from "./ActivityResultList.vue";
@@ -54,7 +55,8 @@ const restartHint = computed(() => {
   if (restartKind.value === "profession") return "Abre as Profissões com este personagem selecionado; nada começa sozinho.";
   const preview = restart.soloPreview(id);
   if (preview === null) return "";
-  return `${locationName(preview.locationId)}, ${reservedText(preview.reserved)}.`;
+  const pace = preview.pace ? `, ritmo ${paceText[preview.pace].name}` : "";
+  return `${locationName(preview.locationId)}${pace}, ${reservedText(preview.reserved)}.${preview.paceNote ? ` ${preview.paceNote}` : ""}`;
 });
 
 async function restartNow(): Promise<void> {
@@ -85,7 +87,8 @@ const summary = computed(() => {
   return [
     dungeon.value ? { label: "Runs", value: formatInteger(result.clears ?? 0) } : { label: "XP", value: formatDecimal(result.experience) },
     { label: "Ouro", value: formatDecimal(result.gold) },
-    { label: "Vitórias", value: formatInteger(result.victories) },
+    // Na expedição cada vitória é um monstro derrotado; um trecho de ondas rende várias.
+    { label: dungeon.value ? "Vitórias" : "Abates", value: formatInteger(result.victories) },
     { label: "Derrotas", value: formatInteger(result.defeats + result.draws) },
   ];
 });
@@ -155,9 +158,12 @@ function clock(iso: string): string {
             <div class="activity-status hud-card pixel-frame">
               <div class="min-w-0">
                 <h2 id="activity-current" class="text-heading leading-tight">{{ locationName(current.locationId) }}</h2>
-                <p class="text-sm text-ash">{{ current.stopMs === null ? activeLabel : "Encerrando atividade" }}</p>
+                <p class="text-sm text-ash">
+                  <span>{{ current.stopMs === null ? activeLabel : "Encerrando atividade" }}</span>
+                  <span v-if="current.pace">&#32;· {{ paceText[current.pace].name }}</span>
+                </p>
               </div>
-              <SyncStamp />
+              <SyncStamp :activity-id="current.id" />
               <dl class="summary" aria-label="Resultado confirmado">
                 <div v-for="entry in summary" :key="entry.label">
                   <dt>{{ entry.label }}</dt>
@@ -201,6 +207,7 @@ function clock(iso: string): string {
                 <strong :class="dungeon ? 'text-parchment' : 'ml-1'">{{ characterClassName(roster.find(characterId)) ?? "Personagem" }}</strong>
               </li>
             </ul>
+            <p v-if="current.pace" class="text-sm text-ash">Ritmo: <strong>{{ paceText[current.pace].name }}</strong>.</p>
             <p class="text-sm text-ash">
               Iniciada em {{ clock(current.startedAt) }}.
               <template v-if="party && current.expiresAt"> Limite em {{ clock(current.expiresAt) }}.</template>
@@ -251,6 +258,7 @@ function clock(iso: string): string {
                 {{ dungeon ? locationName(current.locationId) : "Última atividade" }}
               </component>
               <p class="mt-1 text-ash"><template v-if="!dungeon">{{ activityPlace(current) }}, </template>{{ dungeon ? "Encerrada" : "encerrada" }} em {{ clock(new Date(Date.parse(current.startedAt) + current.processedMs).toISOString()) }}.</p>
+              <p v-if="current.pace" class="mt-1 text-ash">Ritmo: {{ paceText[current.pace].name }}.</p>
               <p v-if="current.endReason" class="mt-1 font-bold text-bone">{{ activityEndLabels[current.endReason] }}</p>
               <div class="mt-3">
                 <ActivityResultList :result="current.result" :dungeon="dungeon" />

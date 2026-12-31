@@ -39,6 +39,7 @@ const character = computed(() => props.id === undefined ? undefined : roster.fin
 const activities = useActivitiesStore();
 /** Atividade conhecida da conta: dá a localidade do cenário. Atividades antigas sem registro local usam o cenário do monstro. */
 const knownActivity = computed(() => [...activities.byCharacter.values()].find((entry) => entry.id === props.activityId));
+const ended = computed(() => !!knownActivity.value?.finishedAt);
 const inDungeon = computed(() => props.dungeon || isDungeon(knownActivity.value?.locationId ?? null));
 const trio = computed(() => replay.value?.combatants.filter(({ side }) => side === "player").length === 3);
 const outcomeText = computed(() => {
@@ -50,6 +51,13 @@ const outcomeText = computed(() => {
 const back = computed(() => inDungeon.value ? dungeonRoute(props.activityId) : { name: "expedition", params: { id: props.id } });
 const backLabel = computed(() => inDungeon.value ? "Voltar à dungeon" : "Voltar à expedição");
 const monster = computed(() => monsterNames[replay.value?.monsterId ?? ""] ?? replay.value?.monsterId ?? "");
+const title = computed(() => {
+  if (trio.value) return "Combate em trio";
+  const hero = characterClassName(character.value) ?? "Personagem";
+  const waves = replay.value?.waves;
+  if (!waves) return `${hero} contra ${monster.value}`;
+  return `${hero} contra ${waves.total} ondas`;
+});
 
 function nameOf(id: string): string {
   const combatant = replay.value?.combatants.find((entry) => entry.id === id);
@@ -65,8 +73,12 @@ function nameOf(id: string): string {
     <RouterLink :to="back" class="btn btn-secondary pixel-frame mt-3">{{ backLabel }}</RouterLink>
   </StageMessage>
   <StageMessage v-else-if="empty">
-    <h2 class="text-heading">Nenhum combate concluído ainda</h2>
-    <p class="mt-2 text-ash">O último encontro aparece aqui depois que o servidor liquidar o primeiro trecho da atividade.</p>
+    <!-- Um resultado com abates não garante replay: ele só existe quando um combate inteiro termina. -->
+    <h2 class="text-heading">{{ ended ? "Sem replay desta atividade" : "Nenhum combate concluído ainda" }}</h2>
+    <p class="mt-2 text-ash">
+      <template v-if="ended">Ela terminou antes de o primeiro combate ser concluído. O que foi obtido continua no resultado.</template>
+      <template v-else>O replay aparece quando o primeiro combate terminar. Se a atividade parar antes disso, não haverá replay.</template>
+    </p>
     <RouterLink :to="back" class="btn btn-secondary pixel-frame mt-3">{{ backLabel }}</RouterLink>
   </StageMessage>
   <StageMessage v-else-if="replay === null" role="status">
@@ -78,7 +90,7 @@ function nameOf(id: string): string {
         <PixelIcon name="back" />
         {{ backLabel }}
       </RouterLink>
-      <h2 class="text-heading">{{ trio ? "Combate em trio" : `${characterClassName(character) ?? "Personagem"} contra ${monster}` }}</h2>
+      <h2 class="text-heading">{{ title }}</h2>
       <p class="text-sm text-ash">
         Encontro {{ replay.encounterIndex + 1 }}, aos {{ formatDuration(replay.startedAtMs) }} de atividade.
         Duração de {{ (replay.durationMs / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) }} s.

@@ -84,3 +84,31 @@ Cada ofício seleciona uma pintura própria em `apps/web/src/assets/professions/
 Na Mineração, as duas pontas da picareta devem aparecer para os lados do encaixe, não como uma lâmina curva única. No Lenhador, o cabo termina no olhal, ao lado da lâmina com barba assimétrica. Confira ambas as silhuetas em repouso e no quadro de contato em escala de jogo.
 
 Picareta e machado têm dois pontos de empunhadura. Em `ProfessionWorkRig.vue`, ambas as mãos seguem o cabo; o braço de apoio liga o ombro à mão traseira por meio de um cotovelo calculado a partir do ângulo da ferramenta. O recorte da pose original retira a mão que ficava na cintura. Confira o alinhamento desde o repouso até o impacto. Ferramentas delicadas preservam seus gestos de uma mão.
+
+## Mapas vistos de cima
+
+As expedições com mapa (D-346, [combate em ondas](../combate-em-ondas.md)) usam uma vista superior oblíqua, sem horizonte nem céu. Os atores continuam de perfil em três quartos; o mapa não pede direções novas. Campos Verdes é a primeira referência, gerada por [geradores/campos](geradores/campos/green_fields.py) só com a biblioteca padrão do Python:
+
+```sh
+python3 docs/arte/geradores/campos/green_fields.py
+```
+
+O gerador escreve o chão, o atlas e `apps/web/src/field/maps/green-fields.ts` a partir da mesma lista de objetos, então arte, sombras e obstáculos não se separam. Não edite essas saídas à mão.
+
+- **Camadas.** `ground.png` é opaco e traz relva, trilhas, água, rochas rasas, flores e todas as sombras. `props.png` é um atlas indexado com alfa binário para tudo que pode encobrir um ator ou bloquear passagem. O centro da base de cada objeto é o meio da borda inferior do quadro.
+- **Luz e contorno.** Luz no alto à esquerda, sombra para baixo e à direita, contorno escuro de 1 px nos objetos, como no elenco v2. Nada de antialiasing.
+- **Contraste.** Onde há luta, poucos tons próximos de relva em manchas grandes e capins pequenos. Detalhe forte, mata fechada, água e pedras ficam nas bordas e no marco central. Sem ruído pixel a pixel e sem pontilhado em área grande; a textura vem de folhas e capins desenhados.
+- **Escala.** Com heróis de cerca de 42 × 56 px, árvores medem de 90 a 140 px de altura, moitas de 35 a 45 px e pedras de 30 a 55 px.
+- **Volume.** Copas são montadas com cachos de folhas sobre lóbulos sombreados; pedras têm facetas; variantes de uma árvore mudam a semente em vez de espelhar, para a luz não inverter.
+- **Jogo.** Cada objeto sólido tem uma elipse de obstáculo na base. As clareiras do percurso ficam com 150 px livres de raio e os pontos de surgimento fora dos obstáculos; `test/field-map.test.ts` confere os dois.
+- **Revisão.** Compor o chão, os objetos ordenados por `y` e heróis e monstros reais nas clareiras, e olhar em 1×, 2× e 3×.
+
+**Orla do Bosque** (`eldoria-outskirts`, [gerador](geradores/campos/eldoria_outskirts.py)). Borda de floresta: relva mais escura e fria, árvores de fuste alto fechando o norte e o oeste sobre um chão de folhas secas, estrada antiga de terra com sulcos, marcos de pedra entalhados, muros caídos, um pórtico em ruínas no centro e espinheiros de varas abertas. As seis clareiras ficam na própria estrada, um pouco mais claras que o entorno. As partes comuns aos dois mapas de Eldoria estão em `eldoria_common.py` e `eldoria_props.py`. Os quadros `oak-great`, `oak-broad`, `oak-light`, `pine-tall`, `thicket-wide` e `thicket-small` precisam existir em todo mapa, porque a cena os usa para preencher a mata além das bordas.
+
+**Matagal Sussurrante** (`whispering-thicket`, [gerador](geradores/campos/whispering_thicket.py)). Mata fechada: relva de musgo escuro, árvores retorcidas com raízes abertas e barbas de musgo, a árvore oca no centro, raízes serpenteando, teias, casulos, cogumelos (os azulados clareiam o chão em volta) e um acampamento abandonado de salteadores. As clareiras são manchas estreitas de folhas secas, ligadas por picadas, com luz filtrada: o tom quente separa os atores verdes e o fogo-fátuo do fundo frio.
+
+**Vale das Brumas** (`mist-hollow`, [gerador](geradores/campos/mist_hollow.py)). Vale úmido em verde acinzentado, com capela e cripta de brilho violeta no centro, muros e arco caídos, cemitério, árvores secas, poças rasas e névoa baixa pintada em faixas no chão, sem efeito animado. As seis clareiras ficam calmas e com menos névoa, mais claras que os atores de couro e verde. As bordas usam mata escura com galhos secos. As ferramentas comuns a este mapa, à Clareira e ao Covil estão em `ruins_kit.py`; a verificação é `test/field-map-eldoria-east.test.ts`.
+
+**Clareira do Carvalho Oco** (`hollow-oak-clearing`, [gerador](geradores/campos/hollow_oak_clearing.py)). Uma única clareira de chefe: o carvalho oco com brasa âmbar na borda norte, raízes pelo chão, o antigo círculo de pedras e mata âmbar em volta. O chão da luta é capim seco e terra clara, para o guardião de casca e o herói escuro se destacarem. O percurso tem três âncoras próximas, com 240 × 170 px livres de cada lado.
+
+**Covil das Presas** (`fang-den`, [gerador](geradores/campos/fang_den.py)). Interior de 2.048 × 1.024 px com quatro salas na ordem das etapas, ligadas por túneis retos, inclusive do chefe de volta à entrada. O piso cinzento e claro é a união das salas e túneis, e dele saem o paredão iluminado, o topo de rocha que escurece, as sombras e os obstáculos. Há bocas e tocas junto aos surgimentos, tochas, cogumelos luminosos, ninhos, ossadas e, na sala do chefe, o troféu de presas. Fora das salas a rocha tende ao preto; os seis quadros de preenchimento são massas de rocha apagadas.

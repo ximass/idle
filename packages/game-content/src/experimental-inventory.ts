@@ -348,6 +348,12 @@ export const starterWeapons = freezeFixture({
   paladin: "initiate-mace",
 } as const satisfies Record<ClassId, string>);
 
+/**
+ * D-348: poções concedidas junto com a arma inicial, na primeira vez que a conta recruta cada classe. Recriar a classe
+ * não concede de novo. A quantidade é experimental.
+ */
+export const starterPotions = freezeFixture({ itemId: "minor-health-potion", quantity: 5n } as const);
+
 /** Catálogo usado nas novas concessões; versões anteriores continuam válidas. */
 export const currentInventoryContent = regionTwoInventoryContent;
 

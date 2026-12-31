@@ -46,6 +46,12 @@ export const characterSnapshotInput = z.strictObject({ ...combatant, kind: z.lit
 const enemy = z.strictObject({ ...combatant, kind: z.literal("monster"), monsterId: id });
 const positiveBps = z.int().min(1).max(BPS_SCALE);
 const autoPotion = z.strictObject({ itemId: id, thresholdBps: positiveBps, healBps: positiveBps }).optional();
+/** Plano de ondas (D-346); o motor confere a cobertura dos inimigos, o limite em campo e a versão. */
+const positiveCount = z.int().positive();
+const waves = z.strictObject({
+  waves: z.array(z.array(id).min(1)).min(1),
+  intervalMs: positiveCount, approachMs: positiveCount, maxAlive: positiveCount, maxEngaged: positiveCount,
+}).optional();
 const encounterInput = z.discriminatedUnion("mode", [
   z.strictObject({
     mode: z.literal("pve-solo"), players: z.tuple([characterSnapshotInput]), enemies: z.tuple([enemy], enemy),
@@ -56,6 +62,7 @@ const encounterInput = z.discriminatedUnion("mode", [
     continuity: z.strictObject({
       manaResidue: decimal, nextActionMs: count.nullable(), actionsMs: z.array(count), triggersMs: z.array(count),
     }).nullable().optional(),
+    waves,
   }),
   z.strictObject({
     mode: z.literal("pve-trio"), players: z.tuple([characterSnapshotInput, characterSnapshotInput, characterSnapshotInput]), enemies: z.tuple([enemy], enemy),
@@ -63,6 +70,8 @@ const encounterInput = z.discriminatedUnion("mode", [
     seed: id, maxDurationMs: z.int().positive(),
     consumables: z.array(z.strictObject({ itemId: id, quantity })),
     autoPotion,
+    // Salas de dungeon (D-349).
+    waves,
   }),
 ]);
 
@@ -79,7 +88,10 @@ export function readEncounterInput(value: unknown): PveSoloInput | PveTrioInput 
   if (!parsed.success) throw new InvalidEncounterInputError(z.prettifyError(parsed.error));
   const { autoPotion, ...input } = parsed.data;
   const policy = autoPotion === undefined ? {} : { autoPotion };
-  if (input.mode === "pve-trio") return { ...input, ...policy };
-  const { continuity, ...solo } = input;
-  return { ...solo, ...policy, ...(continuity === undefined ? {} : { continuity }) };
+  if (input.mode === "pve-trio") {
+    const { waves, ...trio } = input;
+    return { ...trio, ...policy, ...(waves === undefined ? {} : { waves }) };
+  }
+  const { continuity, waves, ...solo } = input;
+  return { ...solo, ...policy, ...(continuity === undefined ? {} : { continuity }), ...(waves === undefined ? {} : { waves }) };
 }

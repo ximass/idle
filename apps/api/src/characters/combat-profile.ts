@@ -1,5 +1,5 @@
 import type { EquipmentAppearance } from "@medieval-rpg/contracts";
-import { classGearContent, soloReferenceContent, soloReferenceRules, starterWeapons } from "@medieval-rpg/game-content";
+import { pacedContent, soloReferenceContent, soloReferenceRules, starterWeapons } from "@medieval-rpg/game-content";
 import { calculateCharacterStats } from "@medieval-rpg/game-engine";
 import { type ClassId, type PrimaryStats, type StatModifier, primaryStatNames } from "@medieval-rpg/game-types";
 import { eq, inArray } from "drizzle-orm";
@@ -14,7 +14,7 @@ export interface CombatProfile {
 }
 
 /** Conteúdo das novas atividades: valida builds e descreve habilidades com as armas atuais do catálogo. */
-export const currentCombatContent = classGearContent;
+export const currentCombatContent = pacedContent;
 
 /** Ataque básico com a mão principal vazia; coincide com o perfil da arma inicial da classe. */
 export function initialWeapon(classId: ClassId): string {

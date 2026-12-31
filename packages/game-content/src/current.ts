@@ -1,14 +1,11 @@
 import type { DungeonDefinition, LocationDefinition } from "@medieval-rpg/game-types";
-import { fangDenClassGear } from "./class-gear.js";
 import { regionTwoEnhancementRules, regionTwoRecyclingRules } from "./enhancement.js";
 import { currentInventoryContent } from "./experimental-inventory.js";
-import { greenFieldsGear } from "./mvp-gear.js";
 import { currentNpcCatalog } from "./npc.js";
 import { regionTwoProfessionsContent } from "./professions.js";
+import { calibratedSoloLocations, fangDenRooms } from "./paced-expeditions.js";
 import { questCatalog } from "./quests.js";
-import { worldCatalog } from "./world-catalog.js";
-import { worldContent } from "./world-monsters.js";
-import { eldoriaLocations } from "./world-regions.js";
+import { pacedContent, pacedWorldCatalog } from "./weapon-pacing.js";
 
 /**
  * Definições vigentes do MVP: as que a API de produção registra e serve nas novas atividades. É a fonte única do
@@ -17,10 +14,10 @@ import { eldoriaLocations } from "./world-regions.js";
  * liquidar e reproduzir o que já foi gravado.
  */
 export const currentContent = Object.freeze({
-  /** Localidades iniciadas pelos últimos executores: Campos Verdes e o Covil (conteúdo `classGear`) e as quatro do Bosque. */
-  locations: Object.freeze<readonly (LocationDefinition | DungeonDefinition)[]>([greenFieldsGear, fangDenClassGear, ...eldoriaLocations]),
-  world: worldCatalog,
-  combat: worldContent,
+  /** Localidades como os últimos executores as iniciam, no ritmo `normal`: caça em ondas, Clareira e Covil em salas. */
+  locations: Object.freeze<readonly (LocationDefinition | DungeonDefinition)[]>([...calibratedSoloLocations, fangDenRooms]),
+  world: pacedWorldCatalog,
+  combat: pacedContent,
   inventory: currentInventoryContent,
   professions: regionTwoProfessionsContent,
   npc: currentNpcCatalog,

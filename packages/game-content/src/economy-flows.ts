@@ -79,6 +79,7 @@ export const economyFlows = freezeFixture<readonly EconomyFlow[]>([
     origin: { kind: "settlement", activity: "crafting", part: "consumed" }, classes: { gold: "removal", stacks: "removal" },
   },
   { id: "starter-weapon", name: "Arma inicial", origin: ledger(["assets", "starter-weapon"]), classes: { equipment: "emission" } },
+  { id: "starter-potions", name: "Poções iniciais", origin: ledger(["assets", "starter-potions"]), classes: { stacks: "emission" } },
   { id: "quest-reward", name: "Recompensas de missão", origin: ledger(["quest-claim", "quest-claim"]), classes: { gold: "emission", stacks: "emission" } },
   {
     id: "merchant-sale", name: "Venda ao Mercador", origin: ledger(["npc-sell", "merchant-sale"]),

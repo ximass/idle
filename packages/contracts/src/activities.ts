@@ -14,11 +14,17 @@ const positiveDecimal = z.string().regex(/^[1-9][0-9]{0,18}$/)
 export const activityStack = z.object({ itemId: z.string(), quantity: decimalString });
 export const potionThresholdPercent = z.int().min(1).max(100);
 
+/** Ritmo de uma expedição em ondas (D-350), válido até o fim da atividade. */
+export const activityPace = z.enum(["cautious", "normal", "aggressive"]);
+export type ActivityPace = z.infer<typeof activityPace>;
+
 export const startActivityRequest = z.strictObject({
   characterId: z.uuidv7(),
   locationId: z.string().min(1).max(64),
   reserved: z.array(z.strictObject({ itemId: z.string().min(1).max(64), quantity: positiveDecimal })).max(16).default([]),
   potionThresholdPercent: potionThresholdPercent.optional(),
+  /** Só em localidades que publicam `paces`; ausente equivale a `normal`. */
+  pace: activityPace.optional(),
 });
 
 export const combatPosition = z.enum(["front", "middle", "rear"]);
@@ -28,7 +34,7 @@ export const trioFormation = z.strictObject({ front: z.uuidv7(), middle: z.uuidv
   .refine((formation) => new Set(Object.values(formation).map((id) => id.toLowerCase())).size === 3,
     "Selecione três personagens diferentes.");
 
-export const startTrioRequest = startActivityRequest.omit({ characterId: true }).extend({ formation: trioFormation });
+export const startTrioRequest = startActivityRequest.omit({ characterId: true, pace: true }).extend({ formation: trioFormation });
 export type TrioFormation = z.infer<typeof trioFormation>;
 
 const chanceBps = z.int().min(0).max(BPS_SCALE);
@@ -53,7 +59,10 @@ export const locationEncounter = z.object({
   category: z.enum(["common", "elite", "boss"]).optional(),
   /** Duração máxima do combate quando o encontro tem limite próprio (chefes); ausente nos demais, que usam o das regras. */
   maxDurationMs: z.int().positive().optional(),
-  monsters: z.array(z.object({ id: z.string(), level: z.int().positive() })).min(1).max(3),
+  /** Numa sala de dungeon em ondas, todos os inimigos da sala, na ordem das ondas, com repetições. */
+  monsters: z.array(z.object({ id: z.string(), level: z.int().positive() })).min(1).max(32),
+  /** Presente nas salas de dungeon em ondas (D-349): quantas ondas a sala tem. */
+  waves: z.int().positive().optional(),
   experience: z.int().nonnegative(),
   gold: z.object({ min: z.int().nonnegative(), max: z.int().nonnegative() }),
   drops: z.array(locationDrop),
@@ -67,6 +76,8 @@ export const location = z.object({
   potionThresholdPercent: potionThresholdPercent.optional(),
   /** Presente nas dungeons em trio (D-290): etapas da run, com o chefe. */
   dungeon: z.object({ stages: z.int().positive() }).optional(),
+  /** Ritmos oferecidos, cada um com o nível mínimo do herói; ausente onde não há escolha. */
+  paces: z.array(z.object({ id: activityPace, minimumLevel: z.int().positive() })).min(1).optional(),
   encounters: z.array(locationEncounter),
 });
 
@@ -119,6 +130,8 @@ export const activity = z.object({
   kind: activityKind.optional(),
   /** Localidade de combate; nulo em coleta e fabricação. */
   locationId: z.string().nullable(),
+  /** Ritmo da expedição em ondas; ausente em atividades sem ritmo. */
+  pace: activityPace.optional(),
   startedAt: z.iso.datetime(),
   expiresAt: z.iso.datetime().nullable(),
   processedMs: count,
@@ -232,6 +245,18 @@ export const replayCast = z.object({
   ultimate: z.literal(true).optional(),
 });
 
+/** Presença de um inimigo que já surgiu num trecho de ondas (D-346), no relógio do encontro. */
+export const replayPresence = z.object({
+  combatantId: z.string(),
+  /** Onda do inimigo, a partir de zero. */
+  wave: count,
+  spawnAtMs: count,
+  /** Conhecido desde o surgimento; pode estar à frente do relógio da cena. */
+  arriveAtMs: count,
+  /** Ausente enquanto o inimigo se aproxima ou espera uma vaga de ataque. */
+  engageAtMs: count.optional(),
+});
+
 /** Eventos confirmados de um encontro, reproduzidos pelo servidor; o cliente não recalcula o resultado. */
 export const encounterScene = z.object({
   encounterIndex: count,
@@ -245,6 +270,11 @@ export const encounterScene = z.object({
   afflictions: z.array(replayAffliction).optional(),
   dungeonCleared: z.literal(true).optional(),
   completed: z.literal(true).optional(),
+  /**
+   * Somente em trechos de ondas. `combatants` e `presence` trazem só quem já surgiu, em ordem de surgimento;
+   * `total` conta as ondas do trecho, sem revelar a composição das próximas.
+   */
+  waves: z.object({ total: z.int().positive(), presence: z.array(replayPresence) }).optional(),
 });
 
 export const encounterReplay = encounterScene.extend({
@@ -278,4 +308,5 @@ export type ReplayEvent = z.infer<typeof replayEvent>;
 export type ReplayAffliction = z.infer<typeof replayAffliction>;
 export type ReplayBarrier = z.infer<typeof replayBarrier>;
 export type ReplayCast = z.infer<typeof replayCast>;
+export type ReplayPresence = z.infer<typeof replayPresence>;
 export type EncounterReplay = z.infer<typeof encounterReplay>;

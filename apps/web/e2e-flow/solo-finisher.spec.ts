@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { panelOf } from "../e2e/helpers";
+import { submitRegister } from "./helpers";
 
 test("a expedição contínua desenha a queda antes do próximo encontro, com a API real", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -25,7 +26,7 @@ test("a expedição contínua desenha a queda antes do próximo encontro, com a 
   await page.getByLabel("E-mail").fill(`golpe-final-${randomUUID()}@example.test`);
   await page.getByLabel("Nome de usuário").fill(`u${randomUUID().replaceAll("-", "").slice(0, 12)}`);
   await page.getByLabel("Senha", { exact: true }).fill("uma frase longa para testar o golpe final");
-  await page.getByRole("button", { name: "Criar conta" }).last().click();
+  await submitRegister(page);
   await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
   const world = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Mundo" });
   await world.click();

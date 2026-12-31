@@ -350,6 +350,8 @@ function knockout(state: CombatState, actor: CombatantState): void {
   actor.nextActionSequence = undefined;
   delete actor.nextActionAtMs;
   actor.cast = undefined;
+  actor.waitingForTarget = false;
+  if (state.teams[1].actors.includes(actor)) state.waves?.defeated.push(actor.id);
   let removedModifier = false;
   for (const status of actor.statuses.values()) {
     cancelCombatEvent(state, status.expiresSequence);

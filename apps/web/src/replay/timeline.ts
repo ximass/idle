@@ -23,9 +23,22 @@ export function startingTime(timeline: BattleTimeline, live: boolean): number {
   return -liveEntranceMs;
 }
 
+/** Habilidades de monstros não têm nome no conteúdo; o servidor envia só o ID. */
+const monsterSkillNames: Readonly<Record<string, string>> = {
+  "wolf-rend": "Dilacerar",
+  "bristleback-gore": "Investida de Presas",
+  "ancient-tusk-sweep": "Varredura de Presas",
+  "ancient-tusk-charge": "Investida Ancestral",
+  "weaver-web": "Teia Venenosa",
+  "captain-rally": "Brado do Capitão",
+  "banshee-wail": "Lamento da Alma Penada",
+  "guardian-root-lash": "Açoite de Raízes",
+  "guardian-thorn-rain": "Chuva de Espinhos",
+  "guardian-ancient-sap": "Seiva Ancestral",
+};
+
 export function skillName(cast: Pick<NonNullable<BattleTimeline["casts"]>[number], "name" | "skillId">): string {
-  if (cast.skillId === "bristleback-gore" && !cast.name) return "Investida de Presas";
-  return cast.name ?? cast.skillId.replaceAll("-", " ").replace(/^./, (letter) => letter.toUpperCase());
+  return cast.name ?? monsterSkillNames[cast.skillId] ?? cast.skillId.replaceAll("-", " ").replace(/^./, (letter) => letter.toUpperCase());
 }
 
 /** Reconstrução pelo cursor, inclusive após pausa ou salto para trás. */

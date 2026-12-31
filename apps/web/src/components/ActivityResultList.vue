@@ -93,7 +93,7 @@ watch(section, resetPage);
           <dd class="font-bold text-gold">{{ formatDecimal(props.result.gold) }}</dd>
         </div>
         <div class="bg-ink p-2.5">
-          <dt class="text-sm text-ash">Vitórias</dt>
+          <dt class="text-sm text-ash">{{ dungeon ? "Vitórias" : "Abates" }}</dt>
           <dd class="font-bold">{{ formatInteger(props.result.victories) }}</dd>
         </div>
         <div class="bg-ink p-2.5">

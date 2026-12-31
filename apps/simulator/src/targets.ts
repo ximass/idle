@@ -1,7 +1,9 @@
 import {
-  autoPotionDungeonRules, autoPotionExpeditionRules, classGearContent, classGearRules, currentContent, eldoriaLocations, fangDen,
-  fangDenClassGear, greenFields, greenFieldsGear, type InventoryCatalog, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaRules,
-  mvpDungeonActivityRules, mvpDungeonContent, mvpDungeonRules, worldContent, worldRules,
+  autoPotionDungeonRules, autoPotionExpeditionRules, calibratedDungeonRules, calibratedLocations, calibratedWaveExpeditionRules,
+  classGearContent, classGearRules, currentContent, eldoriaLocations, fangDen, fangDenClassGear, fangDenRooms, greenFields, greenFieldsGear,
+  hollowOakClearing, type InventoryCatalog, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaRules, mvpDungeonActivityRules,
+  mvpDungeonContent, mvpDungeonRules, pacedContent, pacedExpeditionRules, type PacedLocationId, pacedLocationIds, pacedRules,
+  pacedWaveCombatRules, type WavePace, worldContent, worldRules,
 } from "@medieval-rpg/game-content";
 import type { PveActivityDefinition } from "@medieval-rpg/game-engine";
 
@@ -48,6 +50,22 @@ export const worldSoloExpeditions: readonly PveActivityDefinition[] = eldoriaLoc
   rules: autoPotionExpeditionRules, location, combatRules: worldRules, content: worldContent,
 }));
 
+/** Etapa 3e: expedição em ondas de uma localidade no ritmo pedido, como a API a executa. */
+export function pacedWaveExpedition(locationId: PacedLocationId, pace: WavePace): PveActivityDefinition {
+  return {
+    rules: calibratedWaveExpeditionRules[pace], location: calibratedLocations[locationId][pace], combatRules: pacedWaveCombatRules,
+    content: pacedContent,
+  };
+}
+/** Clareira do Carvalho Oco: o combate único do chefe, com as armas de D-347. */
+export const pacedBossExpedition: PveActivityDefinition = {
+  rules: pacedExpeditionRules, location: hollowOakClearing, combatRules: pacedRules, content: pacedContent,
+};
+/** Covil das Presas em salas de ondas (D-349). */
+export const pacedRoomDungeon: PveActivityDefinition = {
+  rules: calibratedDungeonRules, location: fangDenRooms, combatRules: pacedWaveCombatRules, content: pacedContent,
+};
+
 export const defaultSimulationTargetId = "alpha";
 
 export const simulationTargets: readonly SimulationTarget[] = [
@@ -58,14 +76,21 @@ export const simulationTargets: readonly SimulationTarget[] = [
   },
   {
     id: "class-gear",
-    description: "M4.06 (produção): equipamentos de classe em Campos Verdes e no Covil das Presas",
+    description: "M4.06: equipamentos de classe em Campos Verdes e no Covil das Presas",
     activities: [classGearSoloExpedition, classGearNormalDungeon],
   },
   {
     id: "world",
     description:
-      "M4.06 (produção): Campos Verdes e Covil com class-gear e as quatro localidades do Bosque de Eldoria com worldContent; equipped usa o inventário vigente",
+      "M4.06: Campos Verdes e Covil com class-gear e as quatro localidades do Bosque de Eldoria com worldContent; equipped usa o inventário vigente",
     activities: [classGearSoloExpedition, classGearNormalDungeon, ...worldSoloExpeditions],
+    inventory: currentContent.inventory,
+  },
+  {
+    id: "paced",
+    description:
+      "Etapa 3e (produção): expedições em ondas no ritmo normal, Clareira em combate único e Covil em salas, com as armas de D-347",
+    activities: [...pacedLocationIds.map((id) => pacedWaveExpedition(id, "normal")), pacedBossExpedition, pacedRoomDungeon],
     inventory: currentContent.inventory,
   },
 ];

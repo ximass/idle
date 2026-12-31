@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { panelOf } from "../e2e/helpers";
+import { submitRegister } from "./helpers";
 
 async function recruitAndFreeWeapon(page: Page, className: string, weapon: string): Promise<string> {
   await page.goto("/equipe");
@@ -29,7 +30,7 @@ test("a ficha prioriza a arma compatível e só equipa depois da ação explíci
   await page.getByLabel("E-mail").fill(`slot-${randomUUID()}@example.test`);
   await page.getByLabel("Nome de usuário").fill(`u${randomUUID().replaceAll("-", "").slice(0, 12)}`);
   await page.getByLabel("Senha", { exact: true }).fill("uma frase longa para testar a troca de um item");
-  await page.getByRole("button", { name: "Criar conta" }).last().click();
+  await submitRegister(page);
   await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
 
   const warrior = await recruitAndFreeWeapon(page, "Guerreiro", "Espada de treino");

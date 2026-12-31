@@ -62,7 +62,7 @@ test("busca no conteúdo e em palavras-chave, preservando a leitura em telas est
     ["HERBOLOGIA", 1, "Profissões", "/profissoes", ""],
     ["comprar receita", 1, "Capital", "/capital", "O Mercador não vende itens"],
     ["nova regra", 1, "Ferreiro: aprimoramento e reciclagem", "/capital", ""],
-    ["Eldoria", 3, "Expedições", "/expedicoes", "Orla do Bosque"],
+    ["Eldoria", 3, "Expedições", "/expedicoes", "Orla do Bosque, a partir do nível 10"],
     ["cooldown", 1, "Expedições", "/expedicoes", "O personagem mantém a vida, a mana e as recargas restantes."],
     ["pau-ferro", 1, "Profissões", "/profissoes", "Bosquete de pau-ferro"],
     ["masmorra", 1, "Dungeons", "/expedicoes", ""],

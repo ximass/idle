@@ -66,7 +66,7 @@ export function preferPulse(current: GroundPulse | undefined, next: GroundPulse)
     (next.x === current.x && next.y < current.y))) ? next : current;
 }
 
-export function groundSpecks(field: BattlefieldId, pulse: GroundPulse) {
+export function groundSpecks(field: BattlefieldId, pulse: GroundPulse, bounds = { width: battleWidth, height: battleHeight }) {
   const { x, y, age, strength } = pulse;
   const { kind, color } = ground[field];
   const specks: { x: number; y: number; w: number; h: number; alpha: number; color: number }[] = [];
@@ -82,7 +82,7 @@ export function groundSpecks(field: BattlefieldId, pulse: GroundPulse) {
     const px = Math.round(x + side * (6 + rank * 3 + spread * t * strength));
     const py = Math.round(y - 1 + (i % 3) - lift);
     const w = kind === "mist" ? 4 + rank : kind === "grit" ? 2 : 3;
-    if (px < 0 || px + w > battleWidth || py < 0 || py + 2 > battleHeight) continue;
+    if (px < 0 || px + w > bounds.width || py < 0 || py + 2 > bounds.height) continue;
     specks.push({ x: px, y: py, w, h: kind === "grit" || kind === "leaf" && rank % 2 ? 2 : 1,
       alpha: (kind === "mist" ? 0.38 : 0.8) * strength * Math.min(1, t * 12) * (1 - t), color });
   }

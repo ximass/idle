@@ -2,7 +2,7 @@ import {
   type Account, account, type Activity, activity as activitySchema, type ActivityDrop, type ActivityResult, attributeAllocationRequest,
   type Character, characterDetail, characterList, createCharacterRequest, type EncounterReplay, encounterReplay,
   type EquipmentInstance, equipRequest, type Inventory, inventory as inventorySchema, locationList, offlineReport,
-  combatPosition, type LiveActivityScene, type Location, type LocationEncounter, type OfflineReport, session, startActivityRequest, startTrioRequest,
+  combatPosition, type LiveActivityScene, liveActivityScene, type Location, type LocationEncounter, type OfflineReport, session, startActivityRequest, startTrioRequest,
   arenaConfigurationRequest, type ArenaOverview, registerRequest, startTrainingRequest, type TrainingMatch, trainingMatch, trainingReplay,
   craftingQuoteRequest, startCraftingRequest, startGatheringRequest,
 } from "@medieval-rpg/contracts";
@@ -10,6 +10,7 @@ import type { Page, Route, WebSocketRoute } from "@playwright/test";
 import { type CapitalMock, handleCapital } from "./capital-fixture";
 import { handleMarket, type MarketMock } from "./market-fixture";
 import { handleQuests, type QuestsMock } from "./quests-fixture";
+import waveTrecho from "./fixtures/wave-trecho.json" with { type: "json" };
 import {
   catalogFor, characterLevel, craftingActivity, emptyProfessionsMock, gatheringActivity, gatheringDismissalMessage, professionNodes, type ProfessionsMock,
   progressFor, quoteFor, reconcileProfession, reserveQueue, RuleError, stopProfession,
@@ -96,6 +97,8 @@ export interface MockState {
   replay: EncounterReplay | null;
   drops?: ActivityDrop[];
   liveScene?: LiveActivityScene;
+  /** Cena recalculada a cada consulta, para o trecho que avança; tem precedência sobre `liveScene`. */
+  liveSceneAt?: () => LiveActivityScene;
   presenceAvailable?: boolean;
   presenceSocket?: WebSocketRoute;
   /** Itens aceitos como reserva na localidade de teste. */
@@ -114,6 +117,12 @@ export interface MockState {
 }
 
 const potionDrop = (chanceBps: number) => ({ kind: "stack", itemId: "minor-health-potion", chanceBps, quantity: 1 }) as const;
+
+/** Ritmos publicados pela API (D-350): o Agressivo pede alguns níveis a mais. */
+const paces = (minimum: number, aggressive: number) => [
+  { id: "cautious" as const, minimumLevel: minimum }, { id: "normal" as const, minimumLevel: minimum },
+  { id: "aggressive" as const, minimumLevel: aggressive },
+];
 
 /** Espelha os encontros publicados pela API para Campos Verdes. */
 export const greenFieldsEncounters: LocationEncounter[] = [
@@ -153,6 +162,7 @@ const eliteGear = (...accessories: ReturnType<typeof gearDrops>) => [
 export const eldoriaLocations = [
   {
     id: "eldoria-outskirts", mode: "solo", minimumLevel: 10, reservableItems: ["minor-health-potion"], potionThresholdPercent: 50,
+    paces: paces(10, 15),
     encounters: [
       {
         chanceBps: 5_500, category: "common", monsters: [{ id: "forest-bear", level: 10 }], experience: 24, gold: { min: 5, max: 9 },
@@ -170,6 +180,7 @@ export const eldoriaLocations = [
   },
   {
     id: "whispering-thicket", mode: "solo", minimumLevel: 14, reservableItems: ["minor-health-potion"], potionThresholdPercent: 50,
+    paces: paces(14, 20),
     encounters: [
       {
         chanceBps: 6_000, category: "common", monsters: [{ id: "bandit-lurker", level: 14 }], experience: 34, gold: { min: 7, max: 13 },
@@ -187,6 +198,7 @@ export const eldoriaLocations = [
   },
   {
     id: "mist-hollow", mode: "solo", minimumLevel: 17, reservableItems: ["minor-health-potion"], potionThresholdPercent: 50,
+    paces: paces(17, 22),
     encounters: [
       {
         chanceBps: 3_000, category: "common", monsters: [{ id: "wandering-wisp", level: 16 }], experience: 38, gold: { min: 8, max: 14 },
@@ -218,33 +230,36 @@ export const eldoriaLocations = [
 
 const denWolf = { id: "den-wolf", level: 6 };
 const boar = { id: "bristleback-boar", level: 7 };
+const wolves = (count: number) => Array.from({ length: count }, () => denWolf);
 
-/** Etapas do Covil das Presas em ordem fixa, sem XP (D-290). */
+/** Salas do Covil das Presas em ordem fixa, cada uma em duas ondas, sem XP (D-290, D-349). */
 export const fangDenStages: LocationEncounter[] = [
   {
-    stage: 1, category: "common", chanceBps: 10_000, monsters: [denWolf, denWolf, denWolf], experience: 0, gold: { min: 16, max: 27 },
-    drops: [{ kind: "stack", itemId: "wolf-pelt", chanceBps: 8_000, quantity: 5 }, potionDrop(2_500)],
+    stage: 1, category: "common", chanceBps: 10_000, monsters: wolves(5), waves: 2, maxDurationMs: 60_000, experience: 0,
+    gold: { min: 20, max: 34 }, drops: [{ kind: "stack", itemId: "wolf-pelt", chanceBps: 10_000, quantity: 5 }, potionDrop(1_250)],
   },
   {
-    stage: 2, category: "elite", chanceBps: 10_000, monsters: [boar, denWolf, denWolf], experience: 0, gold: { min: 21, max: 37 },
+    stage: 2, category: "elite", chanceBps: 10_000, monsters: [boar, ...wolves(5)], waves: 2, maxDurationMs: 60_000, experience: 0,
+    gold: { min: 26, max: 46 },
     drops: [
-      { kind: "stack", itemId: "boar-tusk", chanceBps: 8_000, quantity: 4 },
-      { kind: "stack", itemId: "wolf-pelt", chanceBps: 8_000, quantity: 2 }, potionDrop(2_500),
+      { kind: "stack", itemId: "boar-tusk", chanceBps: 10_000, quantity: 4 },
+      { kind: "stack", itemId: "wolf-pelt", chanceBps: 10_000, quantity: 2 }, potionDrop(1_250),
     ],
   },
   {
-    stage: 3, category: "elite", chanceBps: 10_000, monsters: [boar, boar, denWolf], experience: 0, gold: { min: 27, max: 43 },
+    stage: 3, category: "elite", chanceBps: 10_000, monsters: [boar, boar, ...wolves(4)], waves: 2, maxDurationMs: 60_000, experience: 0,
+    gold: { min: 34, max: 54 },
     drops: [
-      { kind: "stack", itemId: "boar-tusk", chanceBps: 8_000, quantity: 5 },
-      { kind: "stack", itemId: "wolf-pelt", chanceBps: 6_000, quantity: 3 }, potionDrop(3_000),
+      { kind: "stack", itemId: "boar-tusk", chanceBps: 10_000, quantity: 5 },
+      { kind: "stack", itemId: "wolf-pelt", chanceBps: 7_500, quantity: 3 }, potionDrop(1_500),
     ],
   },
   {
-    stage: 4, boss: true, category: "boss", maxDurationMs: 120_000, chanceBps: 10_000, monsters: [{ id: "ancient-tusk", level: 9 }, denWolf, denWolf], experience: 0,
-    gold: { min: 80, max: 134 },
+    stage: 4, boss: true, category: "boss", maxDurationMs: 120_000, chanceBps: 10_000, waves: 2,
+    monsters: [{ id: "ancient-tusk", level: 9 }, ...wolves(4)], experience: 0, gold: { min: 100, max: 168 },
     drops: [
       { kind: "stack", itemId: "ancient-tusk-fragment", chanceBps: 10_000, quantity: 2 },
-      { kind: "stack", itemId: "boar-tusk", chanceBps: 10_000, quantity: 3 }, potionDrop(5_000),
+      { kind: "stack", itemId: "boar-tusk", chanceBps: 10_000, quantity: 3 }, potionDrop(2_500),
       { kind: "equipment", itemId: "fang-amulet", chanceBps: 1_000, quantity: 1 },
       { kind: "equipment", itemId: "ancient-tusk-helm", chanceBps: 600, quantity: 1 },
     ],
@@ -330,6 +345,46 @@ export function sampleReplay(activityId: string, characterId: string): Encounter
     ],
     events,
   });
+}
+
+/**
+ * Trecho de ondas gravado do motor (Guerreiro, ritmo normal, 4 ondas de 2 inimigos, 38,6 s), recortado em `atMs`
+ * como o servidor faz: só quem já surgiu, só eventos até o instante e engajamento quando já aconteceu.
+ */
+export const waveTrechoMs = waveTrecho.durationMs;
+
+function waveEncounter(heroId: string, atMs: number) {
+  const now = Math.min(atMs, waveTrecho.durationMs);
+  const hero = (id: string) => id === "warrior" ? heroId : id;
+  const presence = waveTrecho.presence.filter(({ spawnAtMs }) => spawnAtMs <= now);
+  const spawned = new Set(presence.map(({ combatantId }) => combatantId));
+  return {
+    encounterIndex: 7, monsterId: "wild-wolf", startedAtMs: 2 * hourMs, durationMs: now,
+    combatants: waveTrecho.combatants.filter(({ id, side }) => side === "player" || spawned.has(id))
+      .map((fighter) => ({ ...fighter, id: hero(fighter.id) })),
+    events: waveTrecho.events.filter((event) => event.atMs <= now).map((event) => ({
+      ...event,
+      ...("sourceId" in event && event.sourceId ? { sourceId: hero(event.sourceId), targetId: hero(event.targetId ?? "") } : {}),
+      ...("combatantId" in event && event.combatantId ? { combatantId: hero(event.combatantId) } : {}),
+    })),
+    casts: waveTrecho.casts.filter((cast) => cast.atMs <= now)
+      .map((cast) => ({ ...cast, sourceId: hero(cast.sourceId), targetId: hero(cast.targetId) })),
+    waves: {
+      total: waveTrecho.total,
+      presence: presence.map(({ engageAtMs, ...entry }) => ({ ...entry, ...(engageAtMs <= now ? { engageAtMs } : {}) })),
+    },
+  };
+}
+
+export function waveScene(heroId: string, atMs: number): LiveActivityScene {
+  return liveActivityScene.parse({
+    phase: "combat",
+    encounter: { ...waveEncounter(heroId, atMs), ...(atMs >= waveTrecho.durationMs ? { completed: true } : {}) },
+  });
+}
+
+export function waveReplay(activityId: string, characterId: string): EncounterReplay {
+  return encounterReplay.parse({ ...waveEncounter(characterId, waveTrecho.durationMs), activityId, outcome: "victory", completed: true });
 }
 
 export function populatedState(): MockState {
@@ -488,7 +543,7 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
       return json(route, 200, locationList.parse([
         {
           id: "green-fields", mode: "solo", minimumLevel: 1, reservableItems: state.reservableItems ?? ["minor-health-potion"], potionThresholdPercent: 50,
-          encounters: greenFieldsEncounters,
+          paces: paces(1, 7), encounters: greenFieldsEncounters,
         },
         ...eldoriaLocations,
         ...(state.trioLocation
@@ -517,7 +572,11 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
       if (state.activities.some(({ characterId, finishedAt }) => characterId === body.characterId && finishedAt === null)) {
         return json(route, 409, { statusCode: 409, message: "O personagem já tem uma atividade produtiva." });
       }
-      const started = { ...runningActivity(body.characterId, 0), id: `019ad000-0000-7000-8000-${String(state.activities.length).padStart(12, "0")}` };
+      const paced = body.locationId === "green-fields" || eldoriaLocations.some((entry) => entry.id === body.locationId && "paces" in entry);
+      const started = {
+        ...runningActivity(body.characterId, 0), id: `019ad000-0000-7000-8000-${String(state.activities.length).padStart(12, "0")}`,
+        locationId: body.locationId, ...(paced ? { pace: body.pace ?? "normal" } : {}),
+      };
       state.activities = [...state.activities.filter(({ characterId }) => characterId !== body.characterId), started];
       const reserved = BigInt(body.reserved[0]?.quantity ?? "0");
       state.inventory = {
@@ -547,7 +606,7 @@ export async function mockApi(page: Page, state: MockState): Promise<MockState> 
       const current = state.activities.find(({ id }) => id === activityId);
       if (current === undefined) return json(route, 404, { statusCode: 404, message: "Atividade indisponível." });
       if (method === "GET" && action === "/scene") {
-        return json(route, 200, state.liveScene ?? { phase: "searching", remainingMs: 800 });
+        return json(route, 200, state.liveSceneAt?.() ?? state.liveScene ?? { phase: "searching", remainingMs: 800 });
       }
       if (method === "GET" && action === "/replay") {
         if (state.replay === null) return json(route, 404, { statusCode: 404, message: "Nenhum encontro concluído nesta atividade ainda." });

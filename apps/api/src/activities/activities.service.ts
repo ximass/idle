@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
-  type ActivityKind, combatPosition, type DungeonDebrief, encounterScene, equipmentAppearance, offlineActivityLimitMs, potionThresholdPercent, type ReplayCombatant, type TrioFormation,
+  type ActivityKind, type ActivityPace, activityPace, combatPosition, type DungeonDebrief, encounterScene, equipmentAppearance, offlineActivityLimitMs, potionThresholdPercent, type ReplayCombatant, type TrioFormation,
 } from "@medieval-rpg/contracts";
 import { rankSkillLoadout } from "@medieval-rpg/game-engine";
 import { BPS_SCALE, type PveActivityCharacter, type PvePartyCharacter } from "@medieval-rpg/game-types";
@@ -69,7 +69,7 @@ const startFields = {
   reserved: reservedStacks,
 };
 const locationFields = { ...startFields, locationId: locationIdInput, potionThresholdPercent: potionThresholdPercent.optional() };
-const locationStartInput = z.strictObject({ ...locationFields, characterId: characterIdInput });
+const locationStartInput = z.strictObject({ ...locationFields, characterId: characterIdInput, pace: activityPace.optional() });
 const trioStartInput = z.strictObject({
   ...locationFields,
   formation: z.strictObject({ front: characterIdInput, middle: characterIdInput, rear: characterIdInput })
@@ -165,10 +165,11 @@ export class ActivitiesService {
   private readonly runners: ReadonlyMap<string, ActivityRunner>;
   private readonly locations: ReadonlyMap<string, CombatActivityRunner>;
   private readonly professions: ReadonlyMap<ProfessionActivityRunner["profession"], ProfessionActivityRunner>;
+  private readonly paces: ReadonlyMap<string, ReadonlyMap<ActivityPace, CombatActivityRunner>>;
 
   constructor(private readonly database: DatabaseService, runtime: ActivityRuntime) {
     this.now = runtime.now ?? Date.now;
-    ({ runners: this.runners, locations: this.locations, professions: this.professions } = indexRunners(runtime.runners));
+    ({ runners: this.runners, locations: this.locations, professions: this.professions, paces: this.paces } = indexRunners(runtime.runners));
   }
 
   /** Localidade atendida por um executor registrado, inclusive os históricos; ausente para executor desconhecido ou de profissão. */
@@ -194,7 +195,7 @@ export class ActivitiesService {
     const kind = this.kindOf(runner);
     const profession = runner?.mode === "profession" ? describeProfession(runner, checkpoint) : undefined;
     return {
-      id, characterId, runnerId, ...(kind === undefined ? {} : { kind }), locationId, startedAt, expiresAt, processedMs, stopMs, finishedAt, endReason,
+      id, characterId, runnerId, ...(kind === undefined ? {} : { kind }), locationId, ...(runner?.pace === undefined ? {} : { pace: runner.pace }), startedAt, expiresAt, processedMs, stopMs, finishedAt, endReason,
       ...(profession === undefined ? {} : { profession }),
     };
   }
@@ -210,8 +211,18 @@ export class ActivitiesService {
       id, mode: runner.mode ?? "solo", minimumLevel: runner.minimumLevel ?? 1, reservableItems: [...(runner.reservableItems ?? [])],
       ...(runner.potionThresholdPercent === undefined ? {} : { potionThresholdPercent: runner.potionThresholdPercent }),
       ...(runner.dungeonStages === undefined ? {} : { dungeon: { stages: runner.dungeonStages } }),
+      ...this.publicPaces(id),
       encounters: structuredClone(runner.encounters ?? []),
     }));
+  }
+
+  private publicPaces(locationId: string) {
+    const offered = this.paces.get(locationId);
+    if (offered === undefined) return {};
+    return { paces: activityPace.options.flatMap((id) => {
+      const runner = offered.get(id);
+      return runner === undefined ? [] : [{ id, minimumLevel: runner.minimumLevel ?? 1 }];
+    }) };
   }
 
   /**
@@ -291,9 +302,11 @@ export class ActivitiesService {
   async startAtLocation(accountId: string, input: z.input<typeof locationStartInput>) {
     const parsed = locationStartInput.safeParse(input);
     if (!parsed.success) throw new BadRequestException("Parâmetros de atividade inválidos.");
-    const { locationId, ...rest } = parsed.data;
-    const runner = this.locations.get(locationId);
-    if (runner === undefined || runner.mode === "trio") throw new NotFoundException("Localidade indisponível.");
+    const { locationId, pace, ...rest } = parsed.data;
+    const current = this.locations.get(locationId);
+    if (current === undefined || current.mode === "trio") throw new NotFoundException("Localidade indisponível.");
+    const runner = pace === undefined ? current : this.paces.get(locationId)?.get(pace);
+    if (runner === undefined) throw new BadRequestException("A localidade não oferece esse ritmo.");
     return this.withResult(await this.startActivity(accountId, rest.characterId, runner.id, rest.operationKey, rest.reserved, locationId, rest.potionThresholdPercent));
   }
 
@@ -530,7 +543,11 @@ export class ActivitiesService {
           .innerJoin(activities, eq(activities.id, economyOperations.id))
           .where(and(eq(economyOperations.accountId, accountId), eq(economyOperations.kind, "activity-start"),
             eq(economyOperations.operationKey, operationKey)));
-        if (previous && this.runners.get(previous.runnerId)?.locationId === locationId) runnerId = previous.runnerId;
+        // O ritmo faz parte da operação: a mesma chave com outro ritmo é conflito, não repetição.
+        const before = previous && this.runners.get(previous.runnerId);
+        if (before && before.locationId === locationId && (before.pace ?? "normal") === (this.runners.get(initialRunnerId)?.pace ?? "normal")) {
+          runnerId = before.id;
+        }
       }
       const operation = await claimEconomyOperation(tx, {
         accountId, kind: "activity-start", operationKey, reason: "activity-start",
@@ -569,7 +586,9 @@ export class ActivitiesService {
         const [active] = await findParticipation(tx, accountId, id);
         if (active !== undefined) throw new ConflictException("O personagem já tem uma atividade produtiva.");
         if (runner.minimumLevel !== undefined && character.level < runner.minimumLevel) {
-          throw new ConflictException("Nível insuficiente para a localidade.");
+          const base = locationId === undefined ? undefined : this.locations.get(locationId)?.minimumLevel;
+          throw new ConflictException(runner.pace !== undefined && base !== undefined && character.level >= base
+            ? `Nível insuficiente para esse ritmo: exige o nível ${runner.minimumLevel}.` : "Nível insuficiente para a localidade.");
         }
         const snapshot = await readStartProfile(tx, character, runner);
         const profile: PvePartyCharacter = { ...snapshot.profile, position };

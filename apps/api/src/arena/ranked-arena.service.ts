@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { RankedArenaOverview, RankedMatch } from "@medieval-rpg/contracts";
-import { mvpRankedArena, rankedArenaPolicy as policy } from "@medieval-rpg/game-content";
+import { mvpRankedArena, pacedRankedArena, rankedArenaPolicy as policy } from "@medieval-rpg/game-content";
 import {
   createPvpTrioInput, powersWithinRankedRange, rankedEloDelta, rankedTeamPower, regenerateRankedAttempts, simulatePvpMatch,
   spendRankedAttempt, validateCombatBuild,
@@ -25,7 +25,12 @@ type Completed = Extract<SimulationResult, { status: "completed" }>;
 type CompletedMatch = Extract<RankedMatch, { status: "completed" }>;
 type Outcome = CompletedMatch["outcome"];
 
-const definitions: ReadonlyMap<string, PvpMatchDefinition> = new Map([[mvpRankedArena.rules.version, mvpRankedArena]]);
+/** Regras ranqueadas por versão; `currentRanked` inicia as novas partidas e as demais só reproduzem. */
+const definitions: ReadonlyMap<string, PvpMatchDefinition> = new Map([
+  [mvpRankedArena.rules.version, mvpRankedArena],
+  [pacedRankedArena.rules.version, pacedRankedArena],
+]);
+const currentRanked = pacedRankedArena;
 const historyLimit = 20;
 const recoveryDelayMs = 30_000;
 const recoveryIntervalMs = 10_000;
@@ -99,7 +104,7 @@ async function captureTeam(tx: DatabaseTransaction, accountId: string) {
   if (snapshot === null) return null;
   try {
     for (const { weaponId, skillLoadout, level, classId } of snapshot.team) {
-      validateCombatBuild({ weaponId, ...skillLoadout }, mvpRankedArena.content, level, classId);
+      validateCombatBuild({ weaponId, ...skillLoadout }, currentRanked.content, level, classId);
     }
   } catch (error) {
     if (error instanceof RangeError) return null;
@@ -245,8 +250,8 @@ export class RankedArenaService implements OnApplicationBootstrap, BeforeApplica
         if (defense === null) return undefined;
         const input = createPvpTrioInput({
           attackers: attack.team, defenders: defense.team, seed: randomBytes(16).toString("hex"),
-        }, mvpRankedArena);
-        const { content, combatRules, rules } = mvpRankedArena;
+        }, currentRanked);
+        const { content, combatRules, rules } = currentRanked;
         const attackerPower = rankedTeamPower(input.attackers, combatRules, content);
         const defenderPower = rankedTeamPower(input.defenders, combatRules, content);
         if (!powersWithinRankedRange(attackerPower, defenderPower, policy.maxPowerRatioBps)) return undefined;

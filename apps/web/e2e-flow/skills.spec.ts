@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { panelOf } from "../e2e/helpers";
+import { submitRegister } from "./helpers";
 
 const api = "http://127.0.0.1:3012";
 
@@ -10,7 +11,7 @@ test("recruta as três classes novas e usa as habilidades com a API real", async
   await page.getByLabel("E-mail").fill(`habilidades-${randomUUID()}@example.test`);
   await page.getByLabel("Nome de usuário").fill(`u${randomUUID().replaceAll("-", "").slice(0, 12)}`);
   await page.getByLabel("Senha", { exact: true }).fill("uma frase longa para testar habilidades");
-  await page.getByRole("button", { name: "Criar conta" }).last().click();
+  await submitRegister(page);
   await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
 
   const recruits = [
@@ -37,6 +38,8 @@ test("recruta as três classes novas e usa as habilidades com a API real", async
     await catalog.getByRole("button", { name: `Ver habilidade: ${entry.ultimate}`, exact: true }).click();
     await expect(page.getByRole("dialog", { name: entry.ultimate, exact: true }).getByRole("button", { name: "Usar 1 ponto" })).toBeDisabled();
     await page.keyboard.press("Escape");
+    // O ponteiro continua sobre a suprema, cuja dica de hover pode cobrir o próximo ícone.
+    await page.mouse.move(0, 0);
     await catalog.getByRole("button", { name: `Ver habilidade: ${entry.skill}`, exact: true }).click();
     await expect(page.getByRole("dialog", { name: entry.skill, exact: true }).getByRole("button", { name: "Usar 1 ponto" })).toBeEnabled();
     await page.keyboard.press("Escape");

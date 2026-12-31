@@ -11,11 +11,13 @@ import {
   type CombatantState,
   type CombatState,
   type EquippedCombatAction,
+  isPresent,
   scheduleCombatEvent,
   scheduleActionWindow,
   stunnedUntil,
   tauntSource,
 } from "./combat-state.js";
+import { parkActionWindow } from "./combat-waves.js";
 import { bpsScale } from "./numeric.js";
 import { calculateManaCost } from "./resources.js";
 
@@ -25,7 +27,7 @@ function lowestHp(
 ): CombatantState | undefined {
   let lowest: CombatantState | undefined;
   for (const actor of actors) {
-    if (actor.hp === 0 || !eligible(actor)) continue;
+    if (!isPresent(actor) || !eligible(actor)) continue;
     if (
       lowest === undefined ||
       BigInt(actor.hp) * BigInt(lowest.stats.maxHp) < BigInt(lowest.hp) * BigInt(actor.stats.maxHp)
@@ -44,7 +46,7 @@ function conditionMet(
   if (condition.kind === "always") return true;
   const threshold = BigInt(condition.thresholdBps);
   const below = (target: CombatantState) =>
-    target.hp > 0 && BigInt(target.hp) * bpsScale < BigInt(target.stats.maxHp) * threshold;
+    isPresent(target) && BigInt(target.hp) * bpsScale < BigInt(target.stats.maxHp) * threshold;
   return condition.kind === "self-hp-below" ? below(actor) : allies.some(below);
 }
 
@@ -56,7 +58,7 @@ function enemyTarget(
 ): CombatantState | undefined {
   const source = tauntSource(state, actor);
   if (source !== undefined) return eligible?.(source) === false ? undefined : source;
-  return enemies.find((enemy) => enemy.hp > 0 && eligible?.(enemy) !== false);
+  return enemies.find((enemy) => isPresent(enemy) && eligible?.(enemy) !== false);
 }
 
 function actionTarget(
@@ -76,7 +78,7 @@ function actionTarget(
     case "all-enemies":
       return enemyTarget(state, actor, enemies);
     case "rear-enemy":
-      return tauntSource(state, actor) ?? enemies.find(({ hp, position }) => hp > 0 && position === "rear")
+      return tauntSource(state, actor) ?? enemies.find((enemy) => isPresent(enemy) && enemy.position === "rear")
         ?? enemyTarget(state, actor, enemies);
     case "lowest-hp-ally":
       return lowestHp(allies, () => true);
@@ -101,9 +103,9 @@ function completeSkill(
   const target = state.actorsById.get(targetId);
   const [first, second] = state.teams;
   const targets = action.target === "all-enemies"
-    ? (actor.side === first.side ? second.actors : first.actors).filter(({ hp }) => hp > 0)
-    : action.target === "all-allies" ? combatAllies(state, actor).filter(({ hp }) => hp > 0)
-    : target === undefined || target.hp === 0 ? [] : [target];
+    ? (actor.side === first.side ? second.actors : first.actors).filter(isPresent)
+    : action.target === "all-allies" ? combatAllies(state, actor).filter(isPresent)
+    : target === undefined || !isPresent(target) ? [] : [target];
   const atMs = state.timeline.nowMs;
   const firstTarget = targets[0];
   if (firstTarget === undefined) {
@@ -143,6 +145,7 @@ export function useActionWindow(
   if (actor.nextActionSequence !== sequence || actor.cast !== undefined) return;
   actor.nextActionSequence = undefined;
   delete actor.nextActionAtMs;
+  actor.waitingForTarget = false;
   const now = state.timeline.nowMs;
   const stunned = stunnedUntil(actor);
   actor.waitingForStun = stunned > now;
@@ -192,6 +195,10 @@ export function useActionWindow(
 
   const target = enemyTarget(state, actor, enemies);
   if (target !== undefined) intents.push(prepareDamage(state, actor, target, actor.power));
+  else if (state.waves !== undefined) {
+    parkActionWindow(state, actor);
+    return;
+  }
   readyAgain.add(actor);
 }
 

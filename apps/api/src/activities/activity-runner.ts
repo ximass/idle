@@ -1,5 +1,6 @@
 import type {
-  LiveActivityScene, LocationEncounter, ProfessionActivityInfo, ReplayAffliction, ReplayBarrier, ReplayCast, ReplayCombatant, ReplayEvent,
+  ActivityPace, LiveActivityScene, LocationEncounter, ProfessionActivityInfo, ReplayAffliction, ReplayBarrier, ReplayCast, ReplayCombatant, ReplayEvent,
+  ReplayPresence,
 } from "@medieval-rpg/contracts";
 import {
   equipmentRarities, type PveActivityCharacter, type PveParty, type ProfessionContent, professionIds, type VersionRef,
@@ -130,6 +131,8 @@ export interface EncounterReplay {
   readonly casts?: readonly ReplayCast[];
   readonly barriers?: readonly ReplayBarrier[];
   readonly afflictions?: readonly ReplayAffliction[];
+  /** Somente em trechos de ondas: presença de quem já surgiu. */
+  readonly waves?: { readonly total: number; readonly presence: readonly ReplayPresence[] };
 }
 
 interface ActivityRunnerBase<Output extends ActivityBatchOutput> {
@@ -140,6 +143,8 @@ interface ActivityRunnerBase<Output extends ActivityBatchOutput> {
   /** Localidade jogável atendida; o último executor registrado para ela inicia novas atividades. */
   readonly locationId?: string;
   readonly minimumLevel?: number;
+  /** Ritmo de uma expedição em ondas (D-350); `minimumLevel` já é o do ritmo. */
+  readonly pace?: ActivityPace;
   /** Etapas da run, com o chefe, quando a localidade é uma dungeon. */
   readonly dungeonStages?: number;
   /** Executor mantido para liquidar e reproduzir atividades existentes, sem novos inícios (D-290). */
@@ -205,19 +210,30 @@ export type ActivityRunner = CombatActivityRunner | ProfessionActivityRunner;
 /**
  * Índices dos executores registrados. O último executor não aposentado de cada localidade e o último de cada profissão
  * iniciam as novas atividades; um executor `retired` só liquida e reproduz, e nunca ocupa a localidade, qualquer que
- * seja a ordem do registro.
+ * seja a ordem do registro. Onde há ritmos, `paces` guarda o último executor de cada um e `locations` o do `normal`;
+ * um executor sem ritmo registrado depois volta a atender a localidade sozinho.
  */
 export function indexRunners(registered: readonly ActivityRunner[]) {
   const runners = new Map<string, ActivityRunner>();
   const locations = new Map<string, CombatActivityRunner>();
   const professions = new Map<ProfessionActivityRunner["profession"], ProfessionActivityRunner>();
+  const paces = new Map<string, Map<ActivityPace, CombatActivityRunner>>();
   for (const runner of registered) {
     if (runners.has(runner.id)) throw new Error("Executor de atividade já registrado.");
     runners.set(runner.id, runner);
     if (runner.mode === "profession") professions.set(runner.profession, runner);
-    else if (runner.locationId !== undefined && !runner.retired) locations.set(runner.locationId, runner);
+    else if (runner.locationId !== undefined && !runner.retired) {
+      if (runner.pace === undefined) {
+        paces.delete(runner.locationId);
+        locations.set(runner.locationId, runner);
+      } else {
+        const offered = paces.get(runner.locationId) ?? new Map<ActivityPace, CombatActivityRunner>();
+        paces.set(runner.locationId, offered.set(runner.pace, runner));
+        if (runner.pace === "normal") locations.set(runner.locationId, runner);
+      }
+    }
   }
-  return { runners, locations, professions };
+  return { runners, locations, professions, paces };
 }
 
 export function simulationFailure() {

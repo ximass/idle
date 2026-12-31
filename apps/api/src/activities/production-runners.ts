@@ -7,7 +7,8 @@ import {
   autoPotionDungeonRunner, autoPotionExpeditionRunners, continuousExpeditionRunners, eldoriaOutskirtsRunner, fangDenClassGearRunner, fangDenEntryRunner, fangDenGearRunner, fangDenNormalRunner, fangDenRecoveryRunner,
   fangDenRunResetRunner, fangDenRunner, greenFieldsClassGearRunner, greenFieldsExpeditionRunner, greenFieldsGearRunner,
   greenFieldsMvpAlphaRunner, greenFieldsMvpCombatRunner, greenFieldsPartyRunner, greenFieldsRunner, greenFieldsSkillExpeditionRunner,
-  greenFieldsSoloReferenceRunner, greenFieldsSoloRunner, hollowOakClearingRunner, mistHollowRunner, whisperingThicketRunner,
+  greenFieldsSoloReferenceRunner, greenFieldsSoloRunner, greenFieldsWaveRunner, hollowOakClearingRunner, mistHollowRunner, whisperingThicketRunner,
+  fangDenRoomsRunner, pacedExpeditionRunners, pacedHollowOakClearingRunner,
 } from "./pve-runner.js";
 
 /**
@@ -30,4 +31,8 @@ export const productionRunners: readonly ActivityRunner[] = Object.freeze([
   eldoriaOutskirtsRunner, whisperingThicketRunner, mistHollowRunner, hollowOakClearingRunner,
   ...continuousExpeditionRunners,
   ...autoPotionExpeditionRunners, autoPotionDungeonRunner,
+  // D-346: novas expedições em Campos Verdes correm em ondas; as abertas terminam no executor de origem.
+  greenFieldsWaveRunner,
+  // Etapa 3e: ondas e ritmos em todas as localidades de caça, Clareira e Covil em salas, com as armas de D-347.
+  ...pacedExpeditionRunners, pacedHollowOakClearingRunner, fangDenRoomsRunner,
 ]);

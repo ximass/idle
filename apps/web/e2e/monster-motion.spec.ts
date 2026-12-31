@@ -39,12 +39,18 @@ for (const monsterId of creatures) {
     await page.evaluate(() => {
       const draw = CanvasRenderingContext2D.prototype.drawImage;
       const frames = new Set<number>();
+      let sheetFrame = "";
       CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, image: CanvasImageSource, ...args: number[]) {
         const [x,,w] = args;
         if (this.canvas.width === 512 && image instanceof HTMLImageElement && x !== undefined && w && w * 23 === image.naturalWidth) {
           frames.add(x / w);
+          sheetFrame = `${w}x${args[3]}`;
           this.canvas.dataset.frames = [...frames].join(",");
           this.canvas.dataset.monsterX = String(this.getTransform().e);
+        }
+        // Parado, o monstro pode estar respirando: quadro de repouso composto em canvas, do tamanho de um quadro da folha.
+        if (this.canvas.width === 512 && image instanceof HTMLCanvasElement && `${image.width}x${image.height}` === sheetFrame) {
+          this.canvas.dataset.resting = "true";
         }
         Reflect.apply(draw, this, [image, ...args]);
       } as typeof draw;
@@ -57,7 +63,9 @@ for (const monsterId of creatures) {
     const contact = Number(await canvas.getAttribute("data-monster-x"));
     await page.clock.runFor(950);
     const seen = (await canvas.getAttribute("data-frames"))?.split(",").map(Number);
-    expect(seen).toEqual(expect.arrayContaining([0, 10, 11, 12, 16, 17, 18, 19, 20, 21, 22]));
+    // O quadro 0 só aparece se a pausa antes do primeiro golpe cair fora da respiração (período de cada espécie).
+    expect(seen?.includes(0) || await canvas.getAttribute("data-resting") === "true").toBe(true);
+    expect(seen).toEqual(expect.arrayContaining([10, 11, 12, 16, 17, 18, 19, 20, 21, 22]));
     expect(Math.abs(Number(await canvas.getAttribute("data-monster-x")) - contact)).toBeLessThanOrEqual(2);
     await canvas.screenshot({ path: info.outputPath("queda.png"), scale: "css" });
     await expectNoHorizontalOverflow(page);

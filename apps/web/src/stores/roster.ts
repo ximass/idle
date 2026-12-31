@@ -35,7 +35,8 @@ export const useRosterStore = defineStore("roster", () => {
 
   async function create(input: CreateCharacterRequest): Promise<Character> {
     const created = await request("/characters", characterDetail, { method: "POST", body: input, token: session.token });
-    await load();
+    // O primeiro recrutamento de cada classe traz poções (D-348); uma falha ao relê-las não desfaz o recrutamento.
+    await Promise.all([load(), useInventoryStore().load().catch(() => undefined)]);
     return created;
   }
 

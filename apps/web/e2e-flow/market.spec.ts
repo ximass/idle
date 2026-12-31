@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import { goldBalance, panelOf } from "../e2e/helpers";
+import { submitRegister } from "./helpers";
 
 async function register(page: Page, prefix: string): Promise<string> {
   const username = `${prefix}${randomUUID().replaceAll("-", "").slice(0, 10)}`;
@@ -9,7 +10,7 @@ async function register(page: Page, prefix: string): Promise<string> {
   await page.getByLabel("E-mail").fill(`${username}-${randomUUID()}@example.test`);
   await page.getByLabel("Nome de usuário").fill(username);
   await page.getByLabel("Senha", { exact: true }).fill("uma frase longa para testar o mercado");
-  await page.getByRole("button", { name: "Criar conta" }).last().click();
+  await submitRegister(page);
   await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
   return username;
 }

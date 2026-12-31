@@ -295,6 +295,9 @@ test("a migração equipa a arma inicial em personagens ativos sem arma, com a m
   const paladin = await createCharacter(owner, "paladin", 2);
   await pool.query("delete from game.character_equipment where character_id = any($1)", [[archer, paladin]]);
   await pool.query("delete from game.inventory_movements where character_id = any($1) or equipment_id in (select id from game.equipment_instances where account_id = $2)", [[archer, paladin], owner.id]);
+  // Estado anterior à concessão: as poções iniciais (D-348) também saem.
+  await pool.query("delete from game.inventory_movements where operation_id in (select id from game.economy_operations where account_id = $1)", [owner.id]);
+  await pool.query("delete from game.inventory_stacks where account_id = $1", [owner.id]);
   await pool.query("delete from game.account_starter_weapon_grants where account_id = $1", [owner.id]);
   await pool.query("delete from game.economy_operations where account_id = $1", [owner.id]);
   await pool.query("delete from game.equipment_instances where account_id = $1", [owner.id]);

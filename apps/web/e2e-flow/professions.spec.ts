@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { panelOf } from "../e2e/helpers";
-import { syncNow } from "./helpers";
+import { submitRegister, syncNow } from "./helpers";
 
 const api = "http://127.0.0.1:3012";
 const minuteMs = 60_000;
@@ -16,7 +16,7 @@ test("coleta e fabricação de ponta a ponta", async ({ page, request }) => {
   await page.getByLabel("E-mail").fill(`profissoes-${randomUUID()}@example.test`);
   await page.getByLabel("Nome de usuário").fill(`u${randomUUID().replaceAll("-", "").slice(0, 12)}`);
   await page.getByLabel("Senha", { exact: true }).fill("uma frase longa para testar profissões");
-  await page.getByRole("button", { name: "Criar conta" }).last().click();
+  await submitRegister(page);
   await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
 
   await page.goto("/equipe");

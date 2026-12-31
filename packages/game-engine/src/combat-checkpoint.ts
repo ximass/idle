@@ -16,6 +16,7 @@ import {
   type CombatState,
   refreshCombatantStats,
 } from "./combat-state.js";
+import { captureWaves, restoreWaves } from "./combat-waves.js";
 import { damageResidueScale } from "./damage.js";
 import { bpsScale, integer, requireValue, validateResidue } from "./numeric.js";
 import { restoreRandomState } from "./random.js";
@@ -68,6 +69,8 @@ function captureCombatant(actor: CombatantState): CombatantCheckpoint {
           },
     lastControlAtMs: actor.lastControlAtMs ?? null,
     resistanceBps: actor.resistanceBps + 0,
+    ...(actor.arriveSequence === undefined ? {} : { arriveSequence: actor.arriveSequence }),
+    ...(actor.waitingForTarget ? { waitingForTarget: true as const } : {}),
     metrics: {
       basicAttacks: actor.basicAttacks,
       hits: actor.hits,
@@ -97,6 +100,7 @@ export function captureCombatCheckpoint(
     combatants: state.actors.map(captureCombatant),
     measureControl: state.measureControl,
     ...(state.autoPotion === undefined ? {} : { potionsUsed: state.autoPotion.used.toString() }),
+    ...(state.waves === undefined ? {} : { waves: captureWaves(state.waves) }),
   };
 }
 
@@ -125,7 +129,7 @@ function readEvent(value: unknown): CombatEvent {
   const event = readRecord(value, "event");
   const actorId = readIdentifier(event.actorId, "event.actorId");
   const { kind } = event;
-  if (kind === "action" || kind === "cast") return { kind, actorId };
+  if (kind === "action" || kind === "cast" || kind === "arrive" || kind === "wave") return { kind, actorId };
   // Reações de tempo zero são drenadas junto com o instante que as criou.
   requireValue(kind === "expire" || kind === "tick", "event.kind", "evento inválido no checkpoint");
   return { kind, actorId, statusKey: readIdentifier(event.statusKey, "event.statusKey") };
@@ -455,6 +459,15 @@ export function restoreCombatCheckpoint(
     return { actor, saved };
   });
   for (const { actor, saved } of savedActors) restoreCombatant(state, actor, pending, saved);
+  if (state.waves === undefined) {
+    requireValue(checkpoint.waves === undefined
+      && savedActors.every(({ saved }) => saved.arriveSequence === undefined && saved.waitingForTarget === undefined),
+    "checkpoint.waves", "combate sem ondas");
+  } else {
+    restoreWaves(state, state.waves, checkpoint.waves,
+      new Map(savedActors.map(({ actor, saved }) => [actor.id, saved])),
+      (sequence, kind, actorId, atMs) => matchEvent(pending, sequence, { kind, actorId, atMs })?.sequence);
+  }
   requireValue(
     pending.size === 0,
     "timeline.pending",

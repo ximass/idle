@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { activity as activityDto } from "@medieval-rpg/contracts";
+import { starterPotions } from "@medieval-rpg/game-content";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
@@ -49,6 +50,8 @@ function api() {
 function service() {
   return api().get(ActivitiesService);
 }
+
+const starterStack = { itemId: starterPotions.itemId, quantity: starterPotions.quantity.toString() };
 
 async function newAccount(remoteAddress = "127.0.0.1") {
   const payload = { email: `${randomUUID()}@example.test`, username: uniqueUsername(), password: randomBytes(18).toString("base64url") };
@@ -117,7 +120,8 @@ test("liquida 12 horas uma vez sob concorrência e reproduz a execução contín
   expect(repeated).toEqual(started);
   expect(started.expiresAt).toEqual(new Date(started.startedAt.getTime() + activityDurationMs));
   const initial = await savedCheckpoint(started.id);
-  expect((await inventoryOf(owner)).stacks).toEqual([]);
+  // Sobram só as poções iniciais do recrutamento (D-348).
+  expect((await inventoryOf(owner)).stacks).toEqual([starterStack]);
   const expected = fixtureRunner.advance({ ...initial, fromMs: 0, toMs: activityDurationMs, closing: true, reserved });
   expect(expected.experience).toBeGreaterThan(0n);
 
@@ -140,7 +144,7 @@ test("liquida 12 horas uma vez sob concorrência e reproduz a execução contín
     .toEqual([{ experience: expected.experience.toString() }]);
   const expectedStock = (expected.loot[0]?.quantity ?? 0n) + reserved[0].quantity - (expected.consumed[0]?.quantity ?? 0n);
   expect(await inventoryOf(owner)).toMatchObject({ gold: expected.gold.toString(),
-    stacks: [{ itemId: fixtureItem, quantity: expectedStock.toString() }] });
+    stacks: [starterStack, { itemId: fixtureItem, quantity: expectedStock.toString() }] });
   // Além do loot, a conta guarda a arma inicial concedida na criação do personagem.
   expect((await inventoryOf(owner)).equipment).toHaveLength(expected.equipmentGrants.length + 1);
   expect(await service().reconcile(owner.id, started.id)).toEqual(outcomes[0]);
@@ -286,7 +290,7 @@ test("troca de equipamento encerra o encontro parcial, conserva HP, MP e consumo
   expect(await service().reconcile(owner.id, started.id)).toMatchObject({ processedMs: cutoff, stopMs: cutoff, finishedAt: new Date(now) });
   expect((await savedCheckpoint(started.id)).checkpoint).toMatchObject({ resources: expected.resources, encounter: null });
   expect((await settlements(started.id)).rows).toEqual([{ from_ms: 0, to_ms: cutoff, closing: true }]);
-  expect(await inventoryOf(owner)).toMatchObject({ gold: "0", stacks: [{ itemId: fixtureItem, quantity: "2" }] });
+  expect(await inventoryOf(owner)).toMatchObject({ gold: "0", stacks: [starterStack, { itemId: fixtureItem, quantity: "2" }] });
 
   now += 9_000;
   const restarted = await service().start(owner.id, { ...request, reserved: [], operationKey: randomUUID() });
