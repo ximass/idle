@@ -6,6 +6,7 @@ import ActivityResultList from "../components/ActivityResultList.vue";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import ClassSigil from "../components/ClassSigil.vue";
 import { characterClassName, locationName } from "../content/labels";
+import { showNotice } from "../composables/hudNotice";
 import { type RestartResult, useRestart } from "../composables/restart";
 import { describeError } from "../api/client";
 import { useActivitiesStore } from "../stores/activities";
@@ -89,7 +90,10 @@ async function restartAll(): Promise<void> {
     outcomes.value = run.results;
     showRestart.value = true;
     if (run.trio !== undefined && run.results.every(({ ok }) => ok)) {
+      // A reserva reduzida vale para o trio inteiro: o aviso sai do diálogo e acompanha o jogador até a dungeon.
+      const note = run.results.find((result) => result.note !== null)?.note;
       open.value = false;
+      if (note) showNotice(`Trio de volta à dungeon. ${note}`);
       await router.push(dungeonRoute(run.trio.id, battlefieldHash));
     }
   } catch (error) {

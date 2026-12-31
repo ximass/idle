@@ -30,8 +30,9 @@ test("salva o trio da arena, treina contra a referência e reproduz o combate", 
   await capture(page, "30-arena-tabuleiro");
   expect(await page.locator("[data-panel-scroll]").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(2);
   await area.getByRole("button", { name: "Treino", exact: true }).click();
-  await expect(page.getByText("Salve a formação antes de treinar.")).toBeVisible();
-  await expect(train).toBeDisabled();
+  await expect(page.getByText("Será salva: Guerreiro, Mago, Clérigo.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Salvar e treinar" })).toBeEnabled();
+  await expect(train).toHaveCount(0);
   await area.getByRole("button", { name: "Formação", exact: true }).click();
   await formation.getByLabel("Linha frontal").selectOption(clericId);
   await expect(formation.getByLabel("Retaguarda")).toHaveValue(ids.warrior);
@@ -96,6 +97,41 @@ test("salva o trio da arena, treina contra a referência e reproduz o combate", 
   await page.getByRole("link", { name: "Voltar à arena" }).click();
   await area.getByRole("button", { name: "Histórico", exact: true }).click();
   await expect(page.getByRole("region", { name: "Treinos recentes" }).getByRole("listitem")).toHaveCount(1);
+});
+
+test("salva a formação e treina no mesmo botão, sem treinar quando o salvamento falha", async ({ page }) => {
+  const state = populatedState();
+  const [warrior] = state.characters;
+  if (!warrior) throw new Error("Personagem de referência ausente.");
+  state.characters.push({ ...warrior, id: clericId, classId: "cleric", slot: 3, level: 5 });
+  await mockApi(page, state);
+  let fail = true;
+  await page.route("**/api/arena/configuration", (route) => fail
+    ? route.fulfill({ status: 409, json: { statusCode: 409, message: "A formação da arena foi atualizada." } })
+    : route.fallback());
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/arena") && request.method() !== "GET") calls.push(`${request.method()} ${path}`);
+  });
+  await page.goto("/arena");
+  await page.getByRole("navigation", { name: "Área da arena" }).getByRole("button", { name: "Treino", exact: true }).click();
+  const training = page.getByRole("region", { name: "Treinar contra trio de referência" });
+  const submit = training.getByRole("button", { name: "Salvar e treinar" });
+
+  await submit.click();
+  await expect(training.getByRole("alert")).toContainText("A formação da arena foi atualizada.");
+  expect(calls).toEqual(["PUT /api/arena/configuration"]);
+  await expect(submit).toBeEnabled();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "34-arena-salvar-e-treinar");
+  expect(await page.locator("[data-panel-scroll]").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(2);
+
+  fail = false;
+  await submit.click();
+  await expect(page.locator(".result").getByText("Vitória")).toBeVisible();
+  expect(calls.slice(1)).toEqual(["PUT /api/arena/configuration", "POST /api/arena/training"]);
+  expect(state.arena?.configuration?.formation).toEqual({ front: ids.warrior, middle: ids.mage, rear: clericId });
 });
 
 test("pede três personagens antes de montar o trio da arena", async ({ page }) => {

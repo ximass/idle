@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 /**
- * Última configuração de expedição solo de cada herói, guardada neste navegador (só IDs, quantidades e um limiar).
+ * Última configuração de expedição solo de cada herói e última reserva de poções de cada dungeon, guardadas neste
+ * navegador (só IDs, quantidades e um limiar).
  * O servidor continua validando local, nível, estoque e limiar; isto apenas preenche os padrões do formulário e do
  * reinício rápido. Dados lidos do armazenamento são tratados como entrada externa e validados em runtime.
  */
@@ -10,26 +11,29 @@ export interface ReservedStack {
   readonly quantity: string;
 }
 
-export interface RememberedConfig {
-  readonly locationId: string;
+export interface RememberedSupplies {
   readonly reserved: readonly ReservedStack[];
   /** Limiar de poção do formulário (1 a 100); nulo quando nunca foi informado. */
   readonly potionThresholdPercent: number | null;
 }
 
+export interface RememberedConfig extends RememberedSupplies {
+  readonly locationId: string;
+}
+
 const quantity = z.string().regex(/^[1-9][0-9]{0,18}$/);
-const rememberedSchema = z.strictObject({
-  locationId: z.string().min(1).max(64),
+const suppliesSchema = z.strictObject({
   reserved: z.array(z.strictObject({ itemId: z.string().min(1).max(64), quantity })).max(16),
   potionThresholdPercent: z.int().min(1).max(100).nullable(),
 });
+const rememberedSchema = suppliesSchema.extend({ locationId: z.string().min(1).max(64) });
 
 export function rememberedKey(accountId: string, characterId: string): string {
   return `medieval-rpg.last-expedition.${accountId}.${characterId}`;
 }
 
-/** Lê e valida o texto guardado; qualquer entrada inválida, duplicada ou desconhecida é ignorada. */
-export function parseRemembered(raw: string | null): RememberedConfig | null {
+/** Valida o texto guardado contra o schema; texto inválido ou com item repetido é ignorado. */
+function parseStored<T extends RememberedSupplies>(raw: string | null, schema: z.ZodType<T>): T | null {
   if (raw === null) return null;
   let value: unknown;
   try {
@@ -37,31 +41,59 @@ export function parseRemembered(raw: string | null): RememberedConfig | null {
   } catch {
     return null;
   }
-  const parsed = rememberedSchema.safeParse(value);
+  const parsed = schema.safeParse(value);
   if (!parsed.success) return null;
   const ids = parsed.data.reserved.map(({ itemId }) => itemId);
   if (new Set(ids).size !== ids.length) return null;
   return parsed.data;
 }
 
-export function readRemembered(accountId: string | undefined, characterId: string): RememberedConfig | null {
-  if (accountId === undefined) return null;
+function readStored<T extends RememberedSupplies>(key: string, schema: z.ZodType<T>): T | null {
   try {
-    return parseRemembered(localStorage.getItem(rememberedKey(accountId, characterId)));
+    return parseStored(localStorage.getItem(key), schema);
   } catch {
     return null;
   }
 }
 
-export function writeRemembered(accountId: string | undefined, characterId: string, config: RememberedConfig): void {
-  if (accountId === undefined) return;
-  const parsed = rememberedSchema.safeParse(config);
+function writeStored<T extends RememberedSupplies>(key: string, schema: z.ZodType<T>, config: T): void {
+  const parsed = schema.safeParse(config);
   if (!parsed.success) return;
   try {
-    localStorage.setItem(rememberedKey(accountId, characterId), JSON.stringify(parsed.data));
+    localStorage.setItem(key, JSON.stringify(parsed.data));
   } catch {
     // Sem armazenamento, o próximo início volta aos padrões da localidade.
   }
+}
+
+/** Lê e valida o texto guardado; qualquer entrada inválida, duplicada ou desconhecida é ignorada. */
+export function parseRemembered(raw: string | null): RememberedConfig | null {
+  return parseStored(raw, rememberedSchema);
+}
+
+export function readRemembered(accountId: string | undefined, characterId: string): RememberedConfig | null {
+  if (accountId === undefined) return null;
+  return readStored(rememberedKey(accountId, characterId), rememberedSchema);
+}
+
+export function writeRemembered(accountId: string | undefined, characterId: string, config: RememberedConfig): void {
+  if (accountId === undefined) return;
+  writeStored(rememberedKey(accountId, characterId), rememberedSchema, config);
+}
+
+export function dungeonSuppliesKey(accountId: string, locationId: string): string {
+  return `medieval-rpg.last-dungeon.${accountId}.${locationId}`;
+}
+
+/** Última reserva de poções usada em uma dungeon neste navegador; vale para o trio, por conta e localidade. */
+export function readDungeonSupplies(accountId: string | undefined, locationId: string): RememberedSupplies | null {
+  if (accountId === undefined) return null;
+  return readStored(dungeonSuppliesKey(accountId, locationId), suppliesSchema);
+}
+
+export function writeDungeonSupplies(accountId: string | undefined, locationId: string, supplies: RememberedSupplies): void {
+  if (accountId === undefined) return;
+  writeStored(dungeonSuppliesKey(accountId, locationId), suppliesSchema, supplies);
 }
 
 /** Parte da localidade usada para limitar a configuração lembrada. */
@@ -86,7 +118,7 @@ export interface LimitedConfig {
  * as quantidades nunca passam do estoque e nada é inventado. Sem estoque, inicia com o que houver.
  */
 export function limitConfig(
-  config: RememberedConfig | null, location: LocationLimits, stock: (itemId: string) => bigint,
+  config: RememberedSupplies | null, location: LocationLimits, stock: (itemId: string) => bigint,
 ): LimitedConfig {
   const reserved: ReservedStack[] = [];
   const shortfalls: { itemId: string; wanted: bigint; given: bigint }[] = [];

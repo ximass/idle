@@ -387,7 +387,10 @@ test("comprar: Carregar mais segue o cursor", async ({ page }) => {
   const prices = await loadedPages(pager, priceRows);
   expect(prices).toHaveLength(4);
   const more = page.getByRole("button", { name: "Carregar mais" });
+  // O paginador só muda quando o lote seguinte chega.
+  const beforeMore = (await pager.textContent()) ?? "";
   await more.click();
+  await expect(pager).not.toHaveText(beforeMore);
   await expect(pager).toContainText(/Página [3-9]/);
   prices.push(...await loadedPages(pager, priceRows));
   expect(prices).toHaveLength(8);
@@ -443,7 +446,8 @@ test("vender: paginação une equipamentos e pilhas, preserva a seleção e rein
   const { state } = marketFixture();
   state.inventory = { ...state.inventory, stacks: [
     ...state.inventory.stacks,
-    ...Array.from({ length: 9 }, (_, index) => ({ itemId: `material-teste-${index + 1}`, quantity: "2" })),
+    // O tamanho da página acompanha a altura: os itens precisam passar de uma página em qualquer largura.
+    ...Array.from({ length: 40 }, (_, index) => ({ itemId: `material-teste-${index + 1}`, quantity: "2" })),
   ] };
   await mockApi(page, state);
   await openMarket(page, "?aba=vender");
@@ -451,7 +455,7 @@ test("vender: paginação une equipamentos e pilhas, preserva a seleção e rein
   const pager = main.getByRole("navigation", { name: "Paginação dos itens para vender" });
   const buttons = main.getByRole("button", { name: /^Anunciar:/ });
   const total = await loadedPages(pager, buttons);
-  expect(total).toHaveLength(17);
+  expect(total).toHaveLength(48);
   await (await seekSell(page, "Presa de javali")).click();
   const dialog = page.getByRole("dialog", { name: "Anunciar: Presa de javali" });
   await expect(dialog).toBeVisible();
@@ -470,7 +474,7 @@ test("vender: paginação une equipamentos e pilhas, preserva a seleção e rein
   await expect(page).toHaveURL(/aba=anuncios/);
   await main.getByRole("tab", { name: "Vender", exact: true }).click();
   await expect(pager).toContainText("Página 1 de");
-  expect(await loadedPages(pager, buttons)).toHaveLength(16);
+  expect(await loadedPages(pager, buttons)).toHaveLength(47);
   await expect(pager.getByRole("button", { name: /próxima/i })).toBeDisabled();
   await expect(main.getByRole("button", { name: "Anunciar: Presa de javali" })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);

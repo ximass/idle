@@ -5,7 +5,9 @@ import { battlefieldHash, dungeonRoute, isProfessionActivity, savedFormation } f
 import { describeError } from "../api/client";
 import { itemPresentation } from "../content/labels";
 import { createIntentKeys } from "../equipment";
-import { chooseSoloLocation, type LimitedConfig, limitConfig, readRemembered, writeRemembered } from "../restart";
+import {
+  chooseSoloLocation, type LimitedConfig, limitConfig, readDungeonSupplies, readRemembered, writeRemembered,
+} from "../restart";
 import { type RenewalOutcome, type RenewalPlan, useActivitiesStore } from "../stores/activities";
 import { useInventoryStore } from "../stores/inventory";
 import { useRosterStore } from "../stores/roster";
@@ -14,8 +16,8 @@ import { useSessionStore } from "../stores/session";
 /**
  * Reinício rápido de heróis livres, compartilhado pelo HUD, pelo palco, pelo relatório de retorno e pelo diálogo de
  * renovação. Sempre manual (D-288): nada reinicia sem um clique. O servidor segue como autoridade sobre elegibilidade,
- * estoque e limites; aqui só se escolhe o que enviar. Dungeon só em trio e sem reserva de poções (D-290); expedição solo
- * usa a última configuração lembrada do herói, limitada ao estoque atual.
+ * estoque e limites; aqui só se escolhe o que enviar. Dungeon só em trio (D-290), com a última reserva de poções usada
+ * nessa dungeon; expedição solo usa a última configuração lembrada do herói. Ambas limitadas ao estoque atual.
  */
 export type RestartKind = "trio" | "solo" | "profession" | "none";
 
@@ -59,6 +61,12 @@ function shortfallNote(shortfalls: LimitedConfig["shortfalls"]): string | null {
     ? `sem ${itemPresentation(itemId).name} em estoque`
     : `${itemPresentation(itemId).name}: ${given} de ${wanted}`);
   return `Reserva reduzida pelo estoque (${parts.join("; ")}).`;
+}
+
+/** Trecho que descreve a reserva que o reinício enviará, usado nas dicas do cartão e do diálogo de renovação. */
+export function reservedText(reserved: LimitedConfig["reserved"]): string {
+  if (reserved.length === 0) return "sem poções reservadas";
+  return `reservando ${reserved.map(({ itemId, quantity }) => `${quantity} × ${itemPresentation(itemId).name}`).join(", ")}`;
 }
 
 export function useRestart() {
@@ -106,8 +114,15 @@ export function useRestart() {
     return BigInt(inventory.inventory?.stacks.find((stack) => stack.itemId === itemId)?.quantity ?? "0");
   }
 
+  /** Reserva lembrada da dungeon, limitada ao estoque atual; vazia quando nada foi lembrado. */
+  function dungeonSupplies(locationId: string): LimitedConfig {
+    const location = activities.locations?.find(({ id }) => id === locationId);
+    if (location === undefined) return { reserved: [], potionThresholdPercent: undefined, shortfalls: [] };
+    return limitConfig(readDungeonSupplies(session.account?.id, locationId), location, stock);
+  }
+
   /** Local, configuração lembrada e reserva limitada ao estoque atual para a expedição solo do herói. */
-  function resolveSolo(characterId: string) {
+  function resolveSolo(characterId: string, available: (itemId: string) => bigint = stock) {
     const character = roster.find(characterId);
     if (character === undefined) return "Personagem indisponível.";
     const remembered = readRemembered(session.account?.id, characterId);
@@ -117,13 +132,24 @@ export function useRestart() {
     const location = chooseSoloLocation(activities.locations ?? [], character.level, [remembered?.locationId, previousSolo]);
     if (location === null) return "Nenhuma localidade solo liberada para este personagem.";
     const config = remembered?.locationId === location.id ? remembered : null;
-    return { location, config, limited: limitConfig(config, location, stock) };
+    return { location, config, limited: limitConfig(config, location, available) };
   }
 
   /** Prévia do que o reinício solo enviaria: local e reservas já limitadas ao estoque; nula quando nada serve. */
   function soloPreview(characterId: string): { locationId: string; reserved: LimitedConfig["reserved"] } | null {
     const resolved = resolveSolo(characterId);
     return typeof resolved === "string" ? null : { locationId: resolved.location.id, reserved: resolved.limited.reserved };
+  }
+
+  /** Prévia do reinício coletivo solo: cada herói vê o estoque já descontado das reservas dos anteriores. */
+  function soloPreviews(ids: readonly string[]): Map<string, ReturnType<typeof soloPreview>> {
+    const used = new Map<string, bigint>();
+    return new Map(ids.map((characterId) => {
+      const resolved = resolveSolo(characterId, (itemId) => stock(itemId) - (used.get(itemId) ?? 0n));
+      if (typeof resolved === "string") return [characterId, null];
+      for (const { itemId, quantity } of resolved.limited.reserved) used.set(itemId, (used.get(itemId) ?? 0n) + BigInt(quantity));
+      return [characterId, { locationId: resolved.location.id, reserved: resolved.limited.reserved }];
+    }));
   }
 
   /** Expedição solo com a última configuração lembrada, limitada ao estoque atual. */
@@ -157,13 +183,16 @@ export function useRestart() {
   }
 
   async function startTrio(plan: TrioPlan): Promise<RestartRun> {
-    const intent = JSON.stringify([plan.locationId, plan.formation, plan.activityId]);
-    const started = await activities.startTrio(plan.formation, plan.locationId, [], intents.get(intent));
+    const { reserved, potionThresholdPercent, shortfalls } = dungeonSupplies(plan.locationId);
+    // A chave acompanha o corpo enviado; o reinício não regrava a preferência, que não encolhe por falta de estoque.
+    const intent = JSON.stringify([plan.locationId, plan.formation, plan.activityId, reserved, potionThresholdPercent]);
+    const started = await activities.startTrio(plan.formation, plan.locationId, reserved, intents.get(intent), potionThresholdPercent);
     intents.settle(intent);
+    const note = shortfallNote(shortfalls);
     return {
       kind: "trio",
       trio: started,
-      results: plan.members.map((characterId) => ({ characterId, ok: true, message: null, note: null })),
+      results: plan.members.map((characterId) => ({ characterId, ok: true, message: null, note })),
     };
   }
 
@@ -259,5 +288,8 @@ export function useRestart() {
     return { kind: run.kind, ok: true, message: null, note };
   }
 
-  return { pending, isFree, kindOf, restartable, professionIdle, restartHero, restartMany, restartAndGo, soloPreview, trioPlan };
+  return {
+    pending, isFree, kindOf, restartable, professionIdle, restartHero, restartMany, restartAndGo, soloPreview, soloPreviews,
+    trioPlan, dungeonSupplies,
+  };
 }

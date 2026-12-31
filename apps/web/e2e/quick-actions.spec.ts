@@ -114,6 +114,86 @@ test("última atividade de profissão: o retrato leva às Profissões sem inicia
   expect(state.activities.some(({ characterId, finishedAt }) => characterId === ids.warrior && finishedAt === null)).toBe(false);
 });
 
+/** Cor de um ponto da tela, lida de uma captura de 1 px. */
+async function pixel(page: Page, x: number, y: number): Promise<string> {
+  const shot = await page.screenshot({ clip: { x, y, width: 1, height: 1 }, animations: "disabled", scale: "css" });
+  return page.evaluate(async (data) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const context = new OffscreenCanvas(1, 1).getContext("2d");
+    if (!context) throw new Error("Canvas sem contexto.");
+    context.drawImage(bitmap, 0, 0);
+    return context.getImageData(0, 0, 1, 1).data.join(",");
+  }, shot.toString("base64"));
+}
+
+test("cartão do herói livre: o fundo escuro cobre a área visível depois de rolar até o fim", async ({ page }) => {
+  const state = populatedState();
+  state.activities = [finished(ids.warrior)];
+  const viewport = page.viewportSize();
+  if (viewport === null) throw new Error("Viewport de teste indisponível.");
+  await page.setViewportSize({ width: viewport.width, height: 600 });
+  await mockApi(page, state);
+  await page.goto(`/expedicoes/${ids.warrior}`);
+  await page.getByRole("button", { name: "Alterar configuração" }).click();
+  await expect(page.getByRole("button", { name: "Reiniciar atividade" })).toBeVisible();
+  const card = page.locator(".free-card");
+  const box = await card.boundingBox();
+  if (box === null) throw new Error("Cartão sem geometria.");
+  // Faixa do preenchimento lateral, sem texto: deve ter a mesma cor antes e depois de rolar.
+  const points = [0.15, 0.5, 0.85, 0.97].map((ratio) => ({ x: Math.round(box.x + 6), y: Math.round(box.y + box.height * ratio) }));
+  const top = points[0];
+  if (top === undefined) throw new Error("Sem pontos de amostra.");
+  const fill = await pixel(page, top.x, top.y);
+  const scroller = card.locator(".free-scroll");
+  await scroller.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  expect(await scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(100);
+  expect(await card.evaluate((element) => element.scrollTop)).toBe(0);
+  for (const { x, y } of points) expect(await pixel(page, x, y), `fundo em ${x},${y}`).toBe(fill);
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "80-cartao-rolado");
+});
+
+test("cartão do herói livre: reinício visível sem rolar no desktop baixo, antes do resultado", async ({ page }) => {
+  const state = populatedState();
+  state.activities = [finished(ids.warrior)];
+  const viewport = page.viewportSize();
+  if (viewport === null) throw new Error("Viewport de teste indisponível.");
+  if (viewport.width >= 1280) await page.setViewportSize({ width: 1470, height: 656 });
+  await mockApi(page, state);
+  await page.goto(`/expedicoes/${ids.warrior}`);
+  const restart = page.getByRole("button", { name: "Reiniciar expedição", exact: true });
+  await expect(restart).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("restart-card").getByText("Campos Verdes, sem poções reservadas.")).toBeInViewport({ ratio: 1 });
+  expect(await page.locator(".free-scroll").evaluate((element) => element.scrollTop)).toBe(0);
+  const action = await restart.boundingBox();
+  const last = await page.getByRole("heading", { name: "Última atividade" }).boundingBox();
+  if (action === null || last === null) throw new Error("Cartão sem geometria.");
+  expect(action.y + action.height).toBeLessThan(last.y);
+  await expect(page.getByRole("button", { name: "Alterar configuração" })).toHaveAttribute("aria-expanded", "false");
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "80-cartao-desktop-baixo");
+});
+
+test("renovação coletiva lista o destino e as poções de cada herói, descontando o estoque em ordem", async ({ page }) => {
+  const state = populatedState();
+  for (const id of [ids.warrior, ids.mage]) {
+    await remember(page, state, id, { locationId: "green-fields", reserved: [{ itemId: potion, quantity: "4" }], potionThresholdPercent: 45 });
+  }
+  await mockApi(page, state);
+  const starts = watchStarts(page);
+  await page.goto("/expedicoes");
+  await panelOf(page).getByRole("button", { name: "Iniciar atividades livres" }).click();
+  const dialog = page.getByRole("dialog", { name: "Iniciar atividades livres" });
+  const items = dialog.getByRole("listitem");
+  await expect(items.filter({ hasText: "Guerreiro" })).toContainText("Campos Verdes, reservando 4 × Poção de vida menor");
+  await expect(items.filter({ hasText: "Mago" })).toContainText("Campos Verdes, reservando 2 × Poção de vida menor");
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "80-renovar-destinos");
+  await dialog.getByRole("button", { name: "Iniciar 2 atividades" }).click();
+  await expect(dialog.getByText("atividade iniciada.")).toHaveCount(2);
+  expect(starts.map(({ body }) => body.reserved)).toEqual([[{ itemId: potion, quantity: "4" }], [{ itemId: potion, quantity: "2" }]]);
+});
+
 test("cartão do herói livre no palco: Reiniciar em destaque acima do formulário", async ({ page }) => {
   const state = populatedState();
   state.activities = [finished(ids.warrior)];
@@ -125,6 +205,7 @@ test("cartão do herói livre no palco: Reiniciar em destaque acima do formulár
   await expect(card).toBeVisible();
   await expect(card).toContainText("Campos Verdes, reservando 2");
   const cardBox = await card.boundingBox();
+  await page.getByRole("button", { name: "Alterar configuração" }).click();
   const formBox = await page.getByRole("button", { name: "Reiniciar atividade" }).boundingBox();
   expect(cardBox?.y).toBeLessThan(formBox?.y ?? 0);
   await expectNoHorizontalOverflow(page);
@@ -149,9 +230,10 @@ test("o formulário lembra o local, as reservas e o limiar do herói entre visit
   await page.getByRole("button", { name: "Parar atividade" }).click();
   await page.getByRole("dialog", { name: "Parar a atividade?" }).getByRole("button", { name: "Parar atividade" }).click();
   await page.reload();
+  await page.getByRole("button", { name: "Alterar configuração" }).click();
   await expect(page.getByRole("button", { name: "Reiniciar atividade" })).toBeVisible();
   await expect(page.getByRole("spinbutton", { name: "Limiar de vida para usar poção (%)" })).toHaveValue("65");
-  await expect(page.locator("output").first()).toHaveText("2");
+  await expect(page.getByRole("textbox", { name: "Reservar Poção de vida menor" })).toHaveValue("2");
 });
 
 test("Reiniciar todos no relatório de retorno informa o resultado de cada herói e mantém o reinício manual", async ({ page }) => {
@@ -218,7 +300,8 @@ test("relatório: falha de um herói aparece só para ele e Ver drops abre os dr
   await expect(page.getByRole("dialog", { name: "Drops recentes" })).toBeVisible();
 });
 
-test("trio guardado: o retrato reinicia a dungeon com a mesma formação, sem reserva", async ({ page }) => {
+/** Três heróis livres cuja última atividade foi a mesma dungeon. */
+function closedTrio(): MockState {
   const state = populatedState();
   const warrior = state.characters[0];
   if (warrior === undefined) throw new Error("Herói de referência ausente.");
@@ -232,7 +315,84 @@ test("trio guardado: o retrato reinicia a dungeon com a mesma formação, sem re
     expiresAt: new Date(Date.now() + 12 * hourMs).toISOString(), party, finishedAt: new Date().toISOString(), endReason: "stopped",
   });
   state.activities = party.map(({ characterId, result }) => ({ ...closed, characterId, result }));
+  return state;
+}
+
+/** Reserva de poções lembrada de uma dungeon, como o navegador a guarda. */
+async function rememberDungeon(page: Page, state: MockState, quantity: string): Promise<string> {
+  const key = `medieval-rpg.last-dungeon.${state.account.id}.fang-den`;
+  await page.addInitScript(([name, value]) => localStorage.setItem(name ?? "", value ?? ""), [
+    key, JSON.stringify({ reserved: [{ itemId: potion, quantity }], potionThresholdPercent: 40 }),
+  ]);
+  return key;
+}
+
+test("trio guardado: o retrato reinicia a dungeon com a reserva lembrada, sem encolher a preferência", async ({ page }) => {
+  const state = closedTrio();
+  const key = await rememberDungeon(page, state, "10");
   await mockApi(page, state);
+  const trio = page.waitForRequest((request) => request.url().endsWith("/activities/trio") && request.method() === "POST");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Reiniciar dungeon do trio (Guerreiro)" }).click();
+  const request = await trio;
+  expect(request.postDataJSON()).toEqual({
+    formation: { front: ids.warrior, middle: ids.mage, rear: rogueId }, locationId: "fang-den",
+    reserved: [{ itemId: potion, quantity: "6" }], potionThresholdPercent: 40,
+  });
+  expect(request.headers()["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/dungeons\/[^/]+#campo-de-batalha$/);
+  await expect(page.getByTestId("hud-notice")).toContainText("Trio de volta à dungeon. Reserva reduzida pelo estoque (Poção de vida menor: 6 de 10).");
+  await expectNoHorizontalOverflow(page);
+  const stored = await page.evaluate((name) => localStorage.getItem(name), key);
+  expect(JSON.parse(stored ?? "null")).toMatchObject({ reserved: [{ itemId: potion, quantity: "10" }], potionThresholdPercent: 40 });
+});
+
+test("Resumo de atividades: o trio volta à dungeon e o aviso da reserva reduzida continua à vista", async ({ page }) => {
+  const state = closedTrio();
+  state.report = [{ ...emptyResult, ...sampleResult, characterId: ids.warrior, finishedActivities: 1 }] as MockState["report"];
+  await page.addInitScript((accountId) => localStorage.setItem(`medieval-rpg.report-seen.${accountId}`, "2026-11-28T10:00:00.000Z"), state.account.id);
+  await rememberDungeon(page, state, "10");
+  await mockApi(page, state);
+  await page.goto("/");
+  const dialog = page.getByRole("dialog", { name: "Resumo de atividades" });
+  await dialog.getByRole("button", { name: "Reiniciar todos" }).click();
+  await expect(page).toHaveURL(/\/dungeons\/[^/]+#campo-de-batalha$/);
+  await expect(dialog).toBeHidden();
+  const notice = page.getByTestId("hud-notice");
+  await expect(notice).toContainText("Trio de volta à dungeon. Reserva reduzida pelo estoque (Poção de vida menor: 6 de 10).");
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "80-resumo-trio-aviso");
+  await notice.getByRole("button", { name: "Dispensar aviso" }).click();
+  await expect(notice).toHaveCount(0);
+});
+
+test("renovação do trio diz o que será reservado e avisa quando o estoque reduz a reserva", async ({ page }) => {
+  const state = closedTrio();
+  await rememberDungeon(page, state, "10");
+  await mockApi(page, state);
+  await page.goto("/expedicoes");
+  await panelOf(page).getByRole("button", { name: "Iniciar atividades livres" }).click();
+  const dialog = page.getByRole("dialog", { name: "Iniciar atividades livres" });
+  await expect(dialog).toHaveAccessibleDescription(/reservando 6 × Poção de vida menor\./);
+  await dialog.getByRole("button", { name: "Renovar trio" }).click();
+  await expect(dialog).toHaveAccessibleDescription("O trio voltou à dungeon.");
+  await expect(dialog.getByRole("status")).toHaveText("Reserva reduzida pelo estoque (Poção de vida menor: 6 de 10).");
+  await expect(dialog.getByText("atividade iniciada.")).toHaveCount(3);
+  await expect(page).toHaveURL(/\/dungeons\/[^/]+#campo-de-batalha$/);
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "80-renovar-trio-aviso");
+  await dialog.getByRole("button", { name: "Concluir" }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test("trio guardado: o retrato reinicia a dungeon com a mesma formação, sem reserva lembrada", async ({ page }) => {
+  const state = closedTrio();
+  await mockApi(page, state);
+  await page.goto("/expedicoes");
+  await panelOf(page).getByRole("button", { name: "Iniciar atividades livres" }).click();
+  const renew = page.getByRole("dialog", { name: "Iniciar atividades livres" });
+  await expect(renew).toHaveAccessibleDescription(/sem poções reservadas\./);
+  await renew.getByRole("button", { name: "Cancelar" }).click();
   const trio = page.waitForRequest((request) => request.url().endsWith("/activities/trio") && request.method() === "POST");
   await page.goto("/");
   await page.getByRole("button", { name: "Reiniciar dungeon do trio (Guerreiro)" }).click();

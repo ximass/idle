@@ -23,14 +23,15 @@ test("salva o trio da arena, treina e reproduz o combate usando a API real", asy
   await page.goto("/arena");
   const formation = page.getByRole("group", { name: "Posições do trio da arena" });
   await formation.getByLabel("Linha frontal").selectOption({ label: "Guerreiro, nível 1" });
-  await page.getByRole("button", { name: "Salvar formação" }).click();
-  await expect(page.getByText("Formação salva.")).toBeVisible();
-
+  const area = page.getByRole("navigation", { name: "Área da arena" });
+  await area.getByRole("button", { name: "Treino", exact: true }).click();
   await page.getByRole("group", { name: "Trio adversário" }).getByLabel("Nível dos adversários").fill("1");
-  await page.getByRole("button", { name: "Treinar", exact: true }).click();
+  await page.getByRole("button", { name: "Salvar e treinar" }).click();
   const result = page.locator(".result");
   await expect(result.getByText(/Vitória|Derrota|Empate/)).toBeVisible();
+  await area.getByRole("button", { name: "Treino", exact: true }).click();
   await expect(page.getByText(/Próximo treino em \d+ s\./)).toBeVisible();
+  await area.getByRole("button", { name: "Histórico", exact: true }).click();
   await expect(page.getByRole("region", { name: "Treinos recentes" }).getByRole("listitem")).toHaveCount(1);
 
   await result.getByRole("link", { name: "Ver combate" }).click();

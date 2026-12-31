@@ -8,7 +8,8 @@ import { ApiRequestError, describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import { useEconomyPageSize } from "../composables/useEconomyPageSize";
 import EnhancementTag from "../components/EnhancementTag.vue";
-import { ineligibleReasons } from "../capital";
+import RaritySummary from "../components/RaritySummary.vue";
+import { ineligibleReasons, rarityRank } from "../capital";
 import { itemPresentation, rarityPresentation, slotPresentation } from "../content/labels";
 import { createIntentKeys, outcomeUnknown } from "../equipment";
 import { formatDecimal } from "../format";
@@ -80,7 +81,12 @@ const items = computed(() => (preview.value?.items ?? []).map((entry) => ({
   slotName: slotPresentation[entry.slot].name,
   enhanced: entry.enhancementLevel > 0,
   returned: BigInt(entry.returnedDust) > 0n,
-})));
+// As raridades mais altas abrem a lista; a confirmação continua enviando a ordem da prévia do servidor.
+})).toSorted((a, b) => rarityRank(b.rarity) - rarityRank(a.rarity)));
+const rarities = computed(() => items.value.map(({ rarity }) => rarity));
+// O destaque de Raro ou superior ocupa o lugar de uma linha nas telas pequenas.
+const pageSize = computed(() => linesPerPage.value === 2 && rarities.value.some((rarity) => rarityRank(rarity) >= rarityRank("rare"))
+  ? 1 : linesPerPage.value);
 const enhancedCount = computed(() => items.value.filter(({ enhanced }) => enhanced).length);
 const ineligible = computed(() => (preview.value?.ineligible ?? []).map((entry) => ({
   ...entry,
@@ -130,7 +136,7 @@ async function confirm(): Promise<void> {
     confirming.value = false;
   }
 }
-const { page: itemsPage, totalPages: itemsPages, pageItems: itemsVisible, resetPage: resetItemsPage } = useItemPagination(items, linesPerPage);
+const { page: itemsPage, totalPages: itemsPages, pageItems: itemsVisible, resetPage: resetItemsPage } = useItemPagination(items, pageSize);
 watch(open, resetItemsPage);
 const { page: ineligiblePage, totalPages: ineligiblePages, pageItems: ineligibleVisible, resetPage: resetIneligiblePage } = useItemPagination(ineligible, linesPerPage);
 watch(open, resetIneligiblePage);
@@ -181,6 +187,7 @@ watch(open, resetIneligiblePage);
           <h3 id="rec-items" class="font-sans text-base font-bold text-ash">
             Itens a reciclar ({{ items.length }})
           </h3>
+          <RaritySummary :rarities="rarities" />
           <ul v-if="items.length" class="recycle-items grid gap-1" aria-label="Itens a reciclar">
             <li v-for="entry in itemsVisible" :key="entry.equipmentId" class="entry" :class="{ enhanced: entry.enhanced }">
               <div class="min-w-0 flex-1 basis-40">
@@ -237,9 +244,11 @@ watch(open, resetIneligiblePage);
 
 <style scoped>
 .notice {
-  padding: 0.625rem 0.75rem;
+  padding: 0.375rem 0.625rem;
   border-left: 3px solid var(--color-gold);
   background: var(--color-slate);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
 }
 
 .entry {

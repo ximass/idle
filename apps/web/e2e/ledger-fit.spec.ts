@@ -63,3 +63,40 @@ test("serviços e itens têm páginas inteiras, sem rolagem na janela", async ({
     });
   }
 });
+
+test("listas compactas: ao menos 6 equipamentos em 390×844 e 8 em 1280×800, sem rolagem", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "As duas larguras são definidas dentro do teste.");
+  const state = populatedState();
+  state.capital = emptyCapitalMock();
+  state.market = emptyMarketMock();
+  const base = state.inventory.equipment[0];
+  if (!base) throw Error("Fixture sem equipamento");
+  const longName = "espada-cerimonial-da-guarda-do-rei-com-nome-comprido-demais-para-uma-linha";
+  state.inventory = { ...state.inventory, equipment: [...state.inventory.equipment, ...Array.from({ length: 300 }, (_, index) => ({
+    ...base, id: `019ad003-0000-7000-8000-${String(index).padStart(12, "0")}`, equipped: null,
+    definitionId: index % 2 === 0 ? longName : base.definitionId, enhancementLevel: index % 5 === 0 ? 3 : 0,
+  }))] };
+  await mockApi(page, state);
+  const box = page.locator("[data-panel-scroll]");
+  for (const [width, height, minimum] of [[390, 844, 6], [1280, 800, 8], [320, 640, 1], [1280, 620, 1]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const [path, list] of [
+      ["/capital?npc=mercador&venda=equipamentos", "Equipamentos livres"],
+      ["/capital?servico=reciclagem", "Equipamentos da conta"],
+      ["/mercado?aba=vender", "Equipamentos do inventário"],
+    ] as const) {
+      const label = `${width}x${height} ${list}`;
+      await page.goto(path);
+      const rows = box.getByRole("list", { name: list }).getByRole("listitem");
+      await expect(rows.first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await expect.configure({ soft: true }).poll(() => rows.count(), label).toBeGreaterThanOrEqual(minimum);
+      await page.screenshot({ path: info.outputPath(`${label.replaceAll(" ", "-")}.png`), animations: "disabled" });
+      const over = await box.evaluate(el => [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth]);
+      expect.soft(over[0], label).toBeLessThanOrEqual(1);
+      expect.soft(over[1], label).toBeLessThanOrEqual(1);
+      info.annotations.push({ type: "itens", description: `${label}: ${await rows.count()}` });
+      console.log(`${label}: ${await rows.count()} itens`);
+    }
+  }
+});

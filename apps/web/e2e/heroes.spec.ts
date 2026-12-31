@@ -114,3 +114,61 @@ test("elenco: movimento reduzido mostra a pose de impacto sem animar", async ({ 
   await expectNoHorizontalOverflow(page);
   await capture(page, "63-elenco-ataque");
 });
+
+test("atributos: +5 e Máx. distribuem muitos pontos no rascunho antes de aplicar", async ({ page }, info) => {
+  // O desktop mais baixo de referência: o painel não pode rolar, mesmo com rascunho e redefinição disponíveis.
+  if (info.project.name === "desktop-1280") await page.setViewportSize({ width: 1280, height: 620 });
+  const state = populatedState();
+  const warrior = state.characters.find(({ id }) => id === ids.warrior);
+  if (!warrior) throw new Error("Guerreiro ausente na fixture.");
+  warrior.attributes.availablePoints = 46;
+  warrior.attributes.allocated.strength = 2;
+  await mockApi(page, state);
+  await page.goto(`/equipe/${ids.warrior}?aba=atributos`);
+  const panel = page.getByRole("tabpanel");
+  const fits = () => panelOf(page).evaluate((element) => element.scrollHeight - element.clientHeight);
+  await expect(panel.getByText("46 pontos livres", { exact: true })).toBeVisible();
+  await expect.poll(fits).toBeLessThanOrEqual(1);
+  await expect(panel.getByRole("button", { name: "Redefinir atributos" })).toBeInViewport({ ratio: 1 });
+
+  await panel.getByRole("button", { name: "+5 pontos em Força" }).click();
+  await expect(panel.getByText("41 pontos livres", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Adicionar ponto em Força" }).click();
+  await panel.getByRole("button", { name: "Remover ponto de Força" }).click();
+  await panel.getByRole("button", { name: "Máx. de pontos em Vitalidade" }).click();
+  await expect(panel.getByText("0 pontos livres", { exact: true })).toBeVisible();
+  for (const name of ["Adicionar ponto em Força", "+5 pontos em Força", "Máx. de pontos em Força"]) {
+    await expect(panel.getByRole("button", { name })).toBeDisabled();
+  }
+  // Nada foi enviado: tudo é rascunho até "Aplicar".
+  expect(warrior.attributes.availablePoints).toBe(46);
+  await expect.poll(fits).toBeLessThanOrEqual(1);
+  await expect(panel.getByRole("button", { name: "Aplicar 46 pontos" })).toBeInViewport({ ratio: 1 });
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "64-atributos-maximo");
+
+  await panel.getByRole("button", { name: "Aplicar 46 pontos" }).click();
+  await expect(panel.getByRole("button", { name: /Aplicar/ })).toHaveCount(0);
+  await expect(panel.getByText("27", { exact: true })).toBeVisible();
+  await expect(panel.getByText("61", { exact: true })).toBeVisible();
+});
+
+test("atributos: +5 usa o que restar e só aparece com ao menos cinco pontos livres", async ({ page }) => {
+  const state = populatedState();
+  const warrior = state.characters.find(({ id }) => id === ids.warrior);
+  if (!warrior) throw new Error("Guerreiro ausente na fixture.");
+  warrior.attributes.availablePoints = 7;
+  await mockApi(page, state);
+  await page.goto(`/equipe/${ids.warrior}?aba=atributos`);
+  const panel = page.getByRole("tabpanel");
+  await panel.getByRole("button", { name: "+5 pontos em Força" }).click();
+  await panel.getByRole("button", { name: "+5 pontos em Agilidade" }).click();
+  await expect(panel.getByText("0 pontos livres", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Aplicar 7 pontos" })).toBeVisible();
+  await expect(panel.getByText("+2", { exact: true })).toBeVisible();
+
+  warrior.attributes.availablePoints = 3;
+  await page.reload();
+  await expect(panel.getByRole("button", { name: "Máx. de pontos em Força" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: /^\+5 pontos/ })).toHaveCount(0);
+});

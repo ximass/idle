@@ -2,11 +2,12 @@
 import type { Character, EquipmentSlot } from "@medieval-rpg/contracts";
 import { equipmentRarity } from "@medieval-rpg/contracts";
 import ItemArtIcon from "../components/ItemArtIcon.vue";
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import { useEconomyPageSize } from "../composables/useEconomyPageSize";
 import ItemPagination from "../components/ItemPagination.vue";
+import ModifierChanges from "../components/ModifierChanges.vue";
 import ItemSummary from "../components/ItemSummary.vue";
 import { useItemPagination } from "../composables/useItemPagination";
 import { slotPresentation, itemPresentation, rarityPresentation } from "../content/labels";
@@ -16,7 +17,7 @@ import { useActivitiesStore } from "../stores/activities";
 import { useInventoryStore } from "../stores/inventory";
 import { useRosterStore } from "../stores/roster";
 
-const linesPerPage = useEconomyPageSize(3, 5, 7);
+const linesPerPage = useEconomyPageSize(3, 4, 6);
 const open = defineModel<boolean>("open", { required: true });
 const props = defineProps<{ character: Character; slotId: EquipmentSlot | null }>();
 
@@ -35,30 +36,44 @@ const currentName = computed(() => current.value ? itemPresentation(current.valu
 const currentDetails = ref(false);
 const search = ref("");
 const compatible = ref(false);
-const selected = ref<string | null>(null);
+/** Linha sob o ponteiro ou o foco: só antecipa a prévia enquanto nada foi escolhido. */
+const previewed = ref<string | null>(null);
+/** Linha ativada: a prévia e o botão de troca ficam nela até outra ativação. */
+const pinned = ref<string | null>(null);
+// A partir de 48rem a prévia aparece ao lado da lista; abaixo disso, a linha abre o diálogo de detalhes.
+const wideQuery = window.matchMedia("(min-width: 48rem)");
+const wide = ref(wideQuery.matches);
+function syncWide() { wide.value = wideQuery.matches; }
+onMounted(() => { syncWide(); wideQuery.addEventListener("change", syncWide); });
+onBeforeUnmount(() => wideQuery.removeEventListener("change", syncWide));
 const details = ref(false);
 const inspectedId = ref<string | null>(null);
 const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").trim();
 const candidates = computed(() => (inventory.inventory?.equipment ?? [])
   .filter(item => !item.equipped && item.slot === props.slotId)
   .map(item => ({ item, art: itemPresentation(item.definitionId), rarity: rarityPresentation[item.rarity],
-    group: !item.classes.includes(props.character.classId) ? 2 : item.minimumLevel > props.character.level ? 1 : 0 }))
+    group: !item.classes.includes(props.character.classId) ? 2 : item.minimumLevel > props.character.level ? 1 : 0,
+    changes: compareModifiers(item.modifiers, current.value?.modifiers ?? []) }))
   .sort((a,b) => a.group-b.group || equipmentRarity.options.indexOf(b.item.rarity)-equipmentRarity.options.indexOf(a.item.rarity)
-    || a.art.name.localeCompare(b.art.name,"pt-BR") || b.item.enhancementLevel-a.item.enhancementLevel));
+    || b.item.minimumLevel-a.item.minimumLevel || b.item.enhancementLevel-a.item.enhancementLevel
+    || a.art.name.localeCompare(b.art.name,"pt-BR")));
 const filtered = computed(() => candidates.value.filter(row => (!compatible.value || row.group < 2) && normalize(row.art.name).includes(normalize(search.value))));
 const { page, pageItems, totalPages, resetPage } = useItemPagination(filtered, linesPerPage);
-const entry = computed(() => pageItems.value.find(x => x.item.id === selected.value) ?? pageItems.value[0]);
+// A escolha fixada continua na prévia ao trocar de página ou redimensionar; some apenas se os filtros a excluírem.
+const entry = computed(() => filtered.value.find(x => x.item.id === pinned.value)
+  ?? pageItems.value.find(x => x.item.id === previewed.value) ?? pageItems.value[0]);
 const inspected = computed(() => candidates.value.find(row => row.item.id === inspectedId.value));
 const inspectedReason = computed(() => inspected.value && eligibility(inspected.value.item, props.character));
-const inspectedChanges = computed(() => inspected.value ? compareModifiers(inspected.value.item.modifiers,current.value?.modifiers ?? []) : []);
 watch(inspected, row => { if (!row) details.value=false; });
 const reason = computed(() => entry.value && eligibility(entry.value.item, props.character));
-const changes = computed(() => entry.value ? compareModifiers(entry.value.item.modifiers,current.value?.modifiers ?? []) : []);
 watch([search,compatible], resetPage);
 watch([open, () => props.slotId, () => props.character.id], () => {
-  resetPage(); search.value=""; compatible.value=false; selected.value=null; details.value=false; currentDetails.value=false; failure.value=null;
+  resetPage(); search.value=""; compatible.value=false; previewed.value=null; pinned.value=null; details.value=false; currentDetails.value=false; failure.value=null;
 });
-function inspect(id:string) { selected.value=id; inspectedId.value=id; details.value=true; }
+function choose(id:string) {
+  pinned.value=id; failure.value=null;
+  if (!wide.value) { inspectedId.value=id; details.value=true; }
+}
 async function setItem(equipmentId: string | null): Promise<void> {
   if (props.slotId === null) return;
   const intent = `${props.character.id}:${props.slotId}:${equipmentId ?? "none"}`;
@@ -101,11 +116,13 @@ async function setItem(equipmentId: string | null): Promise<void> {
         </div>
         <ul v-if="pageItems.length" aria-label="Equipamentos livres" class="choices">
           <li v-for="row in pageItems" :key="row.item.id">
-            <button type="button" class="choice" :data-selected="entry?.item.id===row.item.id" aria-haspopup="dialog"
-              @pointerenter="($event.pointerType==='mouse') && (selected=row.item.id)" @focus="selected=row.item.id" @click="inspect(row.item.id)">
+            <button type="button" class="choice" :data-selected="entry?.item.id===row.item.id"
+              :aria-current="wide && entry?.item.id===row.item.id ? 'true' : undefined" :aria-haspopup="wide ? undefined : 'dialog'"
+              @pointerenter="($event.pointerType==='mouse') && (previewed=row.item.id)" @focus="previewed=row.item.id" @click="choose(row.item.id)">
               <ItemArtIcon :definition-id="row.item.definitionId" :fallback="row.art.icon" :size="24" />
               <span><strong>{{ row.art.name }}{{ row.item.enhancementLevel ? ' +'+row.item.enhancementLevel : '' }}</strong>
                 <small><b :class="row.rarity.className">{{ row.rarity.name }}</b> · Nv. {{ row.item.minimumLevel }} · {{ ['Equipável','Nível insuficiente','Outra classe'][row.group] }}</small>
+                <small class="diff"><ModifierChanges :changes="row.changes" /></small>
               </span><span aria-hidden="true">›</span>
             </button>
           </li>
@@ -115,11 +132,13 @@ async function setItem(equipmentId: string | null): Promise<void> {
       </section>
       <section v-if="entry" class="preview" aria-label="Prévia do equipamento">
         <h3 class="eyebrow">Prévia do equipamento</h3><ItemSummary :item="entry.item" />
-        <p v-if="current" class="text-sm">Em relação ao atual: <span v-if="!changes.length">sem alteração.</span>
-          <span v-for="change in changes" :key="change.key" :class="change.direction==='gain'?'text-moss':'text-ember'">{{ change.text }} </span></p>
+        <p v-if="current" class="text-sm">Em relação ao atual: <ModifierChanges :changes="entry.changes" /></p>
         <p v-if="missingCurrent" class="text-sm text-ash">Os atributos da peça atual estão indisponíveis para comparação.</p>
         <p v-if="reason && !reason.ok" class="text-ember">{{ reason.reason }}</p>
-        <p v-else class="text-xs text-ash">Selecione o item para confirmar a troca.</p>
+        <template v-else>
+          <p v-if="activities.isCombatActive(props.character.id)" class="text-sm text-ash">A troca encerra a atividade em andamento.</p>
+          <button type="button" class="btn btn-primary pixel-frame" :disabled="pending!==null" @click="setItem(entry.item.id)">{{ current || missingCurrent ? 'Trocar por este' : 'Equipar' }}</button>
+        </template>
       </section>
       <p v-if="failure" role="alert" class="text-ember">{{ failure }}</p>
     </div>
@@ -127,8 +146,7 @@ async function setItem(equipmentId: string | null): Promise<void> {
     <AdaptiveDialog v-if="open && inspected" v-model:open="details" :title="inspected.art.name">
       <ItemSummary :item="inspected.item" hide-name />
       <p class="mt-2 text-sm"><strong>Equipado agora:</strong> {{ currentName }}</p>
-      <p v-if="current" class="text-sm">Em relação ao atual: <span v-if="!inspectedChanges.length">sem alteração.</span>
-        <span v-for="change in inspectedChanges" :key="change.key" :class="change.direction==='gain'?'text-moss':'text-ember'">{{ change.text }} </span></p>
+      <p v-if="current" class="text-sm">Em relação ao atual: <ModifierChanges :changes="inspected.changes" /></p>
       <p v-if="activities.isCombatActive(props.character.id)" class="text-sm text-ash">A troca encerra a atividade em andamento.</p>
       <p v-if="missingCurrent" class="text-sm text-ash">Os atributos da peça atual estão indisponíveis para comparação.</p>
         <p v-if="inspectedReason && !inspectedReason.ok" class="text-ember">{{ inspectedReason.reason }}</p>
@@ -148,7 +166,8 @@ async function setItem(equipmentId: string | null): Promise<void> {
 .filters input[type=search] {min-width:0;width:100%;flex:1;border:1px solid var(--color-iron);padding:.35rem;background:var(--color-ink)}
 .filters label {white-space:nowrap}
 .choice {width:100%;text-align:left;border-bottom:1px solid var(--color-iron);padding:.32rem .45rem;line-height:1.2}
-.choice[data-selected=true],.choice:hover {background:var(--color-ink);box-shadow:inset 2px 0 var(--color-gold)}
+.choice:hover {background:var(--color-ink)}
+.choice[data-selected=true] {background:var(--color-ink);box-shadow:inset 2px 0 var(--color-gold)}
 .choice span:nth-child(2) {flex:1;min-width:0}.choice strong,.choice small {display:block}.choice small {color:var(--color-ash);font-size:.72rem}
 .preview {display:none}
 @media(min-width:48rem){.slot-layout{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}.current,.slot-layout>p{grid-column:1/-1}.preview{display:grid;gap:.6rem;padding:.75rem;border:1px solid var(--color-iron)}}

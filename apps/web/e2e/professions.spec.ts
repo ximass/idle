@@ -13,7 +13,16 @@ function professionsState() {
 }
 
 async function chooseCharacter(page: Page, name: string): Promise<void> {
-  await page.getByRole("combobox", { name: "Personagem", exact: true }).selectOption({label:name});
+  await page.getByRole("group", { name: "Personagem" }).getByRole("button", { name: new RegExp(`^${name}`) }).click();
+}
+
+/** Escolhe um filtro de receitas na janela "Filtros" e volta ao cartão. */
+async function filterRecipes(page: Page, group: "profissão" | "disponibilidade", option: string): Promise<void> {
+  await page.getByRole("button", { name: /^Filtros/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Filtros de receitas" });
+  await dialog.getByRole("radiogroup", { name: `Filtrar receitas por ${group}` }).getByText(option, { exact: true }).click();
+  await dialog.getByRole("button", { name: "Ver receitas" }).click();
+  await expect(dialog).toBeHidden();
 }
 
 test("profissões: navegação, níveis individuais e filtros de coleta", async ({ page }) => {
@@ -34,9 +43,10 @@ test("profissões: navegação, níveis individuais e filtros de coleta", async 
   await expect(page.getByRole("heading", { name: "Profissões", level: 1 })).toBeVisible();
 
   const main = panelOf(page);
-  const chooser = main.getByRole("combobox", { name: "Personagem", exact: true });
-  await expect(chooser).toHaveValue(ids.warrior);
-  await expect(chooser.getByRole("option")).toHaveCount(2);
+  const chooser = main.getByRole("group", { name: "Personagem" });
+  await expect(chooser.getByRole("button")).toHaveCount(2);
+  await expect(chooser.getByRole("button", { name: "Guerreiro livre" })).toHaveAttribute("aria-pressed", "true");
+  await expect(chooser.getByRole("button", { name: "Mago livre" })).toHaveAttribute("aria-pressed", "false");
   await main.getByLabel("Seção de profissões").selectOption("levels");
   await expect(main.getByRole("heading", { name: "Níveis de coleta" })).toBeVisible();
   await expect(main.getByRole("meter", { name: "Experiência em Mineração" })).toHaveAttribute("aria-valuenow", "120");
@@ -46,7 +56,9 @@ test("profissões: navegação, níveis individuais e filtros de coleta", async 
 
   await main.getByLabel("Seção de profissões").selectOption("catalog");
   await expect(main.getByRole("button", { name: "Coletar: Veio de cobre" })).toBeEnabled();
-  await main.getByLabel("Local de coleta").selectOption({label:"Afloramento de ferro"});
+  await expect(main.getByLabel("Local de coleta").getByRole("option", { name: "Veio de cobre · nível 1", exact: true })).toHaveCount(1);
+  await expect(main.getByLabel("Local de coleta").getByRole("option", { name: "Afloramento de ferro · nível 5, bloqueado" })).toHaveCount(1);
+  await main.getByLabel("Local de coleta").selectOption("green-fields:iron-outcrop");
   const iron = main.getByRole("button", { name: "Coletar: Afloramento de ferro" });
   await expect(iron).toBeDisabled();
   await expect(main.getByText("Requer Mineração 5 neste personagem.")).toBeVisible();
@@ -243,15 +255,13 @@ test("navegação pelo catálogo de fabricação preserva a fila e aplica filtro
   await page.goto(`/profissoes?personagem=${ids.warrior}&aba=fabricacao`);
   const main = panelOf(page);
   const recipes = main.getByLabel("Receita de fabricação");
-  const mode = main.getByLabel("Painel de fabricação");
   await expect.poll(() => recipes.getByRole("option").count()).toBeGreaterThan(8);
-  await recipes.selectOption({label:"Preparar poção de vida menor"});
+  await recipes.selectOption("brew-minor-health-potion");
   await main.getByRole("button", {name:"Adicionar à fila: Preparar poção de vida menor"}).click();
   await expect(main.getByText("Na fila: 1 unidade")).toBeVisible();
-  await mode.selectOption("filters");
-  await main.getByRole("radiogroup", { name:"Filtrar receitas por profissão" }).getByText("Alquimia", {exact:true}).click();
-  await mode.selectOption("list");
-  await recipes.selectOption({label:"Preparar poção de vida menor"});
+  await filterRecipes(page, "profissão", "Alquimia");
+  await expect(main.getByRole("button", { name: "Filtros (1)" })).toBeVisible();
+  await expect(recipes.getByRole("option")).toHaveCount(1);
   await expect(main.getByText("Na fila: 1 unidade")).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
@@ -272,40 +282,36 @@ test("fabricação: requisitos da receita, nível do fabricante e filtros", asyn
 
   await main.getByLabel("Seção de profissões").selectOption("catalog");
   const recipes = main.getByLabel("Receita de fabricação");
-  const mode = main.getByLabel("Painel de fabricação");
-  await recipes.selectOption({label:"Fundir lingote de ferro"});
+  await recipes.selectOption("smelt-iron-ingot");
   const ingot = main.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Fundir lingote de ferro" }) });
   await expect(ingot.getByText("Receita conhecida pela conta, mas exige Ferraria 3 neste personagem (nível atual: 1).")).toBeVisible();
   await expect(ingot.getByRole("button", { name: "Adicionar à fila: Fundir lingote de ferro" })).toBeDisabled();
-  await recipes.selectOption({label:"Forjar grevas de ferro"});
-  await mode.selectOption("details");
+  await expect(ingot.getByRole("group", { name: "Quantidade a fabricar" })).toHaveCount(0);
+  await recipes.selectOption("forge-iron-greaves");
   const greaves = main.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Forjar grevas de ferro" }) });
   await expect(greaves.getByText("Receita desconhecida pela conta. Ela é aprendida quando um personagem chega a Ferraria 5.")).toBeVisible();
   await expect(greaves.getByText("Grevas de ferro", { exact: false }).first()).toBeVisible();
   await expect(greaves.getByText("(Incomum)")).toBeVisible();
-  await recipes.selectOption({label:"Fundir lingote de cobre"});
+  await expect(greaves.getByRole("list", { name: "Insumos" })).toContainText(/Lingote de ferro\s*×4/);
+  await recipes.selectOption("smelt-copper-ingot");
   await expect(main.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Fundir lingote de cobre" }) })
     .getByText("Conhecida pela conta. Exige Ferraria 1.")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, "69-fabricacao-requisitos");
 
-  await mode.selectOption("filters");
-  await main.getByRole("radiogroup", { name: "Filtrar receitas por profissão" }).getByText("Ferraria", { exact: true }).click();
-  await expect(main.getByRole("heading", { name: "Serrar tábua de pinho" })).toHaveCount(0);
-  await main.getByRole("radiogroup", { name: "Filtrar receitas por disponibilidade" }).getByText("Posso fabricar", { exact: true }).click();
-  await mode.selectOption("list");
+  await filterRecipes(page, "profissão", "Ferraria");
+  await expect(recipes.getByRole("option", { name: /Serrar tábua de pinho/ })).toHaveCount(0);
+  await filterRecipes(page, "disponibilidade", "Posso fabricar");
+  await expect(main.getByRole("button", { name: "Filtros (2)" })).toBeVisible();
   await expect(main.getByRole("heading", { name: "Fundir lingote de cobre" })).toBeVisible();
-  await expect(main.getByRole("heading", { name: "Fundir lingote de ferro" })).toHaveCount(0);
-  await expect(main.getByRole("heading", { name: "Forjar grevas de ferro" })).toHaveCount(0);
+  await expect(recipes.getByRole("option")).toHaveCount(1);
 
   await chooseCharacter(page, "Mago");
-  await mode.selectOption("filters");
-  await main.getByRole("radiogroup", { name: "Filtrar receitas por disponibilidade" }).getByText("Conhecidas pela conta", { exact: true }).click();
-  await mode.selectOption("list");
-  await recipes.selectOption({label:"Fundir lingote de ferro"});
+  await filterRecipes(page, "disponibilidade", "Conhecidas pela conta");
+  await recipes.selectOption("smelt-iron-ingot");
   await expect(ingot.getByText("Conhecida pela conta. Exige Ferraria 3.")).toBeVisible();
   await expect(ingot.getByRole("button", { name: "Adicionar à fila: Fundir lingote de ferro" })).toBeEnabled();
-  await expect(main.getByRole("heading", { name: "Forjar grevas de ferro" })).toHaveCount(0);
+  await expect(recipes.getByRole("option", { name: /Forjar grevas de ferro/ })).toHaveCount(0);
 });
 
 test("fabricação: fila com cotação insuficiente, ajuste e início confirmado", async ({ page }) => {
@@ -315,15 +321,15 @@ test("fabricação: fila com cotação insuficiente, ajuste e início confirmado
   await page.goto(`/profissoes?personagem=${ids.warrior}&aba=fabricacao`);
   const main = panelOf(page);
   const add = main.getByRole("button", { name: "Adicionar à fila: Fundir lingote de cobre" });
-  await expect(main.getByRole("button", { name: "Preparar 1 unidade" })).toBeEnabled();
+  await expect(main.getByRole("button", { name: "Fabricar 1" })).toBeEnabled();
   await expect(main.getByRole("button", { name: "Abrir fila" })).toHaveCount(0);
-  await main.getByLabel("Painel de fabricação").selectOption("ingredients");
   await expect(main.getByText("(tem 4)")).toBeVisible();
-  await main.getByLabel("Painel de fabricação").selectOption("list");
   await add.click();
   await add.click();
   await expect(main.getByText("2 unidades em 1 receita, 40 s de 12 h.")).toBeVisible();
   await expect(main.getByText("Na fila: 2 unidades")).toBeVisible();
+  // Com a fila montada, o cartão não oferece "Fabricar N": só acumular ou abrir a fila inteira.
+  await expect(main.getByRole("button", { name: /^Fabricar \d/ })).toHaveCount(0);
 
   await main.getByRole("button", { name: "Abrir fila" }).click();
   const dialog = page.getByRole("dialog", { name: "Fila de fabricação" });
@@ -396,7 +402,7 @@ test("fabricação: fila acima de 12 horas bloqueia o início e o servidor recus
   await sections.getByText("Fila", { exact: true }).click();
   await dialog.getByRole("button", { name: "Remover da fila: Fundir lingote de cobre" }).click();
   await expect(dialog).toBeHidden();
-  await expect(main.getByRole("button", { name: "Preparar 1 unidade" })).toBeEnabled();
+  await expect(main.getByRole("button", { name: "Fabricar 1" })).toBeEnabled();
 });
 
 test("fabricação em andamento: encerramento devolve insumos e ouro das unidades não concluídas", async ({ page }) => {
@@ -764,10 +770,12 @@ for (const { label, noun, closes, activity } of buildChangeScenarios) {
     const item = page.getByRole("dialog", { name: "Botas de treino" });
     await expectAdaptiveDialog(page, item);
     const wearer = item.getByRole("listitem").filter({ hasText: "Guerreiro" });
-    await expectWarning(wearer, "Em atividade; equipar encerra a atividade.");
-    if (!closes) await expect(wearer.getByText(/Substitui Botas de treino/)).toBeVisible();
+    await expectWarning(wearer, "Equipar encerra a atividade.");
+    await expect(wearer.getByText("Botas de treino", { exact: true })).toBeVisible();
     await wearer.getByRole("button", { name: "Equipar" }).click();
-    await expect(item.getByRole("heading", { name: "Em uso" })).toBeVisible();
+    // Em combate, a troca pelo inventário pede confirmação.
+    if (closes) await page.getByRole("dialog", { name: "Encerrar a atividade?" }).getByRole("button", { name: "Encerrar e equipar" }).click();
+    await expect(wearer.getByRole("button", { name: "Remover de Guerreiro" })).toBeVisible();
     expect(ended()).toBe(closes);
 
     // Espaço do personagem: o aviso do diálogo vale só para o combate.
@@ -776,7 +784,8 @@ for (const { label, noun, closes, activity } of buildChangeScenarios) {
     await page.getByRole("button", { name: /Pés\s*Botas de treino/ }).click();
     const slot = page.getByRole("dialog", { name: "Pés" });
     await expectAdaptiveDialog(page, slot);
-    await expectWarning(slot, /encerra a atividade em andamento/);
+    await expectWarning(slot, /Trocar o equipamento encerra a atividade em andamento/);
+    await expectWarning(slot, "A troca encerra a atividade em andamento.");
     await slot.getByRole("button", { name: "Remover" }).click();
     await expect(slot).toBeHidden();
     expect(ended()).toBe(closes);

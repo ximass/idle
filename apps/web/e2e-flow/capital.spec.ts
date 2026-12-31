@@ -102,7 +102,7 @@ test("vende, recicla e aprimora com a API real", async ({ page }) => {
     .toContainText("Espada de treino subiu de +0 para +1.");
   await enhance.getByRole("button", { name: "Ver tentativa" }).click();
   await expect(enhance.getByText("Precisa de 8, tem 1.")).toBeVisible();
-  await expect(enhance.getByRole("alert")).toContainText("Ouro ou pó insuficiente");
+  await expect(enhance.getByRole("alert")).toContainText("Ouro e pó insuficientes");
   await expect(enhance.getByRole("button", { name: "Tentar aprimorar para +2" })).toBeDisabled();
   await enhance.getByRole("button", { name: "Voltar" }).click();
 

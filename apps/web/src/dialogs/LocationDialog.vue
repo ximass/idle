@@ -237,6 +237,7 @@ function onStarted(): void {
         v-show="section === 'team' || section === 'supplies'"
         :section="section === 'supplies' ? 'supplies' : 'formation'"
         @invalid-supplies="section = 'supplies'"
+        @show-supplies="section = 'supplies'"
         :key="location.id"
         v-model:pending="dungeonPending"
         :form-id="dungeonFormId"

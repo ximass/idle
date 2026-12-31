@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import type { Activity, Character } from "@medieval-rpg/contracts";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
 import { activityEndLabels, activityPlace, battlefieldHash, isProfessionActivity, positionLabels, savedFormation } from "../activity";
 import { formatDecimal, formatInteger } from "../format";
 import { describeError } from "../api/client";
 import { battlefieldFor, battlefieldTextures } from "../replay/sprites";
 import { useStage } from "../stage";
-import { characterClassName, classPresentation, isDungeon, itemPresentation, locationName } from "../content/labels";
+import { characterClassName, classPresentation, isDungeon, locationName } from "../content/labels";
 import LocationDialog from "../dialogs/LocationDialog.vue";
-import { useRestart } from "../composables/restart";
+import { reservedText, useRestart } from "../composables/restart";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
 import ActivityResultList from "./ActivityResultList.vue";
@@ -47,12 +47,14 @@ const restartFailure = ref<string | null>(null);
 const restartHint = computed(() => {
   const id = props.character?.id;
   if (id === undefined) return "";
-  if (restartKind.value === "trio") return `Os três heróis voltam a ${locationName(props.current?.locationId ?? null)}, na mesma formação.`;
+  if (restartKind.value === "trio") {
+    const locationId = props.current?.locationId ?? "";
+    return `Os três heróis voltam a ${locationName(locationId)}, na mesma formação, ${reservedText(restart.dungeonSupplies(locationId).reserved)}.`;
+  }
   if (restartKind.value === "profession") return "Abre as Profissões com este personagem selecionado; nada começa sozinho.";
   const preview = restart.soloPreview(id);
   if (preview === null) return "";
-  const potions = preview.reserved.map(({ itemId, quantity }) => `${quantity} × ${itemPresentation(itemId).name}`);
-  return `${locationName(preview.locationId)}${potions.length ? `, reservando ${potions.join(", ")}` : ", sem poções reservadas"}.`;
+  return `${locationName(preview.locationId)}, ${reservedText(preview.reserved)}.`;
 });
 
 async function restartNow(): Promise<void> {
@@ -66,6 +68,11 @@ async function restartNow(): Promise<void> {
     await focusBattlefield();
   }
 }
+
+/** O formulário completo do herói livre fica recolhido quando o reinício de um clique já está à mão. */
+const formOpen = ref(false);
+const formId = useId();
+watch(() => props.current?.id, () => { formOpen.value = false; });
 
 const starting = ref(false);
 const failure = ref<string | null>(null);
@@ -218,63 +225,74 @@ function clock(iso: string): string {
     <div v-else class="free-stage">
       <CampScene :character-id="character?.id" />
       <div class="free-overlay">
-        <div class="free-card hud-card pixel-frame grid gap-5">
-          <slot name="details-top" />
-          <div v-if="character" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <CharacterOverview :character="character" hud />
-            <RouterLink :to="{ name: 'expeditions' }" class="font-bold text-gold underline underline-offset-4 hover:text-gold-bright">
-              Escolher local
-            </RouterLink>
-          </div>
-          <section v-if="current?.finishedAt" aria-labelledby="activity-last">
-            <component :is="dungeon ? 'h2' : 'h3'" id="activity-last" :class="dungeon ? 'text-title' : 'text-heading'">
-              {{ dungeon ? locationName(current.locationId) : "Última atividade" }}
-            </component>
-            <p class="mt-1 text-ash"><template v-if="!dungeon">{{ activityPlace(current) }}, </template>{{ dungeon ? "Encerrada" : "encerrada" }} em {{ clock(new Date(Date.parse(current.startedAt) + current.processedMs).toISOString()) }}.</p>
-            <p v-if="current.endReason" class="mt-1 font-bold text-bone">{{ activityEndLabels[current.endReason] }}</p>
-            <div class="mt-3">
-              <ActivityResultList :result="current.result" :dungeon="dungeon" />
+        <!-- A moldura não rola: o fundo do `pixel-frame` acompanharia o conteúdo e deixaria o cartão cinza. -->
+        <div class="free-card hud-card pixel-frame">
+          <div class="free-scroll grid gap-5">
+            <slot name="details-top" />
+            <div v-if="character" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <CharacterOverview :character="character" hud />
+              <RouterLink :to="{ name: 'expeditions' }" class="font-bold text-gold underline underline-offset-4 hover:text-gold-bright">
+                Escolher local
+              </RouterLink>
             </div>
-            <RouterLink
-              v-if="!profession"
-              :to="replayRoute"
-              class="mt-3 inline-block text-sm font-bold text-gold underline underline-offset-4"
-            >
-              Ver último combate
-            </RouterLink>
-            <RouterLink
-              v-else
-              :to="{ name: 'professions', query: { personagem: current.characterId } }"
-              class="mt-3 inline-block text-sm font-bold text-gold underline underline-offset-4"
-            >
-              Abrir profissões
-            </RouterLink>
-          </section>
+            <section v-if="character && restartKind !== 'none'" class="restart-card" aria-labelledby="activity-restart" data-testid="restart-card">
+              <h3 id="activity-restart" class="sr-only">Reiniciar</h3>
+              <button type="button" class="btn btn-primary pixel-frame w-full justify-center" :disabled="restarting" :aria-busy="restarting ? 'true' : undefined"
+                @click="restartNow">
+                {{ restarting ? "Reiniciando…" : restartKind === "trio" ? "Reiniciar dungeon" : restartKind === "profession" ? "Reiniciar em Profissões" : "Reiniciar expedição" }}
+              </button>
+              <p v-if="restartHint" class="mt-1 text-sm text-ash">{{ restartHint }}</p>
+              <p v-if="restartNote" role="status" class="mt-1 text-sm text-gold">{{ restartNote }}</p>
+              <p v-if="restartFailure" role="alert" class="mt-1 text-ember">{{ restartFailure }}</p>
+            </section>
 
-          <button v-if="party && trioAvailable" class="btn btn-secondary pixel-frame justify-self-start" type="button"
-            aria-haspopup="dialog" @click="trioOpen = true">{{ dungeon ? "Repetir dungeon" : "Entrar na dungeon" }}</button>
+            <section v-if="current?.finishedAt" aria-labelledby="activity-last">
+              <component :is="dungeon ? 'h2' : 'h3'" id="activity-last" :class="dungeon ? 'text-title' : 'text-heading'">
+                {{ dungeon ? locationName(current.locationId) : "Última atividade" }}
+              </component>
+              <p class="mt-1 text-ash"><template v-if="!dungeon">{{ activityPlace(current) }}, </template>{{ dungeon ? "Encerrada" : "encerrada" }} em {{ clock(new Date(Date.parse(current.startedAt) + current.processedMs).toISOString()) }}.</p>
+              <p v-if="current.endReason" class="mt-1 font-bold text-bone">{{ activityEndLabels[current.endReason] }}</p>
+              <div class="mt-3">
+                <ActivityResultList :result="current.result" :dungeon="dungeon" />
+              </div>
+              <RouterLink
+                v-if="!profession"
+                :to="replayRoute"
+                class="mt-3 inline-block text-sm font-bold text-gold underline underline-offset-4"
+              >
+                Ver último combate
+              </RouterLink>
+              <RouterLink
+                v-else
+                :to="{ name: 'professions', query: { personagem: current.characterId } }"
+                class="mt-3 inline-block text-sm font-bold text-gold underline underline-offset-4"
+              >
+                Abrir profissões
+              </RouterLink>
+            </section>
 
-          <section v-if="character && restartKind !== 'none'" class="restart-card" aria-labelledby="activity-restart" data-testid="restart-card">
-            <h3 id="activity-restart" class="sr-only">Reiniciar</h3>
-            <button type="button" class="btn btn-primary pixel-frame w-full justify-center" :disabled="restarting" :aria-busy="restarting ? 'true' : undefined"
-              @click="restartNow">
-              {{ restarting ? "Reiniciando…" : restartKind === "trio" ? "Reiniciar dungeon" : restartKind === "profession" ? "Reiniciar em Profissões" : "Reiniciar expedição" }}
-            </button>
-            <p v-if="restartHint" class="mt-1 text-sm text-ash">{{ restartHint }}</p>
-            <p v-if="restartNote" role="status" class="mt-1 text-sm text-gold">{{ restartNote }}</p>
-            <p v-if="restartFailure" role="alert" class="mt-1 text-ember">{{ restartFailure }}</p>
-          </section>
+            <button v-if="party && trioAvailable" class="btn btn-secondary pixel-frame justify-self-start" type="button"
+              aria-haspopup="dialog" @click="trioOpen = true">{{ dungeon ? "Repetir dungeon" : "Entrar na dungeon" }}</button>
 
-          <section v-if="character" aria-labelledby="activity-start">
-            <h3 id="activity-start" class="text-heading">{{ party ? "Expedição solo" : current?.finishedAt && !profession ? "Reiniciar atividade" : "Iniciar atividade" }}</h3>
-            <ActivityStartForm
-              v-model:starting="starting"
-              :character="character"
-              :restart="Boolean(current?.finishedAt && !party && !profession)"
-              @started="focusBattlefield"
-            />
-          </section>
-          <slot name="details-bottom" />
+            <section v-if="character" aria-labelledby="activity-start">
+              <button v-if="restartKind !== 'none'" type="button" class="btn btn-secondary pixel-frame" :aria-expanded="formOpen"
+                :aria-controls="formId" @click="formOpen = !formOpen">
+                Alterar configuração
+                <span aria-hidden="true">{{ formOpen ? "▴" : "▾" }}</span>
+              </button>
+              <!-- `v-show`: o formulário segue montado e carrega as localidades usadas pela dica do reinício. -->
+              <div v-show="restartKind === 'none' || formOpen" :id="formId" :class="{ 'mt-3': restartKind !== 'none' }">
+                <h3 id="activity-start" class="text-heading">{{ party ? "Expedição solo" : current?.finishedAt && !profession ? "Reiniciar atividade" : "Iniciar atividade" }}</h3>
+                <ActivityStartForm
+                  v-model:starting="starting"
+                  :character="character"
+                  :restart="Boolean(current?.finishedAt && !party && !profession)"
+                  @started="focusBattlefield"
+                />
+              </div>
+            </section>
+            <slot name="details-bottom" />
+          </div>
         </div>
       </div>
     </div>
@@ -373,13 +391,19 @@ function clock(iso: string): string {
   pointer-events: none;
 }
 .free-card {
+  display: flex;
+  flex-direction: column;
   width: min(100%, 36rem);
   margin-top: auto;
   max-height: 100%;
-  padding: 1rem;
+  pointer-events: auto;
+}
+.free-scroll {
+  min-height: 0;
+  margin: 2px;
+  padding: calc(1rem - 2px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  pointer-events: auto;
 }
 @media (width >= 64rem) {
   .free-overlay { justify-content: flex-start; align-items: stretch; padding: 0.75rem 1rem 1rem; }

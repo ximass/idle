@@ -38,7 +38,13 @@ const chosen = computed({
   get: () => selectedId.value ?? "",
   set: (id: string) => void router.replace({ query: { ...route.query, personagem: id } }),
 });
-const chooserOptions = computed(() => characters.value.map(({ id, classId }) => ({ id, label: classPresentation[classId].name })));
+const chooserOptions = computed(() => characters.value.map(({ id, classId }) => {
+  const activity = activities.byCharacter.get(id);
+  return {
+    id, label: classPresentation[classId].name,
+    state: !activities.loaded ? "" : activity !== undefined && activity.finishedAt === null ? "ocupado" : "livre",
+  };
+}));
 
 const tab = computed<TabId>(() => tabs.find(({ id }) => id === route.query.aba)?.id ?? "coleta");
 function selectTab(next: TabId): void {
@@ -69,9 +75,12 @@ const busyCategory = computed(() => current.value === null ? null : activityCate
 // A fila é do personagem escolhido; trocar de personagem descarta o rascunho.
 const chapter = ref<"catalog" | "levels" | "party" | "report">("catalog");
 const queue = ref<CraftingQueueEntry[]>([]);
+const showTabs = computed(() => activities.loaded && !busy.value && (chapter.value === "catalog" || chapter.value === "levels"));
 watch(current, (next, previous) => {
   if (next && previous?.id === next.id && previous.finishedAt === null && next.finishedAt !== null && isProfessionActivity(next)) chapter.value = "report";
 });
+// Iniciada a atividade, a seção de fabricação sai da tela antes de o diálogo limpar a fila: a vista a descarta aqui.
+watch(busyWithProfession, (open) => { if (open) queue.value = []; });
 watch(selectedId, () => {
   queue.value = [];
   chapter.value = "catalog";
@@ -120,15 +129,40 @@ watch(
 
     <template v-else>
       <div v-if="selected" class="profession-tools">
-        <label><span class="sr-only">Personagem</span>
-          <select v-model="chosen" class="field"><option v-for="hero in chooserOptions" :key="hero.id" :value="hero.id">{{ hero.label }}</option></select>
-        </label>
-        <label v-if="!busy"><span class="sr-only">Seção de profissões</span>
-          <select v-model="chapter" class="field">
-            <option value="catalog">Atividades</option><option value="levels">Níveis</option>
-            <option value="party">Sobre as profissões</option><option v-if="lastWasProfession" value="report">Último resultado</option>
-          </select>
-        </label>
+        <div class="heroes" role="group" aria-label="Personagem">
+          <button
+            v-for="hero in chooserOptions" :key="hero.id" type="button" class="hero"
+            :aria-pressed="hero.id === selectedId" @click="chosen = hero.id"
+          >
+            <span class="hero-name">{{ hero.label }}</span>
+            <span class="hero-state">{{ hero.state }}</span>
+          </button>
+        </div>
+        <div v-if="!busy" class="profession-nav">
+          <div v-if="showTabs" role="tablist" aria-label="Tipo de atividade de profissão" class="tabs flex" @keydown="onTabKey">
+            <button
+              v-for="entry in tabs"
+              :id="`tab-${entry.id}`"
+              :key="entry.id"
+              type="button"
+              role="tab"
+              class="tab-button"
+              :aria-selected="tab === entry.id"
+              :aria-controls="`panel-${entry.id}`"
+              :tabindex="tab === entry.id ? 0 : -1"
+              @click="selectTab(entry.id)"
+            >
+              <PixelIcon :name="entry.id === 'coleta' ? 'pickaxe' : 'anvil'" class="tab-icon" />
+              {{ entry.label }}
+            </button>
+          </div>
+          <label class="section-picker"><span class="sr-only">Seção de profissões</span>
+            <select v-model="chapter" class="field">
+              <option value="catalog">Atividades</option><option value="levels">Níveis</option>
+              <option value="party">Sobre as profissões</option><option v-if="lastWasProfession" value="report">Último resultado</option>
+            </select>
+          </label>
+        </div>
       </div>
 
       <p v-if="catalogFailure" role="alert" class="mt-3 flex flex-wrap items-center gap-3 text-ember">
@@ -159,24 +193,6 @@ watch(
 
           <section v-if="chapter === 'party'" class="mt-3"><h2 class="text-heading">{{ classPresentation[selected.classId].name }}</h2><p>Nível {{ selected.level }} · {{ statusText }}</p>
             <p class="mt-2 text-ash">Coleta e fabricação ocupam o personagem como uma expedição: uma atividade produtiva por vez, por até 12 horas. O nível de cada profissão é individual; as receitas aprendidas são da conta. Na coleta, cada ciclo completo rende produtos e experiência, mesmo offline. Você pode pedir para parar ao fim do ciclo atual.</p></section>
-          <div v-if="chapter === 'catalog' || chapter === 'levels'" role="tablist" aria-label="Tipo de atividade de profissão" class="tabs mt-2 flex" @keydown="onTabKey">
-            <button
-              v-for="entry in tabs"
-              :id="`tab-${entry.id}`"
-              :key="entry.id"
-              type="button"
-              role="tab"
-              class="tab-button"
-              :aria-selected="tab === entry.id"
-              :aria-controls="`panel-${entry.id}`"
-              :tabindex="tab === entry.id ? 0 : -1"
-              @click="selectTab(entry.id)"
-            >
-              <PixelIcon :name="entry.id === 'coleta' ? 'pickaxe' : 'anvil'" />
-              {{ entry.label }}
-            </button>
-          </div>
-
           <section v-if="chapter === 'catalog' || chapter === 'levels'" :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="pt-2">
             <h3 v-if="chapter === 'levels'" class="text-heading">{{ tab === "coleta" ? "Níveis de coleta" : "Níveis de fabricação" }}</h3>
             <div v-show="chapter === 'levels'" class="mt-2">
@@ -202,6 +218,7 @@ watch(
 }
 
 .tabs {
+  flex: none;
   border-bottom: 1px solid var(--color-iron);
   overflow-x: auto;
   scrollbar-width: none;
@@ -236,5 +253,22 @@ watch(
   border-bottom-color: var(--color-gold);
   color: var(--color-parchment);
 }
-.profession-tools { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:.45rem; }
+.profession-tools { display:grid; grid-template-columns:minmax(0,1fr); gap:.45rem; }
+.heroes { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:.35rem; }
+.hero { display:grid; min-width:0; min-height:2.75rem; align-content:center; justify-items:center; border:1px solid var(--color-iron-strong); background:var(--color-crypt); line-height:1.15; }
+.hero[aria-pressed="true"] { border-color:var(--color-gold); background:var(--color-slate); }
+.hero-name { font-size:.875rem; font-weight:700; color:var(--color-parchment); }
+.hero-state { font-size:.75rem; color:var(--color-ash); }
+.profession-nav { display:flex; min-width:0; gap:.4rem; }
+.section-picker { min-width:0; flex:1; }
+.section-picker .field { padding-inline:.4rem; }
+@media (width < 30rem) {
+  .tab-icon { display:none; }
+  .tab-button { padding:0 .5rem; font-size:.875rem; }
+}
+@media (width >= 64rem) {
+  .profession-tools { grid-template-columns:minmax(0,1fr) auto; }
+  .profession-tools .heroes { grid-auto-columns:minmax(0,9rem); justify-content:start; }
+  .section-picker { min-width:13rem; }
+}
 </style>

@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { capture, expectAdaptiveDialog, expectNoHorizontalOverflow } from "./helpers";
-import { mockApi, type MockState, populatedState } from "./mock-api";
+import { ids, mockApi, type MockState, populatedState } from "./mock-api";
 import { finishedQuestsMock, questsMock } from "./quests-fixture";
 
 const claimButton = (page: Page) => page.getByTestId("quests-card").getByRole("button", { name: "Receber recompensa" });
@@ -218,4 +218,79 @@ test("cadeia concluída: o cartão diz isso de forma discreta e a lista segue ac
   await expect(dialog.getByRole("option", { name: /Concluída/ })).toHaveCount(10);
   await expect(dialog.getByText("Concluída", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Receber recompensa" })).toHaveCount(0);
+});
+
+test("missão em andamento leva à tela onde é cumprida, pelo cartão e pela lista", async ({ page }) => {
+  const state = populatedState();
+  state.quests = questsMock({ claimed: 2 });
+  await open(page, state);
+  const card = page.getByRole("region", { name: "Missões" });
+  const link = card.getByRole("link", { name: "Ir para Atributos" });
+  // O herói com pontos livres é quem abre.
+  await expect(link).toHaveAttribute("href", `/equipe/${ids.warrior}?aba=atributos`);
+
+  await card.getByRole("button", { name: "Ver todas as missões" }).click();
+  const dialog = page.getByRole("dialog", { name: "Missões" });
+  const selector = dialog.getByRole("combobox", { name: "Escolher missão" });
+  // Só a missão em andamento oferece o atalho: concluídas e bloqueadas não.
+  await selector.selectOption({ index: 0 });
+  await expect(dialog.getByRole("link")).toHaveCount(0);
+  await selector.selectOption({ index: 5 });
+  await expect(dialog.getByRole("link")).toHaveCount(0);
+  await selector.selectOption({ index: 2 });
+  expect(await dialog.locator("[data-dialog-body]").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "missoes-lista-ir");
+  await dialog.getByRole("link", { name: "Ir para Atributos" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`/equipe/${ids.warrior}\\?aba=atributos$`));
+  await expect(page.getByRole("tab", { name: /Atributos/ })).toHaveAttribute("aria-selected", "true");
+});
+
+test("cada missão da cadeia aponta o próprio destino; pronta ou desconhecida não tem atalho", async ({ page }) => {
+  const state = populatedState();
+  await mockApi(page, state);
+  const destinations = [
+    ["Ir para Heróis", "/equipe"],
+    ["Ir para o Mundo", "/expedicoes"],
+    ["Ir para Atributos", `/equipe/${ids.warrior}?aba=atributos`],
+    ["Ir para Habilidades", `/equipe/${ids.warrior}?aba=habilidades`],
+    ["Ir para Fabricação", "/profissoes?aba=fabricacao"],
+    ["Ir para o Mercador", "/capital?npc=mercador"],
+    ["Ir para o Mercado", "/mercado?aba=vender"],
+    ["Ir para o Mundo", "/expedicoes"],
+    ["Ir para a Arena", "/arena"],
+    ["Ir para o Mundo", "/expedicoes"],
+  ] as const;
+  const card = page.getByRole("region", { name: "Missões" });
+  for (const [claimed, [name, href]] of destinations.entries()) {
+    state.quests = questsMock({ claimed });
+    await page.goto("/");
+    await page.getByText("Diário de missões", { exact: true }).click();
+    await expect(card.getByText(`Missão ${claimed + 1} de 10`)).toBeVisible();
+    await expect(card.getByRole("link", { name })).toHaveAttribute("href", href);
+    await expect(card.getByRole("link")).toHaveCount(1);
+  }
+
+  state.quests = questsMock({ claimed: 0, progress: 1 });
+  await page.goto("/");
+  await page.getByText("Diário de missões", { exact: true }).click();
+  await expect(claimButton(page)).toBeVisible();
+  await expect(card.getByRole("link")).toHaveCount(0);
+});
+
+test("missão com identificador desconhecido não mostra atalho", async ({ page }) => {
+  await mockApi(page, populatedState());
+  await page.route("**/api/quests", (route) => route.fulfill({ json: {
+    version: "quests-0.1.0-experimental.1",
+    quests: [{
+      id: "future-quest", order: 1, title: "Missão futura", description: "Ainda sem tela própria.",
+      objective: { kind: "character-count" }, target: 1, current: 0, state: "active", reward: { gold: "1", stacks: [] },
+    }],
+  } }));
+  await page.goto("/");
+  await page.getByText("Diário de missões", { exact: true }).click();
+  const card = page.getByRole("region", { name: "Missões" });
+  await expect(card.getByRole("heading", { name: "Missão futura" })).toBeVisible();
+  await expect(card.getByRole("link")).toHaveCount(0);
 });

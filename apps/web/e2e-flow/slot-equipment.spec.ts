@@ -51,7 +51,10 @@ test("a ficha prioriza a arma compatível e só equipa depois da ação explíci
   });
   await options.first().getByRole("button", { name: /Espada de treino/ }).click();
   expect(writes).toBe(0);
-  const detail = page.getByRole("dialog", { name: "Espada de treino", exact: true });
+  // A partir de 48rem a troca acontece na prévia; abaixo disso, no diálogo de detalhes.
+  const detail = (page.viewportSize()?.width ?? 0) >= 768
+    ? dialog.getByRole("region", { name: "Prévia do equipamento" })
+    : page.getByRole("dialog", { name: "Espada de treino", exact: true });
   await expect(detail).toBeVisible();
   await page.screenshot({ path: info.outputPath("espada-detalhes.png"), animations: "disabled" });
   await detail.getByRole("button", { name: "Equipar", exact: true }).click();

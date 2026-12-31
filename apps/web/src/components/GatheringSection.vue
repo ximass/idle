@@ -72,7 +72,7 @@ async function start(nodeId: string): Promise<void> {
   <div>
     <div class="gather-controls">
       <label><span class="sr-only">Filtrar nós por profissão</span><select v-model="filter" class="field"><option v-for="option in filterOptions" :key="option.id" :value="option.id">{{ option.label }}</option></select></label>
-      <label v-if="selected"><span class="sr-only">Local de coleta</span><select :value="selected.node.id" class="field" @change="picked = ($event.target as HTMLSelectElement).value"><option v-for="row in nodes" :key="row.node.id" :value="row.node.id">{{ row.name }}</option></select></label>
+      <label v-if="selected"><span class="sr-only">Local de coleta</span><select :value="selected.node.id" class="field" @change="picked = ($event.target as HTMLSelectElement).value"><option v-for="row in nodes" :key="row.node.id" :value="row.node.id">{{ row.name }} · nível {{ row.node.minimumLevel }}{{ row.blocked ? ", bloqueado" : "" }}</option></select></label>
     </div>
     <p v-if="professions.catalog === null" role="status" class="mt-4 text-ash">Carregando o catálogo de profissões…</p>
     <p v-else-if="nodes.length === 0" class="mt-4 text-ash">Nenhum nó de coleta para este filtro.</p>

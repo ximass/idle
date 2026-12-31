@@ -63,10 +63,17 @@ test("busca no conteúdo e em palavras-chave, preservando a leitura em telas est
     ["comprar receita", 1, "Capital", "/capital", "O Mercador não vende itens"],
     ["nova regra", 1, "Ferreiro: aprimoramento e reciclagem", "/capital", ""],
     ["Eldoria", 3, "Expedições", "/expedicoes", "Orla do Bosque"],
-    ["cooldown", 1, "Expedições", "/expedicoes", "Ele mantém a vida, a mana e as recargas restantes."],
+    ["cooldown", 1, "Expedições", "/expedicoes", "O personagem mantém a vida, a mana e as recargas restantes."],
     ["pau-ferro", 1, "Profissões", "/profissoes", "Bosquete de pau-ferro"],
     ["masmorra", 1, "Dungeons", "/expedicoes", ""],
     ["cadeia linear", 1, "Missões", "/", "Nenhuma missão dá equipamento."],
+    ["ir para destino", 3, "Missões", "/", "Ir para o Mundo"],
+    ["máx +5", 2, "Atributos e progressão", "", "Máx. coloca todos os restantes."],
+    ["fixar prévia", 1, "Inventário e equipamentos", "/inventario", "Trocar por este"],
+    ["salvar e treinar", 1, "Arena e treinamento", "/arena", "Salvar e treinar"],
+    ["filtros quantidade máximo", 1, "Profissões", "/profissoes", "Filtros limita a lista"],
+    ["vender em lote", 1, "Capital", "/capital", "Limpar desfaz."],
+    ["selecionar vários", 2, "Ferreiro: aprimoramento e reciclagem", "/capital", "Ir para a Reciclagem"],
   ] as const) {
     await search.fill(query);
     if (query !== "POCOES") await expect(status).toHaveText(count === 1 ? "1 seção encontrada." : `${count} seções encontradas.`);

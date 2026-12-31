@@ -37,9 +37,10 @@ function onReset(): void {
   announcement.value = "Pontos de atributos devolvidos.";
 }
 
-function change(stat: PrimaryStat, delta: 1 | -1): void {
-  if (delta === 1 && remaining.value <= 0) return;
-  if (delta === -1 && draft[stat] <= 0) return;
+/** Move pontos no rascunho; o ganho nunca passa dos pontos restantes nem o rascunho fica negativo. */
+function change(stat: PrimaryStat, amount: number): void {
+  const delta = Math.max(-draft[stat], Math.min(amount, remaining.value));
+  if (delta === 0) return;
   draft[stat] += delta;
   announcement.value = `${statNames[stat]}: ${draft[stat] > 0 ? `mais ${draft[stat]}` : "sem alteração"}. ${remaining.value} restantes.`;
 }
@@ -74,29 +75,29 @@ const secondaryOrder: readonly (keyof SecondaryStats)[] = [
 
 <template>
   <div class="attributes-book">
-    <label class="block"><span class="sr-only">Grupo de atributos</span><select v-model="chapter" class="field"><option value="primary">Distribuir pontos</option><option value="combat">Atributos de combate</option></select></label>
+    <div class="book-head">
+      <label class="chapter-field"><span class="sr-only">Grupo de atributos</span><select v-model="chapter" class="field"><option value="primary">Distribuir pontos</option><option value="combat">Atributos de combate</option></select></label>
+      <p v-if="chapter === 'primary'" class="font-bold" :class="remaining > 0 ? 'text-gold' : 'text-ash'">
+        {{ remaining === 1 ? "1 ponto livre" : `${remaining} pontos livres` }}
+      </p>
+    </div>
     <section v-if="chapter === 'primary'" aria-labelledby="primary-title">
-      <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 id="primary-title" class="text-heading">Atributos primários</h3>
-        <p class="font-bold" :class="remaining > 0 ? 'text-gold' : 'text-ash'">
-          {{ remaining === 1 ? "1 ponto livre" : `${remaining} pontos livres` }}
-        </p>
-      </div>
-      <p v-if="props.character.attributes.availablePoints === 0" class="mt-1 text-sm text-ash">
+      <h3 id="primary-title" class="sr-only">Atributos primários</h3>
+      <p v-if="props.character.attributes.availablePoints === 0" class="text-sm text-ash">
         Cada nível concede dois pontos livres para distribuir.
       </p>
 
-      <ul class="mt-3 divide-y divide-iron border-y border-iron">
-        <li v-for="stat in primaryStatOrder" :key="stat" class="flex items-center gap-3 py-2.5">
-          <div class="min-w-0 flex-1">
+      <ul class="mt-2 divide-y divide-iron border-y border-iron">
+        <li v-for="stat in primaryStatOrder" :key="stat" class="stat-row">
+          <div class="stat-text">
             <p class="font-bold">{{ statNames[stat] }}</p>
-            <p class="text-sm text-ash">{{ primaryStatHints[stat] }}</p>
+            <p class="stat-value">
+              {{ formatInteger(props.character.attributes.primaryStats[stat]) }}
+              <span v-if="draft[stat] > 0" class="text-sm text-gold">+{{ draft[stat] }}</span>
+            </p>
+            <p class="stat-hint">{{ primaryStatHints[stat] }}</p>
           </div>
-          <p class="text-right text-lg font-bold">
-            {{ formatInteger(props.character.attributes.primaryStats[stat]) }}
-            <span v-if="draft[stat] > 0" class="block text-sm text-gold">+{{ draft[stat] }}</span>
-          </p>
-          <div v-if="props.character.attributes.availablePoints > 0" class="flex gap-1">
+          <div v-if="props.character.attributes.availablePoints > 0" class="steppers">
             <button
               type="button"
               class="stepper"
@@ -115,23 +116,43 @@ const secondaryOrder: readonly (keyof SecondaryStats)[] = [
             >
               <PixelIcon name="plus" />
             </button>
+            <button
+              v-if="props.character.attributes.availablePoints >= 5"
+              type="button"
+              class="stepper"
+              :disabled="remaining === 0 || pending"
+              :aria-label="`+5 pontos em ${statNames[stat]}`"
+              @click="change(stat, 5)"
+            >
+              +5
+            </button>
+            <button
+              type="button"
+              class="stepper"
+              :disabled="remaining === 0 || pending"
+              :aria-label="`Máx. de pontos em ${statNames[stat]}`"
+              @click="change(stat, remaining)"
+            >
+              Máx.
+            </button>
           </div>
         </li>
       </ul>
       <p class="sr-only" aria-live="polite">{{ announcement }}</p>
 
-      <div v-if="spent > 0" class="mt-4 flex flex-wrap items-center gap-3">
+      <div v-if="spent > 0" class="actions">
         <button type="button" class="btn btn-primary pixel-frame flex-[1_1_10rem] sm:flex-none" :disabled="pending" @click="apply">
           {{ pending ? "Aplicando…" : `Aplicar ${spent === 1 ? "1 ponto" : `${spent} pontos`}` }}
         </button>
-        <button type="button" class="btn btn-secondary pixel-frame flex-[1_1_8rem] sm:flex-none" :disabled="pending" @click="clearDraft">
+        <button type="button" class="btn btn-secondary pixel-frame flex-[1_1_6rem] sm:flex-none" :disabled="pending" @click="clearDraft">
           Desfazer
         </button>
-        <p v-if="activities.isCombatActive(props.character.id)" class="basis-full text-sm text-ash">
+        <p v-if="activities.isCombatActive(props.character.id)" class="basis-full text-sm text-ash md:basis-auto">
           Aplicar encerra a atividade em andamento.
         </p>
       </div>
-      <div v-if="hasAllocated" class="mt-4">
+      <!-- A redefinição volta depois de aplicar ou desfazer o rascunho: as duas ações dividem a mesma linha. -->
+      <div v-if="hasAllocated" v-show="spent === 0" class="actions">
         <PointResetButton
           :key="character.id" :character-id="character.id" kind="attributes" :disabled="pending" @completed="onReset"
         />
@@ -153,15 +174,28 @@ const secondaryOrder: readonly (keyof SecondaryStats)[] = [
 </template>
 
 <style scoped>
+.book-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.25rem .75rem; }
+.chapter-field { flex:1 1 9rem; max-width:23rem; }
+.stat-row { display:flex; align-items:center; gap:.4rem; padding:.15rem 0; }
+.stat-text { display:grid; flex:1; min-width:0; grid-template-columns:minmax(0,1fr) auto; align-items:baseline; column-gap:.4rem; line-height:1.18; }
+.stat-value { font-size:1.125rem; font-weight:700; text-align:right; }
+.stat-hint { grid-column:1 / -1; font-size:.8125rem; color:var(--color-ash); }
+.steppers { display:flex; gap:.125rem; }
+
 .stepper {
   display: grid;
-  width: 2.75rem;
+  width: 2.25rem;
   height: 2.75rem;
   place-items: center;
   border: 1px solid var(--color-iron-strong);
   background: var(--color-crypt);
   color: var(--color-bone);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
 }
+
+@media (width >= 24rem) { .stepper { width: 2.75rem; } }
 
 .stepper:not(:disabled):hover {
   border-color: var(--color-gold);
@@ -173,11 +207,9 @@ const secondaryOrder: readonly (keyof SecondaryStats)[] = [
   cursor: not-allowed;
 }
 
+.actions { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .75rem; margin-top:.6rem; }
 .attributes-book > section { margin-top:.45rem; }
-.attributes-book li { padding:.15rem 0; }
-.attributes-book li p { line-height:1.18; }
 .attributes-book dl { grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 .8rem; }
 .attributes-book dl > div { flex-wrap:wrap; gap:.1rem .4rem; padding-block:.25rem; }
-@media(width >= 48rem) { .attributes-book > label { max-width:23rem; } }
 @media(min-width:48rem) { .attributes-book ul { display:grid;grid-template-columns:1fr 1fr;column-gap:1rem; } }
 </style>

@@ -18,7 +18,8 @@ async function fits(page: Page, dialog: Locator, name: string) {
   await expect(dialog).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await dialog.screenshot({ path: test.info().outputPath(name + ".png"), animations: "disabled" });
-  const body = dialog.locator("[data-dialog-body]");
+  // Diálogos aninhados (fechados) vivem dentro do corpo: o primeiro é o do próprio diálogo.
+  const body = dialog.locator("[data-dialog-body]").first();
   const overflow = await body.evaluate((el) => [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth]);
   expect(overflow, name).toEqual([0, 0]);
   const box = await dialog.boundingBox();
@@ -141,7 +142,12 @@ test("economia sem rolagem: comparar equipamentos na ficha", async ({ page }) =>
   await page.getByRole("button", { name: /Pés.*Vazio/ }).click();
   const dialog = page.getByRole("dialog", { name: "Pés" });
   await fits(page, dialog, "slot-livre");
-  await dialog.getByRole("button", { name: "Equipar", exact: true }).first().click();
+  // A partir de 48rem a troca fica na prévia; abaixo disso, a linha abre o diálogo da peça.
+  if ((page.viewportSize()?.width ?? 0) >= 768) await dialog.getByRole("button", { name: "Equipar", exact: true }).click();
+  else {
+    await dialog.getByRole("list", { name: "Equipamentos livres" }).getByRole("button").first().click();
+    await page.getByRole("dialog", { name: "Botas de treino" }).getByRole("button", { name: "Equipar", exact: true }).click();
+  }
   await page.getByRole("button", { name: /Pés.*Botas de treino/ }).click();
   await fits(page, dialog, "slot-equipado");
 });

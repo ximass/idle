@@ -39,6 +39,12 @@ const service = computed({
   set: (next: ServiceId) => void router.replace({ query: { ...route.query, servico: next === "aprimoramento" ? undefined : next } }),
 });
 
+// O tipo de venda do Mercador fica na query `venda`, para links e recarregamentos preservarem a aba.
+const saleKind = computed({
+  get: () => (route.query.venda === "equipamentos" ? "equipment" as const : "materials" as const),
+  set: (next: "materials" | "equipment") => void router.replace({ query: { ...route.query, venda: next === "materials" ? undefined : "equipamentos" } }),
+});
+
 function selectNpc(next: NpcId): void {
   void router.replace({ query: { ...route.query, npc: next === "ferreiro" ? undefined : next } });
 }
@@ -116,7 +122,7 @@ function onTabKey(event: KeyboardEvent): void {
             <RecyclingSection v-else />
           </div>
         </template>
-        <MerchantSection v-else-if="npc === 'mercador'" />
+        <MerchantSection v-else-if="npc === 'mercador'" v-model:kind="saleKind" />
         <RecipeVendorSection v-else />
       </div>
     </section>
@@ -309,12 +315,14 @@ function onTabKey(event: KeyboardEvent): void {
   .capital :deep(ul.ledger-cards) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 61.99rem) {
-  .plaza { height: clamp(6.45rem, 18dvh, 10rem); }
+  .plaza { height: clamp(6.45rem, 14dvh, 10rem); }
   .plaza-caption { top: .2rem; left: .5rem; }
   .plaza-caption p + p { display: none; }
   .plaza-name { font-size: .9rem; }
   .npc { bottom: .25rem; gap: 0; }
-  .npc-actor { width: clamp(2.8rem, 8dvh, 4.3rem); }
+  .npc-actor { width: clamp(2.8rem, 6dvh, 4.3rem); }
+  /* Sobra mais altura para as listas do atendimento. */
+  .service-panel :deep(.chip) { min-height: 2.25rem; }
   .npc-plaque { min-height: 2.5rem; font-size: .8rem; }
   .service-intro { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
 }

@@ -323,7 +323,9 @@ test("aprimoramento: saldo insuficiente e +10 bloqueiam a tentativa", async ({ p
   await main.getByRole("button", { name: "Aprimorar: Capelo de ferro +2" }).click();
   const dialog = page.getByRole("dialog", { name: "Aprimorar: Capelo de ferro" });
   await expect(dialog.getByText("Faltam 7.")).toBeVisible();
-  await expect(dialog.getByRole("alert")).toContainText("Ouro ou pó insuficiente");
+  await expect(dialog.getByRole("alert")).toHaveText("Ouro insuficiente.");
+  // Só falta ouro: o atalho da Reciclagem não ajudaria.
+  await expect(dialog.getByRole("link", { name: "Ir para a Reciclagem" })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Tentar aprimorar para +3" })).toBeDisabled();
   await expectNoHorizontalOverflow(page);
   await capture(page, "73-aprimoramento-insuficiente");
@@ -367,7 +369,8 @@ test("aprimoramento: item equipado em expedição avisa e encerra a atividade", 
   await expect(dialog.getByText(/encerra a expedição/)).toHaveCount(0);
   expect(state.inventory.equipment.find(({ id }) => id === ids.sword)?.enhancementLevel).toBe(1);
   await dialog.getByRole("button", { name: "Voltar" }).click();
-  await expect(item.getByText("+1", { exact: true }).first()).toBeVisible();
+  // O nível aparece no título da ficha do item.
+  await expect(item.getByRole("heading", { name: "Espada de treino +1" })).toBeVisible();
   await item.getByRole("button", { name: "Fechar" }).click();
   await reveal(page, page.getByRole("button", { name: /Espada de treino\s*\+1\s*Comum/ }), "Paginação da bolsa");
   await expect(page.getByRole("button", { name: /Espada de treino\s*\+1\s*Comum/ })).toBeVisible();
@@ -427,7 +430,7 @@ test("reciclagem: seleção manual, prévia do servidor e confirmação", async 
 
   // Equipados não são selecionáveis.
   const pager = main.getByRole("navigation", { name: /Equipamentos para reciclar/i });
-  expect(await countAcross(pager, list.getByRole("listitem").filter({ hasText: "não pode ser reciclado" }))).toBe(3);
+  expect(await countAcross(pager, list.getByRole("listitem").filter({ hasText: /Equipado por .*: bloqueado\./ }))).toBe(3);
   expect(await countAcross(pager, list.locator("input:disabled"))).toBe(3);
   await expect(main.getByTestId("selected-count")).toHaveText("0");
   await expect(main.getByRole("button", { name: "Ver prévia" })).toBeDisabled();
@@ -680,7 +683,7 @@ test("mercador: vende materiais por quantidade e equipamentos livres, com aviso 
   await help.getByRole("button",{name:/fechar/i}).click();
   const cap = gearList.getByRole("listitem").filter({ hasText: "Capelo de ferro" });
   await reveal(page, cap, "Equipamentos para vender");
-  await expect(cap.getByText("Aprimorado: o preço não muda e o aprimoramento se perde.")).toBeVisible();
+  await expect(cap.getByText("Aprimorado: o bônus se perde.")).toBeVisible();
   await cap.getByRole("checkbox", { name: "Vender: Capelo de ferro +2, Incomum" }).check();
   await reveal(page, gearList.getByRole("checkbox", { name: "Vender: Anel de cobre, Comum" }), "Equipamentos para vender");
   await gearList.getByRole("checkbox", { name: "Vender: Anel de cobre, Comum" }).check();
@@ -746,18 +749,17 @@ test("vendedor de receitas: estados, compra confirmada e atalho nas profissões"
   // Em Profissões, a receita comprada passa a ser conhecida e a outra aponta para o Vendedor.
   await page.goto(`/profissoes?personagem=${ids.warrior}&aba=fabricacao`);
   const recipes = page.getByRole("main");
-  const catalogMode = recipes.getByLabel("Painel de fabricação");
-  await catalogMode.selectOption("filters");
-  const byProfession = recipes.getByRole("radiogroup", { name: "Filtrar receitas por profissão" });
-  await byProfession.getByText("Costura", { exact: true }).click();
-  await catalogMode.selectOption("list");
-  await recipes.getByLabel("Receita de fabricação").selectOption({label:"Costurar capuz de linho"});
+  const chooseProfession = async (name: string, recipeId: string) => {
+    await recipes.getByRole("button", { name: /^Filtros/ }).click();
+    const filters = page.getByRole("dialog", { name: "Filtros de receitas" });
+    await filters.getByRole("radiogroup", { name: "Filtrar receitas por profissão" }).getByText(name, { exact: true }).click();
+    await filters.getByRole("button", { name: "Ver receitas" }).click();
+    await recipes.getByLabel("Receita de fabricação").selectOption(recipeId);
+  };
+  await chooseProfession("Costura", "sew-linen-hood");
   const bought = recipes.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Costurar capuz de linho" }) });
   await expect(bought.getByText("Receita conhecida pela conta, mas exige Costura 3 neste personagem (nível atual: 1).")).toBeVisible();
-  await catalogMode.selectOption("filters");
-  await byProfession.getByText("Ferraria", { exact: true }).click();
-  await catalogMode.selectOption("list");
-  await recipes.getByLabel("Receita de fabricação").selectOption({label:"Forjar capelo de ferro"});
+  await chooseProfession("Ferraria", "forge-iron-cap");
   const other = recipes.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Forjar capelo de ferro" }) });
   await expect(other.getByText("Ela é vendida pelo Vendedor de receitas da Capital; fabricar exige Ferraria 4.")).toBeVisible();
   await expect(other.getByText("aprendida quando um personagem chega")).toHaveCount(0);
@@ -781,30 +783,33 @@ test("vendedor de receitas: ouro insuficiente bloqueia a compra", async ({ page 
 
 test("capital paginada: mantém a seleção entre páginas e recua quando a venda esvazia a última", async ({ page }) => {
   const state = capitalState();
-  const more = Array.from({ length: 3 }, (_, i) => gear({
+  const more = Array.from({ length: 40 }, (_, i) => gear({
     id: `019ac9f7-0000-7000-8000-${String(i + 1).padStart(12, "0")}`,
     definitionId: "training-boots", slot: "feet", rarity: "common", minimumLevel: 2, base: [],
   }));
   state.inventory = { ...state.inventory, equipment: [...state.inventory.equipment, ...more] };
   await mockApi(page, state);
-  await openCapital(page, "?npc=mercador");
-  await page.getByRole("group",{name:"Tipo de venda"}).getByRole("button",{name:"Equipamentos"}).click();
+  await openCapital(page, "?npc=mercador&venda=equipamentos");
   const pager = page.getByRole("navigation", { name: /Equipamentos para vender/i });
   const list = page.getByRole("list", { name: "Equipamentos livres" });
-  await expect(list.getByRole("listitem").first()).toBeVisible();
+  await expect(pager).toBeVisible();
   await list.getByRole("checkbox").first().check();
   await edge(pager, "próxima");
-  await expect(list.getByRole("listitem")).toHaveCount(1);
-  await list.getByRole("checkbox").check();
-  await expect(page.getByTestId("sale-count")).toHaveText("2");
+  const onLastPage = await list.getByRole("checkbox").count();
+  for (let index = 0; index < onLastPage; index++) await list.getByRole("checkbox").nth(index).check();
+  await expect(page.getByTestId("sale-count")).toHaveText(String(onLastPage + 1));
   await expectNoHorizontalOverflow(page);
+  const pageNumber = async () => Number((await pager.textContent())?.match(/Página (\d+) de/)?.[1]);
+  const lastPage = await pageNumber();
   await page.getByRole("button", { name: "Vender escolhidos" }).click();
   const sale = page.getByRole("dialog", { name: "Confirmar venda" });
-  await expect(sale.getByRole("listitem")).toHaveCount(2);
+  await expect(sale.getByTestId("rarity-summary")).toContainText(`${onLastPage + 1} equipamentos`);
   await sale.getByRole("button", { name: "Confirmar venda" }).click();
   await expect(sale).toBeHidden();
-  await expect(pager.getByRole("button",{name:/próxima/i})).toBeDisabled();
-  expect(await countAcross(pager,list.getByRole("listitem"))).toBe(7);
+  // A última página esvaziou: a lista recua para uma página anterior, com itens.
+  await expect.poll(pageNumber).toBeLessThan(lastPage);
+  await expect(list.getByRole("listitem").first()).toBeVisible();
+  expect(await countAcross(pager,list.getByRole("listitem"))).toBe(46 - (onLastPage + 1));
 });
 
 test("capital paginada: filtro do Ferreiro volta para o início", async ({ page }) => {
@@ -858,12 +863,13 @@ test("oficina lotada: busca local encontra uma peça específica entre 3.570", a
 test("capital paginada: materiais e receitas continuam acessíveis além das primeiras oito linhas", async ({ page }) => {
   const state = capitalState();
   const catalog = capitalOf(state);
-  const stacks = Array.from({ length: 9 }, (_, i) => ({ itemId: `material-teste-${i + 1}`, quantity: "10" }));
+  // Materiais passam de uma página em qualquer altura; as receitas seguem com uma ou duas por página.
+  const stacks = Array.from({ length: 40 }, (_, i) => ({ itemId: `material-teste-${i + 1}`, quantity: "10" }));
   state.inventory = { ...state.inventory, stacks: [...state.inventory.stacks, ...stacks] };
   await mockApi(page, state);
   await page.route("**/api/capital", (route) => route.fulfill({ json: {
     ...catalog, merchant: { ...catalog.merchant, stackPurchases: stacks.map(({ itemId }) => ({ itemId, priceGold: "1" })) },
-    recipeVendor: { offers: stacks.map((_, i) => ({
+    recipeVendor: { offers: stacks.slice(0, 9).map((_, i) => ({
       recipeId: `receita-teste-${i + 1}`, professionId: "tailoring", priceGold: "10", minimumLevel: i + 1, available: true, known: false,
     })) },
   } }));
@@ -872,8 +878,9 @@ test("capital paginada: materiais e receitas continuam acessíveis além das pri
   const materialPager = page.getByRole("navigation", { name: "Materiais para vender" });
   await expect(materials.getByRole("listitem").first()).toBeVisible();
   await materials.getByRole("textbox").first().fill("4");
-  await edge(materialPager, "próxima");
-  await expect(materials.getByRole("listitem")).toHaveCount(1);
+  expect(await countAcross(materialPager, materials.getByRole("listitem"))).toBe(40);
+  // Em ordem alfabética, "Material teste 9" fecha a lista.
+  await expect(materials.getByText("Material teste 9", { exact: true })).toBeVisible();
   await edge(materialPager, "anterior");
   await expect(materials.getByRole("textbox").first()).toHaveValue("4");
   await page.getByRole("tab", { name: "Vendedor de receitas" }).click();
@@ -883,4 +890,195 @@ test("capital paginada: materiais e receitas continuam acessíveis além das pri
   await expect(recipes.getByRole("listitem")).toHaveCount(1);
   await expect(recipes.getByText("Costura 9", { exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
+});
+
+/** 300 botas comuns livres, 3 aprimoradas e 5 amuletos raros livres, além do que a conta já tinha. */
+function crowdedState(): { state: MockState; boots: string[]; enhanced: string[]; rare: string[] } {
+  const state = capitalState();
+  const make = (prefix: string, count: number, input: Omit<Parameters<typeof gear>[0], "id">) => Array.from({ length: count }, (_, index) =>
+    gear({ ...input, id: `019ac9e0-${prefix}-7000-8000-${String(index + 1).padStart(12, "0")}` }));
+  const boots = make("0001", 300, { definitionId: "training-boots", slot: "feet", rarity: "common", minimumLevel: 2, base: [] });
+  const enhanced = make("0002", 3, { definitionId: "training-boots", slot: "feet", rarity: "common", minimumLevel: 2, level: 1, base: [] });
+  const rare = make("0003", 5, { definitionId: "fang-amulet", slot: "neck", rarity: "rare", minimumLevel: 5, base: [] });
+  state.inventory = { ...state.inventory, equipment: [...state.inventory.equipment, ...boots, ...enhanced, ...rare] };
+  return { state, boots: boots.map(({ id }) => id), enhanced: enhanced.map(({ id }) => id), rare: rare.map(({ id }) => id) };
+}
+
+async function bodyFits(dialog: Locator, name: string) {
+  const overflow = await dialog.locator("[data-dialog-body]").first().evaluate((el) => [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth]);
+  expect(overflow, name).toEqual([0, 0]);
+}
+
+test("mercador em lote: busca, raridade, Selecionar até 100 sem aprimorados e confirmação", async ({ page }, info) => {
+  const { state, enhanced, rare } = crowdedState();
+  await mockApi(page, state);
+  await openCapital(page, "?npc=mercador&venda=equipamentos");
+  const main = page.getByRole("main");
+  const list = main.getByRole("list", { name: "Equipamentos livres" });
+  const search = main.getByRole("searchbox", { name: "Buscar equipamento por nome" });
+  const rarity = main.getByRole("combobox", { name: "Filtrar por raridade" });
+  const count = main.getByTestId("sale-count");
+
+  // Um raro escolhido à mão continua escolhido quando o filtro muda e conta para o limite.
+  await rarity.selectOption("rare");
+  await list.getByRole("checkbox", { name: "Vender: Amuleto de presas, Raro" }).first().check();
+  await rarity.selectOption("common");
+  await search.fill("  BOTAS de TREÍNO ");
+  await expect(count).toHaveText("1");
+  // Há botas aprimoradas no filtro: o botão avisa que elas ficam de fora.
+  await expect(main.getByRole("button", { name: "Selecionar 99" })).toContainText("sem aprimorados");
+  await main.getByRole("button", { name: "Selecionar 99" }).click();
+  await expect(count).toHaveText("100");
+  await expect(main.getByText("Limite da venda atingido.")).toBeVisible();
+  await expect(main.getByRole("button", { name: "Selecionar 0" })).toBeDisabled();
+  await expect(main.getByText("Total: 634 de ouro.")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("mercador-lote.png"), animations: "disabled" });
+  await search.fill("inexistente");
+  await expect(main.getByText("Nenhum equipamento corresponde ao filtro.")).toBeVisible();
+  await expect(count).toHaveText("100");
+
+  await main.getByRole("button", { name: "Vender escolhidos" }).click();
+  const dialog = page.getByRole("dialog", { name: "Confirmar venda" });
+  await expect(dialog.getByTestId("rarity-summary")).toContainText("100 equipamentos: 99 Comum, 1 Raro.");
+  await expect(dialog.getByTestId("rare-warning")).toHaveText("Atenção: 1 item é Raro ou superior.");
+  await expect(dialog.getByRole("list", { name: "Equipamentos a vender" }).getByRole("listitem").first()).toContainText("Amuleto de presas");
+  await expect(dialog.getByTestId("merchant-total")).toHaveText("634 de ouro");
+  await expectAdaptiveDialog(page, dialog);
+  await page.screenshot({ path: info.outputPath("mercador-lote-confirmar.png"), animations: "disabled" });
+  await bodyFits(dialog, "venda de 100");
+  await dialog.getByRole("button", { name: "Confirmar venda" }).click();
+  await expect(dialog).toBeHidden();
+
+  const sent = bodyOf(state, "/capital/merchant/sales");
+  const equipmentIds = sent.equipmentIds as string[];
+  expect(sent.expectedTotalGold).toBe("634");
+  expect(new Set(equipmentIds).size).toBe(100);
+  // O raro marcado à mão foi o primeiro exibido, o da própria conta.
+  expect(equipmentIds).toContain(gearIds.amulet);
+  expect(equipmentIds.filter((id) => rare.includes(id))).toEqual([]);
+  expect(equipmentIds.filter((id) => enhanced.includes(id))).toEqual([]);
+  await expect(count).toHaveText("0");
+});
+
+test("mercador em lote: Limpar zera e o aprimorado continua marcável um a um", async ({ page }) => {
+  const { state } = crowdedState();
+  await mockApi(page, state);
+  await openCapital(page, "?npc=mercador&venda=equipamentos");
+  const main = page.getByRole("main");
+  const list = main.getByRole("list", { name: "Equipamentos livres" });
+  await main.getByRole("button", { name: "Selecionar 100" }).click();
+  await main.getByRole("button", { name: "Limpar" }).click();
+  await expect(main.getByTestId("sale-count")).toHaveText("0");
+  await main.getByRole("searchbox", { name: "Buscar equipamento por nome" }).fill("capelo");
+  await expect(main.getByRole("button", { name: "Selecionar 0" })).toBeDisabled();
+  await list.getByRole("checkbox", { name: "Vender: Capelo de ferro +2, Incomum" }).check();
+  await expect(main.getByTestId("sale-count")).toHaveText("1");
+});
+
+test("reciclagem em lote: Selecionar 100 na ordem exibida, sem aprimorados nem equipados", async ({ page }, info) => {
+  const { state, boots, enhanced, rare } = crowdedState();
+  await mockApi(page, state);
+  await openCapital(page, "?servico=reciclagem");
+  const main = page.getByRole("main");
+  const rarity = main.getByRole("combobox", { name: "Filtrar por raridade" });
+  await rarity.selectOption("rare");
+  await main.getByRole("list", { name: "Equipamentos da conta" }).getByRole("checkbox").first().check();
+  await rarity.selectOption("all");
+  await main.getByRole("button", { name: "Selecionar 99" }).click();
+  await expect(main.getByTestId("selected-count")).toHaveText("100");
+  await expect(main.getByText("Limite do lote atingido.")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("reciclagem-lote.png"), animations: "disabled" });
+  await main.getByRole("button", { name: "Ver prévia" }).click();
+  const dialog = page.getByRole("dialog", { name: "Reciclar itens escolhidos" });
+  await expect(dialog.getByRole("button", { name: "Reciclar 100 itens" })).toBeEnabled();
+  await expect(dialog.getByTestId("rarity-summary")).toContainText("100 equipamentos");
+  await expect(dialog.getByTestId("rare-warning")).toBeVisible();
+  await expectAdaptiveDialog(page, dialog);
+  await page.screenshot({ path: info.outputPath("reciclagem-lote-previa.png"), animations: "disabled" });
+  await bodyFits(dialog, "reciclagem de 100");
+  await dialog.getByRole("button", { name: "Reciclar 100 itens" }).click();
+  await expect(dialog.getByRole("status")).toContainText("100 itens foram destruídos");
+  const equipmentIds = bodyOf(state, "/blacksmith/recycling/confirm").equipmentIds as string[];
+  expect(new Set(equipmentIds).size).toBe(100);
+  // O primeiro raro exibido é o da conta: foi marcado à mão e continua na seleção.
+  expect(equipmentIds[0]).toBe(gearIds.amulet);
+  expect(equipmentIds.filter((id) => rare.includes(id))).toEqual([]);
+  expect(equipmentIds.filter((id) => enhanced.includes(id))).toEqual([]);
+  expect(equipmentIds.filter((id) => boots.includes(id)).length).toBeGreaterThan(0);
+  expect(equipmentIds).not.toContain(ids.sword);
+});
+
+test("mercador: o tipo de venda fica na URL e sobrevive ao recarregamento", async ({ page }) => {
+  await mockApi(page, capitalState());
+  await openCapital(page, "?npc=mercador");
+  const kind = page.getByRole("group", { name: "Tipo de venda" });
+  await expect(kind.getByRole("button", { name: "Materiais" })).toHaveAttribute("aria-pressed", "true");
+  await kind.getByRole("button", { name: "Equipamentos" }).click();
+  await expect(page).toHaveURL(/npc=mercador&venda=equipamentos$/);
+  await page.reload();
+  await expect(kind.getByRole("button", { name: "Equipamentos" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("list", { name: "Equipamentos livres" })).toBeVisible();
+  await kind.getByRole("button", { name: "Materiais" }).click();
+  await expect(page).toHaveURL(/\/capital\?npc=mercador$/);
+});
+
+async function openBag(page: Page, name: RegExp, dialogName: string): Promise<Locator> {
+  await page.goto("/inventario");
+  const choice = page.getByRole("list", { name: "Itens na bolsa" }).getByRole("button", { name });
+  await reveal(page, choice.first(), "Paginação da bolsa");
+  await choice.first().click();
+  return page.getByRole("dialog", { name: dialogName, exact: true });
+}
+
+test("bolsa: vender ao Mercador e reciclar a partir do item, com aviso ao concluir", async ({ page }, info) => {
+  const state = capitalState();
+  await mockApi(page, state);
+
+  const ring = await openBag(page, /Anel de cobre/, "Anel de cobre");
+  await expect(ring.getByRole("button", { name: "Vender ao Mercador" })).toBeEnabled();
+  await page.screenshot({ path: info.outputPath("bolsa-item.png"), animations: "disabled" });
+  await bodyFits(ring, "item livre");
+  await ring.getByRole("button", { name: "Vender ao Mercador" }).click();
+  const sale = page.getByRole("dialog", { name: "Confirmar venda" });
+  await expect(sale.getByTestId("merchant-total")).toHaveText("6 de ouro");
+  await sale.getByRole("button", { name: "Confirmar venda" }).click();
+  await expect(ring).toBeHidden();
+  await expect(page.getByText("Venda concluída: você recebeu 6 de ouro.")).toBeVisible();
+  expect(bodyOf(state, "/capital/merchant/sales")).toEqual({ equipmentIds: [gearIds.ring], expectedTotalGold: "6" });
+
+  const cap = await openBag(page, /Capelo de ferro/, "Capelo de ferro +2");
+  await cap.getByRole("button", { name: "Reciclar", exact: true }).click();
+  const recycle = page.getByRole("dialog", { name: "Reciclar item" });
+  await expect(recycle.getByText("Aprimorado: o item e o aprimoramento serão destruídos.")).toBeVisible();
+  await recycle.getByRole("button", { name: "Reciclar 1 item" }).click();
+  await expect(recycle).toBeHidden();
+  await expect(cap).toBeHidden();
+  await expect(page.getByText("Reciclagem concluída: você recebeu 8 de pó de aprimoramento.")).toBeVisible();
+  expect(bodyOf(state, "/blacksmith/recycling/confirm")).toEqual({ equipmentIds: [gearIds.cap], expectedTotalDust: "8" });
+
+  const sword = await openBag(page, /Espada de treino/, "Espada de treino");
+  await expect(sword.getByRole("button", { name: "Vender ao Mercador" })).toBeDisabled();
+  await expect(sword.getByRole("button", { name: "Reciclar", exact: true })).toBeDisabled();
+  await expect(sword.getByText("Desequipe antes de reciclar ou vender.")).toBeVisible();
+  await bodyFits(sword, "item equipado");
+
+  const ore = await openBag(page, /Minério de cobre/, "Minério de cobre");
+  await ore.getByRole("link", { name: "Vender ao Mercador" }).click();
+  await expect(page).toHaveURL(/\/capital\?npc=mercador$/);
+  await expect(page.getByRole("list", { name: "Materiais que o Mercador compra" })).toBeVisible();
+});
+
+test("aprimoramento sem pó: atalho para a Reciclagem fecha os diálogos", async ({ page }, info) => {
+  const state = capitalState();
+  state.inventory = { ...state.inventory, stacks: state.inventory.stacks.filter(({ itemId }) => itemId !== "enhancement-dust") };
+  await mockApi(page, state);
+  const item = await openBag(page, /Anel de cobre/, "Anel de cobre");
+  await item.getByRole("button", { name: "Aprimorar no Ferreiro" }).click();
+  const forge = page.getByRole("dialog", { name: "Aprimorar: Anel de cobre" });
+  await expect(forge.getByRole("alert")).toContainText("Pó de aprimoramento insuficiente. O pó só vem da reciclagem");
+  await page.screenshot({ path: info.outputPath("sem-po.png"), animations: "disabled" });
+  await forge.getByRole("link", { name: "Ir para a Reciclagem" }).click();
+  await expect(page).toHaveURL(/\/capital\?servico=reciclagem$/);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Equipamentos da conta" })).toBeVisible();
 });

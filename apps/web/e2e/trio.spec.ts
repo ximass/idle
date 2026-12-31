@@ -429,7 +429,8 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   await capture(page, "29-renovar-trio");
   const renewed = page.waitForRequest((request) => request.url().endsWith("/activities/trio") && request.method() === "POST");
   await renew.getByRole("button", { name: "Renovar trio" }).click();
-  expect(startTrioRequest.parse((await renewed).postDataJSON())).toEqual({ formation: body.formation, locationId: body.locationId, reserved: [] });
+  // A renovação repete a reserva de poções lembrada desta dungeon.
+  expect(startTrioRequest.parse((await renewed).postDataJSON())).toEqual(body);
   await expect(renew).toBeHidden();
   await expect(page).toHaveURL(/\/dungeons\/[^/]+#campo-de-batalha$/);
   await expect(page).not.toHaveURL(`/dungeons/${entered.id}#campo-de-batalha`);
@@ -441,8 +442,9 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   await expect(stop).toBeHidden();
   await page.getByRole("button", { name: "Repetir dungeon" }).click();
   await expect(front).toHaveAccessibleName("Mover Arqueiro, Linha frontal");
-  await dialog.getByRole("button", { name: "Poções", exact: true }).click();
-  await expect(potion).toHaveValue("");
+  await dialog.getByRole("button", { name: "Poções: 2 reservadas" }).click();
+  await expect(potion).toHaveValue("2");
+  await expect(dialog.getByRole("spinbutton", { name: "Limiar de vida para usar poção (%)" })).toHaveValue("65");
   await dialog.getByRole("button", { name: "Entrar na dungeon" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("region", { name: "Covil das Presas" })).toBeFocused();
@@ -450,4 +452,66 @@ test("organiza, encerra e renova os três integrantes na mesma dungeon", async (
   await page.goto(`/dungeons/${entered.id}`);
   await expect(page.getByRole("heading", { name: "Covil das Presas", level: 2 })).toBeVisible();
   await expect(page.getByText("Atividade interrompida", { exact: true })).toBeVisible();
+});
+
+test("dungeon lembra a reserva de poções: preenche limitada ao estoque e só grava após o início", async ({ page }) => {
+  const state = populatedState();
+  state.trioLocation = true;
+  const [warrior] = state.characters;
+  if (!warrior) throw new Error("Personagem de referência ausente.");
+  state.characters.push({ ...warrior, id: "019ac9f0-0000-7000-8000-000000000013", classId: "archer", slot: 3 });
+  const key = `medieval-rpg.last-dungeon.${state.account.id}.fang-den`;
+  await page.addInitScript(([name, value]) => {
+    if (localStorage.getItem(name ?? "") === null) localStorage.setItem(name ?? "", value ?? "");
+  }, [key, JSON.stringify({ reserved: [{ itemId: "minor-health-potion", quantity: "10" }], potionThresholdPercent: 40 })]);
+  await mockApi(page, state);
+  let fail = true;
+  await page.route("**/activities/trio", (route) => {
+    if (!fail) return route.fallback();
+    fail = false;
+    return route.fulfill({ status: 409, json: { statusCode: 409, message: "O personagem já tem uma atividade produtiva." } });
+  });
+  await page.goto("/expedicoes");
+  await page.getByRole("button", { name: "Entrar na dungeon" }).click();
+  const dialog = page.getByRole("dialog", { name: "Covil das Presas" });
+  const summary = dialog.getByRole("button", { name: /^Poções: / });
+  await expect(summary).toHaveText(/Poções: 6 reservadas/);
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "27-formacao-com-reserva");
+  await summary.click();
+  const potion = dialog.getByLabel("Reservar Poção de vida menor");
+  await expect(potion).toHaveValue("6");
+  await expect(dialog.getByRole("spinbutton", { name: "Limiar de vida para usar poção (%)" })).toHaveValue("40");
+
+  const stored = async () => JSON.parse(await page.evaluate((name) => localStorage.getItem(name), key) ?? "null") as unknown;
+  await potion.fill("3");
+  await dialog.getByRole("button", { name: "Entrar na dungeon" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("atividade produtiva");
+  expect(await stored()).toMatchObject({ reserved: [{ itemId: "minor-health-potion", quantity: "10" }] });
+
+  // Sem edição, o estoque curto não encolhe a preferência lembrada.
+  await dialog.getByRole("button", { name: "Fechar" }).click();
+  await page.getByRole("button", { name: "Entrar na dungeon" }).click();
+  await expect(summary).toHaveText(/Poções: 6 reservadas/);
+  const request = page.waitForRequest((entry) => entry.url().endsWith("/activities/trio") && entry.method() === "POST");
+  await dialog.getByRole("button", { name: "Entrar na dungeon" }).click();
+  expect(startTrioRequest.parse((await request).postDataJSON())).toMatchObject({
+    reserved: [{ itemId: "minor-health-potion", quantity: "6" }], potionThresholdPercent: 40,
+  });
+  await expect(dialog).toBeHidden();
+  expect(await stored()).toEqual({ reserved: [{ itemId: "minor-health-potion", quantity: "10" }], potionThresholdPercent: 40 });
+
+  // Zerar de propósito é uma escolha: passa a valer "nenhuma reservada".
+  await page.getByRole("button", { name: "Parar atividade" }).click();
+  await page.getByRole("dialog", { name: "Parar a atividade?" }).getByRole("button", { name: "Parar atividade" }).click();
+  await page.getByRole("button", { name: "Repetir dungeon" }).click();
+  await summary.click();
+  await potion.fill("0");
+  await dialog.getByRole("button", { name: "Entrar na dungeon" }).click();
+  await expect(dialog).toBeHidden();
+  expect(await stored()).toEqual({ reserved: [], potionThresholdPercent: 40 });
+  await page.getByRole("button", { name: "Parar atividade" }).click();
+  await page.getByRole("dialog", { name: "Parar a atividade?" }).getByRole("button", { name: "Parar atividade" }).click();
+  await page.getByRole("button", { name: "Repetir dungeon" }).click();
+  await expect(summary).toHaveText(/Poções: nenhuma reservada/);
 });

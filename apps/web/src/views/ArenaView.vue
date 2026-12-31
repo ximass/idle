@@ -67,7 +67,11 @@ const levelValue = computed(() => (/^[0-9]{1,3}$/.test(level.value.trim()) ? Num
 const levelValid = computed(() => rules.value !== null && Number.isInteger(levelValue.value)
   && levelValue.value >= rules.value.referenceLevels.min && levelValue.value <= rules.value.referenceLevels.max);
 const cooldownMs = computed(() => Math.max(0, arena.readyAt - clock.value));
-const canTrain = computed(() => savedValid.value && !dirty.value && levelValid.value && cooldownMs.value === 0 && !training.value);
+const trainingReady = computed(() => levelValid.value && cooldownMs.value === 0 && !training.value && !saving.value);
+/** Formação completa e ainda não salva: o treino pode salvá-la antes, sem passar pela aba Formação. */
+const saveBeforeTraining = computed(() => dirty.value && complete.value && levelValid.value && cooldownMs.value === 0);
+const canTrain = computed(() => trainingReady.value && (!dirty.value || complete.value));
+const formationNames = computed(() => combatPosition.options.map((position) => characterName(formation.value[position])).join(", "));
 const lastMatch = computed(() => arena.history?.find(({ id }) => id === lastMatchId.value) ?? null);
 const maxDurationText = computed(() => {
   const ms = rules.value?.maxDurationMs ?? 0;
@@ -139,16 +143,18 @@ function changeClass(position: CombatPosition, event: Event): void {
   if (classId !== undefined) swap(composition.value, position, classId);
 }
 
-async function saveFormation(): Promise<void> {
-  if (!complete.value || saving.value) return;
+async function saveFormation(): Promise<boolean> {
+  if (!complete.value || saving.value) return false;
   formationFailure.value = "";
   saving.value = true;
   try {
     await arena.configure({ ...formation.value });
     touched.value = false;
     formationSaved.value = true;
+    return true;
   } catch (error) {
     formationFailure.value = describeError(error);
+    return false;
   } finally {
     saving.value = false;
   }
@@ -161,6 +167,11 @@ async function train(): Promise<void> {
   const intent = JSON.stringify(opponent);
   training.value = true;
   try {
+    // O servidor treina com a formação salva: sem salvar, não há treino.
+    if (dirty.value && !(await saveFormation())) {
+      trainingFailure.value = formationFailure.value;
+      return;
+    }
     const match = await arena.train(opponent, intents.get(intent));
     intents.settle(intent);
     lastMatchId.value = match.id;
@@ -268,17 +279,22 @@ async function train(): Promise<void> {
             </div>
           </fieldset>
         </form>
-        <div class="mt-3 flex flex-wrap items-center gap-3">
-          <button type="submit" :form="trainingId" class="btn btn-primary pixel-frame" :disabled="!canTrain">
-            {{ training ? "Treinando…" : "Treinar" }}
+        <!-- Aviso e erro ficam ao lado do botão para o painel não crescer em telas baixas. -->
+        <div class="mt-3 flex items-center gap-3">
+          <button type="submit" :form="trainingId" class="btn btn-primary pixel-frame shrink-0" :disabled="!canTrain">
+            {{ saving && training ? "Salvando…" : training ? "Treinando…" : saveBeforeTraining ? "Salvar e treinar" : "Treinar" }}
           </button>
-          <p class="text-sm text-ash" role="status">
-            <template v-if="dirty">Salve a formação antes de treinar.</template>
-            <template v-else-if="!levelValid">Informe um nível válido.</template>
-            <template v-else-if="cooldownMs > 0">Próximo treino em {{ Math.ceil(cooldownMs / 1000) }} s.</template>
-          </p>
+          <div class="training-note min-w-0 flex-1">
+            <p class="text-ash" role="status">
+              <template v-if="trainingFailure"></template>
+              <template v-else-if="dirty && !complete">Salve a formação antes de treinar.</template>
+              <template v-else-if="!levelValid">Informe um nível válido.</template>
+              <template v-else-if="cooldownMs > 0">Próximo treino em {{ Math.ceil(cooldownMs / 1000) }} s.</template>
+              <template v-else-if="dirty">Será salva: {{ formationNames }}<template v-if="arena.overview?.rankedEnabled">, também na ranqueada</template>.</template>
+            </p>
+            <p v-if="trainingFailure" role="alert" class="text-ember">{{ trainingFailure }}</p>
+          </div>
         </div>
-        <p v-if="trainingFailure" role="alert" class="mt-2 text-ember">{{ trainingFailure }}</p>
 
       </section>
       <section v-if="chapter === 'history' && lastMatch" aria-label="Resultado do treino"><div v-if="lastMatch" class="result pixel-frame mt-4 p-4" aria-live="polite">
@@ -410,6 +426,7 @@ a.build-link {
 }
 
 .training-rules { line-height:1.12; margin-top:.2rem; }
+.training-note { font-size:.8rem; line-height:1.15; }
 @media(width < 48rem), (height <= 44rem) {
  .arena-book :deep(.formation-slot) { min-height:0; }
  .arena-book :deep(.slot-label) { padding-block:.12rem; }

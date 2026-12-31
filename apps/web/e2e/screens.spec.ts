@@ -88,7 +88,7 @@ test("expedições, histórico de drops e ficha acessível por Heróis", async (
 
   await expect(page.getByRole("button", { name: "Expandir equipe" })).toHaveCount(0);
   await openPrimaryNav(page, "Heróis");
-  await panelOf(page).getByRole("link", { name: /Guerreiro/ }).click();
+  await panelOf(page).getByRole("link", { name: /^Guerreiro, nível/ }).click();
   await expect(page).toHaveURL(new RegExp(`/equipe/${ids.warrior}\\?aba=equipamento$`));
   await expect(page.getByRole("heading", { name: "Guerreiro" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Equipamento", exact: true })).toHaveAttribute("aria-selected", "true");
@@ -159,8 +159,9 @@ test("personagem: equipamento e diálogo do espaço", async ({ page }) => {
   await capture(page, "08-dialogo-espaco");
 
   await dialog.getByRole("list", { name: "Equipamentos livres" }).getByRole("button", { name: /Botas de treino/ }).click();
-  await page.getByRole("dialog", { name: "Botas de treino", exact: true })
-    .getByRole("button", { name: "Equipar", exact: true }).click();
+  // No desktop a prévia fica ao lado da lista; no celular a linha abre o diálogo de detalhes.
+  const offer = isSheetLayout(page) ? page.getByRole("dialog", { name: "Botas de treino", exact: true }) : dialog;
+  await offer.getByRole("button", { name: "Equipar", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("button", { name: /Pés\s*Botas de treino/ })).toBeVisible();
   await expect(boots).toBeVisible();

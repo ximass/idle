@@ -22,6 +22,8 @@ import { useRosterStore } from "../stores/roster";
  */
 const open = defineModel<boolean>("open", { required: true });
 const props = defineProps<{ equipmentId: string | null }>();
+/** O jogador saiu do diálogo por um atalho: quem o abriu também se fecha. */
+const emit = defineEmits<{ leave: [] }>();
 
 const capital = useCapitalStore();
 const inventory = useInventoryStore();
@@ -93,6 +95,18 @@ function shortfall(needed: string, available: string): string | null {
 }
 const goldMissing = computed(() => (next.value === null || quote.value === null ? null : shortfall(next.value.goldCost, quote.value.available.gold)));
 const dustMissing = computed(() => (next.value === null || quote.value === null ? null : shortfall(next.value.dustCost, quote.value.available.dust)));
+
+const shortfallText = computed(() => {
+  if (dustMissing.value !== null) {
+    return `${goldMissing.value !== null ? "Ouro e pó insuficientes." : "Pó de aprimoramento insuficiente."} O pó só vem da reciclagem de equipamentos no Ferreiro.`;
+  }
+  return goldMissing.value !== null ? "Ouro insuficiente." : "Saldo insuficiente.";
+});
+
+function leave(): void {
+  open.value = false;
+  emit("leave");
+}
 
 const holder = computed(() => {
   const equipped = quote.value?.equipped ?? null;
@@ -249,9 +263,10 @@ watch(open, () => { section.value = "attempt"; });
               <strong v-else class="text-sm text-moss">Suficiente.</strong>
             </li>
           </ul>
-          <p v-if="!quote.sufficient" role="alert" class="mt-1 text-ember">
-            Ouro ou pó insuficiente. O pó de aprimoramento só vem da reciclagem de equipamentos no Ferreiro.
-          </p>
+          <p v-if="!quote.sufficient" role="alert" class="mt-1 text-ember">{{ shortfallText }}</p>
+          <RouterLink v-if="dustMissing" class="btn btn-secondary pixel-frame justify-self-start" :to="{ path: '/capital', query: { servico: 'reciclagem' } }" @click="leave">
+            Ir para a Reciclagem
+          </RouterLink>
         </section>
 
 

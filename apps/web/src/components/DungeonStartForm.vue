@@ -6,8 +6,12 @@ import { describeError } from "../api/client";
 import { classPresentation, itemPresentation } from "../content/labels";
 import { createIntentKeys } from "../equipment";
 import { formatDecimal } from "../format";
+import {
+  limitConfig, readDungeonSupplies, type RememberedSupplies, type ReservedStack, writeDungeonSupplies,
+} from "../restart";
 import { useActivitiesStore } from "../stores/activities";
 import { useInventoryStore } from "../stores/inventory";
+import { useSessionStore } from "../stores/session";
 import ClassSigil from "./ClassSigil.vue";
 import PixelIcon from "./PixelIcon.vue";
 import PotionThresholdField from "./PotionThresholdField.vue";
@@ -20,13 +24,23 @@ const props = defineProps<{
   ready: Character[];
   previous?: TrioFormation | undefined;
 }>();
-const emit = defineEmits<{ started: [activityId: string]; "invalid-supplies": [] }>();
+const emit = defineEmits<{ started: [activityId: string]; "invalid-supplies": []; "show-supplies": [] }>();
 const activities = useActivitiesStore();
 const inventory = useInventoryStore();
+const session = useSessionStore();
 const intents = createIntentKeys();
 const draft = ref<TrioFormation>();
-const quantities = ref<Record<string, string>>({});
-const threshold = ref<number | "">(props.location.potionThresholdPercent ?? 50);
+/** Só o que o jogador digitou nesta abertura; os demais campos mostram a reserva lembrada, limitada ao estoque. */
+const edits = ref<Record<string, string>>({});
+const remembered = ref<RememberedSupplies | null>(null);
+const threshold = ref<number | "">(50);
+/** Relê a última reserva desta dungeon neste navegador. */
+function restore(): void {
+  remembered.value = readDungeonSupplies(session.account?.id, props.location.id);
+  edits.value = {};
+  threshold.value = remembered.value?.potionThresholdPercent ?? props.location.potionThresholdPercent ?? 50;
+}
+restore();
 const pending = defineModel<boolean>("pending", { required: true });
 const failure = ref("");
 const feedback = ref<HTMLElement | null>(null);
@@ -57,14 +71,36 @@ const supplies = computed(() => props.location.reservableItems.map((itemId) => (
   stock: inventory.inventory?.stacks.find((entry) => entry.itemId === itemId)?.quantity ?? "0",
 })));
 
+function stockOf(itemId: string): bigint {
+  return BigInt(supplies.value.find((entry) => entry.itemId === itemId)?.stock ?? "0");
+}
+
+const prefill = computed(() => new Map(limitConfig(remembered.value, props.location, stockOf).reserved
+  .map(({ itemId, quantity }) => [itemId, quantity])));
+
+/** Texto atual do campo de cada item. */
+function quantityOf(itemId: string): string {
+  return edits.value[itemId] ?? prefill.value.get(itemId) ?? "";
+}
+
+const totalReserved = computed(() => supplies.value.reduce((total, { itemId }) => {
+  const text = quantityOf(itemId).trim();
+  return /^[0-9]{1,19}$/.test(text) ? total + BigInt(text) : total;
+}, 0n));
+
+function edit(itemId: string, event: Event): void {
+  if (!(event.target instanceof HTMLInputElement)) return;
+  edits.value = { ...edits.value, [itemId]: event.target.value };
+  failure.value = "";
+}
+
 let pointer: { id: number; position: CombatPosition; x: number; y: number } | undefined;
 let dragged = false;
 
 watch(() => props.open, (open) => {
   if (open) {
     draft.value = undefined;
-    quantities.value = {};
-    threshold.value = props.location.potionThresholdPercent ?? 50;
+    restore();
     failure.value = "";
     selected.value = undefined;
   }
@@ -136,9 +172,9 @@ async function start(): Promise<void> {
   const members = formation.value;
   if (!members || pending.value) return;
   failure.value = "";
-  const reserved = [];
+  const reserved: ReservedStack[] = [];
   for (const { itemId, stock } of supplies.value) {
-    const quantity = quantities.value[itemId]?.trim() || "0";
+    const quantity = quantityOf(itemId).trim() || "0";
     if (!/^[0-9]{1,19}$/.test(quantity) || BigInt(quantity) > BigInt(stock)) {
       emit("invalid-supplies");
       failure.value = "Informe uma quantidade de poções dentro do estoque disponível.";
@@ -150,10 +186,22 @@ async function start(): Promise<void> {
   const trigger = reserved.length > 0 && props.location.potionThresholdPercent !== undefined && threshold.value !== ""
     ? threshold.value : undefined;
   const intent = JSON.stringify([target, members, reserved, trigger]);
+  // Campo não editado preserva a quantidade lembrada: falta de estoque não encolhe a preferência.
+  const preference = {
+    reserved: props.location.reservableItems.flatMap((itemId) => {
+      const quantity = edits.value[itemId] === undefined
+        ? remembered.value?.reserved.find((entry) => entry.itemId === itemId)?.quantity
+        : reserved.find((entry) => entry.itemId === itemId)?.quantity;
+      return quantity === undefined ? [] : [{ itemId, quantity }];
+    }),
+    potionThresholdPercent: typeof threshold.value === "number" && Number.isInteger(threshold.value)
+      && threshold.value >= 1 && threshold.value <= 100 ? threshold.value : null,
+  };
   pending.value = true;
   try {
     const entered = await activities.startTrio(members, target, reserved, intents.get(intent), trigger);
     intents.settle(intent);
+    writeDungeonSupplies(session.account?.id, target, preference);
     emit("started", entered.id);
   } catch (error) {
     failure.value = describeError(error);
@@ -169,6 +217,10 @@ async function start(): Promise<void> {
       <div v-show="props.section === 'formation'">
         <h3 class="font-sans text-base font-bold text-ash">Formação do trio</h3>
         <p class="mt-1 text-sm text-ash">Arraste pela alça ou selecione duas posições para trocar. Ataques comuns miram primeiro a linha frontal.</p>
+        <button v-if="supplies.length" type="button" class="supply-summary" @click="emit('show-supplies')">
+          Poções: {{ totalReserved === 0n ? "nenhuma reservada" : `${formatDecimal(totalReserved.toString())} ${totalReserved === 1n ? "reservada" : "reservadas"}` }}
+          <span aria-hidden="true">›</span>
+        </button>
         <ol ref="list" class="mt-2 grid gap-1.5" aria-label="Posições do trio">
           <li v-for="{ position, character } in rows" :key="position"
             :data-dungeon-position="position" class="formation-row"
@@ -197,8 +249,8 @@ async function start(): Promise<void> {
             <span class="block font-bold">{{ name }}</span>
             <span class="text-sm text-ash">{{ formatDecimal(stock) }} na conta</span>
           </span>
-          <input v-model="quantities[itemId]" :disabled="stock === '0'" class="quantity"
-            type="text" inputmode="numeric" maxlength="19" placeholder="0" :aria-label="`Reservar ${name}`" @input="failure = ''">
+          <input :value="quantityOf(itemId)" :disabled="stock === '0'" class="quantity"
+            type="text" inputmode="numeric" maxlength="19" placeholder="0" :aria-label="`Reservar ${name}`" @input="edit(itemId, $event)">
         </label>
         <PotionThresholdField
           v-if="props.location.potionThresholdPercent !== undefined && supplies.some(({ stock }) => stock !== '0')"
@@ -223,6 +275,14 @@ async function start(): Promise<void> {
 .formation-row {
   border: 1px solid var(--color-iron);
   background: var(--color-ink);
+}
+
+.supply-summary {
+  min-height: 2.75rem;
+  color: var(--color-gold);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-align: left;
 }
 
 .formation-row.selected {

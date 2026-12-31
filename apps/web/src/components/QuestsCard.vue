@@ -4,8 +4,10 @@ import { describeError } from "../api/client";
 import QuestClaimDialog from "../dialogs/QuestClaimDialog.vue";
 import QuestListDialog from "../dialogs/QuestListDialog.vue";
 import { formatInteger } from "../format";
+import { questTarget } from "../quests";
 import { useActivitiesStore } from "../stores/activities";
 import { useQuestsStore } from "../stores/quests";
+import { useRosterStore } from "../stores/roster";
 import PixelIcon from "./PixelIcon.vue";
 import QuestReward from "./QuestReward.vue";
 
@@ -15,6 +17,7 @@ import QuestReward from "./QuestReward.vue";
  */
 const quests = useQuestsStore();
 const activities = useActivitiesStore();
+const roster = useRosterStore();
 
 const loading = ref(false);
 const failure = ref<string | null>(null);
@@ -45,6 +48,7 @@ watch(() => activities.byCharacter, () => {
 });
 
 const current = computed(() => quests.current);
+const target = computed(() => current.value?.state === "active" ? questTarget(current.value.id, roster.characters ?? []) : null);
 const percent = computed(() => {
   const quest = current.value;
   return quest === null ? 0 : Math.round((quest.current / quest.target) * 100);
@@ -109,9 +113,12 @@ async function onClaimed(message: string): Promise<void> {
           <PixelIcon name="check" />
           Receber recompensa
         </button>
-        <p v-else class="mt-3 text-sm text-ash">
-          O progresso conta o que o servidor já liquidou: uma atividade em andamento só avança a missão depois de terminar ou sincronizar.
-        </p>
+        <template v-else>
+          <RouterLink v-if="target" :to="target.to" class="btn btn-secondary pixel-frame mt-3">{{ target.label }}</RouterLink>
+          <p class="mt-3 text-sm text-ash">
+            O progresso conta o que o servidor já liquidou: uma atividade em andamento só avança a missão depois de terminar ou sincronizar.
+          </p>
+        </template>
       </article>
       <p v-else-if="quests.finished" class="mt-4 text-sm text-ash" data-testid="quests-finished">
         Todas as {{ quests.total }} missões da cadeia foram concluídas.

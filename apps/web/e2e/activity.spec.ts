@@ -30,6 +30,51 @@ test("iniciar atividade com poções reservadas e acompanhar o andamento", async
   expect(state.inventory.stacks.find(({ itemId }) => itemId === "minor-health-potion")?.quantity).toBe("4");
 });
 
+test("reserva de poções: campo digitável, +10 e Máx. limitados ao estoque", async ({ page }) => {
+  const state = populatedState();
+  state.inventory.stacks = state.inventory.stacks.map((stack) => stack.itemId === "minor-health-potion" ? { ...stack, quantity: "25" } : stack);
+  await mockApi(page, state);
+  await page.goto(`/expedicoes/${ids.mage}`);
+  await expect(page.getByRole("button", { name: "Alterar configuração" })).toHaveCount(0);
+  const field = page.getByRole("textbox", { name: "Reservar Poção de vida menor" });
+  const less = page.getByRole("button", { name: "Reservar menos: Poção de vida menor" });
+  const more = page.getByRole("button", { name: "Reservar mais: Poção de vida menor" });
+  const ten = page.getByRole("button", { name: "Somar +10 à reserva: Poção de vida menor" });
+  const max = page.getByRole("button", { name: "Máx.: reservar o máximo de Poção de vida menor" });
+  await expect(field).toHaveValue("0");
+  await expect(field).toHaveAttribute("inputmode", "numeric");
+  await expect(less).toBeDisabled();
+  await ten.click();
+  await ten.click();
+  await expect(field).toHaveValue("20");
+  await ten.click();
+  await expect(field).toHaveValue("25");
+  await expect(ten).toBeDisabled();
+  await expect(more).toBeDisabled();
+  await less.click();
+  await expect(field).toHaveValue("24");
+  await field.fill("999999999999999999999");
+  await expect(field).toHaveValue("25");
+  await field.fill("-3a");
+  await expect(field).toHaveValue("3");
+  await field.fill("");
+  await field.blur();
+  await expect(field).toHaveValue("0");
+  await max.click();
+  await expect(field).toHaveValue("25");
+  for (const control of [less, field, more, ten, max]) {
+    const box = await control.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+  }
+  await expectNoHorizontalOverflow(page);
+  await field.scrollIntoViewIfNeeded();
+  await capture(page, "20-reserva-quantidade");
+  const start = page.waitForRequest((request) => request.url().endsWith("/activities") && request.method() === "POST");
+  await page.getByRole("button", { name: "Iniciar atividade" }).click();
+  expect((await start).postDataJSON()).toMatchObject({ reserved: [{ itemId: "minor-health-potion", quantity: "25" }] });
+});
+
 test("localidade sem item reservável não oferece reserva e inicia sem itens", async ({ page }) => {
   const state = populatedState();
   state.reservableItems = [];
@@ -91,6 +136,12 @@ test("atividade em andamento, resultado e parada confirmada", async ({ page }) =
   await expect(feed).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Última atividade" })).toBeVisible();
   await expect(panel.getByText("Atividade interrompida", { exact: true })).toBeVisible();
+  // Com o reinício de um clique à mão, o formulário completo fica recolhido.
+  const change = page.getByRole("button", { name: "Alterar configuração" });
+  await expect(change).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button", { name: "Reiniciar atividade" })).toBeHidden();
+  await change.click();
+  await expect(change).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("button", { name: "Reiniciar atividade" })).toBeVisible();
 });
 
@@ -187,6 +238,8 @@ test("reconexão sincroniza o encerramento no limite offline", async ({ page }) 
   state.activities = [{ ...current, expiresAt: cutoff, finishedAt: cutoff, processedMs: 14 * hourMs, endReason: "offline-limit" }];
   await socket.close({ code: 1001 });
   await expect(panel.getByText("Limite de 12 horas offline atingido", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Reiniciar expedição" })).toBeVisible();
+  await panel.getByRole("button", { name: "Alterar configuração" }).click();
   await expect(panel.getByRole("button", { name: "Reiniciar atividade" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, "27-limite-offline");

@@ -24,7 +24,8 @@ test("recruta o primeiro herói e reivindica a primeira missão", async ({ page 
   await expect(card.getByTestId("quest-progress")).toHaveText("Progresso: 0/1");
   await expect(card.getByRole("button", { name: "Receber recompensa" })).toHaveCount(0);
 
-  await page.goto("/equipe");
+  await card.getByRole("link", { name: "Ir para Heróis" }).click();
+  await expect(page).toHaveURL(/\/equipe$/);
   await panelOf(page).getByRole("button", { name: /Recrutar personagem/ }).first().click();
   const recruit = page.getByRole("dialog", { name: "Recrutar personagem" });
   await recruit.getByText("Guerreiro", { exact: true }).click();
@@ -49,6 +50,7 @@ test("recruta o primeiro herói e reivindica a primeira missão", async ({ page 
   await expect(card.getByTestId("quest-notice")).toHaveText("Recompensa recebida: 50 de ouro, 5 × Poção de vida menor.");
   await expect(card.getByTestId("quests-summary")).toHaveText("1 de 10 concluídas");
   await expect(card.getByRole("heading", { name: "A primeira expedição" })).toBeVisible();
+  await expect(card.getByRole("link", { name: "Ir para o Mundo" })).toHaveAttribute("href", "/expedicoes");
   await expect.poll(amount).toBe(before + 50);
 
   // O servidor confirma depois de recarregar: a recompensa é única e o saldo permanece.

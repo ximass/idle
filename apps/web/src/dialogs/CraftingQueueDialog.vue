@@ -8,6 +8,7 @@ import FilterChips from "../components/FilterChips.vue";
 import { useItemPagination } from "../composables/useItemPagination";
 import { useEconomyPageSize } from "../composables/useEconomyPageSize";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
+import { maxQueueQuantity as maxQuantity } from "../components/craftingQuantity";
 import PixelIcon from "../components/PixelIcon.vue";
 import { classPresentation, itemPresentation } from "../content/labels";
 import { recipeName } from "../content/professions";
@@ -27,8 +28,6 @@ const queue = defineModel<CraftingQueueEntry[]>("queue", { required: true });
 const professions = useProfessionsStore();
 const activities = useActivitiesStore();
 const intents = createIntentKeys();
-
-const maxQuantity = 43_200;
 
 const limitMs = computed(() => professions.catalog?.activityLimitMs ?? 43_200_000);
 

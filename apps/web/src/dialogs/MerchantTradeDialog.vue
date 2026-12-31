@@ -8,13 +8,15 @@ export type MerchantTrade =
 <script setup lang="ts">
 import { useItemPagination } from "../composables/useItemPagination";
 import ItemPagination from "../components/ItemPagination.vue";
-import type { MerchantSaleRequest } from "@medieval-rpg/contracts";
+import type { EquipmentRarity, MerchantSaleRequest } from "@medieval-rpg/contracts";
 import { computed, ref, watch } from "vue";
 import { ApiRequestError, describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import { useEconomyPageSize } from "../composables/useEconomyPageSize";
 import EnhancementTag from "../components/EnhancementTag.vue";
-import { itemPresentation } from "../content/labels";
+import RaritySummary from "../components/RaritySummary.vue";
+import { rarityRank } from "../capital";
+import { itemPresentation, rarityPresentation } from "../content/labels";
 import { createIntentKeys, outcomeUnknown } from "../equipment";
 import { formatDecimal } from "../format";
 import { useCapitalStore } from "../stores/capital";
@@ -54,6 +56,8 @@ interface Line {
   /** Preço total da linha em ouro; nulo quando o servidor não cota mais o item. */
   readonly total: bigint | null;
   readonly detail: string;
+  /** Raridade do equipamento; nula em materiais ou quando o servidor não cota mais o item. */
+  readonly rarity: EquipmentRarity | null;
 }
 
 const lines = computed<Line[]>(() => {
@@ -64,18 +68,22 @@ const lines = computed<Line[]>(() => {
     return [{
       key: trade.itemId, name: `${formatDecimal(trade.quantity)} × ${itemPresentation(trade.itemId).name}`, enhancement: 0,
       total: price === undefined ? null : BigInt(price) * BigInt(trade.quantity),
-      detail: price === undefined ? "" : `${formatDecimal(price)} de ouro cada`,
+      detail: price === undefined ? "" : `${formatDecimal(price)} de ouro cada`, rarity: null,
     }];
   }
+  const offers = new Map(merchant.value.equipmentPurchases.map((offer) => [offer.equipmentId, offer]));
   return trade.equipmentIds.map((id) => {
-    const offer = merchant.value?.equipmentPurchases.find(({ equipmentId }) => equipmentId === id);
+    const offer = offers.get(id);
     return {
       key: id, name: offer === undefined ? "Equipamento indisponível" : itemPresentation(offer.definitionId).name,
       enhancement: offer?.enhancementLevel ?? 0, total: offer === undefined ? null : BigInt(offer.priceGold),
       detail: offer === undefined ? "O Mercador não compra mais este item." : `${formatDecimal(offer.priceGold)} de ouro`,
+      rarity: offer?.rarity ?? null,
     };
-  });
+  // As raridades mais altas abrem a lista, para o jogador ver o que há de valioso sem folhear.
+  }).toSorted((a, b) => (b.rarity === null ? -1 : rarityRank(b.rarity)) - (a.rarity === null ? -1 : rarityRank(a.rarity)));
 });
+const rarities = computed(() => lines.value.flatMap(({ rarity }) => (rarity === null ? [] : [rarity])));
 
 const quoted = computed(() => lines.value.length > 0 && lines.value.every(({ total }) => total !== null));
 const total = computed(() => lines.value.reduce((sum, { total: line }) => sum + (line ?? 0n), 0n));
@@ -122,9 +130,11 @@ watch(open, resetLinesPage);
       <p v-if="merchant === null" role="status" class="text-ash">Consultando os preços do Mercador…</p>
       <template v-else>
         <p v-if="linesPages > 1" class="text-sm text-parchment">A venda inclui os {{ lines.length }} equipamentos selecionados em todas as páginas.</p>
+        <RaritySummary :rarities="rarities" />
         <ul class="grid gap-1.5" :aria-label="isEquipment ? 'Equipamentos a vender' : 'Itens da operação'">
           <li v-for="line in linesVisible" :key="line.key" class="line">
-            <span class="min-w-0 flex-1 basis-40 wrap-anywhere">{{ line.name }} <EnhancementTag :level="line.enhancement" /></span>
+            <span class="min-w-0 flex-1 basis-40 wrap-anywhere">{{ line.name }} <EnhancementTag :level="line.enhancement" />
+              <span v-if="line.rarity" class="text-sm font-bold" :class="rarityPresentation[line.rarity].className">{{ rarityPresentation[line.rarity].name }}</span></span>
             <span class="text-sm" :class="line.total === null ? 'text-ember' : 'text-ash'">{{ line.detail }}</span>
           </li>
         </ul>

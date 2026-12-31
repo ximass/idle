@@ -5,7 +5,7 @@ import { battlefieldHash, dungeonRoute, positionLabels } from "../activity";
 import { describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import { characterClassName, classPresentation, locationName } from "../content/labels";
-import { useRestart } from "../composables/restart";
+import { reservedText, useRestart } from "../composables/restart";
 import { useActivitiesStore } from "../stores/activities";
 import { useRosterStore } from "../stores/roster";
 import { useUiStore } from "../stores/ui";
@@ -25,17 +25,28 @@ const idle = computed(() => (roster.characters ?? []).filter(({ id }) => restart
 const trio = computed(() => idle.value.length === 3 ? restart.trioPlan(idle.value[0]?.id ?? "") : null);
 const lastParty = computed(() => trio.value === null ? undefined : activities.byCharacter.get(idle.value[0]?.id ?? ""));
 const formation = computed(() => trio.value?.formation);
+const trioReserve = computed(() => trio.value === null ? "" : reservedText(restart.dungeonSupplies(trio.value.locationId).reserved));
+const previews = computed(() => restart.soloPreviews(idle.value.map(({ id }) => id)));
+/** Aviso de um trio iniciado (reserva reduzida pelo estoque), único para os três integrantes. */
+const trioNote = ref<string | null>(null);
 const canStart = computed(() => trio.value !== null || Boolean(activities.locations?.some(({ mode }) => mode === "solo")));
 
 watch(() => ui.renewOpen, async (open) => {
   if (!open) return;
   outcomes.value = null;
+  trioNote.value = null;
   failure.value = "";
   await activities.loadLocations().catch((error) => { failure.value = describeError(error); });
 });
 
 function nameOf(characterId: string): string {
   return characterClassName(roster.find(characterId)) ?? "Personagem";
+}
+
+function planOf(characterId: string): string {
+  if (activities.locations === null) return "Carregando destino…";
+  const preview = previews.value.get(characterId);
+  return preview ? `${locationName(preview.locationId)}, ${reservedText(preview.reserved)}` : "Sem localidade solo liberada";
 }
 
 async function renew(): Promise<void> {
@@ -45,7 +56,10 @@ async function renew(): Promise<void> {
   try {
     const run = await restart.restartMany(idle.value.map(({ id }) => id));
     if (run.trio !== undefined && run.results.every(({ ok }) => ok)) {
-      ui.renewOpen = false;
+      // Com aviso, o diálogo fica aberto sobre a dungeon até o jogador concluir; sem aviso, fecha como antes.
+      trioNote.value = run.results.find(({ note }) => note !== null)?.note ?? null;
+      if (trioNote.value === null) ui.renewOpen = false;
+      else outcomes.value = run.results.map((result) => ({ ...result, note: null }));
       await router.push(dungeonRoute(run.trio.id, battlefieldHash));
       return;
     }
@@ -62,10 +76,11 @@ async function renew(): Promise<void> {
   <AdaptiveDialog
     v-model:open="ui.renewOpen"
     title="Iniciar atividades livres"
-    :description="formation
-      ? `${locationName(trio?.locationId ?? null)}. A formação é mantida por até 12 horas, sem reserva de poções.`
+    :description="trioNote ? 'O trio voltou à dungeon.' : formation
+      ? `${locationName(trio?.locationId ?? null)}. A formação é mantida por até 12 horas, ${trioReserve}.`
       : 'Cada personagem disponível inicia uma expedição solo com a última configuração lembrada (local e poções reservadas, limitadas ao estoque). As expedições continuam por até 12 horas offline.'"
   >
+    <p v-if="outcomes && trioNote" role="status" class="mb-2 text-sm text-gold">{{ trioNote }}</p>
     <ul v-if="outcomes" class="grid gap-2" aria-live="polite">
       <li v-for="outcome in outcomes" :key="outcome.characterId" class="flex flex-wrap gap-x-2">
         <span class="font-bold">{{ nameOf(outcome.characterId) }}:</span>
@@ -80,8 +95,12 @@ async function renew(): Promise<void> {
           <strong class="wrap-anywhere">{{ nameOf(characterId) }}</strong>
         </li>
       </ul>
-      <ul v-else-if="idle.length" class="grid list-disc gap-1 pl-5">
-        <li v-for="character in idle" :key="character.id">{{ classPresentation[character.classId].name }}, nível {{ character.level }}</li>
+      <ul v-else-if="idle.length" class="grid gap-2">
+        <li v-for="character in idle" :key="character.id">
+          <strong>{{ classPresentation[character.classId].name }}</strong>
+          <span class="text-ash">, nível {{ character.level }}</span>
+          <span class="block text-sm wrap-anywhere text-ash">{{ planOf(character.id) }}</span>
+        </li>
       </ul>
       <p v-else class="text-ash">Todos os personagens já estão em atividade.</p>
       <p v-if="restart.professionIdle.value.length" class="mt-3 text-sm text-ash">

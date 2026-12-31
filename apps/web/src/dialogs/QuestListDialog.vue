@@ -5,13 +5,16 @@ import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import PixelIcon from "../components/PixelIcon.vue";
 import QuestReward from "../components/QuestReward.vue";
 import { formatInteger } from "../format";
+import { questTarget } from "../quests";
 import { useQuestsStore } from "../stores/quests";
+import { useRosterStore } from "../stores/roster";
 
 /** Lista completa da cadeia de missões, na ordem. Quem reivindica é o diálogo de confirmação, aberto por `claim`. */
 const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{ claim: [questId: string] }>();
 
 const quests = useQuestsStore();
+const roster = useRosterStore();
 
 // Abra a etapa atual; a cadeia continua acessível pelo índice sem empilhar dez cartões.
 const selectedId = ref("");
@@ -19,6 +22,10 @@ watch([open, () => quests.current?.id, () => quests.quests.length], () => {
   if (open.value) selectedId.value = quests.current?.id ?? quests.quests.at(-1)?.id ?? "";
 }, { immediate: true });
 const selected = computed(() => quests.quests.filter(q => q.id === selectedId.value));
+const target = computed(() => {
+  const quest = selected.value[0];
+  return quest?.state === "active" ? questTarget(quest.id, roster.characters ?? []) : null;
+});
 const stateLabels: Readonly<Record<Quest["state"], string>> = {
   locked: "Bloqueada",
   active: "Em andamento",
@@ -63,6 +70,9 @@ const stateLabels: Readonly<Record<Quest["state"], string>> = {
           @click="emit('claim', quest.id)">
           Receber recompensa
         </button>
+        <RouterLink v-if="target" :to="target.to" class="btn btn-secondary pixel-frame mt-3" @click="open = false">
+          {{ target.label }}
+        </RouterLink>
       </li>
     </ol>
   </AdaptiveDialog>

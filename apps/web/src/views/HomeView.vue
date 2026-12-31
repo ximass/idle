@@ -369,15 +369,19 @@ function setHidden(hidden: boolean): void {
   pointer-events: none;
 }
 .camp-overlay > * { pointer-events: auto; }
-.camp-left { order: 2; }
-/* Conta nova: o recrutamento vem primeiro, acima do guia aberto. */
-.fresh .camp-left { order: 0; }
-.camp-right { order: 1; display: grid; gap: 0.5rem; margin-top: auto; align-items: start; }
+@media (width < 48rem) {
+  /* Os cartões começam abaixo dos heróis; o comando do Acampamento vem primeiro e o restante rola por dentro. */
+  .camp-overlay:not(.fresh) { top: max(var(--camp-label-bottom, var(--hud-top-h)), calc(var(--hud-top-h) + 14.25rem)); }
+  .camp-left { margin-top: auto; }
+}
+.camp-right { display: grid; gap: 0.5rem; align-items: start; }
 @media (width >= 48rem) {
+  /* A coluna esquerda tem largura conhecida para a cena centralizar os heróis no espaço que sobra ao lado dela. */
+  .camp-stage { --camp-card-w: min(28rem, calc(50vw - 1.5rem)); --camp-card-edge: calc(1rem + var(--camp-card-w)); }
   /* A coluna direita começa abaixo do atalho de missão pendurado no HUD. */
-  .camp-overlay { inset-block-start: var(--hud-top-h); display: grid; grid-template-columns: minmax(0, 28rem) minmax(0, 1fr) minmax(0, 24rem); align-items: end; padding: 0.5rem 1rem 0.75rem; overflow: hidden; }
-  .camp-left { order: 0; grid-column: 1; max-height: calc(100% - (var(--camp-label-bottom, var(--hud-top-h)) - var(--hud-top-h))); overflow-y: auto; }
-  .camp-right { order: 0; grid-column: 3; align-self: start; max-height: 100%; overflow-y: auto; margin-top: 0; padding-top: 2.75rem; }
+  .camp-overlay { inset-block-start: var(--hud-top-h); display: grid; grid-template-columns: var(--camp-card-w) minmax(0, 1fr) minmax(0, 24rem); align-items: end; padding: 0.5rem 1rem; overflow: hidden; }
+  .camp-left { grid-column: 1; max-height: calc(100% - (var(--camp-label-bottom, var(--hud-top-h)) - var(--hud-top-h))); overflow-y: auto; }
+  .camp-right { grid-column: 3; align-self: start; max-height: 100%; overflow-y: auto; padding-top: 2.75rem; }
 }
 .camp-disclosure { min-width: 0; border: 1px solid var(--color-iron-strong); background: rgb(21 25 29 / 0.9); }
 .camp-disclosure > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; min-height: 2.75rem; padding: 0.5rem 0.7rem; cursor: pointer; color: var(--color-parchment); font-weight: 700; }

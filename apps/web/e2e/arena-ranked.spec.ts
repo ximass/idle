@@ -83,6 +83,25 @@ test("busca adversário, preserva a tentativa sem par e mostra Elo e replay apó
   await capture(page, "36-arena-ranqueada-replay");
 });
 
+test("o treino avisa que a formação a salvar também é a da ranqueada", async ({ page }) => {
+  await enableRanked(page);
+  await page.route("**/api/arena/ranked", (route) => route.fulfill({ json: initial }));
+  await page.route("**/api/arena/ranked/history", (route) => route.fulfill({ json: [] }));
+  await page.goto("/arena");
+  const area = page.getByRole("navigation", { name: "Área da arena" });
+  await area.getByRole("button", { name: "Treino", exact: true }).click();
+  const training = page.getByRole("region", { name: "Treinar contra trio de referência" });
+  await expect(training.getByRole("button", { name: "Treinar", exact: true })).toBeEnabled();
+  await area.getByRole("button", { name: "Formação", exact: true }).click();
+  await page.getByRole("group", { name: "Posições do trio da arena" }).getByLabel("Linha frontal").selectOption(clericId);
+  await area.getByRole("button", { name: "Treino", exact: true }).click();
+  await expect(training.getByRole("status")).toHaveText("Será salva: Clérigo, Mago, Guerreiro, também na ranqueada.");
+  await expect(training.getByRole("button", { name: "Salvar e treinar" })).toBeEnabled();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, "37-arena-salvar-e-treinar-ranqueada");
+  expect(await page.locator("[data-panel-scroll]").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(2);
+});
+
 test("uma defesa pendente impede outro confronto", async ({ page }) => {
   await enableRanked(page);
   await page.route("**/api/arena/ranked", (route) => route.fulfill({ json: { ...initial, pendingMatchId: matchId } }));

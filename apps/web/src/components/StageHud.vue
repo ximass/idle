@@ -72,7 +72,7 @@ async function restartHero(character: (typeof heroes.value)[number]): Promise<vo
     if (result.message !== null) showNotice(`${nameOf(character)}: ${result.message}`, "error");
     return;
   }
-  if (result.kind === "trio") showNotice("Trio de volta à dungeon.");
+  if (result.kind === "trio") showNotice(`Trio de volta à dungeon.${result.note ? ` ${result.note}` : ""}`);
   else if (result.kind === "solo") showNotice(`${nameOf(character)}: expedição reiniciada.${result.note ? ` ${result.note}` : ""}`);
 }
 

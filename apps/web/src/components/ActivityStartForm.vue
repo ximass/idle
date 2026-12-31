@@ -10,8 +10,8 @@ import { useInventoryStore } from "../stores/inventory";
 import { useSessionStore } from "../stores/session";
 import { limitConfig, readRemembered, writeRemembered } from "../restart";
 import EncounterCategory from "./EncounterCategory.vue";
-import PixelIcon from "./PixelIcon.vue";
 import PotionThresholdField from "./PotionThresholdField.vue";
+import QuantityStepper from "./QuantityStepper.vue";
 
 const props = defineProps<{ character: Character; restart: boolean; initialLocationId?: string | undefined }>();
 const emit = defineEmits<{ started: [] }>();
@@ -102,14 +102,13 @@ watch([locationId, reservable], () => {
   }
 });
 
-function changeReserved(itemId: string, delta: 1n | -1n): void {
-  const entry = reservable.value.find((candidate) => candidate.itemId === itemId);
-  if (entry === undefined) return;
-  const next = entry.quantity + delta;
-  if (next < 0n || next > entry.available) return;
+/** Teto do contrato de início (`startActivityRequest`): inteiro de 64 bits. */
+const maxReservedQuantity = 9_223_372_036_854_775_807n;
+
+function setReserved(itemId: string, quantity: bigint): void {
   const updated = new Map(reserved.value);
-  if (next === 0n) updated.delete(itemId);
-  else updated.set(itemId, next);
+  if (quantity <= 0n) updated.delete(itemId);
+  else updated.set(itemId, quantity);
   reserved.value = updated;
 }
 
@@ -172,27 +171,15 @@ async function start(): Promise<void> {
           {{ formatDecimal(entry.available.toString()) }} disponíveis. Se você reservar poções, a expedição termina quando precisar de outra com a reserva vazia. As poções que sobrarem voltam ao inventário.
         </p>
       </div>
-      <div class="flex items-center gap-1" role="group" :aria-labelledby="`${reserveId}-${entry.itemId}`">
-        <button
-          type="button"
-          class="stepper"
-          :disabled="starting || entry.quantity === 0n"
-          :aria-label="`Reservar menos: ${entry.name}`"
-          @click="changeReserved(entry.itemId, -1n)"
-        >
-          <PixelIcon name="minus" />
-        </button>
-        <output class="min-w-10 text-center text-lg font-bold" aria-live="polite">{{ entry.quantity.toString() }}</output>
-        <button
-          type="button"
-          class="stepper"
-          :disabled="starting || entry.quantity >= entry.available"
-          :aria-label="`Reservar mais: ${entry.name}`"
-          @click="changeReserved(entry.itemId, 1n)"
-        >
-          <PixelIcon name="plus" />
-        </button>
-      </div>
+      <QuantityStepper
+        role="group"
+        :aria-labelledby="`${reserveId}-${entry.itemId}`"
+        :name="entry.name"
+        :model-value="entry.quantity"
+        :max="entry.available < maxReservedQuantity ? entry.available : maxReservedQuantity"
+        :disabled="starting"
+        @update:model-value="setReserved(entry.itemId, $event)"
+      />
     </div>
 
     <PotionThresholdField
@@ -212,19 +199,3 @@ async function start(): Promise<void> {
     </button>
   </form>
 </template>
-
-<style scoped>
-.stepper {
-  display: grid;
-  width: 2.75rem;
-  height: 2.75rem;
-  place-items: center;
-  border: 1px solid var(--color-iron-strong);
-  background: var(--color-crypt);
-}
-
-.stepper:disabled {
-  cursor: not-allowed;
-  opacity: 0.4;
-}
-</style>

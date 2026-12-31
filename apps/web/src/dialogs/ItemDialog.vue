@@ -11,20 +11,25 @@ export type InventoryEntry =
 import { ENHANCEMENT_MAX_LEVEL } from "@medieval-rpg/contracts";
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
+import type { RecyclingResult, RecyclingSelection } from "@medieval-rpg/contracts";
 import { describeError } from "../api/client";
 import AdaptiveDialog from "../components/AdaptiveDialog.vue";
 import EquipmentComparison from "../components/EquipmentComparison.vue";
 import ItemSummary from "../components/ItemSummary.vue";
 import ItemArtIcon from "../components/ItemArtIcon.vue";
+import { showNotice } from "../composables/hudNotice";
 import { classPresentation, itemPresentation } from "../content/labels";
 import { createIntentKeys } from "../equipment";
 import { formatDecimal } from "../format";
 import { useActivitiesStore } from "../stores/activities";
+import { useCapitalStore } from "../stores/capital";
 import { useInventoryStore } from "../stores/inventory";
 import { useMarketStore } from "../stores/market";
 import { useRosterStore } from "../stores/roster";
 import EnhancementDialog from "./EnhancementDialog.vue";
 import MarketListingDialog, { type ListingTarget } from "./MarketListingDialog.vue";
+import MerchantTradeDialog, { type MerchantTrade } from "./MerchantTradeDialog.vue";
+import RecyclingDialog from "./RecyclingDialog.vue";
 
 const open = defineModel<boolean>("open", { required: true });
 const props = defineProps<{ entry: InventoryEntry | null }>();
@@ -33,6 +38,7 @@ const inventory = useInventoryStore();
 const roster = useRosterStore();
 const activities = useActivitiesStore();
 const market = useMarketStore();
+const capital = useCapitalStore();
 const router = useRouter();
 const intents = createIntentKeys();
 const pending = ref<string | null>(null);
@@ -41,10 +47,30 @@ const confirmActivity = ref(false);
 const activityChange = ref<{ characterId: string; equipmentId: string | null; sourceId: string } | null>(null);
 const enhanceOpen = ref(false);
 const listingOpen = ref(false);
+const sellOpen = ref(false);
+const trade = ref<MerchantTrade | null>(null);
+const recycleOpen = ref(false);
+const recycleSelection = ref<RecyclingSelection | null>(null);
+/** Os preços do Mercador valem só depois de relidos nesta abertura. */
+const prices = ref<"loading" | "ready" | "failed">("loading");
+
+async function loadPrices(): Promise<void> {
+  prices.value = "loading";
+  try {
+    await capital.loadCatalog();
+    prices.value = "ready";
+  } catch {
+    prices.value = "failed";
+  }
+}
 
 watch(open, (value) => {
-  if (value) failure.value = null;
-  else {
+  if (value) {
+    failure.value = null;
+    if (props.entry !== null && props.entry.kind !== "unavailable") void loadPrices();
+  } else {
+    sellOpen.value = false;
+    recycleOpen.value = false;
     confirmActivity.value = false;
     activityChange.value = null;
     enhanceOpen.value = false;
@@ -76,6 +102,35 @@ const listingTarget = computed<ListingTarget | null>(() => {
   return item.value === null ? null : { kind: "equipment", equipmentId: item.value.id };
 });
 const stackListed = computed(() => props.entry?.kind === "stack" && market.openStackItems.has(props.entry.stack.itemId));
+
+const merchant = computed(() => (prices.value === "ready" ? capital.catalog?.merchant ?? null : null));
+const sellable = computed(() => merchant.value?.equipmentPurchases.some(({ equipmentId }) => equipmentId === item.value?.id) ?? false);
+const stackBought = computed(() => {
+  const entry = props.entry;
+  return entry?.kind === "stack" && (merchant.value?.stackPurchases.some(({ itemId }) => itemId === entry.stack.itemId) ?? false);
+});
+
+function sell(): void {
+  if (item.value === null) return;
+  trade.value = { kind: "sell-equipment", equipmentIds: [item.value.id] };
+  sellOpen.value = true;
+}
+
+function recycle(): void {
+  if (item.value === null) return;
+  recycleSelection.value = { kind: "items", equipmentIds: [item.value.id] };
+  recycleOpen.value = true;
+}
+
+function finish(message: string): void {
+  recycleOpen.value = false;
+  open.value = false;
+  showNotice(message);
+}
+
+function onRecycled(result: RecyclingResult): void {
+  finish(`Reciclagem concluída: você recebeu ${formatDecimal(result.totalDust)} de pó de aprimoramento.`);
+}
 
 /** Depois de criado, leva à lista de anúncios da conta, onde a mensagem de confirmação aparece. */
 async function onCreated(): Promise<void> {
@@ -121,7 +176,7 @@ async function setItem(characterId: string, equipmentId: string | null): Promise
 <template>
   <AdaptiveDialog v-bind="props.entry?.kind === 'equipment' ? { width: 'wide' as const } : {}" v-model:open="open" :title="title">
     <div v-if="item" class="item-layout">
-      <ItemSummary :item="item" hide-name />
+      <ItemSummary :item="item" hide-name data-testid="item-summary" />
 
       <div class="item-comparison">
         <EquipmentComparison :item="item" :heading="owner ? 'Equipamentos da equipe' : 'Equipar em'" @close="open = false">
@@ -142,27 +197,39 @@ async function setItem(characterId: string, equipmentId: string | null): Promise
       </div>
 
       <section aria-label="Ferreiro" class="item-service">
+        <p v-if="owner" class="text-sm text-gold">Desequipe antes de reciclar ou vender.</p>
+        <p v-else-if="item.enhancementLevel >= ENHANCEMENT_MAX_LEVEL" class="text-sm text-ash">Aprimoramento máximo.</p>
         <button
           type="button"
-          class="btn btn-secondary pixel-frame mt-3"
+          class="btn btn-secondary pixel-frame"
           :disabled="item.enhancementLevel >= ENHANCEMENT_MAX_LEVEL"
           aria-haspopup="dialog"
           @click="enhanceOpen = true"
         >
           Aprimorar no Ferreiro
         </button>
+        <button type="button" class="btn btn-secondary pixel-frame" :disabled="owner !== null" aria-haspopup="dialog" @click="recycle">
+          Reciclar
+        </button>
       </section>
 
       <section aria-label="Mercado" class="item-service">
-        <p v-if="owner" class="mt-1 text-sm text-gold" data-testid="item-announce-hint">Desequipe antes de anunciar.</p>
+        <p v-if="owner" class="text-sm text-gold" data-testid="item-announce-hint">Desequipe antes de anunciar.</p>
+        <p v-else-if="prices === 'failed'" role="alert" class="text-sm text-ember">
+          Preços do Mercador indisponíveis.
+          <button type="button" class="font-bold underline" @click="loadPrices">Tentar de novo</button>
+        </p>
         <button
           type="button"
-          class="btn btn-secondary pixel-frame mt-3"
+          class="btn btn-secondary pixel-frame"
           :disabled="owner !== null"
           aria-haspopup="dialog"
           @click="listingOpen = true"
         >
           Anunciar no Mercado
+        </button>
+        <button type="button" class="btn btn-secondary pixel-frame" :disabled="owner !== null || !sellable" aria-haspopup="dialog" @click="sell">
+          Vender ao Mercador
         </button>
       </section>
 
@@ -187,15 +254,20 @@ async function setItem(characterId: string, equipmentId: string | null): Promise
         <p v-if="stackListed" class="mt-2 text-sm text-gold" data-testid="item-announce-hint">
           Você já tem um anúncio deste item. Cancele ou recolha o anúncio atual no Mercado para anunciar de novo.
         </p>
-        <button
-          type="button"
-          class="btn btn-secondary pixel-frame mt-3"
-          :disabled="stackListed"
-          aria-haspopup="dialog"
-          @click="listingOpen = true"
-        >
-          Anunciar no Mercado
-        </button>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="btn btn-secondary pixel-frame"
+            :disabled="stackListed"
+            aria-haspopup="dialog"
+            @click="listingOpen = true"
+          >
+            Anunciar no Mercado
+          </button>
+          <RouterLink v-if="stackBought" class="btn btn-secondary pixel-frame" :to="{ path: '/capital', query: { npc: 'mercador' } }" @click="open = false">
+            Vender ao Mercador
+          </RouterLink>
+        </div>
       </div>
     </div>
   </AdaptiveDialog>
@@ -205,15 +277,18 @@ async function setItem(characterId: string, equipmentId: string | null): Promise
       <button type="button" class="btn btn-primary pixel-frame" @click="acceptActivityChange">Encerrar e {{ activityChange?.equipmentId ? "equipar" : "remover" }}</button>
     </template>
   </AdaptiveDialog>
-  <EnhancementDialog v-model:open="enhanceOpen" :equipment-id="item?.id ?? null" />
+  <EnhancementDialog v-model:open="enhanceOpen" :equipment-id="item?.id ?? null" @leave="open = false" />
+  <MerchantTradeDialog v-model:open="sellOpen" :trade="trade" @done="finish" />
+  <RecyclingDialog v-model:open="recycleOpen" :selection="recycleSelection" title="Reciclar item" @recycled="onRecycled" />
   <MarketListingDialog v-model:open="listingOpen" :target="listingTarget" @created="onCreated" />
 </template>
 
 <style scoped>
 .item-layout { display:grid; gap:.5rem; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
 .item-layout > :first-child, .item-comparison, .item-layout > [role="alert"] { grid-column:1/-1; min-width:0; }
-.item-service { display:flex; flex-direction:column; justify-content:flex-end; align-self:stretch; font-size:.875rem; }
-.item-layout .btn { padding-inline:.55rem; margin-top:.25rem; }
+.item-service { display:flex; flex-direction:column; justify-content:flex-end; align-self:stretch; gap:.25rem; font-size:.875rem; }
+.item-service .btn { min-height:2.5rem; padding:.2rem .4rem; font-size:.8125rem; line-height:1.15; }
+.item-layout .btn { padding-inline:.55rem; }
 @media (min-width:48rem) {
   .item-layout { grid-template-columns:minmax(11rem,1fr) minmax(0,3fr); gap:.65rem 1rem; }
   .item-layout > :first-child { grid-column:1; }

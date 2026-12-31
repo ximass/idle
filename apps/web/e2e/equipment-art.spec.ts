@@ -31,8 +31,9 @@ test("equipamento: a nova arte é a mesma na Bolsa, no espaço, no diálogo e na
   await shieldTile.click();
   const detail = page.getByRole("dialog", { name: "Escudo de madeira" });
   await expectAdaptiveDialog(page, detail);
-  await expect(detail.locator('[data-item-art="wooden-shield"]')).toHaveAttribute("src", artSource);
-  await expect(detail.getByText("Comum", { exact: true })).toBeVisible();
+  // A comparação com os heróis repete a peça em uso: a arte principal é a da ficha do item.
+  await expect(detail.getByTestId("item-summary").locator('[data-item-art="wooden-shield"]')).toHaveAttribute("src", artSource);
+  await expect(detail.getByTestId("item-summary").getByText("Comum", { exact: true })).toBeVisible();
 
   await page.goto(`/equipe/${ids.warrior}?aba=equipamento`);
   const portrait = page.getByRole("img", { name: "Visual de Guerreiro" });
@@ -45,7 +46,7 @@ test("equipamento: a nova arte é a mesma na Bolsa, no espaço, no diálogo e na
 
   await offHand.click();
   const slotDialog = page.getByRole("dialog", { name: "Mão secundária" });
-  await expect(slotDialog.locator('[data-item-art="wooden-shield"]')).toHaveAttribute("src", artSource);
+  await expect(slotDialog.getByRole("region", { name: "Equipado agora" }).locator('[data-item-art="wooden-shield"]')).toHaveAttribute("src", artSource);
   await slotDialog.getByRole("button", { name: "Remover", exact: true }).click();
   await expect(shieldLayer).toHaveCount(0);
   const blankOffHand = slots.getByRole("button", { name: /Mão secundária.*Vazio/ });
