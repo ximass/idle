@@ -7,10 +7,8 @@ import { deflateSync } from 'node:zlib';
 
 const assets = fileURLToPath(new URL('../../../apps/web/src/assets/', import.meta.url));
 const char = join(assets, 'characters');
-const combat = join(assets, 'combat');
 const sources = fileURLToPath(new URL('../fontes/', import.meta.url));
 const originalChar = join(sources, 'characters');
-const originalCombat = join(sources, 'combat');
 const ramps = Object.freeze({
   steel: [0x171321, 0x292836, 0x484a66, 0x737998, 0xaab2c9, 0xe4e7e4],
   iron: [0x171321, 0x302731, 0x554951, 0x7f747b, 0xb6a8a4, 0xeee3d7],
@@ -166,7 +164,7 @@ function trousersIcon() {
 
 const armor = join(char, 'armor-v2');
 const icons = join(char, 'armor-icons-v2');
-const pieces = new Map();
+const iconArt = new Map();
 for (const dir of [armor, icons]) mkdirSync(dir, { recursive: true });
 for (const file of [...readdirSync(join(originalChar, 'armor')).filter((name) => name.endsWith('.png')), 'training-boots.png', 'training-boots-far.png']) {
   const stem = file.slice(0, -4);
@@ -175,50 +173,12 @@ for (const file of [...readdirSync(join(originalChar, 'armor')).filter((name) =>
   const piece = convert(source, id);
   const target = join(armor, file);
   writePng(target, piece);
-  pieces.set(stem, piece);
   if (!stem.endsWith('-far')) {
-    const previous = pieces.get(`icon/${id}`);
+    const previous = iconArt.get(id);
     // A variante mais familiar no elenco fornece o ícone comum a todas as classes.
     const priority = stem.endsWith('--paladin') || stem.endsWith('--archer') || (stem.endsWith('--mage') && id.startsWith('arcane-'));
-    if (!previous || priority) pieces.set(`icon/${id}`, trim(piece));
+    if (!previous || priority) iconArt.set(id, trim(piece));
   }
 }
-pieces.set('icon/linen-trousers', trousersIcon());
-for (const [name, icon] of pieces) if (name.startsWith('icon/')) writePng(join(icons, `${name.slice(5)}.png`), icon);
-
-if (process.argv.includes('--sync-mage-rig')) {
-  const rigPath = join(originalCombat, 'mage-rig.png');
-  const atlas = readFileSync(join(combat, 'mage-rig.atlas'), 'utf8').split('\n').map((v) => v.trim());
-  const dimensions = atlas.find((line) => line.startsWith('size:')).slice(5).split(',').map(Number);
-  const [width, height] = dimensions;
-  const raw = execFileSync('magick', [rigPath, '-depth', '8', 'RGBA:-']);
-  const data = Buffer.from(raw);
-  if (raw.length !== width * height * 4) throw new Error('Dimensões do atlas inesperadas.');
-  const touched = new Set();
-  const names = ['linen-hood', 'arcane-hat', 'devout-mitre', 'ancient-tusk-helm', 'linen-robe', 'arcane-robe', 'devout-vestments', 'linen-trousers', 'linen-sandals', 'linen-sandals-far', 'near-boot', 'far-boot'];
-  const updates = names.map((name) => {
-    const piece = pieces.get(`${name}--mage`) ?? pieces.get(({ 'near-boot': 'training-boots', 'far-boot': 'training-boots-far' })[name] ?? name);
-    if (!piece) throw new Error(`Peça sem textura: ${name}`);
-    return [name, piece];
-  });
-  if (process.argv.includes('--include-body')) {
-    const path = join(originalChar, 'body-v2', 'mage.png');
-    const [w, h] = execFileSync('magick', ['identify', '-format', '%w %h', path], { encoding: 'utf8' }).split(' ').map(Number);
-    updates.push(['body', { width: w, height: h, data: execFileSync('magick', [path, '-depth', '8', 'RGBA:-']) }]);
-  }
-  for (const [name, piece] of updates) {
-    const bounds = atlas[atlas.indexOf(name) + 1];
-    if (!bounds?.startsWith('bounds:')) throw new Error(`Região sem coordenadas: ${name}`);
-    const [x, y, w, h] = bounds.slice(7).split(',').map(Number);
-    if (w !== piece.width || h !== piece.height || x < 0 || y < 0 || x + w > width || y + h > height) throw new Error(`Encaixe incorreto no atlas: ${name}`);
-    for (let row = 0; row < h; row++) {
-      const from = row * w * 4, to = ((y + row) * width + x) * 4;
-      piece.data.copy(data, to, from, from + w * 4);
-      for (let col = 0; col < w; col++) touched.add(to / 4 + col);
-      if (!data.subarray(to, to + w * 4).equals(piece.data.subarray(from, from + w * 4))) throw new Error(`Região diverge do PNG: ${name}`);
-    }
-  }
-  if (!raw.every((value, i) => touched.has(i >> 2) || value === data[i])) throw new Error('Houve alteração fora das regiões.');
-  writePng(rigPath, { width, height, data });
-  console.log(`${updates.length} regiões sincronizadas; todos os pixels externos foram preservados.`);
-}
+iconArt.set('linen-trousers', trousersIcon());
+for (const [id, icon] of iconArt) writePng(join(icons, `${id}.png`), icon);

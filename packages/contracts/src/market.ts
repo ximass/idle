@@ -212,7 +212,5 @@ export type MarketTradesQuery = z.infer<typeof marketTradesQuery>;
 export type MarketTradeEntry = z.infer<typeof marketTradeEntry>;
 export type MarketTradesList = z.infer<typeof marketTradesList>;
 export type MarketEquipment = z.infer<typeof marketEquipment>;
-export type MarketUnavailableEquipment = z.infer<typeof marketUnavailableEquipment>;
 export type MarketPurchaseRequest = z.infer<typeof marketPurchaseRequest>;
-export type MarketTrade = z.infer<typeof marketTrade>;
 export type MarketPurchaseResult = z.infer<typeof marketPurchaseResult>;

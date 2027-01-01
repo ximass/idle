@@ -1,6 +1,5 @@
 /** Desenha equipamento em pixel nativo, preservando canvas e pontos de encaixe. */
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 
@@ -387,49 +386,3 @@ sprite('heartwood-amulet', 20, 20, (draw) => {
   shape('ember', [[6, 12], [7, 10], [10, 11], [12, 9], [14, 11], [12, 15], [10, 17], [8, 15]], 'brassDark');
   line('gold', 6, 12, 8, 11); line('gold', 11, 11, 13, 10); dot(10, 14, 'red');
 });
-
-if (process.argv.includes('--sync-mage-rig')) {
-  const combat = new URL('../../../apps/web/src/assets/combat/', import.meta.url);
-  const atlas = readFileSync(new URL('mage-rig.atlas', combat), 'utf8');
-  const atlasPng = new URL('../fontes/combat/mage-rig.png', import.meta.url);
-  const canvas = readFileSync(atlasPng);
-  const [canvasWidth, canvasHeight] = [canvas.readUInt32BE(16), canvas.readUInt32BE(20)];
-  const args = [fileURLToPath(atlasPng)];
-  const attachments = [
-    ['staff', 'apprentice-staff'],
-    ['acolyte-mace', 'acolyte-mace'],
-    ['enchanted-grimoire', 'enchanted-grimoire'],
-    ['runed-staff', 'runed-staff'],
-    ['emberheart-staff', 'emberheart-staff'],
-    ['pilgrim-staff', 'pilgrim-staff'],
-    ['iron-mace', 'iron-mace'],
-  ];
-  const pixels = (input) => execFileSync('magick', ['-', '-depth', '8', 'rgba:-'], { input });
-  const regions = [];
-  for (const [region, name] of attachments) {
-    const match = new RegExp(`^${region}\\nbounds: (\\d+),(\\d+),(\\d+),(\\d+)$`, 'm').exec(atlas);
-    if (match === null) throw new Error(`Região do atlas ausente ou diferente: ${region}`);
-    const [x, y, width, height] = match.slice(1).map(Number);
-    const source = new URL(`${name}.png`, output);
-    const png = readFileSync(source);
-    if (width !== png.readUInt32BE(16) || height !== png.readUInt32BE(20)
-      || x + width > canvasWidth || y + height > canvasHeight) {
-      throw new Error(`Dimensões incompatíveis na região: ${region}`);
-    }
-    // Copy alpha within the original rectangle, leaving neighbors and Spine configuration intact.
-    args.push(fileURLToPath(source), '-geometry', `+${x}+${y}`, '-define', 'compose:outside-overlay=false', '-compose', 'Src', '-composite');
-    regions.push({ name, x, y, width, height, pixels: pixels(png) });
-  }
-  const packed = execFileSync('magick', [...args, '-strip', 'PNG32:-']);
-  const before = pixels(canvas);
-  const after = pixels(packed);
-  for (let y = 0; y < canvasHeight; y++) for (let x = 0; x < canvasWidth; x++) {
-    const region = regions.find((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height);
-    const offset = 4 * (y * canvasWidth + x);
-    const expected = region === undefined
-      ? before.readUInt32BE(offset)
-      : region.pixels.readUInt32BE(4 * ((y - region.y) * region.width + x - region.x));
-    if (after.readUInt32BE(offset) !== expected) throw new Error(`O atlas mudou incorretamente no pixel (${x}, ${y}).`);
-  }
-  writeFileSync(atlasPng, packed);
-}

@@ -192,7 +192,7 @@ Os efeitos de corte, fogo e gelo vêm de [combat-effects.aseprite](docs/arte/fon
 aseprite -b docs/arte/fontes/combat/combat-effects.aseprite --sheet-type rows --sheet-width 160 --sheet apps/web/src/assets/combat/combat-effects.png
 ```
 
-Por padrão, em desenvolvimento e em produção, a cena usa o corpo equipável recortado do atlas aprovado. Na bancada com `VITE_SPINE_EVALUATION=1`, a cena de um Mago carrega o runtime Spine Phaser 4 e o esqueleto experimental [mage-rig.json](apps/web/src/assets/combat/mage-rig.json). Para avaliar o mesmo recorte em um build do Playwright, rode `VITE_SPINE_EVALUATION=1 pnpm --filter @medieval-rpg/web test:e2e`. O build padrão usa o sprite em camadas. Confirme a licença do Spine antes de distribuir um build com o runtime. [Licença dos runtimes](https://esotericsoftware.com/spine-runtimes-license)
+Por padrão, em desenvolvimento e em produção, a cena usa o corpo equipável recortado do atlas aprovado.
 
 ## Simulador
 

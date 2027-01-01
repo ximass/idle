@@ -1,8 +1,8 @@
 from PIL import Image
-from view import COMBAT, SOURCES, sheet
+from view import COMBAT, sheet
 C = COMBAT
 ids = ["forest-bear","giant-spider","veiled-weaver","bandit-lurker","outlaw-captain","wandering-wisp","bone-warden","grieving-banshee","hollow-oak-guardian"]
-ref = [Image.open(SOURCES+"combat/wild-wolf.png").convert("RGBA"), Image.open(C+"creatures-v2/wild-boar.png").convert("RGBA"), Image.open(C.replace("combat/","characters/hero-game/")+"warrior.png").convert("RGBA")]
+ref = [Image.open(C+"creatures-v2/motion/wild-wolf.png").convert("RGBA").crop((20,0,100,65)), Image.open(C+"creatures-v2/wild-boar.png").convert("RGBA"), Image.open(C.replace("combat/","characters/hero-game/")+"warrior.png").convert("RGBA")]
 imgs = [Image.open(C+"creatures-v2/"+i+".png").convert("RGBA") for i in ids]
 sheet(ref+imgs[:5], 4, "plate-4x-a.png", cols=8)
 sheet(ref+imgs[5:], 4, "plate-4x-b.png", cols=8)

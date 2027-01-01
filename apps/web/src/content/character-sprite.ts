@@ -107,12 +107,6 @@ type Layer = {
 // Coordenadas inteiras no quadro comum. A arma passa atrás dos dedos do sprite-base; a mão secundária
 // fica à frente do corpo, centrada na mão traseira (`offHand`), ou atrás dele, nas costas (`back`).
 type Body = { texture: TextureId; body: Point; hand: Point; offHand: Point; back: Point; farFoot: Point; nearFoot: Point };
-export type PaladinEquipmentPose = Pick<Body, "hand" | "offHand" | "farFoot" | "nearFoot"> & {
-  weaponAngle: number;
-  frame: number;
-  /** Origem da camada de cabeça e de peito no quadro, que acompanha o tronco. */
-  armor: Readonly<Record<"head" | "chest", Point>>;
-};
 const originY = 3;
 type BodyArt = (typeof heroLayout)[ClassId];
 const backLayout: Partial<Record<ClassId, BodyArt>> = heroBackLayout;
@@ -277,9 +271,8 @@ function backLayers(classId: ClassId, equipment: EquipmentAppearance, art: BodyA
     }
   }
   if (chest !== undefined) {
-    const split = piece(`${chest}--${classId}-upper`);
-    if (split.length) lower.push(...piece(`${chest}--${classId}-lower`, true));
-    upper.push(...split.length ? split : piece(`${chest}--${classId}`));
+    lower.push(...piece(`${chest}--${classId}-lower`, true));
+    upper.push(...piece(`${chest}--${classId}-upper`));
   }
   if (head !== undefined) upper.push(...piece(`${head}--${classId}`));
   return [...behind, ...lower, ...walk ? upper.map((drawn) => ({ ...drawn, upper: true })) : upper, ...grip, ...over];

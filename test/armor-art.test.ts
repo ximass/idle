@@ -5,10 +5,8 @@ import { currentInventoryContent, eligibleEquipmentClasses } from "../packages/g
 import gameLayout from "../apps/web/src/content/hero-art-layout.json" with { type: "json" };
 
 const characters = new URL("../apps/web/src/assets/characters/", import.meta.url);
-const combat = new URL("../apps/web/src/assets/combat/", import.meta.url);
 
 const oldCharacters = new URL('../docs/arte/fontes/characters/', import.meta.url);
-const oldCombat = new URL('../docs/arte/fontes/combat/', import.meta.url);
 
 /** Largura e altura do cabeçalho IHDR do PNG. */
 function size(url: URL): [number, number] {
@@ -23,10 +21,6 @@ const feet = currentInventoryContent.equipment.filter(({ slot, id }) => slot ===
 test("cada peça de cabeça, peito e pernas tem camada própria em cada corpo que pode usá-la", () => {
   expect(armor.length).toBeGreaterThan(0);
   const expected = armor.flatMap(({ id, classes }) => eligibleEquipmentClasses(classes).map((classId) => `${id}--${classId}.png`));
-  for (const file of expected) {
-    const classId = file.slice(file.indexOf("--") + 2, -".png".length);
-    expect(size(new URL(`armor/${file}`, oldCharacters)), file).toEqual(size(new URL(`${classId}.png`, oldCharacters)));
-  }
   // Nenhuma camada sobra sem item ou classe correspondente no catálogo atual.
   const feetFiles = feet.flatMap(({ id }) => [`${id}.png`, `${id}-far.png`]);
   expect(readdirSync(new URL("armor/", oldCharacters)).toSorted()).toEqual([...expected, ...feetFiles].toSorted());
@@ -38,32 +32,6 @@ test("os pés usam o par genérico das botas de treino em todos os corpos", () =
     expect(size(new URL(`armor/${id}.png`, oldCharacters)), id).toEqual(size(new URL("training-boots.png", oldCharacters)));
     expect(size(new URL(`armor/${id}-far.png`, oldCharacters)), id).toEqual(size(new URL("training-boots-far.png", oldCharacters)));
   }
-});
-
-test("a fonte original da armadura do Paladino conserva os 16 quadros de movimento", () => {
-  const legs = armor.filter(({ slot, classes }) => slot === "legs" && eligibleEquipmentClasses(classes).includes("paladin"));
-  expect(legs.map(({ id }) => id)).toEqual(["chainmail-leggings"]);
-  for (const { id } of legs) {
-    expect(size(new URL(`armor-motion/${id}--paladin.png`, oldCombat)), id).toEqual(size(new URL("paladin-motion.png", oldCombat)));
-  }
-});
-
-test("o rig do Mago tem anexo para cada peça visível que o Mago pode usar", () => {
-  const rig: unknown = JSON.parse(readFileSync(new URL("mage-rig.json", combat), "utf8"));
-  const skins = typeof rig === "object" && rig !== null && "skins" in rig && Array.isArray(rig.skins) ? rig.skins : [];
-  const attachments: unknown = skins[0]?.attachments;
-  const names = (slot: string) => {
-    const entry = typeof attachments === "object" && attachments !== null && slot in attachments
-      ? (attachments as Record<string, unknown>)[slot] : {};
-    return Object.keys(typeof entry === "object" && entry !== null ? entry : {});
-  };
-  const mage = currentInventoryContent.equipment.filter(({ classes }) => eligibleEquipmentClasses(classes).includes("mage"));
-  for (const slot of ["head", "chest", "legs"] as const) {
-    expect(names(slot).toSorted(), slot).toEqual(mage.filter((item) => item.slot === slot).map(({ id }) => id).toSorted());
-  }
-  const mageFeet = mage.filter(({ slot, id }) => slot === "feet" && id !== "training-boots").map(({ id }) => id);
-  expect(names("near-foot").toSorted()).toEqual(["near-boot", ...mageFeet].toSorted());
-  expect(names("far-foot").toSorted()).toEqual(["far-boot", ...mageFeet.map((id) => `${id}-far`)].toSorted());
 });
 
 test("armaduras v2 cobrem o catálogo e conservam o alinhamento das camadas-base", () => {
@@ -78,6 +46,21 @@ test("armaduras v2 cobrem o catálogo e conservam o alinhamento das camadas-base
   }
   const ids = [...armor, ...feet].map(({ id }) => `${id}.png`).concat("training-boots.png").toSorted();
   expect(readdirSync(new URL("armor-icons-v2/", characters)).toSorted()).toEqual(ids);
+});
+
+test("o cliente só carrega peças que a classe pode vestir", () => {
+  const worn = currentInventoryContent.equipment.filter(({ slot }) => slot === "feet" || bodySlots.has(slot))
+    .flatMap(({ id, slot, classes }) => eligibleEquipmentClasses(classes).map((classId) => ({ id, slot, classId })));
+  const layers = worn.flatMap(({ id, slot, classId }) => slot === "feet"
+    ? [`${id}--${classId}.png`, `${id}-far--${classId}.png`] : [`${id}--${classId}.png`]);
+  const split = worn.filter(({ slot }) => slot === "chest")
+    .flatMap(({ id, classId }) => ["lower", "upper"].map((part) => `${id}--${classId}-${part}.png`));
+  const chest = new Set(worn.filter(({ slot }) => slot === "chest").map(({ id, classId }) => `${id}--${classId}.png`));
+  const pngs = (folder: string) => readdirSync(new URL(folder, characters)).filter((file) => file.endsWith(".png")).toSorted();
+  expect(pngs("gear-game/")).toEqual(layers.toSorted());
+  expect(pngs("gear-game/gait/")).toEqual(split.toSorted());
+  // De costas, o peitoral existe só nos dois recortes da passada.
+  expect(pngs("gear-back/")).toEqual([...layers.filter((file) => !chest.has(file)), ...split].toSorted());
 });
 
 test("as pernas equipadas do Paladino usam o quadro da passada", () => {
@@ -165,29 +148,5 @@ test("ícones de armadura v2 são recortes multicoloridos, sem o espaço transpa
       }
     }
     expect(opaque.size, file).toBeGreaterThanOrEqual(3);
-  }
-});
-
-test("o atlas experimental do Mago conserva as regiões e fontes da bancada Spine", () => {
-  const atlas = readFileSync(new URL("mage-rig.atlas", combat), "utf8").split("\n").map((line) => line.trim());
-  const page = readGeneratedRgba(new URL("mage-rig-play.png", combat));
-  const heads = ["linen-hood", "arcane-hat", "devout-mitre", "ancient-tusk-helm"];
-  const armor = ["linen-robe", "arcane-robe", "devout-vestments", "linen-trousers"];
-  for (const [name, file] of [
-    ["body", "mage-spine-body"],
-    ...heads.map((name) => [name, `head-play/${name}--mage`] as const),
-    ...armor.map((name) => [name, `armor-v2/${name}--mage`] as const),
-    ["near-boot", "armor-v2/training-boots"], ["far-boot", "armor-v2/training-boots-far"],
-    ["linen-sandals", "armor-v2/linen-sandals"], ["linen-sandals-far", "armor-v2/linen-sandals-far"],
-  ] as const) {
-    const [x = -1, y = -1, width = 0, height = 0] = atlas[atlas.indexOf(name) + 1]?.slice(7).split(",").map(Number) ?? [];
-    const asset = readGeneratedRgba(new URL(`${file}.png`, file.startsWith("armor-v2/") ? characters : oldCharacters));
-    expect([width, height], name).toEqual([asset.width, asset.height]);
-    expect(x >= 0 && y >= 0 && x + width <= page.width && y + height <= page.height, name).toBe(true);
-    for (let row = 0; row < height; row++) {
-      const source = row * asset.stride + 1;
-      const target = (y + row) * page.stride + x * 4 + 1;
-      expect(page.rows.subarray(target, target + width * 4).equals(asset.rows.subarray(source, source + width * 4)), name).toBe(true);
-    }
   }
 });

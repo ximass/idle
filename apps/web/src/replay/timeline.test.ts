@@ -1,6 +1,6 @@
 import type { EncounterReplay } from "@medieval-rpg/contracts";
 import { describe, expect, test } from "vitest";
-import { eventsBetween, frameAt, liveBufferMs, partialVisualLimit } from "./timeline";
+import { frameAt, liveBufferMs, partialVisualLimit } from "./timeline";
 
 const replay: EncounterReplay = {
   activityId: "019ad000-0000-7000-8000-000000000001",
@@ -44,18 +44,8 @@ describe("linha do tempo do replay", () => {
     expect(frameAt(replay, 2_500).combatants.get("hero")?.hp).toBe(100);
   });
 
-  test("o estado final não depende da velocidade nem dos passos da animação", () => {
+  test("o estado final aplica todos os eventos confirmados", () => {
     const final = frameAt(replay, replay.durationMs);
-    for (const step of [16, 33, 250, 1_000, 4_000]) {
-      let at = 0;
-      let applied = 0;
-      while (at < replay.durationMs) {
-        const next = Math.min(replay.durationMs, at + step);
-        applied += eventsBetween(replay, at, next).length;
-        at = next;
-      }
-      expect(applied + frameAt(replay, 0).applied).toBe(final.applied);
-    }
     expect(final.combatants.get("enemy")).toEqual({ hp: 0, maxHp: 30, knockedOut: true });
     expect(final.combatants.get("hero")?.hp).toBe(100);
     expect(final.applied).toBe(replay.events.length);

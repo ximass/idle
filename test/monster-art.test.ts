@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { expect, test } from "vitest";
 import { worldCatalog, worldContent } from "../packages/game-content/src/index.js";
-import { battlefieldFor, battlefieldOf, battlefieldTextures, monsterTextureAliases, monsterTextures } from "../apps/web/src/replay/sprites.js";
+import { battlefieldFor, battlefieldOf, battlefieldTextures, monsterTextureAliases } from "../apps/web/src/replay/sprites.js";
 
 const combat = new URL("../apps/web/src/assets/combat/", import.meta.url);
 const spritesSource = readFileSync(new URL("../apps/web/src/replay/sprites.ts", import.meta.url), "utf8");
@@ -54,24 +54,22 @@ test("todo monstro do conteúdo de combate vigente tem textura própria ou alias
   for (const id of monsterIds) {
     const alias = monsterTextureAliases[id];
     if (wolfSheetMonsters.has(id)) {
-      expect(existsSync(new URL("creatures-v2/wolf-motion.png", combat)), id).toBe(true);
+      expect(existsSync(new URL("creatures-v2/motion/wild-wolf.png", combat)), id).toBe(true);
     } else if (alias !== undefined) {
       expect(monsterIds, `${id} -> ${alias}`).toContain(alias);
       expect(alias === "wild-wolf" || id in monsterSizes || alias in monsterSizes, id).toBe(true);
     } else {
-      expect(id in monsterTextures, `${id} sem textura registrada em sprites.ts`).toBe(true);
-      expect(existsSync(new URL(`creatures-v2/${id}.png`, combat)), `${id}.png`).toBe(true);
+      expect(existsSync(new URL(`creatures-v2/motion/${id}.png`, combat)), `${id}.png`).toBe(true);
     }
   }
-  // Nenhuma textura ou alias aponta para monstro que não existe mais.
-  for (const id of [...Object.keys(monsterTextures), ...Object.keys(monsterTextureAliases)]) expect(monsterIds).toContain(id);
+  // Nenhum alias aponta para monstro que não existe mais.
+  for (const id of Object.keys(monsterTextureAliases)) expect(monsterIds).toContain(id);
 });
 
 test("os sprites de monstro têm as dimensões declaradas, com transparência, e a escala esperada", () => {
   for (const [id, dimensions] of Object.entries(monsterSizes)) {
     expect(size(`creatures-v2/${id}.png`), id).toEqual(dimensions);
     expect(colorType(`creatures-v2/${id}.png`), id).toBe(6);
-    expect(spritesSource, id).toContain(`assets/combat/creatures-v2/${id}.png`);
   }
   // Escala: nenhum comum passa de 80 px de largura, o chefe é o maior de todos e as elites superam o comum da família.
   const area = (id: string) => (monsterSizes[id] ?? [0, 0]).reduce((a, b) => a * b);

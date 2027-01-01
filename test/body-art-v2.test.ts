@@ -3,8 +3,6 @@ import { inflateSync } from "node:zlib";
 import { expect, test } from "vitest";
 
 const characters = new URL("../apps/web/src/assets/characters/", import.meta.url);
-const combat = new URL("../apps/web/src/assets/combat/", import.meta.url);
-const sources = new URL('../docs/arte/fontes/', import.meta.url);
 const classIds = ["warrior", "archer", "mage", "rogue", "cleric", "paladin"];
 
 function paeth(left: number, up: number, diagonal: number): number {
@@ -38,28 +36,10 @@ function bodyArt(url: URL) {
       pixels.writeUInt8((filtered.readUInt8(source + 1 + x) + predict) & 255, pos);
     }
   }
-  const alpha = Buffer.alloc(width * height);
-  const colors = new Set<number>();
-  for (let i = 0; i < alpha.length; i++) {
-    const pixel = pixels.readUInt32BE(i * 4);
-    const opacity = pixel & 255;
-    alpha[i] = opacity;
-    if (opacity !== 0) colors.add(pixel >>> 8);
-  }
-  return { width, height, pixels, alpha, colors };
-}
-
-function verifySameGeometry(legacy: URL, current: URL) {
-  const a = bodyArt(legacy), b = bodyArt(current);
-  expect([a.width, a.height]).toEqual([b.width, b.height]);
-  expect(a.alpha.equals(b.alpha), "pixels de contorno, mãos e pés não mudam de lugar").toBe(true);
-  expect(a.pixels.equals(b.pixels), "a arte foi atualizada sem trocar o formato").toBe(false);
-  expect(b.colors.size).toBeGreaterThanOrEqual(10);
-  expect(b.colors.size).toBeLessThanOrEqual(32);
+  return { width, height, pixels };
 }
 
 test.each(classIds)("%s em jogo preserva pixels e proporções da referência, não do corpo antigo", (id) => {
-  verifySameGeometry(new URL(`characters/${id}.png`, sources), new URL(`characters/body-v2/${id}.png`, sources));
   const layers = readFileSync(new URL("../apps/web/src/content/character-sprite.ts", import.meta.url), "utf8");
   expect(layers).toContain(`characters/hero-game/${id}.png`);
   const reference = bodyArt(new URL(`${id}-v2.png`, characters));
@@ -76,10 +56,7 @@ test.each(classIds)("%s em jogo preserva pixels e proporções da referência, n
   expect(removed, "os acessórios do conceito não vêm colados no personagem").toBeGreaterThan(20);
 });
 
-test("o renderer de jogo não volta à folha antiga do Paladino nem ao Spine antigo por padrão", () => {
-  verifySameGeometry(new URL("combat/paladin-motion.png", sources), new URL("combat/paladin-motion-v2.png", sources));
+test("o renderer de jogo compõe todas as classes pelas camadas equipáveis", () => {
   const scene = readFileSync(new URL("../apps/web/src/replay/scene.ts", import.meta.url), "utf8");
-  expect(scene).not.toContain("combat/paladin-motion");
-  expect(scene).not.toContain("import.meta.env.DEV ||");
   expect(scene).toContain("characterLayers(fighter.classId");
 });

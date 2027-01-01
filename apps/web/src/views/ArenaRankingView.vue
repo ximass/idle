@@ -193,18 +193,6 @@ onMounted(() => { void load(); });
   gap: .75rem;
 }
 
-.ranking-content {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.5rem;
-}
-
-@container (min-width: 42rem) {
-  .ranking-content {
-    grid-template-columns: minmax(0, 1fr) minmax(14rem, 27%);
-  }
-}
-
 .ranking-table {
   width: 100%;
   border-collapse: collapse;

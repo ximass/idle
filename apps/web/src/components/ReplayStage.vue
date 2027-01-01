@@ -13,7 +13,7 @@ const props = defineProps<{ replay: BattleTimeline; speed: ReplaySpeed; playing:
   map?: FieldMap | undefined; presence?: ReadonlyMap<string, Presence> | undefined;
   /** Sala da dungeon no mapa do Covil (0 é a primeira). */
   room?: number | undefined }>();
-const emit = defineEmits<{ progress: [atMs: number]; end: []; ready: [] }>();
+const emit = defineEmits<{ progress: [atMs: number]; end: [] }>();
 const feed = computed<BattleFeed>(() => ({
   timeline: props.replay, key: props.sceneKey ?? "replay", stance: props.stance ?? "combat", live: props.sceneKey !== undefined,
   locationId: props.locationId, presence: props.presence, room: props.room,
@@ -72,7 +72,6 @@ onMounted(async () => {
   if (!element) return;
   try {
     const scene = await import("../replay/scene");
-    const rig = feed.value.timeline.combatants.some(({ classId }) => classId === "mage") ? await scene.loadMageRig() : null;
     if (element !== container.value) return;
     motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     const options = field && camera
@@ -83,12 +82,11 @@ onMounted(async () => {
         handle?.setSpeed(props.speed);
         camera?.update();
         onVisibility();
-        emit("ready");
         if (props.playing) handle?.play();
       },
       onProgress: progress,
       onEnd: () => emit("end"),
-    }, rig, !motionPreference.matches, options);
+    }, !motionPreference.matches, options);
     motionPreference.addEventListener("change", onMotionPreference);
     document.addEventListener("visibilitychange", onVisibility);
   } catch {

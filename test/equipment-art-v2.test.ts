@@ -112,22 +112,3 @@ test("joias v2: catálogo completo com gravuras próprias e transparentes", () =
   }
   expect(silhouettes.size).toBe(accessories.length);
 });
-
-test("Spine do Mago usa os mesmos pixels das sete peças de mão v2", () => {
-  const combat = new URL("../apps/web/src/assets/combat/", import.meta.url);
-  const layout = readFileSync(new URL("mage-rig.atlas", combat), "utf8");
-  const atlas = rgba(readFileSync(new URL("mage-rig-play.png", combat)), "mage-rig");
-  for (const id of ["apprentice-staff", "acolyte-mace", "enchanted-grimoire", "runed-staff", "emberheart-staff", "pilgrim-staff", "iron-mace"]) {
-    const region = id === "apprentice-staff" ? "staff" : id;
-    const match = new RegExp(`^${region}\\nbounds: (\\d+),(\\d+),(\\d+),(\\d+)$`, "m").exec(layout);
-    if (match === null) throw new Error(`Região ausente: ${region}`);
-    const x = Number(match[1]), y = Number(match[2]), width = Number(match[3]), height = Number(match[4]);
-    const source = rgba(readFileSync(new URL(`${id}.png`, newAssets)), id);
-    expect([source.width, source.height], region).toEqual([width, height]);
-    for (let row = 0; row < height; row++) {
-      const offset = ((y + row) * atlas.width + x) * 4;
-      expect(atlas.bytes.subarray(offset, offset + width * 4), `${region}: linha ${row}`)
-        .toEqual(source.bytes.subarray(row * width * 4, (row + 1) * width * 4));
-    }
-  }
-});

@@ -4,9 +4,6 @@ import type { Bps } from "./stats.js";
 /** Nível máximo de aprimoramento de uma instância (D-313): de +0 a +10. */
 export const ENHANCEMENT_MAX_LEVEL = 10;
 
-/** Fração do pó investido em sucessos devolvida na reciclagem, em BPS (D-315): 50%, arredondada para baixo. */
-export const RECYCLING_INVESTED_DUST_RETURN_BPS = 5_000;
-
 /**
  * Patamar de poder de um equipamento (seção 11.3), definido pelo nível mínimo do item na definição: o item pertence
  * ao último patamar cujo `minimumLevel` não excede o dele. O primeiro patamar começa no nível 1.

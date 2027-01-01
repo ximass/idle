@@ -62,7 +62,6 @@ function hero(id, { parts, anchors, outfit }) {
     stamp(body, part.image);
     for (let i = 0; i < owner.length; i++) if (part.image.rgba[i * 4 + 3]) owner[i] = part.name;
   }
-  write(join(characters, 'hero-back', `${id}.png`), body);
   write(join(characters, 'hero-back', `${id}-upper.png`), upper);
   write(join(characters, 'hero-back', `${id}-lower.png`), lower);
 
@@ -122,8 +121,10 @@ function hero(id, { parts, anchors, outfit }) {
     const slot = feet ? 'feet' : /helm|hood|hat|mitre|cap$|mask/.test(item) ? 'head' : /leggings|trousers/.test(item) ? 'legs' : 'chest';
     // As botas guardam a textura sem classe (`<item>.png`); o resto é `<item>--<classe>.png`.
     const image = fitted(read(join(characters, 'armor-v2', feet ? `${item}.png` : file)), slot, item.endsWith('-far'));
-    write(join(characters, 'gear-back', file), image);
-    if (slot !== 'chest') continue;
+    if (slot !== 'chest') {
+      write(join(characters, 'gear-back', file), image);
+      continue;
+    }
     for (const [part, half] of Object.entries(split(image))) write(join(characters, 'gear-back', `${item}--${id}-${part}.png`), half);
   }
   return anchors;
@@ -169,5 +170,4 @@ if (selected.length) {
     }
     write(join(motion, id + '.png'), sheet);
   }
-  writeFileSync(join(motion, 'frames.json'), JSON.stringify(frames, null, 2) + '\n');
 }

@@ -2,7 +2,7 @@ import type { FieldMap, FieldPoint } from "./field-map.js";
 import { type Bounds, groundOf, type Obstacle } from "./ground.js";
 
 /** Geometria dos caminhos no chão do mapa. Só apresentação: sem relógio nem sorteio. */
-export { clearance, insideObstacle, type Obstacle } from "./ground.js";
+export { insideObstacle, type Obstacle } from "./ground.js";
 
 export function clampToMap(point: FieldPoint, map: Bounds, margin = 24): FieldPoint {
   return {

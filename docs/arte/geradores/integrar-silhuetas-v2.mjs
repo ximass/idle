@@ -1,11 +1,10 @@
-/** Acabamento v2 sobre o rig existente. Gere corpos e armaduras v2 antes deste passo. */
+/** Acabamento v2 das criaturas e luz do Covil das Presas. */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const assets = fileURLToPath(new URL('../../../apps/web/src/assets/', import.meta.url));
-const characters = join(assets, 'characters');
 const combat = join(assets, 'combat');
 const sources = fileURLToPath(new URL('../fontes/', import.meta.url));
 const read = (path) => {
@@ -16,51 +15,6 @@ function write(path, { w, h, rgba }) {
   mkdirSync(dirname(path), { recursive: true });
   execFileSync('magick', ['-size', `${w}x${h}`, '-depth', '8', 'rgba:-', '-strip', '-define', 'png:compression-filter=0', `PNG32:${path}`], { input: rgba });
 }
-
-// Mais volume na cabeça, em passos inteiros. O desenho continua em 3/4: amplia
-// atrás do rosto e no topo, sem mover a costura do pescoço, mãos, ou equipamento.
-const profiles = { paladin: [19, 13], warrior: [18, 12], archer: [19, 13], rogue: [18, 14], mage: [18, 14], cleric: [18, 13] };
-function sculpt(image, cx, top, neck, x0 = 0, x1 = image.w) {
-  const original = Buffer.from(image.rgba);
-  const index = (x, y) => (y * image.w + x) * 4;
-  for (let y = Math.max(0, top - 2); y < top + neck; y++) {
-    const t = (y - top) / neck;
-    const arched = Math.max(0, Math.min(1, (0.9 - t) * 2.15));
-    const sy = top + Math.round((y - top + 2 * arched) / (1 + arched * 0.12));
-    for (let x = Math.max(x0, cx - 12); x < Math.min(x1, cx + 12); x++) {
-      const sx = cx + Math.round((x - cx + arched) / (1 + arched * 0.31));
-      const into = index(x, y);
-      if (sx < x0 || sx >= x1 || sy < 0 || sy >= image.h) image.rgba.fill(0, into, into + 4);
-      else original.copy(image.rgba, into, index(sx, sy), index(sx, sy) + 4);
-    }
-  }
-  return image;
-}
-
-// Material para o rig antigo, disponível apenas na bancada Spine opt-in.
-const helmets = /^(?:ancient-tusk-helm|arcane-hat|battle-helm|consecrated-helm|devout-mitre|iron-cap|leather-hood|linen-hood|scout-hood|shadow-mask)--(\w+)\.png$/;
-for (const file of readdirSync(join(characters, 'armor-v2'))) {
-  const profile = profiles[helmets.exec(file)?.[1]];
-  if (!profile) continue;
-  write(join(sources, 'characters/head-play', file), sculpt(read(join(characters, 'armor-v2', file)), profile[0], 0, profile[1]));
-}
-
-// Usa a mesma base e os mesmos capacetes no Spine sem alterar o rig ou os
-// limites do atlas. A textura de origem já contém as peças de equipamento v2.
-const mageAtlas = read(join(sources, 'combat/mage-rig.png'));
-const atlas = readFileSync(join(combat, 'mage-rig.atlas'), 'utf8');
-for (const match of atlas.matchAll(/^([\w-]+)\nbounds: (\d+),(\d+),(\d+),(\d+)$/gm)) {
-  const [, name, x, y, w, h] = match;
-  const file = helmets.test(`${name}--mage.png`) ? join(sources, 'characters/head-play', `${name}--mage.png`) : null;
-  const part = name === 'body' ? sculpt(read(join(sources,'characters/body-v2/mage.png')), profiles.mage[0], 0, profiles.mage[1]) : file ? read(file) : null;
-  if (!part) continue;
-  if (name === 'body') write(join(sources, 'characters/mage-spine-body.png'), part);
-  if (part.w !== Number(w) || part.h !== Number(h)) throw Error(`Região de atlas incompatível: ${name}`);
-  for (let row = 0; row < part.h; row++) {
-    part.rgba.copy(mageAtlas.rgba, ((Number(y) + row) * mageAtlas.w + Number(x)) * 4, row * part.w * 4, (row + 1) * part.w * 4);
-  }
-}
-write(join(combat, 'mage-rig-play.png'), mageAtlas);
 
 // Monstros mantêm os quadros e silhuetas próprias. Rampas firmes e específicas
 // por espécie dão leitura à pelagem, carapaça, osso e tecido no fundo da cena.

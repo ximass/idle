@@ -120,7 +120,6 @@ export type AttributeAllocationRequest = z.infer<typeof attributeAllocationReque
 export type PrimaryStats = z.infer<typeof primaryStats>;
 export type SecondaryStats = z.infer<typeof secondaryStats>;
 export type Character = z.infer<typeof character>;
-export type CharacterDetail = z.infer<typeof characterDetail>;
 export type BuildMode = z.infer<typeof buildMode>;
 export type CharacterBuild = z.infer<typeof characterBuild>;
 export type CharacterSkillProgress = z.infer<typeof characterSkillProgress>;

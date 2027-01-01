@@ -215,11 +215,13 @@ for(const [id,anchors] of Object.entries(layout)) {
   write(join(base,'hero-game','swing',`${id}-body.png`),torso);
   write(join(base,'hero-game','swing',`${id}-arm.png`),arm);
 }
+// Só as classes que podem usar cada calçado; as botas de treino servem a todas.
+const footwear={'iron-greaves':['warrior','paladin'],'leather-boots':['archer','rogue'],'linen-sandals':['mage','cleric']};
 for(const file of readdirSync(join(base,'armor-v2'))) {
   const match=/^(.+)--(\w+)\.png$/.exec(file);
   if(!match) {
     const name=file.slice(0,-4);
-    for(const cls of Object.keys(layout)) write(join(base,'gear-game',`${name}--${cls}.png`),fittedArmor(read(join(base,'armor-v2',file)),name,cls,'feet',name.endsWith('-far')));
+    for(const cls of footwear[name.replace(/-far$/,'')]??Object.keys(layout)) write(join(base,'gear-game',`${name}--${cls}.png`),fittedArmor(read(join(base,'armor-v2',file)),name,cls,'feet',name.endsWith('-far')));
     continue;
   }
   const [, id, cls]=match;

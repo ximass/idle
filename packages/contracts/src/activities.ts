@@ -296,7 +296,6 @@ export const liveActivityScene = z.discriminatedUnion("phase", [
 
 export type LiveActivityScene = z.infer<typeof liveActivityScene>;
 export type EncounterScene = z.infer<typeof encounterScene>;
-export type StartActivityRequest = z.input<typeof startActivityRequest>;
 export type Location = z.infer<typeof location>;
 export type LocationEncounter = z.infer<typeof locationEncounter>;
 export type ActivityResult = z.infer<typeof activityResult>;

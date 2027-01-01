@@ -42,4 +42,3 @@ export const session = z.object({
 export type LoginRequest = z.input<typeof loginRequest>;
 export type RegisterRequest = z.input<typeof registerRequest>;
 export type Account = z.infer<typeof account>;
-export type Session = z.infer<typeof session>;

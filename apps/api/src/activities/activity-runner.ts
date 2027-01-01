@@ -121,7 +121,6 @@ type SoloBatchOutput = BatchOutput<z.input<typeof soloBatch>>;
 type PartyBatchOutput = BatchOutput<z.input<typeof partyBatch>>;
 type ProfessionBatchOutput = BatchOutput<z.input<typeof professionBatch>>;
 export type ActivityBatchOutput = SoloBatchOutput | PartyBatchOutput | ProfessionBatchOutput;
-export type ActivityCheckpoint = z.infer<typeof json>;
 
 /** Eventos públicos de um encontro reproduzido com trace. */
 export interface EncounterReplay {

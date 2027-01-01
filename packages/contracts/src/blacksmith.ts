@@ -158,7 +158,6 @@ export type RecyclingRuleRequest = z.input<typeof recyclingRuleRequest>;
 export type RecyclingRule = z.infer<typeof recyclingRule>;
 export type RecyclingRuleList = z.infer<typeof recyclingRuleList>;
 export type RecyclingSelection = z.input<typeof recyclingSelection>;
-export type RecyclingPreviewRequest = z.input<typeof recyclingPreviewRequest>;
 export type RecyclingPreviewItem = z.infer<typeof recyclingPreviewItem>;
 export type RecyclingPreview = z.infer<typeof recyclingPreview>;
 export type RecyclingConfirmRequest = z.input<typeof recyclingConfirmRequest>;

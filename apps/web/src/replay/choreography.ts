@@ -103,16 +103,6 @@ export function attackMotion(source: ActorMotion, target: Point, age: number, ra
   };
 }
 
-// A linha de frente guarda o centro. As laterais passam por fora dela,
-// mesmo quando os três atacam o mesmo alvo. O limite espelhado impede
-// que dois atacantes troquem de lado durante investidas simultâneas.
-export function meleeMotion(source: ActorMotion, home: Formation, target: Point, age: number, minReach = 40): ActorMotion {
-  const flank = home.lane === 2 ? -1 : home.lane === 1 ? 1 : 0;
-  const limit = 256 - home.direction * (flank ? 32 : 21);
-  const reach = Math.max(minReach, (target.x - limit) * home.direction);
-  return attackMotion(source, { x: target.x, y: home.y + flank * 44 }, age, false, reach);
-}
-
 export type Strike = "heavy" | "shield" | "thrust";
 export type MeleeApproach = Strike | "standard";
 

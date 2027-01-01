@@ -13,5 +13,3 @@ export const apiError = z.object({
   statusCode: z.int(),
   message: z.union([z.string(), z.array(z.string())]),
 });
-
-export type ApiError = z.infer<typeof apiError>;

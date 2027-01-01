@@ -12,6 +12,6 @@ A [referência visual dos personagens](personagens-v2.md) também vale para o qu
 
 ## Reproduzir e conferir
 
-Na raiz, execute `node docs/arte/geradores/desenhar-equipamentos-v2.mjs`. O gerador escreve os PNGs em `apps/web/src/assets/characters/equipment-v2`; não depende das antigas cópias das armas. Com ImageMagick instalado, `--sync-mage-rig` atualiza as sete regiões de equipamentos de mão no atlas intermediário; regenere o atlas final conforme [Fontes de arte](fontes/README.md). O quadro e o pivô seguem `character-sprite.ts`. Confira o retrato equipado e desequipado, e a mesma peça em Bolsa e Equipamento em 320 px e desktop.
+Na raiz, execute `node docs/arte/geradores/desenhar-equipamentos-v2.mjs`. O gerador escreve os PNGs em `apps/web/src/assets/characters/equipment-v2`; não depende das antigas cópias das armas. O quadro e o pivô seguem `character-sprite.ts`. Confira o retrato equipado e desequipado, e a mesma peça em Bolsa e Equipamento em 320 px e desktop.
 
 Cobertura: `test/equipment-art-v2.test.ts` confere catálogo, transparência, pivôs e pixels compartilhados com o atlas; `apps/web/e2e/equipment-art.spec.ts` confere textura na Bolsa e na ficha, o detalhamento, a remoção e a distinção de armas avançadas e joias.

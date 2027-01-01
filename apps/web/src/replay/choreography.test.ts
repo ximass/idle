@@ -1,6 +1,6 @@
 import type { ReplayCombatant } from "@medieval-rpg/contracts";
 import { expect, test } from "vitest";
-import { attackLeadMs, attackMotion, attackRecoveryMs, formationFor, meleeMotion, motionAt, placeBattleLabel, rogueDodge, strikeFor, strikeMotion, trioRoute, type MeleeApproach } from "./choreography";
+import { attackLeadMs, attackMotion, attackRecoveryMs, formationFor, motionAt, placeBattleLabel, rogueDodge, strikeFor, strikeMotion, trioRoute, type MeleeApproach } from "./choreography";
 import { walkFrame } from "./walk-pose";
 import { type BattleTimeline, entranceMs, liveBufferMs, liveEntranceMs, startingTime } from "./timeline";
 
@@ -83,28 +83,6 @@ test("impactos simultâneos no canto ficam separados e dentro do campo", () => {
   }
 });
 
-test("investidas espelhadas preservam as três pistas e sustentam a pose no contato", () => {
-  const positions = ["front", "middle", "rear"] as const;
-  const charge = (side: "player" | "enemy", age: number) => positions.map((position, index) => {
-    const home = formationFor({ ...fighter, side, position }, index);
-    const target = formationFor({ ...fighter, side: side === "player" ? "enemy" : "player" }, 0);
-    return meleeMotion(motionAt(home, "combat", 0, 0), home, target, age);
-  });
-  expect(charge("player", 0)).toEqual(charge("player", 64));
-  for (let age = -attackLeadMs; age <= attackRecoveryMs; age += 10) {
-    const allies = charge("player", age);
-    const enemies = charge("enemy", age);
-    for (const [i, ally] of allies.entries()) {
-      expect(enemies[i]?.x).toBeCloseTo(512 - ally.x);
-      expect(enemies[i]?.y).toBe(ally.y);
-      expect(ally.x).toBeLessThanOrEqual(235);
-      for (const other of allies.slice(i + 1)) {
-        expect(Math.hypot(other.x - ally.x, other.y - ally.y)).toBeGreaterThan(42);
-      }
-    }
-  }
-});
-
 test("a adaga alcança o lobo em qualquer pista, mesmo entre retaguardas e durante o bote", () => {
   const positions = ["front", "middle", "rear"] as const;
   for (const side of ["player", "enemy"] as const) {
@@ -115,7 +93,7 @@ test("a adaga alcança o lobo em qualquer pista, mesmo entre retaguardas e duran
         const wolf: ReplayCombatant = { ...fighter, side: side === "player" ? "enemy" : "player",
           position: lane, id: "wolf", classId: null, monsterId: "den-wolf" };
         const enemy = formationFor(wolf, 0);
-        const bite = meleeMotion(motionAt(enemy, "combat", 0, 0), enemy, home, 0);
+        const bite = strikeMotion("standard", motionAt(enemy, "combat", 0, 0), enemy, home, 0, { ...fighter, classId: "rogue", side, position });
         for (const target of [enemy, bite]) {
           const pose = (age: number) => strikeMotion("thrust", base, home, target, age, wolf);
           const contact = pose(0);

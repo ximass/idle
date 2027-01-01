@@ -17,7 +17,6 @@ import { battleHeight as height, battleWidth as width } from "./ambience";
 import { BattlefieldAmbience } from "./battlefield-ambience";
 import { castsFromPlace, planEngagement } from "./engagement";
 import { type ActorMotion, type BattleBounds, placeBattleLabel, attackLeadMs, rogueDodge, strikeFor, attackRecoveryMs, type Formation, formationFor, motionAt, type Point, type Stance } from "./choreography";
-import type { createMage, poseMage } from "./mage-rig";
 import { groundImpact, meleeTrail, iceFragments, iceLance, sacredEmission, sacredShield } from "./skill-effects";
 import { monsterNames } from "../content/labels";
 import { type EncounterStage, type FieldPose, partyOffsets, type Presence, remainsAlpha } from "../field/encounter";
@@ -35,8 +34,6 @@ const bossMonsters = new Set(["ancient-tusk", "hollow-oak-guardian"]);
 const effectSize = 32;
 const effectFrames = 5;
 const effectFrameMs = 42;
-type MageRig = typeof import("./mage-rig");
-type MagePose = { name: Parameters<typeof poseMage>[1]; elapsedMs: number };
 export type { Stance } from "./choreography";
 export interface BattleFeed {
   timeline: BattleTimeline;
@@ -78,8 +75,6 @@ interface Actor {
   back: boolean;
   /** Giro em curso ao mudar de lado; ausente, o próximo quadro já aparece no lado final. */
   turn: Turn | undefined;
-  mage: ReturnType<typeof createMage> | null;
-  pose: MagePose;
   /** Nome sobre o inimigo, só no mapa. */
   name: Phaser.GameObjects.Text | null;
   /** Só no mapa: contraluz suave que separa o herói do chão escuro. */
@@ -102,7 +97,7 @@ function emissionPoint(actor: Actor, frame: number) {
   const { classId, equipmentAppearance } = actor.fighter;
   const { x, y } = actor.sprite;
   const facing = actor.motion.facing;
-  if (actor.mage || (classId !== "mage" && classId !== "cleric" && classId !== "archer")) {
+  if (classId !== "mage" && classId !== "cleric" && classId !== "archer") {
     return { x: x + facing * (actor.monster ? 12 : 24), y: y - 36 };
   }
   const point = castingPoint(classId, equipmentAppearance, heroPose(classId, frame));
@@ -162,7 +157,7 @@ class BattleScene extends Phaser.Scene {
   private speed: ReplaySpeed = 1;
   private ended = false;
 
-  constructor(private feed: BattleFeed, private readonly callbacks: ReplayCallbacks, private readonly rig: MageRig | null,
+  constructor(private feed: BattleFeed, private readonly callbacks: ReplayCallbacks,
     private environmentMotion: boolean, field?: FieldOptions) {
     super("battle");
     this.world = field ? new FieldWorld(field) : null;
@@ -178,7 +173,6 @@ class BattleScene extends Phaser.Scene {
     for (const { id, url, size } of monsterSheets) this.load.spritesheet(id, url, size);
     for (const { key, url, size } of monsterBackSheets) this.load.spritesheet(key, url, size);
     this.load.spritesheet("combat-effects", effects, { frameWidth: effectSize, frameHeight: effectSize });
-    this.rig?.preloadMage(this);
   }
 
   /** Primeira profundidade acima dos atores: a altura do campo ou, no mapa, a do mapa. */
@@ -387,7 +381,6 @@ class BattleScene extends Phaser.Scene {
     for (const actor of this.actors.values()) {
       actor.name?.destroy();
       actor.halo?.destroy();
-      actor.mage?.destroy();
       // No mapa, quem caiu fica no chão onde caiu e some aos poucos.
       if (this.world && actor.monster && actor.fallenMs !== undefined && actor.sprite.visible) {
         this.world.keepRemains(actor.sprite, actor.shadow, actor.fighter.monsterId, actor.fallenMs);
@@ -410,16 +403,11 @@ class BattleScene extends Phaser.Scene {
     const size = spriteFrame;
     const sprite = this.add.image(x, y, this.textureFor(fighter), monster ? 0 : undefined)
       .setOrigin(fighter.classId === null ? 0.5 : size.anchorX / size.width, 1);
-    const mage = fighter.classId === "mage" && this.rig ? this.rig.createMage(this, x, y) : null;
-    if (mage) {
-      this.rig?.equipMage(mage, fighter.equipmentAppearance);
-      sprite.setVisible(false);
-    }
     // Espaço para o machado erguido e o brilho no alto do cajado.
     const clearance = fighter.classId === "mage" || fighter.classId === "cleric" ? 9 : fighter.classId === "warrior" ? 6 : 0;
     const bodyHeight = monster ? sprite.height - 12 : sprite.height + clearance;
     const backArt = fighter.classId === null ? this.textures.exists(`back/${monsterTexture(fighter)}`)
-      : !mage && hasBackView(fighter.classId);
+      : hasBackView(fighter.classId);
     const shadowWidth = monster ? Math.min(64, (sprite.width - 40) * 0.65) : 32;
     const shadow = this.add.ellipse(x, y - 3, shadowWidth, 10, 0x17251a, 0.42).setDepth(1);
     const name = this.world && fighter.monsterId !== null
@@ -429,8 +417,7 @@ class BattleScene extends Phaser.Scene {
     const halo = this.world && !monster ? this.add.image(x, y, this.glow("#f4e6bd")).setDisplaySize(62, 74).setDepth(0) : null;
     this.actors.set(fighter.id, {
       sprite, shadow, halo, home, entry, motion, monster, name, serial: ++this.serial, named: true, nameShift: 0, barred: true,
-      fighter, bodyHeight, animationFrame: 0, attackStep: undefined, backArt, back: false, turn: undefined, mage,
-      pose: { name: "idle", elapsedMs: 0 },
+      fighter, bodyHeight, animationFrame: 0, attackStep: undefined, backArt, back: false, turn: undefined,
     });
   }
 
@@ -456,7 +443,6 @@ class BattleScene extends Phaser.Scene {
   private release(id: string, actor: Actor): void {
     actor.name?.destroy();
     actor.halo?.destroy();
-    actor.mage?.destroy();
     actor.sprite.destroy();
     actor.shadow.destroy();
     this.actors.delete(id);
@@ -511,7 +497,6 @@ class BattleScene extends Phaser.Scene {
           if (!actor) continue;
           actor.fighter = fighter;
           actor.animationFrame = -1;
-          if (actor.mage) this.rig?.equipMage(actor.mage, fighter.equipmentAppearance);
         }
       }
       this.draw();
@@ -540,7 +525,7 @@ class BattleScene extends Phaser.Scene {
     turnMs: number): void {
     const { sprite, shadow, motion, home } = actor;
     const fall = defeat.progress;
-    const step = actor.mage || (actor.animationFrame >= 9 && actor.attackStep === undefined) ? 0 : Math.abs(motion.stride);
+    const step = actor.animationFrame >= 9 && actor.attackStep === undefined ? 0 : Math.abs(motion.stride);
     const bob = actor.monster ? 0 : (1 - fall) * step * 1.4;
     const feet = motion.y + (home.lane === 1 ? 12 : -12) * dodge;
     // Na caminhada do herói o quique já vai no tronco: o pé de apoio fica na linha do chão.
@@ -567,12 +552,6 @@ class BattleScene extends Phaser.Scene {
     if (fall === 0 && step > 0.8 && !home.ranged && this.environmentMotion) {
       const dustX = sprite.x - motion.facing * (7 + step * 6);
       this.ink.fillStyle(0xe1c58a, 0.48 * step).fillRect(dustX, feet - 2, 3, 2).fillRect(dustX - 5, feet - 5, 2, 2);
-    }
-    if (actor.mage) {
-      actor.mage.skeleton.scaleX = Math.sign(sprite.scaleX);
-      actor.mage.setPosition(sprite.x, sprite.y).setDepth(sprite.depth).setScale(Math.abs(sprite.scaleX), sprite.scaleY)
-        .setAngle(sprite.angle).setAlpha(sprite.alpha);
-      this.rig?.poseMage(actor.mage, actor.pose.name, actor.pose.elapsedMs);
     }
   }
 
@@ -850,7 +829,7 @@ class BattleScene extends Phaser.Scene {
       if (this.world) {
         const roam = !actor.monster && !down && (stance !== "combat" || this.roaming);
         const staged = roam ? this.roamPose(actor) : this.stage?.sample(id, this.atMs);
-        actor.sprite.setVisible(!actor.mage && staged?.visible !== false);
+        actor.sprite.setVisible(staged?.visible !== false);
         actor.shadow.setVisible(staged?.visible !== false);
         actor.motion = staged ?? actor.motion;
       } else {
@@ -903,7 +882,7 @@ class BattleScene extends Phaser.Scene {
         const back = turnedAway && frame <= 8;
         this.drawSpriteFrame(actor, resting && !back && frame === 0 ? monsterRestFrame(actor.fighter.monsterId, id, ambient) : frame,
           undefined, back);
-      } else if (!actor.mage) {
+      } else {
         const style = strikeFor(actor.fighter);
         const spell = attack && isSpell(actor, attack);
         const nextCast = spell && cast && cast.atMs > attack.atMs;
@@ -919,12 +898,6 @@ class BattleScene extends Phaser.Scene {
         this.drawSpriteFrame(actor, resting && frame === 0 && classId ? heroRestFrame(classId, id, ambient) : frame, step,
           turnedAway && frame >= 1 && frame <= 8);
       }
-      actor.pose = salute ? { name: "prepare", elapsedMs: victoryAge } : target && !down ? { name: "release", elapsedMs: age + attackLeadMs }
-        : cast?.stage === "start" && !down ? { name: "prepare", elapsedMs: castAge }
-        : cast?.stage === "complete" && castAge < 280 && !down ? { name: "release", elapsedMs: castAge }
-        : hit < 160 ? { name: "hit", elapsedMs: hit }
-        : walkMs === null ? { name: "idle", elapsedMs: this.environmentMotion ? Math.max(0, ambient) : 0 }
-        : { name: "walk", elapsedMs: walkMs };
       // Disparo e magia saem antes do impacto: o que vale para eles é o instante da saída.
       const strikeAge = attack ? age + (actor.home.ranged || isSpell(actor, attack) ? projectileLeadMs : 0) : undefined;
       const turnMs = this.environmentMotion && !down ? turnDuration(bossMonsters.has(actor.fighter.monsterId ?? ""), strikeAge) : 0;
@@ -1226,21 +1199,13 @@ class BattleScene extends Phaser.Scene {
   }
 }
 
-export async function loadMageRig(): Promise<MageRig | null> {
-  // O rig antigo é uma bancada de avaliação. Nunca substitui o novo Mago
-  // silenciosamente no servidor local, que é onde a direção visual é revisada.
-  if (import.meta.env.VITE_SPINE_EVALUATION === "1") return import("./mage-rig");
-  return null;
-}
-
-export function mountReplay(parent: HTMLElement, feed: BattleFeed, callbacks: ReplayCallbacks, rig: MageRig | null, environmentMotion: boolean,
+export function mountReplay(parent: HTMLElement, feed: BattleFeed, callbacks: ReplayCallbacks, environmentMotion: boolean,
   field?: FieldOptions) {
-  const scene = new BattleScene(feed, callbacks, rig, environmentMotion, field);
+  const scene = new BattleScene(feed, callbacks, environmentMotion, field);
   const game = new Phaser.Game({
     type: Phaser.CANVAS, parent, width: field?.view.width ?? width, height: field?.view.height ?? height, pixelArt: true, roundPixels: true,
     backgroundColor: "#253b2c", banner: false, audio: { noAudio: true }, scene,
     scale: { mode: Phaser.Scale.NONE },
-    ...(rig ? { plugins: { scene: [{ key: "spine", plugin: rig.SpinePlugin, mapping: "spine" }] } } : {}),
   });
   return {
     play: () => scene.play(), pause: () => scene.pause(),

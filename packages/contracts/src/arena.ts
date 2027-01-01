@@ -69,7 +69,6 @@ export const trainingReplay = trainingMatch.extend({
 export type ArenaConfigurationRequest = z.input<typeof arenaConfigurationRequest>;
 export type ArenaOverview = z.infer<typeof arenaOverview>;
 export type TrainingOpponent = z.infer<typeof trainingOpponent>;
-export type StartTrainingRequest = z.input<typeof startTrainingRequest>;
 export type TrainingMatch = z.infer<typeof trainingMatch>;
 export type TrainingReplay = z.infer<typeof trainingReplay>;
 

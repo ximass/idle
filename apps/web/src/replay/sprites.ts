@@ -1,21 +1,9 @@
-import bandit from "../assets/combat/creatures-v2/bandit-lurker.png";
 import eldoriaOutskirts from "../assets/combat/battlefield-eldoria-outskirts.png";
 import fangDen from "../assets/combat/battlefield-fang-den.png";
 import hollowOakClearing from "../assets/combat/battlefield-hollow-oak-clearing.png";
 import mistHollow from "../assets/combat/battlefield-mist-hollow.png";
 import whisperingThicket from "../assets/combat/battlefield-whispering-thicket.png";
-import warden from "../assets/combat/creatures-v2/bone-warden.png";
-import bear from "../assets/combat/creatures-v2/forest-bear.png";
-import spider from "../assets/combat/creatures-v2/giant-spider.png";
 import fields from "../assets/combat/green-fields.png";
-import banshee from "../assets/combat/creatures-v2/grieving-banshee.png";
-import guardian from "../assets/combat/creatures-v2/hollow-oak-guardian.png";
-import captain from "../assets/combat/creatures-v2/outlaw-captain.png";
-import weaver from "../assets/combat/creatures-v2/veiled-weaver.png";
-import wisp from "../assets/combat/creatures-v2/wandering-wisp.png";
-import boar from "../assets/combat/creatures-v2/wild-boar.png";
-import bristleback from "../assets/combat/creatures-v2/bristleback-boar.png";
-import ancientTusk from "../assets/combat/creatures-v2/ancient-tusk.png";
 
 /**
  * Cenários de combate de 512×288. O fundo vem da localidade da atividade (`locationBattlefields`); `fields` é o
@@ -74,22 +62,6 @@ export function battlefieldForMonsters(monsterIds: readonly (string | null)[]): 
   }
   return undefined;
 }
-
-/** Monstros com PNG estático próprio, pelo ID do conteúdo. O Lobo Selvagem usa a folha `wolf-motion`. */
-export const monsterTextures = {
-  "wild-boar": boar,
-  "bristleback-boar": bristleback,
-  "ancient-tusk": ancientTusk,
-  "forest-bear": bear,
-  "giant-spider": spider,
-  "bandit-lurker": bandit,
-  "wandering-wisp": wisp,
-  "bone-warden": warden,
-  "veiled-weaver": weaver,
-  "outlaw-captain": captain,
-  "grieving-banshee": banshee,
-  "hollow-oak-guardian": guardian,
-} as const;
 
 /** O lobo do Covil e o selvagem compartilham a mesma folha animada. */
 export const monsterTextureAliases: Readonly<Record<string, "wild-wolf" | undefined>> = {

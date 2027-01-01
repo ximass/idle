@@ -112,10 +112,5 @@ function apply(combatants: Map<string, CombatantFrame>, event: ReplayEvent): voi
   combatants.set(event.targetId, { ...target, hp });
 }
 
-/** Eventos estritamente depois de `fromMs` e até `toMs`, na ordem confirmada. */
-export function eventsBetween(replay: BattleTimeline, fromMs: number, toMs: number): ReplayEvent[] {
-  return replay.events.filter(({ atMs }) => atMs > fromMs && atMs <= toMs);
-}
-
 export const replaySpeeds = [1, 2, 4] as const;
 export type ReplaySpeed = (typeof replaySpeeds)[number];
