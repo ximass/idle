@@ -1,11 +1,12 @@
 import { expect, test } from "vitest";
-import { monsterFrame, monsterSheets } from "./monster-motion";
+import { monsterBackSheets, monsterFrame, monsterSheets } from "./monster-motion";
 import { monsterTextureAliases, monsterTextures } from "./sprites";
 
 test("as folhas cobrem todas as criaturas v2, inclusive os dois lobos", () => {
   expect(monsterSheets.map(({ id }) => id).sort()).toEqual([...Object.keys(monsterTextures), "wild-wolf"].sort());
   expect(monsterTextureAliases["den-wolf"]).toBe("wild-wolf");
-  for (const { url, size } of monsterSheets) {
+  expect(monsterBackSheets.map(({ key }) => key)).toEqual(monsterSheets.map(({ id }) => `back/${id}`));
+  for (const { url, size } of [...monsterSheets, ...monsterBackSheets]) {
     expect(url).toBeTruthy();
     expect(size.frameWidth).toBeGreaterThan(40);
     expect(size.frameHeight).toBeGreaterThan(20);

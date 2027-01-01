@@ -9,7 +9,7 @@ import { type EncounterStage, type FieldPose, type FieldSight, hashKey, heroSpee
   stageEncounter } from "./encounter";
 import type { ViewRect } from "./entrance";
 import type { FieldMap, FieldPoint } from "./field-map";
-import { type Path, routeCircuit } from "./path";
+import { headingView, type Path, routeCircuit } from "./path";
 import type { RingBounds } from "./ring";
 
 export interface FieldView {
@@ -146,14 +146,16 @@ export class FieldWorld {
         const jitter = (seed >>> 16) % 20;
         // A primeira fileira de cada lado apoia a copa na borda do mapa.
         trees.push(...place(frame, x, 14 - row * 54 - jitter, -20 + 1 / (row + 2)));
-        trees.push(...place(frame, x, height + 74 + row * 54 + jitter, -19 + row / 100));
+        // Embaixo a mata está mais perto da câmera: as copas cobrem quem passa junto à borda, em vez de ficar sob os pés.
+        trees.push(...place(frame, x, height + 74 + row * 54 + jitter, height - 1 + row / 100));
       }
     }
-    const shade = scene.add.graphics().setDepth(-6);
-    shade.fillStyle(0x0d1c16, 0.34).fillRect(0, -fillDepth, width, fillDepth).fillRect(0, height, width, fillDepth);
+    const above = scene.add.graphics().setDepth(-6), below = scene.add.graphics().setDepth(height - 0.5);
+    above.fillStyle(0x0d1c16, 0.34).fillRect(0, -fillDepth, width, fillDepth);
+    below.fillStyle(0x0d1c16, 0.34).fillRect(0, height, width, fillDepth);
     for (let step = 1; step <= 3; step++) {
-      shade.fillStyle(0x0d1c16, 0.2).fillRect(0, -fillDepth, width, fillDepth - step * 70)
-        .fillRect(0, height + step * 70, width, fillDepth - step * 70);
+      above.fillStyle(0x0d1c16, 0.2).fillRect(0, -fillDepth, width, fillDepth - step * 70);
+      below.fillStyle(0x0d1c16, 0.2).fillRect(0, height + step * 70, width, fillDepth - step * 70);
     }
     return trees;
   }
@@ -255,7 +257,8 @@ export class FieldWorld {
     const distance = this.heroS;
     const { x, y, facing } = this.loop.at(distance);
     return { x: x + (offset?.x ?? 0), y: y + (offset?.y ?? 0), facing: offset && !walking ? 1 : facing, angle: 0,
-      stride: walking ? Math.sin(distance / 36 * Math.PI * 2) : 0, walkDistance: walking ? distance : null, visible: true, alpha: 1 };
+      stride: walking ? Math.sin(distance / 36 * Math.PI * 2) : 0, walkDistance: walking ? distance : null, visible: true, alpha: 1,
+      view: walking ? headingView(this.loop, distance) : "front" };
   }
 
   /** Centro do trio sem encontro: é o que a câmera segue. */

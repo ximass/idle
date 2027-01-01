@@ -17,7 +17,7 @@ import props  # noqa: E402
 import eldoria_common as common  # noqa: E402
 import eldoria_props as eldoria  # noqa: E402
 from eldoria_props import CAP_GLOW, CAP_RED, CAP_TAN, LEAF_DEEP  # noqa: E402
-from pixel import ramp  # noqa: E402
+from pixel import joined, ramp, walked  # noqa: E402
 from props import LEAF, PINE  # noqa: E402
 
 SEED = 20270114
@@ -26,14 +26,15 @@ EARTH = ramp("#241f18 #383020 #4b4027 #5e5030 #73623a #8a7646 #a18c57")
 GROUND_WEB = ramp("#4f6660 #7d948a")
 
 # Clareiras, em ordem de percurso (sentido horário).
-ROUTE = ((304, 302), (744, 268), (1200, 294), (1232, 734), (792, 770), (318, 728))
+ROUTE = ((504, 262), (792, 340), (1066, 250), (1292, 468), (778, 768), (268, 488))
 
 SPAWNS = (
-    (150, 142), (470, 134), (618, 130), (752, 120), (904, 132), (1046, 146), (1226, 128), (1394, 152),
-    (108, 306), (1428, 314), (166, 500), (430, 466), (664, 448), (888, 500), (1186, 498), (1392, 500),
-    (528, 290), (972, 292), (104, 744), (1442, 740), (548, 748), (1014, 752), (196, 934), (500, 938),
-    (790, 950), (1054, 934), (1374, 930),
+    (150, 142), (384, 130), (648, 130), (752, 120), (868, 132), (1108, 146), (1226, 128), (1394, 152),
+    (108, 306), (1428, 314), (120, 505), (1416, 505), (104, 700), (1392, 712), (196, 934), (380, 924), (500, 938),
+    (790, 940), (1054, 934), (1190, 930), (1374, 930), (322, 372), (1214, 372), (330, 660), (1176, 668),
+    (498, 448), (664, 448), (768, 352), (858, 532), (768, 668), (930, 626),
 )
+
 
 # Meia largura e meia altura da base sólida de cada quadro; quadros ausentes não bloqueiam.
 FOOTPRINTS = {
@@ -64,29 +65,31 @@ PLACEMENTS = (
     ("shroom-red", 296, 126), ("shroom-glow", 1352, 118), ("log", 678, 104),
     # Borda oeste.
     ("pine-tall", 34, 210), ("thicket-small", 14, 300), ("root-knot", 92, 228), ("oak-light", 50, 400),
-    ("shroom-glow", 112, 410), ("thicket-wide", 34, 500), ("oak-great", 60, 614), ("web-span-small", 76, 676),
+    ("shroom-glow", 76, 404), ("thicket-wide", 28, 500), ("oak-great", 30, 614), ("web-span-small", 76, 676),
     ("thicket-small", 8, 748), ("gnarled-bent", 52, 838), ("shroom-red", 108, 880), ("oak-broad", 40, 950),
     ("root-arch-small", 102, 792),
     # Borda leste.
-    ("oak-broad", 1496, 218), ("shroom-tan", 1440, 226), ("thicket-small", 1528, 322), ("gnarled-bent", 1484, 430),
-    ("web-span-small", 1462, 376), ("thicket-wide", 1510, 530), ("pine-tall", 1500, 640), ("shroom-glow-tall", 1448, 666),
+    ("oak-broad", 1496, 218), ("shroom-tan", 1440, 226), ("thicket-small", 1528, 322), ("gnarled-bent", 1516, 430),
+    ("web-span-small", 1496, 376), ("thicket-wide", 1532, 530), ("pine-tall", 1500, 640), ("shroom-glow-tall", 1448, 666),
     ("oak-great", 1478, 848), ("root-arch-small", 1450, 690), ("thicket-small", 1524, 930), ("oak-light", 1436, 972),
     # Parede de mata ao sul.
     ("thicket-wide", 90, 1022), ("shroom-tan", 218, 992), ("thicket-small", 330, 1024), ("web-span", 456, 1006),
     ("thicket-wide", 590, 1024), ("root-arch", 724, 1010), ("thicket-small", 862, 1024), ("shroom-red", 952, 992),
     ("thicket-wide", 1090, 1024), ("egg-nest", 1212, 988), ("thicket-small", 1316, 1024), ("root-knot-low", 1408, 1010),
     # Miolo: a Árvore Sussurrante, teias, raízes e cogumelos.
-    ("whisper-tree", 756, 590), ("root-arch-small", 648, 584), ("root-knot", 862, 578), ("shroom-glow", 682, 514),
-    ("shroom-glow-tall", 846, 500), ("web-span-small", 870, 446), ("bush-dark", 620, 478),
-    ("oak-broad", 508, 592), ("web-span", 534, 494), ("root-arch", 402, 574), ("shroom-red", 454, 514),
-    ("thicket-small", 232, 552), ("egg-nest", 374, 478), ("root-knot-low", 184, 468), ("shroom-tan", 116, 548),
-    ("camp-tent", 1026, 556), ("camp-crates", 1102, 566), ("stump", 960, 548), ("oak-light", 954, 496),
-    ("log", 1096, 468), ("bush-dark", 1170, 560), ("gnarled-bent", 1330, 590), ("shroom-red", 1266, 530),
-    ("tree-dead", 1400, 546), ("root-arch-small", 1356, 462), ("shroom-glow", 934, 594),
+    ("whisper-tree", 756, 608), ("root-arch-small", 648, 584), ("root-knot", 862, 578), ("shroom-glow", 682, 514),
+    ("shroom-glow-tall", 846, 500), ("web-span-small", 892, 494), ("bush-dark", 620, 478),
+    ("oak-broad", 508, 576), ("web-span", 534, 494), ("root-arch", 236, 742), ("shroom-red", 470, 514),
+    ("thicket-small", 214, 794), ("egg-nest", 240, 322), ("root-knot-low", 164, 300), ("shroom-tan", 318, 800),
+    ("camp-tent", 1002, 556), ("camp-crates", 1060, 552), ("stump", 942, 548), ("oak-light", 1270, 880),
+    ("log", 1038, 468), ("bush-dark", 1318, 796), ("gnarled-bent", 1354, 752), ("shroom-red", 1224, 788),
+    ("tree-dead", 1350, 306), ("root-arch-small", 1284, 192), ("shroom-glow", 934, 594),
     # Entre as clareiras.
-    ("bush-dark", 112, 640), ("root-knot", 1388, 598), ("bush-dark", 542, 170), ("bush-dark", 934, 906),
-    ("bush-dark", 560, 846), ("root-knot-low", 980, 184), ("shroom-glow-tall", 524, 186), ("rock-cluster", 970, 214), ("shroom-tan", 556, 876), ("web-span-small", 1016, 890),
-    ("rock-cluster", 554, 640), ("rock-cluster", 1022, 650),
+    ("bush-dark", 112, 640), ("root-knot", 1284, 702), ("bush-dark", 556, 112), ("bush-dark", 934, 906),
+    ("bush-dark", 612, 904), ("root-knot-low", 1072, 92), ("shroom-glow-tall", 600, 122), ("rock-cluster", 932, 126), ("shroom-tan", 550, 902), ("web-span-small", 1016, 900),
+    ("rock-cluster", 880, 598), ("rock-cluster", 1196, 866),
+    # Cantos de fora do circuito.
+    ("gnarled-bent", 232, 236), ("oak-broad", 1296, 252),
 )
 
 # Samambaias, capins e cogumelos miúdos: enfeites sem colisão.
@@ -123,30 +126,32 @@ SOFT = (
     ("tallgrass-wide", 556, 700), ("flowers-shroom-glow", 1026, 720),
 )
 
-# Picadas estreitas entre as clareiras, e um desvio até o acampamento.
-LOOP = ((304, 320), (420, 300), (528, 320), (640, 284), (744, 286), (866, 268), (972, 316), (1090, 296),
-        (1200, 312), (1264, 402), (1232, 500), (1270, 626), (1232, 744), (1130, 760), (1014, 716), (904, 788),
-        (792, 786), (668, 752), (548, 784), (436, 724), (318, 744), (250, 650), (270, 540), (232, 420), (304, 320))
-CAMP_PATH = ((1232, 500), (1140, 520), (1070, 600), (960, 626), (904, 700), (904, 788))
-ROOT_PATH = ((744, 286), (710, 400), (760, 520), (756, 612), (792, 680), (792, 786))
-TRAILS = ((LOOP, 11), (CAMP_PATH, 9), (ROOT_PATH, 9))
+# Picadas entre as clareiras, serpenteando em volta da linha pisada, com um desvio até o acampamento.
+LEGS = walked(ROUTE, SEED + 40, sway=9, bend=9, limit=12)
+CAMP_PATH = (LEGS[3][0], (1180, 522), (1082, 606), (962, 628), (862, 690), LEGS[4][0])
+ROOT_PATH = (LEGS[1][0], (718, 420), (690, 520), (700, 640), (744, 706), LEGS[4][0])
+TRAILS = ((joined(*LEGS), 15), (CAMP_PATH, 9), (ROOT_PATH, 9))
 
 # Clareiras de folhas secas: (cx, cy, rx, ry), um pouco diferentes entre si.
 FLOORS = (
-    (304, 312, 156, 92), (744, 278, 150, 90), (1200, 304, 154, 94), (1232, 742, 150, 92), (792, 778, 158, 88),
-    (318, 738, 152, 94),
+    (504, 270, 156, 92), (792, 348, 146, 88), (1066, 258, 150, 90), (1292, 478, 150, 94), (778, 776, 158, 88),
+    (268, 496, 150, 94),
 )
+
 
 # Folhagem rasteira que fecha os vãos fora das clareiras: (cx, cy, rx, ry).
 UNDERGROWTH = (
-    (180, 190, 80, 34), (540, 200, 60, 50), (960, 190, 60, 46), (1380, 220, 50, 50), (150, 420, 50, 60),
-    (560, 460, 80, 40), (660, 560, 90, 40), (910, 480, 60, 50), (1140, 610, 90, 30), (1380, 420, 50, 60),
-    (170, 610, 70, 30), (530, 660, 50, 40), (1010, 640, 50, 30), (180, 880, 80, 40), (500, 880, 70, 40),
-    (640, 910, 70, 30), (1010, 890, 80, 40), (1360, 880, 70, 40), (110, 760, 40, 50), (1420, 760, 40, 50),
+    (180, 190, 80, 34), (610, 150, 60, 36), (930, 150, 60, 34), (1380, 220, 50, 50), (150, 340, 50, 46),
+    (560, 460, 80, 40), (660, 560, 90, 40), (910, 480, 60, 50), (1150, 626, 60, 30), (1390, 350, 50, 46),
+    (170, 660, 60, 30), (590, 626, 50, 36), (960, 616, 50, 30), (180, 880, 80, 40), (500, 896, 70, 34),
+    (640, 910, 70, 30), (1010, 910, 80, 34), (1360, 880, 70, 40), (110, 760, 40, 50), (1420, 760, 40, 50),
+    # Cantos de fora do circuito.
+    (300, 250, 70, 34), (1236, 250, 70, 34), (1250, 780, 70, 34), (300, 772, 70, 34),
 )
 
+
 # Teias esticadas rente ao chão, só fora das clareiras: (x, y, raio).
-FLAT_WEBS = ((140, 196, 34), (556, 196, 26), (1376, 196, 36), (366, 470, 30), (596, 540, 38), (1346, 500, 30),
+FLAT_WEBS = ((140, 196, 34), (556, 160, 26), (1376, 196, 36), (366, 850, 30), (596, 540, 38), (1346, 196, 30),
              (158, 936, 40), (1008, 952, 28), (1410, 790, 26))
 
 # Brilho dos cogumelos: (x, y, rx, ry).

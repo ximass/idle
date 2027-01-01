@@ -71,7 +71,7 @@ Por classe, nos níveis 1, 5 e 10, nos três ritmos e com o método de D-344 e D
 - A vista é superior oblíqua, sem horizonte. O mapa é maior que a tela, e a câmera segue o herói.
 - Zoom em níveis inteiros (1×, 2×, 3×), por botões, roda do mouse e pinça. Arrastar solta a câmera; um botão a recentraliza no herói.
 - A profundidade vem da posição dos pés. Árvores e pedras podem encobrir atores.
-- Os sprites atuais são espelhados para a esquerda ou a direita. Não há direções novas.
+- Os sprites atuais são espelhados para a esquerda ou a direita. Nas subidas, as seis classes e todos os monstros aparecem [de costas](arte/direcao-dos-sprites.md#passadas-no-campo). Quem espera abaixo do herói também pode aparecer de costas. Golpes, conjurações, reações e quedas usam a vista frontal.
 - O mapa vale para a expedição solo ao vivo nas localidades que tiverem mapa e para a reprodução de trechos de ondas, que o campo fixo não comporta. Dungeon, arena e reprodução de encontros antigos mantêm a cena atual.
 - O resultado vem sempre do servidor. A cena só escolhe por onde cada ator anda para estar no lugar certo na hora do evento confirmado.
 - Valem as regras da interface: 320 px sem rolagem horizontal, retrato no celular, modo simplificado e movimento reduzido.

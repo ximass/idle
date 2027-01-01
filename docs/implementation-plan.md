@@ -1792,6 +1792,10 @@ Aberta em 31/12/2026, com a especificação em [Combate em ondas no mapa](combat
 | 3e. Calibração, API, ritmos (D-350) e ondas em Eldoria e no Covil | [x] 31/12/2026: `apps/api/test/paced-expeditions.test.ts`, `paced-expeditions.integration.ts`, `test/paced-expeditions-content.test.ts` e [medição, com o que não atende](combate-em-ondas.md#resultados-da-etapa-3e). Interface e guia na etapa 3f |
 | 3f. Dungeon, Eldoria e escolha de ritmo na web; validação no Chrome | [x] 31/12/2026: `src/field/party.test.ts`, `src/pace.test.ts`, `e2e/field-maps.spec.ts`, `e2e/pace.spec.ts` e [validação no Chrome](combate-em-ondas.md#validação-no-chrome) |
 
+**Vista de costas dos monstros, 01/01/2027.** Os 14 monstros agora têm repouso e oito passos de costas no mapa. Os dois lobos compartilham uma das 13 folhas. A cena mantém a vista frontal para golpes, conjurações, reações e quedas. O gerador `desenhar-costas-v2.mjs monsters` reproduziu os mesmos arquivos em duas execuções. O teste `test/back-art.test.ts` confere os 117 quadros e `e2e/monster-back.spec.ts` acompanha o Esqueleto Guardião na espera, na subida e na chegada no Vale das Brumas.
+
+Passaram o build e o typecheck da web, 336 testes de arte e web e 157 casos Playwright de mapas, movimento de monstros e Guia nas cinco larguras de referência. Oito casos específicos de desktop ficaram de fora nas outras larguras. O lint terminou com avisos. O typecheck da raiz segue bloqueado por erros de importação e tipos em `character-sprite.ts`, `skill-art.ts` e `test/armor-art.test.ts`.
+
 ## 7. Marco 5 — MVP público
 
 | ID / estado | Entrega | Critério de aceite |

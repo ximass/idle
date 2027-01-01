@@ -10,6 +10,14 @@ export const monsterSheets = Object.entries(frames).map(([id, size]) => {
   return { id, size, url };
 });
 
+// Costas: repouso (0) e caminhada (1–8), sempre com a mesma âncora e dimensões da frente.
+const backFiles = import.meta.glob<string>("../assets/combat/creatures-v2/motion-back/*.png", { eager: true, import: "default" });
+export const monsterBackSheets = monsterSheets.map(({ id, size }) => {
+  const url = backFiles[`../assets/combat/creatures-v2/motion-back/${id}.png`];
+  if (!url) throw new Error(`Folha de costas ausente para ${id}`);
+  return { key: `back/${id}`, size, url };
+});
+
 // Os quadros 0–15 seguem os tempos da folha original do lobo. O contato
 // simultâneo tem precedência sobre a reação; a queda usa defeatPose.
 export function monsterFrame(walkMs: number | null, attackAge: number | null, hitAge: number,

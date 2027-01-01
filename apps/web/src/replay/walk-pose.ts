@@ -20,8 +20,8 @@ export function walkOffset(frame: number, y: number, far: boolean): WalkOffset {
 }
 
 /**
- * Articula só o recorte inferior já vestido. Mãos e vestes superiores são
- * desenhadas depois, fora deste canvas; a empunhadura fica imóvel.
+ * Articula só o recorte inferior já vestido. O tronco, os braços e o que se
+ * segura são desenhados depois, fora deste canvas (`walk-body.ts`).
  * As poses são geradas uma vez por aparência, não a cada quadro de renderização.
  */
 export function paintWalkPose(destination: CanvasRenderingContext2D, body: HTMLCanvasElement, frame: number, robe: boolean): void {

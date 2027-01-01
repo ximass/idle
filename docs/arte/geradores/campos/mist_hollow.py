@@ -11,7 +11,7 @@ import random
 
 import ruins_kit as kit  # primeiro: põe a pasta do gerador no caminho de importação
 import props
-from pixel import hash2, pick, ramp, value_noise
+from pixel import hash2, joined, pick, ramp, value_noise, walked
 
 WIDTH, HEIGHT, SEED = 1536, 1024, 20270107
 
@@ -27,15 +27,16 @@ DARK = ramp("#0b1012")[0]
 
 MIST = (146, 170, 172)
 
-ROUTE = ((330, 300), (760, 262), (1190, 306), (1194, 708), (770, 764), (338, 704))
+ROUTE = ((510, 346), (1052, 292), (1280, 494), (1028, 724), (524, 706), (266, 572))
 
 SPAWNS = (
-    (150, 160), (330, 92), (466, 118), (900, 120), (1190, 112), (1385, 150),
-    (130, 320), (168, 462), (132, 600), (130, 830), (1404, 290), (1400, 430), (1398, 600), (1396, 726),
-    (1372, 884), (1196, 912), (930, 946), (770, 952), (556, 930), (338, 912),
-    (212, 450), (332, 486), (552, 336), (540, 478), (962, 334), (968, 452), (548, 620), (968, 660),
-    (1036, 430), (1290, 500), (640, 446), (1010, 570), (532, 700)
+    (150, 160), (330, 92), (440, 112), (862, 132), (1214, 132), (1385, 150), (704, 132), (768, 200),
+    (108, 262), (86, 505), (104, 660), (96, 806), (1400, 282), (1440, 396), (1440, 660), (1452, 610), (1396, 870),
+    (1196, 912), (880, 946), (770, 944), (690, 930), (380, 912), (310, 892),
+    (300, 300), (1236, 310), (346, 742), (1208, 726), (704, 470), (768, 330), (876, 420),
+    (704, 618), (170, 392), (860, 630), (768, 690),
 )
+
 
 # Meia largura e meia altura da base sólida de cada quadro; os enfeites não entram aqui.
 FOOTPRINTS = {
@@ -60,11 +61,11 @@ PLACEMENTS = (
     ("thicket-small", 990, 30), ("thicket-small", 1360, 26),
     # Borda oeste.
     ("thicket-tall", 22, 156), ("tree-b", 66, 250), ("thicket-bare", 16, 342), ("rock-a", 66, 392),
-    ("thicket-small", 10, 470), ("tree-e", 58, 532), ("thicket-tall", 20, 618), ("tree-c", 74, 716),
+    ("thicket-small", 10, 470), ("tree-e", 58, 532), ("thicket-tall", 20, 618), ("tree-c", 56, 716),
     ("thicket-bare", 26, 768), ("thicket-low", 8, 1000),
     # Borda leste.
-    ("thicket-tall", 1522, 260), ("tree-d", 1470, 356), ("thicket-bare", 1520, 448), ("column-broken", 1456, 478),
-    ("thicket-small", 1528, 544), ("tree-c", 1462, 668), ("thicket-tall", 1524, 740), ("tree-a", 1486, 836),
+    ("thicket-tall", 1522, 260), ("tree-d", 1470, 356), ("thicket-bare", 1520, 448), ("column-broken", 1470, 478),
+    ("thicket-small", 1528, 544), ("tree-c", 1476, 674), ("thicket-tall", 1524, 740), ("tree-a", 1486, 836),
     ("thicket-low", 1494, 958), ("rock-b", 1424, 776),
     # Borda sul.
     ("thicket-wide", 330, 1022), ("tree-e", 432, 1004), ("thicket-tall", 520, 1024), ("rock-c", 626, 992),
@@ -72,21 +73,23 @@ PLACEMENTS = (
     ("tree-b", 1152, 1006), ("thicket-small", 1232, 1023), ("thicket-bare", 1348, 1024), ("rock-a", 1276, 968),
     # Capela e cripta no centro.
     ("crypt", 768, 540), ("column-tall", 674, 534), ("column-broken", 864, 544), ("lantern", 712, 566),
-    ("lantern", 826, 566), ("wall-low", 650, 492), ("wall-corner", 890, 494), ("tree-d", 906, 436),
+    ("lantern", 826, 566), ("wall-low", 650, 492), ("wall-corner", 890, 494), ("tree-d", 1300, 270),
     # Muro caído a oeste.
-    ("wall-long", 250, 492), ("wall-corner", 164, 514), ("column-tall", 396, 508), ("rock-c", 436, 480),
-    ("grave-moss", 472, 522),
+    ("wall-long", 222, 326), ("wall-corner", 138, 342), ("column-tall", 470, 510), ("rock-c", 548, 508),
+    ("grave-moss", 520, 534),
     # Cemitério a leste.
-    ("fence-iron", 1090, 470), ("fence-bent", 1296, 466), ("tree-b", 1346, 530), ("grave-round", 1076, 516),
-    ("grave-cross", 1126, 526), ("grave-broken", 1142, 490), ("grave-ring", 1258, 516), ("grave-wood", 1104, 560),
-    ("grave-moss", 1286, 552), ("tomb-slab", 1060, 572), ("grave-round", 1332, 576), ("statue", 1372, 500),
+    ("fence-iron", 1050, 468), ("fence-bent", 1330, 662), ("tree-b", 1338, 756), ("grave-round", 1076, 516),
+    ("grave-cross", 1262, 712), ("grave-broken", 1290, 676), ("grave-ring", 1322, 704), ("grave-wood", 1226, 750),
+    ("grave-moss", 1262, 780), ("tomb-slab", 1060, 560), ("grave-round", 1216, 690), ("statue", 1362, 330),
     # Arco ao norte e lápides entre clareiras.
-    ("arch", 540, 150), ("tree-c", 524, 252), ("grave-cross", 562, 236),
-    ("grave-ring", 960, 190), ("grave-broken", 986, 232), ("tree-e", 946, 130),
+    ("arch", 540, 150), ("tree-c", 250, 250), ("grave-cross", 596, 186),
+    ("grave-ring", 948, 124), ("grave-broken", 1002, 122), ("tree-e", 922, 108),
     ("grave-wood", 190, 150), ("grave-round", 228, 134), ("grave-moss", 1394, 236), ("grave-cross", 1340, 180),
+    # Árvore seca ao lado da capela.
+    ("tree-c", 920, 472),
     # Sul.
-    ("wall-low", 548, 788), ("grave-ring", 540, 866), ("tree-a", 566, 862), ("grave-broken", 508, 832),
-    ("statue", 964, 866), ("wall-corner", 980, 828), ("grave-cross", 926, 902), ("grave-round", 1000, 896),
+    ("wall-low", 560, 908), ("grave-ring", 622, 932), ("tree-a", 238, 794), ("grave-broken", 304, 776),
+    ("statue", 1152, 884), ("wall-corner", 978, 906), ("grave-cross", 912, 912), ("grave-round", 1050, 908),
     ("stump", 204, 842), ("rock-a", 262, 932), ("grave-wood", 128, 786), ("column-broken", 1384, 818),
 )
 
@@ -97,29 +100,36 @@ SOFT = (
     ("tallgrass-grey", 660, 140), ("tallgrass-reed", 1032, 158), ("tallgrass-grey", 1412, 318),
     ("tallgrass-reed", 1420, 716), ("tallgrass-grey", 122, 318), ("tallgrass-reed", 110, 478),
     ("tallgrass-grey", 452, 870), ("tallgrass-reed", 626, 560), ("tallgrass-grey", 920, 560),
-    ("tallgrass-grey", 300, 504), ("tallgrass-grey", 1226, 564), ("tallgrass-reed", 1150, 160),
+    ("tallgrass-grey", 300, 504), ("tallgrass-grey", 1210, 790), ("tallgrass-reed", 1150, 160),
     ("tallgrass-grey", 1270, 146), ("tallgrass-reed", 470, 172), ("tallgrass-grey", 76, 846),
     ("tallgrass-grey", 1300, 940), ("tallgrass-reed", 792, 958), ("tallgrass-grey", 1452, 594),
-    ("flowers-pale", 686, 578), ("flowers-pale", 856, 574), ("flowers-pale", 1148, 574),
-    ("flowers-pale", 1062, 504), ("flowers-pale", 536, 260), ("flowers-pale", 210, 540),
+    ("flowers-pale", 686, 578), ("flowers-pale", 856, 574), ("flowers-pale", 1248, 732),
+    ("flowers-pale", 1062, 504), ("flowers-pale", 250, 270), ("flowers-pale", 210, 540),
     ("flowers-pale", 946, 892), ("flowers-pale", 176, 196), ("flowers-pale", 1318, 242),
-    ("flowers-pale", 560, 884), ("tallgrass-bones", 424, 536), ("tallgrass-bones", 1208, 540),
+    ("flowers-pale", 560, 884), ("tallgrass-bones", 424, 536), ("tallgrass-bones", 1384, 708),
     ("tallgrass-bones", 110, 690), ("tallgrass-bones", 1426, 866),
 )
 
 # Poças rasas: (cx, cy, rx, ry).
 POOLS = (
     (150, 920, 112, 56), (232, 892, 52, 28), (1096, 932, 82, 40), (1032, 954, 44, 24), (590, 116, 44, 20),
-    (1052, 148, 54, 24), (452, 462, 34, 18), (606, 588, 40, 20), (1446, 330, 26, 40), (100, 440, 40, 22),
+    (1134, 112, 54, 24), (390, 858, 34, 18), (590, 532, 40, 20), (1446, 330, 26, 40), (56, 440, 40, 22),
 )
 
 # Estrada velha: (pontos, meia largura).
+# O circuito segue a estrada velha por baixo (clareiras do sul e do oeste) e uma única picada por cima; não há dois
+# caminhos entre as mesmas clareiras. Os dois serpenteiam em volta da linha pisada.
+LEGS = walked(ROUTE, SEED + 40, sway=7, bend=8, limit=10)
+_WEST, _SOUTHWEST, _SOUTHEAST = LEGS[5][0], LEGS[4][0], LEGS[3][0]
 ROADS = (
-    (((-30, 566), (86, 576), (190, 552), (318, 566), (430, 590), (520, 560), (620, 632), (700, 600), (770, 582),
-      (846, 604), (930, 626), (1010, 626), (1120, 622), (1240, 604), (1340, 634), (1450, 620), (1570, 640)), 19),
-    (((770, 582), (762, 640), (788, 720), (752, 812), (782, 900), (762, 1060)), 14),
-    (((520, 560), (500, 470), (536, 380), (510, 300), (540, 196), (512, 100), (530, -30)), 11),
+    (joined(((-30, 566), (64, 572), (168, 556), _WEST), tuple(reversed(joined(LEGS[3], LEGS[4]))),
+            (_SOUTHEAST, (1132, 736), (1250, 712), (1392, 662), (1570, 642))), 19),
+    (((770, 582), (762, 644), (778, 714), (756, 812), (782, 900), (762, 1060)), 14),
+    (((LEGS[0][0]), (532, 268), (540, 196), (512, 100), (530, -30)), 11),
 )
+
+# Picada de lama sem lajes: do oeste, pelas clareiras de cima, até o sudeste.
+TRACKS = (joined(LEGS[5], LEGS[0], LEGS[1], LEGS[2]),)
 
 GRAVE_MOUNDS = tuple((x, y + 9, 13, 8) for frame, x, y in PLACEMENTS if frame.startswith("grave"))
 
@@ -721,7 +731,7 @@ def build_ground():
     soft = (TURF[2], MUD[2], MUD[3])
     # Solo exposto em manchas, mais fraco onde há luta.
     for cx, cy, rx, ry in ((214, 196, 58, 30), (560, 132, 48, 24), (1310, 190, 60, 34), (124, 560, 44, 52),
-                           (768, 590, 118, 46), (1180, 540, 150, 62), (536, 836, 70, 40), (968, 884, 84, 44),
+                           (768, 590, 118, 46), (1286, 722, 130, 66), (560, 900, 70, 34), (968, 920, 84, 36),
                            (240, 850, 60, 34), (1400, 760, 44, 56), (612, 470, 50, 28), (930, 440, 56, 28)):
         kit.patch(img, cx, cy, rx, ry, SEED + 50 + cx, mud)
     for cx, cy in ROUTE:
@@ -734,6 +744,8 @@ def build_ground():
         for _ in range(3):
             kit.pebble(img, x + rng.randrange(-12, 10), y + rng.randrange(-5, 6), 2, STONE[5], STONE[3], STONE[1])
     edge = MUD[1]
+    for i, points in enumerate(TRACKS):
+        kit.trail(img, points, 14, SEED + 90 + i * 9, (MUD[1], MUD[2], MUD[3], MUD[4]), edge_tone=edge)
     for i, (points, half) in enumerate(ROADS):
         kit.trail(img, points, half, SEED + 60 + i * 9, (MUD[1], MUD[2], MUD[3], MUD[4]), edge_tone=edge)
     # Lajes quebradas da estrada velha.

@@ -26,6 +26,8 @@ export interface ActorMotion extends Point {
   angle: number;
   stride: number;
   walkDistance: number | null;
+  /** De frente ou de costas para a câmera; ausente, de frente. Só o mapa usa as costas. */
+  view?: "front" | "back";
 }
 
 const blend = (from: number, to: number, progress: number) => from + (to - from) * progress;

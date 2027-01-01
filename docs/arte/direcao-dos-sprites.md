@@ -55,7 +55,13 @@ As luzes de habilidade acompanham a preparação, o projétil e o impacto. Mante
 
 ### Passadas no campo
 
-O relógio da cena determina a posição, e a distância percorrida determina a fase da passada. Na aproximação, busca e deslocamento corpo a corpo, os seis heróis articulam a textura do corpo já vestido, em oito poses guardadas por aparência. A arma e a mão secundária continuam nas âncoras originais; a parte superior das túnicas e capas não abre junto com os pés. Os monstros usam suas folhas animadas. O Mago só troca a base normal pelo rig na avaliação explícita com `VITE_SPINE_EVALUATION=1`. Sem deslocamento, os pés ficam no chão, sem oscilação lateral da formação.
+O relógio da cena determina a posição, e a distância percorrida determina a fase da passada. Na aproximação, busca e deslocamento corpo a corpo, os seis heróis articulam a textura do corpo já vestido, em oito poses guardadas por aparência. Os monstros usam suas folhas animadas. O Mago só troca a base normal pelo rig na avaliação explícita com `VITE_SPINE_EVALUATION=1`. Sem deslocamento, os pés ficam no chão, sem oscilação lateral da formação.
+
+**Corpo inteiro.** Tronco, braços, arma, mão secundária e panos seguem o mesmo passo das pernas, em `replay/walk-body.ts`: o corpo desce 1 px quando os pés se afastam e sobe quando se cruzam, o braço balança em oposição à perna, e arma, capa, penacho e capuz atrasam um passo. Tudo se desloca em pixels inteiros; girar o tronco um ou dois graus serrilharia o contorno, e girar o arco faria a corda cintilar. Nos monstros, `animar-criaturas.mjs` faz o mesmo nos quadros 1 a 8. Com movimento reduzido, só as pernas dos heróis andam.
+
+**Virada.** Ao trocar de lado, o ator estreita e abre de novo em cerca de 120 ms (220 ms nos chefes), em `replay/turn-motion.ts`. A virada não ocorre perto do contato de um golpe nem com movimento reduzido, e não muda o lado lógico usado pelo combate.
+
+**Vista de costas.** Em mapa, quem sobe a mais de 24° da horizontal aparece de costas em três quartos; quem espera a vez abaixo do herói, a mais de 30°, também. A vista só vale para andar e esperar: golpe, reação, queda e conjuração continuam de frente. As seis classes e todos os monstros têm arte de costas. As 13 folhas dos monstros cobrem o repouso e oito passos, nas dimensões da vista frontal. Os dois lobos compartilham a mesma folha. A arte fica em `characters/hero-back/`, `characters/gear-back/` e `combat/creatures-v2/motion-back/`, gerada por `desenhar-costas-v2.mjs`. Cada classe tem um módulo em `geradores/costas/`, com o corpo, as âncoras das mãos e as partes que cada armadura recolore com a paleta da peça frontal; `hero-back-layout.json` é gerado, e os panos e braços que se mexem ficam em `walk-body.ts`. A mão da arma troca de lado na tela, e arma e mão secundária ficam atrás do corpo, menos a aljava. Como a peça só recolore o corpo, a forma de um elmo de costas é a da cabeça da classe. Confira a silhueta em 1× na cena, ao lado do ator de frente: a folha ampliada engana.
 
 ### Animações de combate
 
@@ -87,7 +93,7 @@ Picareta e machado têm dois pontos de empunhadura. Em `ProfessionWorkRig.vue`, 
 
 ## Mapas vistos de cima
 
-As expedições com mapa (D-346, [combate em ondas](../combate-em-ondas.md)) usam uma vista superior oblíqua, sem horizonte nem céu. Os atores continuam de perfil em três quartos; o mapa não pede direções novas. Campos Verdes é a primeira referência, gerada por [geradores/campos](geradores/campos/green_fields.py) só com a biblioteca padrão do Python:
+As expedições com mapa (D-346, [combate em ondas](../combate-em-ondas.md)) usam uma vista superior oblíqua, sem horizonte nem céu. Os atores ficam em três quartos, de frente ou [de costas](#passadas-no-campo); não há vistas para cima ou para baixo. Campos Verdes é a primeira referência, gerada por [geradores/campos](geradores/campos/green_fields.py) só com a biblioteca padrão do Python:
 
 ```sh
 python3 docs/arte/geradores/campos/green_fields.py
@@ -101,6 +107,8 @@ O gerador escreve o chão, o atlas e `apps/web/src/field/maps/green-fields.ts` a
 - **Escala.** Com heróis de cerca de 42 × 56 px, árvores medem de 90 a 140 px de altura, moitas de 35 a 45 px e pedras de 30 a 55 px.
 - **Volume.** Copas são montadas com cachos de folhas sobre lóbulos sombreados; pedras têm facetas; variantes de uma árvore mudam a semente em vez de espelhar, para a luz não inverter.
 - **Jogo.** Cada objeto sólido tem uma elipse de obstáculo na base. As clareiras do percurso ficam com 150 px livres de raio e os pontos de surgimento fora dos obstáculos; `test/field-map.test.ts` confere os dois.
+- **Circulação.** `apps/web/src/field/ground.ts` calcula o chão livre a partir dessas elipses: só vale a maior área contínua, então rocha maciça e bolsões fechados não são pisados. Entrada, espera, vaga e investida passam por ele. Toda clareira e todo surgimento novo precisa ficar nesse chão; `apps/web/src/field/footing.test.ts` encena combates reais nos seis mapas e falha se alguém pisar no cenário.
+- **Percurso.** Prefira trechos diagonais: nenhum ator tem vista vertical. `apps/web/src/field/path.test.ts` limita, nos quatro mapas em ondas, os trechos mais verticais que horizontais. Cada mapa tem um circuito próprio e assimétrico; não repita o mesmo contorno.
 - **Revisão.** Compor o chão, os objetos ordenados por `y` e heróis e monstros reais nas clareiras, e olhar em 1×, 2× e 3×.
 
 **Orla do Bosque** (`eldoria-outskirts`, [gerador](geradores/campos/eldoria_outskirts.py)). Borda de floresta: relva mais escura e fria, árvores de fuste alto fechando o norte e o oeste sobre um chão de folhas secas, estrada antiga de terra com sulcos, marcos de pedra entalhados, muros caídos, um pórtico em ruínas no centro e espinheiros de varas abertas. As seis clareiras ficam na própria estrada, um pouco mais claras que o entorno. As partes comuns aos dois mapas de Eldoria estão em `eldoria_common.py` e `eldoria_props.py`. Os quadros `oak-great`, `oak-broad`, `oak-light`, `pine-tall`, `thicket-wide` e `thicket-small` precisam existir em todo mapa, porque a cena os usa para preencher a mata além das bordas.

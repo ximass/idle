@@ -1,0 +1,54 @@
+{
+  "wild-wolf": {
+    "frameWidth": 120,
+    "frameHeight": 65
+  },
+  "wild-boar": {
+    "frameWidth": 104,
+    "frameHeight": 66
+  },
+  "bristleback-boar": {
+    "frameWidth": 104,
+    "frameHeight": 66
+  },
+  "ancient-tusk": {
+    "frameWidth": 104,
+    "frameHeight": 66
+  },
+  "forest-bear": {
+    "frameWidth": 118,
+    "frameHeight": 76
+  },
+  "giant-spider": {
+    "frameWidth": 108,
+    "frameHeight": 70
+  },
+  "veiled-weaver": {
+    "frameWidth": 114,
+    "frameHeight": 80
+  },
+  "bandit-lurker": {
+    "frameWidth": 92,
+    "frameHeight": 77
+  },
+  "outlaw-captain": {
+    "frameWidth": 101,
+    "frameHeight": 84
+  },
+  "bone-warden": {
+    "frameWidth": 85,
+    "frameHeight": 82
+  },
+  "wandering-wisp": {
+    "frameWidth": 82,
+    "frameHeight": 72
+  },
+  "grieving-banshee": {
+    "frameWidth": 98,
+    "frameHeight": 89
+  },
+  "hollow-oak-guardian": {
+    "frameWidth": 166,
+    "frameHeight": 140
+  }
+}

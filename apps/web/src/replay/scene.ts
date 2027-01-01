@@ -7,10 +7,11 @@ import effects from "../assets/combat/combat-effects.png";
 import { affliction, criticalBurst, fallingMeteor, meteorPosition, healingLight, spellFocus, ultimateSeal } from "./combat-signals";
 import { arrowFlight, paintDrawString } from "./bow-motion";
 import { type Contact, spellColor } from "./field-light";
-import { monsterFrame, monsterSheets } from "./monster-motion";
+import { monsterBackSheets, monsterFrame, monsterSheets } from "./monster-motion";
+import { stepTurn, type Turn, turnDuration, turnScale } from "./turn-motion";
 import { heroRestFrame, isRestFrame, monsterRestFrame } from "./rest-motion";
 import { monsterRestTexture } from "./rest-monster-texture";
-import { castingPoint, characterLayers, characterTextures, spriteFrame } from "../content/character-sprite";
+import { castingPoint, characterLayers, characterTextures, hasBackView, spriteFrame } from "../content/character-sprite";
 import { skillPresentation } from "../content/skills";
 import { battleHeight as height, battleWidth as width } from "./ambience";
 import { BattlefieldAmbience } from "./battlefield-ambience";
@@ -26,6 +27,7 @@ import { castChange, chooseNames, enterFrom, type NameCandidate, fitName } from 
 import { heroFrame, heroPose, projectileLeadMs, spellCue, spellFrame } from "./hero-motion";
 import { type BattlefieldId, battlefieldOf, battlefieldTextures, monsterTextureAliases } from "./sprites";
 import { afflictionsAt, aftermathMs, type BattleTimeline, entranceMs, frameAt, liveAftermathMs, liveEntranceMs, partialVisualLimit, type ReplaySpeed, sacredBarriersAt, startingTime } from "./timeline";
+import { clearWalkTail, clipWalkLayer, paintWalkUpper } from "./walk-body";
 import { paintWalkPose, strideLength, walkFrame } from "./walk-pose";
 import { drawUltimateSignature } from "./ultimate-effects";
 
@@ -71,6 +73,11 @@ interface Actor {
   bodyHeight: number;
   animationFrame: number;
   attackStep: number | undefined;
+  /** Há arte de costas para este corpo, e se o quadro desenhado é o de costas. */
+  backArt: boolean;
+  back: boolean;
+  /** Giro em curso ao mudar de lado; ausente, o próximo quadro já aparece no lado final. */
+  turn: Turn | undefined;
   mage: ReturnType<typeof createMage> | null;
   pose: MagePose;
   /** Nome sobre o inimigo, só no mapa. */
@@ -149,6 +156,8 @@ class BattleScene extends Phaser.Scene {
   private atmosphereMs = 0;
   private playing = false;
   private walkBody: HTMLCanvasElement | undefined;
+  private walkTorso: HTMLCanvasElement | undefined;
+  private walkWork: HTMLCanvasElement | undefined;
   private ready = false;
   private speed: ReplaySpeed = 1;
   private ended = false;
@@ -167,6 +176,7 @@ class BattleScene extends Phaser.Scene {
     else this.load.image(this.battlefield, battlefieldTextures[this.battlefield]);
     for (const [id, url] of Object.entries(characterTextures)) this.load.image(id, url);
     for (const { id, url, size } of monsterSheets) this.load.spritesheet(id, url, size);
+    for (const { key, url, size } of monsterBackSheets) this.load.spritesheet(key, url, size);
     this.load.spritesheet("combat-effects", effects, { frameWidth: effectSize, frameHeight: effectSize });
     this.rig?.preloadMage(this);
   }
@@ -229,18 +239,22 @@ class BattleScene extends Phaser.Scene {
     this.callbacks.onReady();
   }
 
-  private textureFor(fighter: ReplayCombatant, frame = 0, attackStep?: number): string {
+  private textureFor(fighter: ReplayCombatant, frame = 0, attackStep?: number, back = false): string {
     if (fighter.classId === null) {
       const texture = monsterTexture(fighter);
+      if (back) return `back/${texture}`;
       return texture && this.textures.exists(texture) ? texture : "warrior";
     }
 
     const walking = frame > 0 && frame < 9;
-    const action = heroPose(fighter.classId, frame);
-    const pose = walking ? { walking } : action;
+    const classId = fighter.classId;
+    const action = heroPose(classId, frame);
+    // Com movimento reduzido, só as pernas andam.
+    const step = walking && this.environmentMotion ? frame - 1 : undefined;
+    const pose = !walking ? action : step === undefined ? { walking, back } : { walking, back, step };
     const layers = characterLayers(fighter.classId, fighter.equipmentAppearance, pose);
     const drawingBow = layers.some(layer => layer.bowPull !== undefined);
-    const id = `character:${layers.map(({ texture }) => texture).join(":")}:${frame}:${attackStep ?? ""}`;
+    const id = `character:${layers.map(({ texture }) => texture).join(":")}:${frame}:${attackStep ?? ""}:${step ?? ""}`;
     if (this.textures.exists(id)) return id;
     const size = spriteFrame;
     const texture = this.textures.createCanvas(id, size.width, size.height);
@@ -253,16 +267,41 @@ class BattleScene extends Phaser.Scene {
       this.walkBody.height = size.height;
       bodyContext = this.walkBody.getContext("2d");
     }
+    let torsoContext: CanvasRenderingContext2D | null = null;
+    if (step !== undefined) {
+      this.walkTorso ??= document.createElement("canvas");
+      this.walkWork ??= document.createElement("canvas");
+      this.walkTorso.width = size.width;
+      this.walkTorso.height = this.walkWork.height = size.height;
+      torsoContext = this.walkTorso.getContext("2d");
+    }
+    let torsoPending = false;
+    const paintTorso = () => {
+      if (torsoPending && step !== undefined && this.walkTorso && this.walkWork) {
+        paintWalkUpper(texture.context, this.walkTorso, this.walkWork, classId, step, back);
+        torsoPending = false;
+      }
+    };
     let bodyStarted = false;
     let painted = false;
     const paintBody = () => {
       if (!painted && this.walkBody && bodyContext) {
+        if (step !== undefined && !back) clearWalkTail(bodyContext, classId);
         paintWalkPose(texture.context, this.walkBody, attackStep ?? frame - 1, fighter.classId === "cleric" || fighter.classId === "mage");
         painted = true;
       }
     };
     for (const layer of layers) {
       if (bodyStarted && !layer.steps) paintBody();
+      if (layer.upper && torsoContext) {
+        torsoPending = true;
+        torsoContext.save();
+        clipWalkLayer(torsoContext, classId, layer.texture);
+        this.paintLayer(torsoContext, layer);
+        torsoContext.restore();
+        continue;
+      }
+      paintTorso();
       if (action && !layer.steps) {
         const context = texture.context;
         context.save();
@@ -291,43 +330,44 @@ class BattleScene extends Phaser.Scene {
         if (source?.source.image) bodyContext.drawImage(source.source.image, source.cutX, source.cutY, source.cutWidth, source.cutHeight,
           layer.x, layer.y, source.cutWidth, source.cutHeight);
       } else {
-        this.paintLayer(texture, layer);
+        this.paintLayer(texture.context, layer);
       }
       if (action && !layer.steps) texture.context.restore();
     }
     paintBody();
+    paintTorso();
     texture.update();
     return id;
   }
 
-  private paintLayer(texture: Phaser.Textures.CanvasTexture, layer: ReturnType<typeof characterLayers>[number]): void {
+  private paintLayer(context: CanvasRenderingContext2D, layer: ReturnType<typeof characterLayers>[number]): void {
+    const source = this.textures.getFrame(layer.texture, layer.frame);
+    if (!source?.source.image) return;
     if (!layer.rotation && layer.scale === undefined) {
       // A base do Clérigo ainda contém um fragmento do cajado junto ao capuz.
       const cleric = layer.texture === "cleric" || layer.texture === "swing/cleric-body" || layer.texture === "gait/cleric-upper";
       if (cleric) {
-        const context = texture.context;
         context.save();
         context.beginPath();
         context.rect(layer.x, layer.y, 64, 64);
         context.rect(layer.x + 38, layer.y + 11, 3, 8);
         context.clip("evenodd");
       }
-      texture.drawFrame(layer.texture, layer.frame, layer.x, layer.y, false);
-      if (cleric) texture.context.restore();
+      context.drawImage(source.source.image, source.cutX, source.cutY, source.cutWidth, source.cutHeight,
+        layer.x, layer.y, source.cutWidth, source.cutHeight);
+      if (cleric) context.restore();
       return;
     }
-    const source = this.textures.getFrame(layer.texture, layer.frame);
-    if (!source?.source.image) return;
     const [x,y] = layer.rotation?.pivot ?? [0,0];
     const scale = layer.scale ?? 1;
-    texture.context.save();
-    texture.context.translate(x,y);
-    if (layer.rotation) texture.context.rotate(Phaser.Math.DegToRad(layer.rotation.degrees));
-    if (layer.mirror) texture.context.scale(-1,1);
-    if (layer.bowPull !== undefined) paintDrawString(texture.context, layer.bowPull);
-    texture.context.drawImage(source.source.image, source.cutX, source.cutY, source.cutWidth, source.cutHeight,
+    context.save();
+    context.translate(x,y);
+    if (layer.rotation) context.rotate(Phaser.Math.DegToRad(layer.rotation.degrees));
+    if (layer.mirror) context.scale(-1,1);
+    if (layer.bowPull !== undefined) paintDrawString(context, layer.bowPull);
+    context.drawImage(source.source.image, source.cutX, source.cutY, source.cutWidth, source.cutHeight,
       layer.x - x, layer.y - y, source.cutWidth * scale, source.cutHeight * scale);
-    texture.context.restore();
+    context.restore();
   }
 
   /** Parte do campo ocultada em cada lateral pelo enquadramento, em pixels do Phaser. */
@@ -378,6 +418,8 @@ class BattleScene extends Phaser.Scene {
     // Espaço para o machado erguido e o brilho no alto do cajado.
     const clearance = fighter.classId === "mage" || fighter.classId === "cleric" ? 9 : fighter.classId === "warrior" ? 6 : 0;
     const bodyHeight = monster ? sprite.height - 12 : sprite.height + clearance;
+    const backArt = fighter.classId === null ? this.textures.exists(`back/${monsterTexture(fighter)}`)
+      : !mage && hasBackView(fighter.classId);
     const shadowWidth = monster ? Math.min(64, (sprite.width - 40) * 0.65) : 32;
     const shadow = this.add.ellipse(x, y - 3, shadowWidth, 10, 0x17251a, 0.42).setDepth(1);
     const name = this.world && fighter.monsterId !== null
@@ -387,7 +429,8 @@ class BattleScene extends Phaser.Scene {
     const halo = this.world && !monster ? this.add.image(x, y, this.glow("#f4e6bd")).setDisplaySize(62, 74).setDepth(0) : null;
     this.actors.set(fighter.id, {
       sprite, shadow, halo, home, entry, motion, monster, name, serial: ++this.serial, named: true, nameShift: 0, barred: true,
-      fighter, bodyHeight, animationFrame: 0, attackStep: undefined, mage, pose: { name: "idle", elapsedMs: 0 },
+      fighter, bodyHeight, animationFrame: 0, attackStep: undefined, backArt, back: false, turn: undefined, mage,
+      pose: { name: "idle", elapsedMs: 0 },
     });
   }
 
@@ -449,7 +492,9 @@ class BattleScene extends Phaser.Scene {
       this.motionMs = 0;
       this.ended = false;
     } else if (next.live && next.timeline.completed && next.timeline.durationMs - this.atMs > 1_800) {
-      this.atMs = Math.max(this.atMs, startingTime(next.timeline, true));
+      const caughtUp = Math.max(this.atMs, startingTime(next.timeline, true));
+      if (caughtUp !== this.atMs) this.dropTurns();
+      this.atMs = caughtUp;
     }
     if (this.ready) {
       const combatants = next.timeline.combatants;
@@ -473,16 +518,17 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
-  private drawSpriteFrame(actor: Actor, frame: number, attackStep?: number): void {
-    if (frame === actor.animationFrame && actor.attackStep === attackStep) return;
+  private drawSpriteFrame(actor: Actor, frame: number, attackStep?: number, back = false): void {
+    if (frame === actor.animationFrame && actor.attackStep === attackStep && actor.back === back) return;
     actor.animationFrame = frame;
     actor.attackStep = attackStep;
+    actor.back = back;
     if (actor.monster) {
-      const base = this.textureFor(actor.fighter);
+      const base = this.textureFor(actor.fighter, 0, undefined, back);
       const restFrame = isRestFrame(frame);
       const rest = restFrame ? monsterRestTexture(this.textures, base, frame) : undefined;
       actor.sprite.setTexture(rest ?? base, rest ? undefined : restFrame ? 0 : frame);
-    } else actor.sprite.setTexture(this.textureFor(actor.fighter, frame, attackStep));
+    } else actor.sprite.setTexture(this.textureFor(actor.fighter, frame, attackStep, back));
   }
 
   /** Lado para o qual o ator está voltado: o da formação no campo fixo; no mapa, o do movimento. */
@@ -490,15 +536,20 @@ class BattleScene extends Phaser.Scene {
     return this.world ? (actor.motion.facing < 0 ? -1 : 1) : actor.home.direction;
   }
 
-  private drawActor(actor: Actor, defeat: ReturnType<typeof defeatPose>, reaction: ReturnType<typeof reactionPose> | undefined, dodge: number): void {
+  private drawActor(actor: Actor, defeat: ReturnType<typeof defeatPose>, reaction: ReturnType<typeof reactionPose> | undefined, dodge: number,
+    turnMs: number): void {
     const { sprite, shadow, motion, home } = actor;
     const fall = defeat.progress;
     const step = actor.mage || (actor.animationFrame >= 9 && actor.attackStep === undefined) ? 0 : Math.abs(motion.stride);
     const bob = actor.monster ? 0 : (1 - fall) * step * 1.4;
     const feet = motion.y + (home.lane === 1 ? 12 : -12) * dodge;
-    sprite.setPosition(Math.round(motion.x + (reaction?.dx ?? 0) - motion.facing * dodge * 27), Math.round(feet - bob)).setDepth(feet);
+    // Na caminhada do herói o quique já vai no tronco: o pé de apoio fica na linha do chão.
+    const lift = this.environmentMotion && !actor.monster && actor.animationFrame >= 1 && actor.animationFrame <= 8 ? 0 : bob;
+    sprite.setPosition(Math.round(motion.x + (reaction?.dx ?? 0) - motion.facing * dodge * 27), Math.round(feet - lift)).setDepth(feet);
     const facing = actor.monster ? -motion.facing : motion.facing;
-    sprite.setScale(facing, 1);
+    // O desenho gira aos poucos; efeitos e golpes usam o lado lógico. Quem não está em cena aparece já virado.
+    actor.turn = shadow.visible ? stepTurn(actor.turn, facing < 0 ? -1 : 1, this.motionMs, turnMs) : undefined;
+    sprite.setScale(actor.turn ? turnScale(actor.turn) : facing, 1);
     // Limitar a rotação das criaturas largas, cujo apoio fica longe do pivô central.
     const tilt = (reaction?.angle ?? 0) * (actor.monster ? 0.5 : 1);
     sprite.setAngle(tilt - this.facingOf(actor) * defeat.degrees).setAlpha(defeat.alpha).clearTint();
@@ -518,7 +569,7 @@ class BattleScene extends Phaser.Scene {
       this.ink.fillStyle(0xe1c58a, 0.48 * step).fillRect(dustX, feet - 2, 3, 2).fillRect(dustX - 5, feet - 5, 2, 2);
     }
     if (actor.mage) {
-      actor.mage.skeleton.scaleX = facing;
+      actor.mage.skeleton.scaleX = Math.sign(sprite.scaleX);
       actor.mage.setPosition(sprite.x, sprite.y).setDepth(sprite.depth).setScale(Math.abs(sprite.scaleX), sprite.scaleY)
         .setAngle(sprite.angle).setAlpha(sprite.alpha);
       this.rig?.poseMage(actor.mage, actor.pose.name, actor.pose.elapsedMs);
@@ -841,11 +892,17 @@ class BattleScene extends Phaser.Scene {
       const defeat = defeatPose(actor.fighter.monsterId, downAge, this.environmentMotion);
       const walkMs = distance === null ? null : distance / strideLength * 660;
       const salute = !down && !actor.monster && this.environmentMotion && victoryAge >= 0 && victoryAge < 950;
-      const resting = this.environmentMotion && !down && !reaction && !target && distance === null
+      // Sem golpe, reação ou conjuração: só aí há descanso ou vista de costas.
+      const calm = !down && !reaction && !target
         && cast?.stage !== "start" && !(cast?.stage === "complete" && castAge < 280);
+      const resting = this.environmentMotion && calm && distance === null;
+      const turnedAway = calm && actor.backArt && actor.motion.view === "back";
       if (actor.monster) {
         const frame = defeat.frame ?? monsterFrame(walkMs, target ? age : null, hit, cast?.stage, castAge, actor.home.ranged);
-        this.drawSpriteFrame(actor, resting && frame === 0 ? monsterRestFrame(actor.fighter.monsterId, id, ambient) : frame);
+        // De costas há só o parado (0) e a caminhada (1–8).
+        const back = turnedAway && frame <= 8;
+        this.drawSpriteFrame(actor, resting && !back && frame === 0 ? monsterRestFrame(actor.fighter.monsterId, id, ambient) : frame,
+          undefined, back);
       } else if (!actor.mage) {
         const style = strikeFor(actor.fighter);
         const spell = attack && isSpell(actor, attack);
@@ -859,7 +916,8 @@ class BattleScene extends Phaser.Scene {
           : (style === "heavy" || style === "shield") && (age < -42 || age > 150));
         const step = dodge > 0.1 ? walkFrame(30 * dodge) : moving ? walkFrame(distance) : undefined;
         const classId = actor.fighter.classId;
-        this.drawSpriteFrame(actor, resting && frame === 0 && classId ? heroRestFrame(classId, id, ambient) : frame, step);
+        this.drawSpriteFrame(actor, resting && frame === 0 && classId ? heroRestFrame(classId, id, ambient) : frame, step,
+          turnedAway && frame >= 1 && frame <= 8);
       }
       actor.pose = salute ? { name: "prepare", elapsedMs: victoryAge } : target && !down ? { name: "release", elapsedMs: age + attackLeadMs }
         : cast?.stage === "start" && !down ? { name: "prepare", elapsedMs: castAge }
@@ -867,7 +925,10 @@ class BattleScene extends Phaser.Scene {
         : hit < 160 ? { name: "hit", elapsedMs: hit }
         : walkMs === null ? { name: "idle", elapsedMs: this.environmentMotion ? Math.max(0, ambient) : 0 }
         : { name: "walk", elapsedMs: walkMs };
-      this.drawActor(actor, defeat, recoil, dodge);
+      // Disparo e magia saem antes do impacto: o que vale para eles é o instante da saída.
+      const strikeAge = attack ? age + (actor.home.ranged || isSpell(actor, attack) ? projectileLeadMs : 0) : undefined;
+      const turnMs = this.environmentMotion && !down ? turnDuration(bossMonsters.has(actor.fighter.monsterId ?? ""), strikeAge) : 0;
+      this.drawActor(actor, defeat, recoil, dodge, turnMs);
       if (this.world) {
         const fallen = downAge === null ? undefined : downAge + this.roamedMs;
         actor.fallenMs = fallen;
@@ -1020,12 +1081,12 @@ class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** `id#ordem:x,y,opacidade,nome,barra` de cada ator em cena. */
+  /** `id#ordem:x,y,opacidade,nome,barra,vista` de cada ator em cena. */
   private publishActors(): void {
     if (!this.world) return;
-    this.world.publish([...this.actors].map(([id, { sprite, serial, name, barred }]) =>
+    this.world.publish([...this.actors].map(([id, { sprite, serial, name, barred, back }]) =>
       `${id}#${serial}:${Math.round(sprite.x)},${Math.round(sprite.y)},${sprite.visible ? sprite.alpha.toFixed(2) : "0.00"},${
-        name?.visible ? 1 : 0},${barred ? 1 : 0}`).join(";"));
+        name?.visible ? 1 : 0},${barred ? 1 : 0},${back ? "back" : "front"}`).join(";"));
   }
 
   /** Trio em cena no mapa: anda de sala em sala, em formação. */
@@ -1127,6 +1188,12 @@ class BattleScene extends Phaser.Scene {
   private rewind(): void {
     this.roaming = false;
     this.roamedMs = 0;
+    this.dropTurns();
+  }
+
+  /** O cursor saltou: cada ator reaparece já no lado final, sem girar. */
+  private dropTurns(): void {
+    for (const actor of this.actors.values()) actor.turn = undefined;
   }
 
   play(): void {

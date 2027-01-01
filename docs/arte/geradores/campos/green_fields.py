@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import props  # noqa: E402
 from ground import WATER_BLOBS, Ground  # noqa: E402
-from pixel import Image, hash2  # noqa: E402
+from pixel import Image, hash2, joined, walked  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[4]
 ASSETS = ROOT / "apps/web/src/assets/combat/fields/green-fields"
@@ -25,12 +25,14 @@ ROUTE_CLEARANCE = 150
 SPAWN_MARGIN = 20
 
 # Clareiras, em ordem de percurso (sentido horário).
-ROUTE = ((330, 300), (750, 258), (1170, 304), (1202, 690), (792, 772), (348, 682))
+ROUTE = ((488, 298), (1000, 250), (1292, 540), (1072, 748), (580, 718), (262, 440))
 
 SPAWNS = (
-    (150, 172), (502, 142), (962, 108), (1380, 170), (1392, 418), (1386, 590), (1322, 868), (1040, 940),
-    (560, 942), (372, 884), (138, 640), (146, 372), (610, 482), (918, 540), (1076, 512), (478, 462),
+    (150, 172), (420, 132), (768, 108), (962, 108), (1150, 132), (1380, 170), (100, 340), (1430, 372),
+    (80, 640), (1440, 660), (1322, 868), (1040, 940), (690, 912), (560, 942), (372, 884), (170, 840),
+    (330, 372), (1206, 372), (340, 668), (1196, 656), (470, 466), (610, 482), (918, 562), (1070, 540),
 )
+
 
 # Meia largura e meia altura da base sólida de cada quadro; quadros ausentes não bloqueiam.
 FOOTPRINTS = {
@@ -56,11 +58,11 @@ PLACEMENTS = (
     ("thicket-small", 8, 390), ("thicket-small", 4, 636), ("thicket-small", 1528, 190), ("thicket-small", 1530, 440),
     ("thicket-small", 1532, 584),
     # Borda oeste.
-    ("oak-broad", 62, 206), ("thicket-small", 30, 308), ("pine-tall", 56, 446), ("bush-berry", 116, 484),
-    ("thicket-small", 42, 558), ("oak-light-b", 64, 700), ("pine-small", 24, 790), ("tree-young", 122, 242),
+    ("oak-broad", 62, 206), ("thicket-small", 30, 308), ("pine-tall", 56, 446), ("bush-berry", 306, 790),
+    ("thicket-small", 34, 558), ("oak-light-b", 64, 700), ("pine-small", 24, 790), ("tree-young", 122, 242),
     # Borda leste.
-    ("thicket-small", 1500, 260), ("oak-broad-b", 1478, 372), ("pine-tall", 1508, 486), ("bush-round", 1432, 516),
-    ("oak-light", 1482, 640), ("thicket-small", 1508, 736), ("pine-small", 1442, 782),
+    ("thicket-small", 1500, 260), ("oak-broad-b", 1478, 372), ("pine-tall", 1508, 486), ("bush-round", 1418, 336),
+    ("oak-light", 1500, 704), ("thicket-small", 1508, 736), ("pine-small", 1442, 782),
     # Borda sul e lagoa.
     ("rock-boulder", 290, 1006), ("bush-round", 40, 850), ("rock-cluster", 232, 888), ("oak-broad-b", 458, 1018),
     ("bush-bloom", 542, 1010), ("thicket-small", 672, 1022), ("rock-cluster", 826, 1006), ("bush-berry", 900, 1014),
@@ -69,20 +71,23 @@ PLACEMENTS = (
     ("rock-boulder", 1404, 912), ("rock-tall", 1338, 990), ("rock-boulder", 1494, 992), ("rock-cluster", 1462, 862),
     ("pine-small", 1508, 874), ("stump", 1282, 942),
     # Bosque central com o oratório.
-    ("oak-great", 808, 488), ("shrine", 700, 512), ("banner", 768, 532), ("pillar", 636, 538),
-    ("bush-round", 868, 506), ("rock-cluster", 858, 462),
+    ("oak-great", 808, 520), ("shrine", 700, 512), ("banner", 768, 532), ("pillar", 636, 538),
+    ("bush-round", 886, 532), ("rock-cluster", 916, 432),
     # Entre as clareiras.
-    ("oak-light-b", 540, 478), ("rock-boulder", 494, 520), ("bush-berry", 562, 530),
+    ("oak-light-b", 540, 484), ("rock-boulder", 494, 520), ("bush-berry", 562, 530),
     ("log", 1002, 500), ("stump", 1064, 456), ("tree-young", 978, 452),
-    ("fence", 1384, 516), ("signpost", 1056, 602), ("rock-tall", 168, 516),
+    ("fence", 1352, 318), ("signpost", 1052, 574), ("rock-tall", 172, 296),
     ("bush-bloom", 552, 108), ("tree-young", 1366, 236),
+    # Cantos de fora do circuito, para não sobrar relva vazia.
+    ("oak-light", 232, 262), ("bush-round", 250, 170), ("oak-light-b", 1302, 252), ("rock-cluster", 1220, 186),
+    ("oak-broad", 214, 752), ("stump", 310, 726), ("oak-light", 1318, 748), ("bush-round", 1280, 850),
 )
 
 # Capins e flores: enfeites sem colisão.
 SOFT = (
     ("tallgrass-wide", 210, 150), ("tallgrass-small", 470, 150), ("tallgrass-wide", 910, 140),
     ("tallgrass-small", 1110, 132), ("tallgrass-wide", 1416, 232), ("tallgrass-small", 1388, 470),
-    ("tallgrass-wide", 1394, 690), ("tallgrass-small", 1262, 996), ("tallgrass-wide", 640, 960),
+    ("tallgrass-wide", 1404, 704), ("tallgrass-small", 1262, 996), ("tallgrass-wide", 640, 960),
     ("tallgrass-small", 952, 968), ("tallgrass-wide", 96, 600), ("tallgrass-small", 120, 330),
     ("tallgrass-wide", 330, 932), ("tallgrass-small", 20, 884), ("tallgrass-wide", 210, 902),
     ("tallgrass-small", 598, 508), ("tallgrass-wide", 920, 500), ("tallgrass-small", 446, 512),
@@ -98,19 +103,21 @@ SOFT = (
     ("flowers-blue", 136, 722), ("flowers-white", 590, 990), ("flowers-blue", 1180, 960),
 )
 
-# Trilhas: (pontos, meia largura). Caminho de oeste a leste, um ramal pelo oratório e atalhos ao sul.
-SHRINE_TRAIL = ((604, 268), (640, 340), (604, 420), (630, 516), (696, 572), (716, 660), (786, 722), (794, 778),
+# Trilhas: (pontos, meia largura). O circuito serpenteia em volta da linha pisada; entram um caminho do oeste, a saída
+# nordeste, a rampa para o canto pedregoso e o ramal do oratório.
+SHRINE_TRAIL = ((606, 286), (640, 350), (604, 420), (630, 516), (696, 572), (716, 660), (776, 732), (802, 790),
                 (836, 852), (772, 940), (784, 1060))
+LOOP = walked(ROUTE, SEED + 40)
 TRAILS = (
-    (((-30, 396), (96, 418), (212, 382), (262, 320), (372, 262), (492, 250), (604, 268), (698, 252), (792, 220),
-      (906, 236), (1006, 272), (1094, 258), (1182, 300), (1244, 262), (1300, 212), (1394, 228), (1452, 292),
-      (1570, 302)), 19),
+    (((-30, 396), (96, 418), (188, 428), LOOP[5][0]), 19),
+    (joined(LOOP[5], LOOP[0]), 19),
+    ((LOOP[1][0], (1104, 236), (1212, 228), (1300, 212), (1394, 228), (1452, 292), (1570, 302)), 19),
+    (joined(LOOP[1], LOOP[2]), 17),
+    (joined(LOOP[3], LOOP[4]), 17),
+    ((LOOP[3][0], (1160, 768), (1250, 778), (1330, 832), (1420, 900)), 17),
     (SHRINE_TRAIL, 15),
-    (((212, 382), (254, 466), (234, 562), (288, 636), (348, 684), (436, 712), (520, 728), (606, 790), (700, 800),
-      (794, 778)), 14),
-    (((794, 778), (890, 792), (976, 748), (1072, 754), (1140, 700), (1210, 688), (1284, 736), (1330, 828),
-      (1420, 900)), 17),
 )
+
 
 ROCKY = ((1430, 946, 170, 108), (1318, 912, 92, 58), (1484, 838, 84, 52))
 

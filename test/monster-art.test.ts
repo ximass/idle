@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { inflateSync } from "node:zlib";
 import { expect, test } from "vitest";
 import { worldCatalog, worldContent } from "../packages/game-content/src/index.js";
 import { battlefieldFor, battlefieldOf, battlefieldTextures, monsterTextureAliases, monsterTextures } from "../apps/web/src/replay/sprites.js";
@@ -135,5 +136,57 @@ test("as folhas de combate comportam 23 quadros com margem de 20 px para a artic
     expect(frames[id]).toEqual({ frameWidth: width + 40, frameHeight: height + 20 });
     expect(size(file), id).toEqual([(width + 40) * 23, height + 20]);
     expect(colorType(file), id).toBe(6);
+  }
+});
+
+/** Pixels de um PNG RGBA de 8 bits, como um número por pixel (0 quando transparente). */
+function pixels(file: string): { width: number; height: number; at: (x: number, y: number) => number } {
+  const png = readFileSync(new URL(file, combat));
+  const [width, height] = size(file);
+  const parts: Buffer[] = [];
+  for (let offset = 8; offset < png.length; offset += png.readUInt32BE(offset) + 12) {
+    if (png.toString("ascii", offset + 4, offset + 8) === "IDAT") parts.push(png.subarray(offset + 8, offset + 8 + png.readUInt32BE(offset)));
+  }
+  const rows = inflateSync(Buffer.concat(parts));
+  const stride = width * 4 + 1;
+  for (let y = 0; y < height; y++) {
+    const filter = rows.readUInt8(y * stride);
+    for (let x = 1; x < stride; x++) {
+      const pos = y * stride + x;
+      const a = x > 4 ? rows.readUInt8(pos - 4) : 0;
+      const b = y > 0 ? rows.readUInt8(pos - stride) : 0;
+      const c = x > 4 && y > 0 ? rows.readUInt8(pos - stride - 4) : 0;
+      const da = Math.abs(b - c), db = Math.abs(a - c), dc = Math.abs(a + b - 2 * c);
+      const predictor = filter === 0 ? 0 : filter === 1 ? a : filter === 2 ? b : filter === 3
+        ? (a + b) >> 1 : da <= db && da <= dc ? a : db <= dc ? b : c;
+      rows.writeUInt8((rows.readUInt8(pos) + predictor) & 255, pos);
+    }
+  }
+  const at = (x: number, y: number) => {
+    const pos = y * stride + x * 4 + 1;
+    return rows.readUInt8(pos + 3) === 0 ? 0 : rows.readUInt32BE(pos);
+  };
+  return { width, height, at };
+}
+
+test("a marcha move o corpo todo, sem tirar as criaturas do chão", () => {
+  const floating = new Set(["wandering-wisp", "grieving-banshee"]);
+  for (const [id, [width, height]] of Object.entries(monsterSizes)) {
+    const sheet = pixels(`creatures-v2/motion/${id}.png`);
+    const frameWidth = width + 40;
+    const frames = Array.from({ length: 9 }, (_, frame) =>
+      Array.from({ length: height + 20 }, (_, y) => Array.from({ length: frameWidth }, (_, x) => sheet.at(frame * frameWidth + x, y))));
+    const painted = (frame: number[][]) => frame.map((row) => row.some((pixel) => pixel !== 0));
+    const rest = painted(frames[0] ?? []);
+    const middle = Math.floor((rest.indexOf(true) + rest.lastIndexOf(true)) / 2);
+    // Metade de cima: antes da marcha de corpo inteiro ela repetia no máximo quatro poses.
+    const upper = new Set(frames.slice(1).map((frame) => frame.slice(0, middle).join()));
+    expect(upper.size, `${id}: poses da metade superior`).toBeGreaterThanOrEqual(6);
+    for (const [index, frame] of frames.slice(1).entries()) {
+      const lowest = painted(frame).lastIndexOf(true);
+      if (floating.has(id)) expect(lowest, `${id} quadro ${index + 1}`).toBeLessThan(height + 19);
+      // Um pé no ar ou um fio de teia pode subir até 2 px; o apoio não sai da linha do chão.
+      else expect(lowest, `${id} quadro ${index + 1}`).toBeGreaterThanOrEqual(rest.lastIndexOf(true) - 2);
+    }
   }
 });

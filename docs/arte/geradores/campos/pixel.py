@@ -135,3 +135,63 @@ class Image:
         png += chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
         with open(path, "wb") as handle:
             handle.write(png)
+
+
+def walked(stops, seed, sway=9, bend=10, limit=13, spacing=4):
+    """Traçado pisado do circuito fechado que passa por `stops`: uma lista de pontos por trecho.
+
+    A caminhada vai em reta de uma clareira à outra; a trilha desenhada serpenteia em volta dela, em S, e arredonda
+    as quinas (até `bend` px para dentro), sem nunca se afastar mais que `limit` px da linha pisada.
+    """
+    count = len(stops)
+    ring, marks, starts = [], [], []
+    for i, a in enumerate(stops):
+        b = stops[(i + 1) % count]
+        steps = max(2, round(math.dist(a, b) / spacing))
+        starts.append(len(ring))
+        for k in range(steps):
+            ring.append((a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps))
+            marks.append((i, k / steps))
+
+    def sigma(vertex):
+        here, before, after = stops[vertex], stops[vertex - 1], stops[(vertex + 1) % count]
+        turn = math.atan2(after[1] - here[1], after[0] - here[0]) - math.atan2(here[1] - before[1], here[0] - before[0])
+        return min(44.0, bend / (0.8 * max(0.05, abs(math.sin(turn / 2)))))
+
+    sigmas = [sigma(i) for i in range(count)]
+    total = len(ring)
+    out = []
+    for j, (leg, t) in enumerate(marks):
+        spread = sigmas[leg if t < 0.5 else (leg + 1) % count] / spacing
+        window = range(-int(spread * 3), int(spread * 3) + 1)
+        weights = [math.exp(-0.5 * (k / spread) ** 2) for k in window]
+        x, y = (sum(w * ring[(j + k) % total][axis] for k, w in zip(window, weights)) / sum(weights) for axis in (0, 1))
+        a, b = stops[leg], stops[(leg + 1) % count]
+        length = math.dist(a, b)
+        nx, ny = -(b[1] - a[1]) / length, (b[0] - a[0]) / length
+        # Um S por trecho, de lado alternado e força variada, com um tremor de passo; nulo nas clareiras.
+        swing = math.sin(2 * math.pi * t) / 0.77 * sway * (0.7 + 0.5 * hash2(leg, 1, seed)) * (-1 if leg % 2 else 1)
+        offset = math.sin(math.pi * t) * (swing + (value_noise(t * length / 46, leg * 7, seed) - 0.5) * 6)
+        x, y = x + nx * offset, y + ny * offset
+        # Preso à linha pisada: o ponto reto correspondente, deslizando só ao longo dela.
+        ox, oy = ring[j]
+        ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+        along = max(0.0, min(length, (x - a[0]) * ux + (y - a[1]) * uy))
+        px, py = a[0] + ux * along, a[1] + uy * along
+        away = math.hypot(x - px, y - py)
+        if away > limit:
+            x, y = px + (x - px) * limit / away, py + (y - py) * limit / away
+        out.append((x, y))
+    legs = []
+    for i, start in enumerate(starts):
+        end = starts[i + 1] if i + 1 < count else total
+        legs.append([out[k] for k in range(start, end, 6)] + [out[end % total]])
+    return legs
+
+
+def joined(*legs):
+    """Emenda trechos seguidos de `walked`, sem repetir o ponto da junção."""
+    points = list(legs[0])
+    for leg in legs[1:]:
+        points.extend(leg[1:])
+    return tuple(points)

@@ -1,27 +1,8 @@
 import type { FieldMap, FieldPoint } from "./field-map.js";
+import { type Bounds, groundOf, type Obstacle } from "./ground.js";
 
 /** Geometria dos caminhos no chão do mapa. Só apresentação: sem relógio nem sorteio. */
-export type Obstacle = FieldMap["obstacles"][number];
-
-/** Folga, em pixels, entre os pés de um ator e a borda do obstáculo. */
-export const clearance = 12;
-
-export function insideObstacle(point: FieldPoint, obstacles: readonly Obstacle[], pad = clearance): Obstacle | undefined {
-  return obstacles.find(({ x, y, rx, ry }) => ((point.x - x) / (rx + pad)) ** 2 + ((point.y - y) / (ry + pad)) ** 2 < 1);
-}
-
-/** Ponto mais próximo do segmento ao centro da elipse, no espaço em que ela é um círculo de raio 1. */
-function crossing(a: FieldPoint, b: FieldPoint, o: Obstacle, pad: number): number | undefined {
-  const rx = o.rx + pad, ry = o.ry + pad;
-  const ax = (a.x - o.x) / rx, ay = (a.y - o.y) / ry;
-  const dx = (b.x - a.x) / rx, dy = (b.y - a.y) / ry;
-  const length = dx * dx + dy * dy;
-  if (!length) return undefined;
-  const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / length));
-  return Math.hypot(ax + dx * t, ay + dy * t) < 0.999 ? t : undefined;
-}
-
-type Bounds = { readonly width: number; readonly height: number };
+export { clearance, insideObstacle, type Obstacle } from "./ground.js";
 
 export function clampToMap(point: FieldPoint, map: Bounds, margin = 24): FieldPoint {
   return {
@@ -30,37 +11,9 @@ export function clampToMap(point: FieldPoint, map: Bounds, margin = 24): FieldPo
   };
 }
 
-/**
- * Contorna as elipses no caminho reto: insere um desvio ao lado do primeiro obstáculo cruzado e repete
- * nas duas metades. A profundidade limitada garante término mesmo com obstáculos encostados.
- */
-export function findPath(from: FieldPoint, to: FieldPoint, obstacles: readonly Obstacle[], map: Bounds, depth = 0): FieldPoint[] {
-  if (depth >= 4) return [from, to];
-  let first: { obstacle: Obstacle; t: number } | undefined;
-  for (const obstacle of obstacles) {
-    // Quem começa ou termina colado no obstáculo não tem como contorná-lo.
-    if (insideObstacle(from, [obstacle]) || insideObstacle(to, [obstacle])) continue;
-    const t = crossing(from, to, obstacle, clearance);
-    if (t !== undefined && (!first || t < first.t)) first = { obstacle, t };
-  }
-  if (!first) return [from, to];
-  const { obstacle } = first;
-  const length = Math.hypot(to.x - from.x, to.y - from.y);
-  // Normal ao percurso, apontada para o lado em que a reta já passa mais longe do centro.
-  let nx = -(to.y - from.y) / length, ny = (to.x - from.x) / length;
-  const side = (from.x - obstacle.x) * nx + (from.y - obstacle.y) * ny;
-  if (side < 0 || (side === 0 && ny < 0)) { nx = -nx; ny = -ny; }
-  const around = (sign: number) => {
-    const ux = nx * sign, uy = ny * sign;
-    const reach = 1.3 / Math.hypot(ux / (obstacle.rx + clearance), uy / (obstacle.ry + clearance));
-    return { x: obstacle.x + ux * reach, y: obstacle.y + uy * reach };
-  };
-  let corner = around(1);
-  const clamped = clampToMap(corner, map);
-  if (clamped.x !== corner.x || clamped.y !== corner.y) corner = clampToMap(around(-1), map);
-  const head = findPath(from, corner, obstacles, map, depth + 1);
-  const tail = findPath(corner, to, obstacles, map, depth + 1);
-  return [...head, ...tail.slice(1)];
+/** Caminho que contorna os obstáculos; reto quando não há nada no meio. */
+export function findPath(from: FieldPoint, to: FieldPoint, obstacles: readonly Obstacle[], map: Bounds): FieldPoint[] {
+  return groundOf(obstacles, map).path(from, to);
 }
 
 export interface PathPosition extends FieldPoint {
@@ -100,6 +53,24 @@ export function makePath(points: readonly FieldPoint[], loop = false): Path {
     return { x: a.x + (b.x - a.x) * p, y: a.y + (b.y - a.y) * p, facing };
   };
   return { points, length, at };
+}
+
+type View = "front" | "back";
+
+/** Quanto o rumo precisa subir acima da horizontal para o ator ser visto de costas, em graus. */
+const climbDegrees = 24;
+/** Meia janela do rumo, em pixels: os trechos miúdos de um contorno não trocam a vista. */
+const headingReach = 14;
+
+/** Vista de quem anda ou olha na direção dada; `y` cresce para baixo. */
+export function viewToward(dx: number, dy: number, degrees = climbDegrees): View {
+  return -dy > Math.abs(dx) * Math.tan(degrees * Math.PI / 180) ? "back" : "front";
+}
+
+/** Vista de quem caminha pelo percurso na distância dada. Depende só do percurso, não do quadro anterior. */
+export function headingView(path: Path, distance: number): View {
+  const from = path.at(distance - headingReach), to = path.at(distance + headingReach);
+  return viewToward(to.x - from.x, to.y - from.y);
 }
 
 /** Circuito fechado pelas clareiras de `route`, contornando os obstáculos, e a distância de cada uma no percurso. */

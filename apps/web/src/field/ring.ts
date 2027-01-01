@@ -4,7 +4,8 @@
  * lista cresce ou quando o engajamento passa a ser conhecido. Só apresentação.
  */
 import type { FieldMap, FieldPoint } from "./field-map";
-import { clampToMap, insideObstacle } from "./path";
+import { groundOf } from "./ground";
+import { clampToMap } from "./path";
 
 /** Anel de espera, na vista oblíqua (profundidade comprimida). Os primeiros são os preferidos. */
 export const ringOffsets: readonly FieldPoint[] = [
@@ -56,18 +57,19 @@ const distance = (a: FieldPoint, b: FieldPoint) => Math.hypot(a.x - b.x, a.y - b
 
 function free(point: FieldPoint, map: FieldMap, bounds?: RingBounds): boolean {
   const clamped = clampToMap(point, map);
-  return clamped.x === point.x && clamped.y === point.y && !insideObstacle(point, map.obstacles)
+  return clamped.x === point.x && clamped.y === point.y && groundOf(map.obstacles, map).free(point)
     && (!bounds || point.x >= bounds.left && point.x <= bounds.right && point.y >= bounds.top && point.y <= bounds.bottom);
 }
 
 /** Ponto da faixa visível mais afastado do herói e de quem já tem lugar; o mais próximo do herói entre os bons. */
 function openSpot(bounds: RingBounds, anchor: FieldPoint, taken: readonly FieldPoint[], map: FieldMap): FieldPoint {
+  const ground = groundOf(map.obstacles, map);
   let best: { point: FieldPoint; score: number } | undefined;
   for (let row = 0; row <= 8; row++) {
     for (let column = 0; column <= 12; column++) {
       const point = clampToMap({ x: bounds.left + (bounds.right - bounds.left) * column / 12,
         y: bounds.top + (bounds.bottom - bounds.top) * row / 8 }, map);
-      if (insideObstacle(point, map.obstacles)) continue;
+      if (!ground.free(point)) continue;
       const room = Math.min(distance(point, anchor), ...taken.map(other => distance(point, other)));
       const score = Math.min(room, crowdGap) * 1000 - distance(point, anchor);
       if (!best || score > best.score) best = { point, score };
@@ -112,7 +114,7 @@ export function arrangeRing(anchor: FieldPoint, enemies: readonly RingEnemy[], m
     }
     choice ??= { spot: ringOffsetsUsed.length + waits.size,
       point: bounds ? openSpot(bounds, anchor, [...held.map(({ point }) => point), ...front], map)
-        : clampToMap(at(ringOffsetsUsed[waits.size % ringOffsetsUsed.length] as FieldPoint, 1.15), map) };
+        : groundOf(map.obstacles, map).nearest(clampToMap(at(ringOffsetsUsed[waits.size % ringOffsetsUsed.length] as FieldPoint, 1.15), map)) };
     waits.set(enemy.id, { ...choice, until: Math.min(enemy.engageAtMs, enemy.downAtMs) });
   }
 
@@ -138,6 +140,8 @@ export function arrangeRing(anchor: FieldPoint, enemies: readonly RingEnemy[], m
     if (enemy.downAtMs > enemy.engageAtMs) attacking.push({ slot: index, until: enemy.downAtMs });
     let slot = clampToMap(spot(index), map);
     if (bounds) slot = { x: Math.max(bounds.left, Math.min(bounds.right, slot.x)), y: Math.max(bounds.top, Math.min(bounds.bottom, slot.y)) };
+    // Sem vaga livre, o chão vale mais que a faixa do HUD: ninguém luta em cima de um obstáculo.
+    slot = groundOf(map.obstacles, map).nearest(slot);
     places.set(enemy.id, { wait, slot, offset: { x: slot.x - origin.x, y: slot.y - origin.y } });
   }
   return places;

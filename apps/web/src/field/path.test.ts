@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { findPath, insideObstacle, makePath, routeLoop } from "./path";
+import { eldoriaOutskirtsMap } from "./maps/eldoria-outskirts";
 import { greenFieldsMap } from "./maps/green-fields";
+import { mistHollowMap } from "./maps/mist-hollow";
+import { whisperingThicketMap } from "./maps/whispering-thicket";
 
 const map = { width: 600, height: 400 };
 const rock = { x: 300, y: 200, rx: 60, ry: 30 };
@@ -43,5 +46,19 @@ describe("caminhos no mapa", () => {
       const point = loop.at(d);
       expect(insideObstacle(point, greenFieldsMap.obstacles, 0), `${Math.round(point.x)},${Math.round(point.y)}`).toBeUndefined();
     }
+  });
+});
+
+describe.each([greenFieldsMap, eldoriaOutskirtsMap, whisperingThicketMap, mistHollowMap])("percurso de $id", map => {
+  it("quase não anda na vertical: os atores são vistos em três quartos", () => {
+    const { points, length } = routeLoop(map);
+    /** Fração do circuito em trechos com |dy| maior que `slope` vezes |dx|. */
+    const steeper = (slope: number) => points.slice(1).reduce((sum, b, i) => {
+      const a = points[i] as { x: number; y: number };
+      const dx = Math.abs(b.x - a.x), dy = Math.abs(b.y - a.y);
+      return dy > slope * dx ? sum + Math.hypot(dx, dy) : sum;
+    }, 0) / length;
+    expect(steeper(2), "quase vertical").toBeLessThanOrEqual(0.05);
+    expect(steeper(1), "mais vertical que horizontal").toBeLessThanOrEqual(0.12);
   });
 });

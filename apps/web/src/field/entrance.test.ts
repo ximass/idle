@@ -23,7 +23,8 @@ describe("entrada dos inimigos", () => {
 
   it("em retrato estreito entra pela lateral, na altura em que vai parar", () => {
     const path = entrancePath(input(320, 640));
-    expect(path.at(0).y).toBeCloseTo(anchor.y - 34);
+    // Só sai dessa altura o bastante para não nascer encostado num arbusto.
+    expect(Math.abs(path.at(0).y - (anchor.y - 34))).toBeLessThan(8);
     expect(path.at(0).x).toBeGreaterThanOrEqual(view(320, 640).right);
   });
 

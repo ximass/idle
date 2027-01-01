@@ -16,7 +16,7 @@ import props  # noqa: E402
 import eldoria_common as common  # noqa: E402
 import eldoria_props as eldoria  # noqa: E402
 from eldoria_props import LEAF_DEEP  # noqa: E402
-from pixel import ramp  # noqa: E402
+from pixel import joined, ramp, walked  # noqa: E402
 from props import BERRY, BLOOM, LEAF, LEAF_WARM  # noqa: E402
 
 SEED = 20270110
@@ -25,13 +25,15 @@ DIRT = ramp("#2e2318 #433220 #5a4428 #705833 #86703f #9b8450 #b29c68")
 FOREST_FLOOR = ramp("#1a1a15 #27221a #352c1e #453823 #5a4a2b")
 
 # Clareiras, em ordem de percurso (sentido horário).
-ROUTE = ((320, 292), (764, 272), (1212, 298), (1220, 736), (768, 756), (316, 728))
+ROUTE = ((560, 268), (996, 356), (1286, 644), (960, 766), (540, 648), (262, 420))
 
 SPAWNS = (
-    (178, 134), (512, 150), (632, 152), (756, 130), (920, 152), (1056, 146), (1244, 140), (1402, 164), (96, 330), (1446, 320),
-    (176, 500), (452, 462), (620, 470), (956, 478), (1096, 516), (1376, 468), (540, 296), (990, 282),
-    (102, 786), (1444, 752), (540, 752), (996, 748), (196, 936), (530, 930), (772, 952), (1030, 926), (1362, 930),
+    (178, 134), (430, 128), (690, 136), (756, 130), (864, 140), (1100, 146), (1244, 140), (1402, 164), (96, 330),
+    (1446, 320), (86, 505), (1448, 505), (102, 690), (1440, 730), (196, 936), (372, 926), (530, 930), (772, 930),
+    (1030, 926), (1190, 930), (1362, 930), (316, 372), (1220, 372), (330, 660), (1180, 668), (522, 448),
+    (610, 505), (768, 360), (956, 478), (902, 602), (768, 668),
 )
+
 
 # Meia largura e meia altura da base sólida de cada quadro; quadros ausentes não bloqueiam.
 FOOTPRINTS = {
@@ -63,26 +65,28 @@ PLACEMENTS = (
     ("bramble-mid", 260, 128), ("bramble-low", 652, 118), ("bramble-wide", 932, 106), ("bramble-low", 1356, 136),
     # Mata do oeste.
     ("beech-tall", 40, 214), ("pine-tall", 108, 198), ("oak-broad", 24, 318), ("bramble-mid", 112, 270),
-    ("beech-slim", 66, 420), ("thicket-small", 14, 470), ("pine-small", 118, 410), ("oak-great", 44, 604),
-    ("beech-bent", 100, 668), ("pine-tall", 32, 744), ("bramble-wide", 68, 848), ("oak-broad", 36, 920),
+    ("beech-slim", 66, 420), ("thicket-small", 14, 470), ("pine-small", 188, 268), ("oak-great", 38, 604),
+    ("beech-bent", 100, 756), ("pine-tall", 32, 744), ("bramble-wide", 68, 848), ("oak-broad", 36, 920),
     ("thicket-small", 30, 1004), ("tree-dead", 130, 878),
     # Borda leste, mais aberta.
     ("pine-tall", 1504, 224), ("oak-light", 1470, 300), ("bramble-mid", 1446, 214), ("beech-slim", 1504, 446),
-    ("thicket-small", 1526, 512), ("oak-broad", 1494, 646), ("pine-small", 1450, 596), ("rock-cluster", 1456, 690),
-    ("beech-bent", 1500, 832), ("pine-tall", 1446, 880), ("oak-light", 1506, 966), ("menhir-mid", 1430, 534),
+    ("thicket-small", 1526, 512), ("oak-broad", 1494, 646), ("pine-small", 1478, 596), ("rock-cluster", 1490, 690),
+    ("beech-bent", 1500, 832), ("pine-tall", 1446, 880), ("oak-light", 1506, 966), ("menhir-mid", 1372, 430),
     # Borda sul.
     ("bramble-wide", 182, 1004), ("rock-boulder", 286, 1014), ("thicket-small", 410, 1024), ("bramble-low", 494, 970),
     ("pine-small", 590, 1020), ("wall-ruin", 690, 984), ("thicket-small", 872, 1024), ("bramble-mid", 958, 978),
     ("menhir-broken", 1096, 962), ("thicket-wide", 1190, 1024), ("rock-cluster", 1312, 986), ("bramble-low", 1392, 1008),
     # Faixa central: o pórtico caído e os marcos da estrada antiga.
-    ("old-gate", 768, 540), ("menhir-tall", 660, 520), ("menhir-mid", 880, 556), ("wall-ruin-short", 908, 484),
-    ("bush-dark", 842, 480), ("marker-post", 694, 592), ("bramble-low", 624, 578),
-    ("beech-tall", 500, 582), ("bush-berry", 566, 516), ("menhir-broken", 430, 540), ("bramble-wide", 376, 486),
-    ("rock-boulder", 214, 540), ("bush-berry", 270, 500), ("log", 180, 468),
-    ("cairn", 1022, 548), ("oak-light", 1062, 578), ("rock-cluster", 960, 586), ("stump", 1122, 466),
-    ("tree-dead", 1010, 470), ("wall-ruin", 1372, 552), ("bramble-low", 1300, 500), ("marker-post", 1152, 548),
+    ("old-gate", 768, 540), ("menhir-tall", 660, 520), ("menhir-mid", 880, 556), ("wall-ruin-short", 904, 512),
+    ("bush-dark", 850, 520), ("marker-post", 836, 600), ("bramble-low", 704, 484),
+    ("beech-tall", 300, 896), ("bush-berry", 636, 476), ("menhir-broken", 470, 490), ("bramble-wide", 340, 160),
+    ("rock-boulder", 226, 764), ("bush-berry", 308, 792), ("log", 140, 280),
+    ("cairn", 1022, 548), ("oak-light", 1062, 578), ("rock-cluster", 956, 580), ("stump", 1340, 806),
+    ("tree-dead", 970, 560), ("wall-ruin", 1346, 356), ("bramble-low", 1412, 372), ("marker-post", 1060, 540),
     # Sinais junto às clareiras.
-    ("menhir-tall", 540, 196), ("marker-post", 992, 196), ("stump", 540, 862), ("menhir-mid", 994, 866),
+    ("menhir-tall", 556, 112), ("marker-post", 1032, 124), ("stump", 398, 874), ("menhir-mid", 1170, 874),
+    # Cantos de fora do circuito.
+    ("oak-light", 282, 236), ("beech-slim", 1286, 250), ("beech-slim", 1330, 904),
 )
 
 # Samambaias, capins e flores: enfeites sem colisão.
@@ -98,7 +102,7 @@ SOFT = (
     ("tallgrass-wide", 594, 508), ("tallgrass-small", 700, 556), ("tallgrass-wide", 842, 586),
     ("tallgrass-small", 920, 528), ("tallgrass-wide", 320, 520), ("tallgrass-small", 1242, 512),
     ("tallgrass-wide", 1336, 566), ("tallgrass-small", 246, 862), ("tallgrass-wide", 640, 944),
-    ("tallgrass-small", 1150, 970), ("tallgrass-wide", 1420, 946), ("tallgrass-small", 1388, 620),
+    ("tallgrass-small", 1150, 970), ("tallgrass-wide", 1420, 946), ("tallgrass-small", 1388, 646),
     ("tallgrass-small", 506, 196), ("tallgrass-small", 966, 180), ("tallgrass-wide", 1446, 392),
     # Capim e samambaia entre as clareiras de baixo.
     ("tallgrass-wide", 500, 884), ("tallgrass-fern", 546, 912), ("tallgrass-small", 588, 872),
@@ -112,14 +116,15 @@ SOFT = (
     ("flowers-white", 902, 940), ("flowers-blue", 1394, 236),
 )
 
-# Estrada antiga: (pontos, meia largura).
-ROAD = ((-40, 468), (96, 452), (206, 394), (300, 318), (430, 286), (566, 300), (764, 286), (940, 318), (1076, 300),
-        (1212, 312), (1366, 262), (1480, 276), (1580, 260))
-EAST_ROAD = ((1212, 312), (1272, 420), (1252, 530), (1206, 636), (1224, 738), (1262, 848), (1236, 960), (1250, 1060))
-SOUTH_ROAD = ((1224, 738), (1080, 790), (930, 760), (768, 768), (600, 806), (450, 752), (318, 738), (214, 664),
-              (236, 562), (206, 394))
-GATE_PATH = ((764, 286), (730, 390), (770, 500), (764, 588), (804, 672), (768, 768))
-TRAILS = ((ROAD, 23), (EAST_ROAD, 20), (SOUTH_ROAD, 16), (GATE_PATH, 13))
+# Estrada antiga: do oeste, pelas clareiras de cima, até a saída a sudeste. A volta por baixo é mais estreita e um
+# ramal segue para leste. O traçado serpenteia em volta da linha pisada.
+LOOP = walked(ROUTE, SEED + 40)
+ROAD = joined(((-40, 468), (96, 452), (186, 432), LOOP[5][0]), LOOP[5], LOOP[0])
+EAST_ROAD = joined(LOOP[1], (LOOP[2][0], (1280, 744), (1242, 850), (1236, 960), (1250, 1060)))
+EAST_BRANCH = (LOOP[1][0], (1096, 302), (1220, 280), (1366, 262), (1480, 276), (1580, 260))
+SOUTH_ROAD = joined(LOOP[2], LOOP[3], LOOP[4])
+GATE_PATH = ((768, 310), (730, 400), (770, 500), (764, 588), (800, 658), (768, 712))
+TRAILS = ((ROAD, 22), (EAST_ROAD, 21), (EAST_BRANCH, 19), (SOUTH_ROAD, 17), (GATE_PATH, 13))
 
 # Chão de folhas secas sob a mata: (cx, cy, rx, ry).
 LITTER_BEDS = (
@@ -199,6 +204,7 @@ def build_ground(_solid):
     ground.trails(TRAILS)
     ground.ruts(ROAD, 9)
     ground.ruts(EAST_ROAD, 8)
+    ground.ruts(EAST_BRANCH, 8)
     ground.stepping_stones(GATE_PATH, 340, 700)
     ground.litter(tuple((x + 14, y + 4, 60, 26, 30) for frame, x, y in PLACEMENTS
                         if frame.startswith(("oak", "beech"))))

@@ -4,6 +4,7 @@
  * Só apresentação: nenhum resultado depende daqui.
  */
 import type { FieldMap, FieldPoint } from "./field-map";
+import { groundOf } from "./ground";
 import { findPath, makePath, type Obstacle, type Path } from "./path";
 
 /** Retângulo visível, em pixels do mundo. */
@@ -15,9 +16,14 @@ export const hidden = { side: 40, above: 8, below: 76 } as const;
 export const strollSpeed = 60;
 /** Vistas mais estreitas que isto recebem os inimigos pelos lados, para não passarem sob o HUD. */
 const narrowView = 500;
+/** Desvios de altura, do menor ao maior, para entrar por um lado em parte fechado. */
+const sideShifts = [40, -40, 80, -80, 120, -120, 160, -160] as const;
 
+/** Um ponto calculado sobre a borda pode sair a uma fração ínfima dela. */
+const edgeSlack = 1e-6;
 export const outside = ({ x, y }: FieldPoint, view: ViewRect): boolean =>
-  x <= view.left - hidden.side || x >= view.right + hidden.side || y <= view.top - hidden.above || y >= view.bottom + hidden.below;
+  x <= view.left - hidden.side + edgeSlack || x >= view.right + hidden.side - edgeSlack
+  || y <= view.top - hidden.above + edgeSlack || y >= view.bottom + hidden.below - edgeSlack;
 
 export interface EntranceInput {
   readonly map: FieldMap;
@@ -45,15 +51,20 @@ export function entrancePath(input: EntranceInput): Path {
   const vertical = { x: wait.x, y: depth > 0 ? view.bottom + hidden.below : view.top - hidden.above };
   // Na vista larga o caminho segue o lado do surgimento; na estreita, pelos lados a faixa livre é respeitada.
   const candidates = view.right - view.left < narrowView ? [lateral, trail, vertical] : [trail, lateral, vertical];
-  for (const from of candidates) {
-    if (!from) continue;
+  // Com rocha ou mata nesse ponto, tenta outras alturas do mesmo lado antes de recorrer a um surgimento.
+  const shifted = sideShifts.map(dy => ({ x: lateral.x, y: wait.y + dy })).filter(({ y }) => y > view.top && y < view.bottom);
+  const ground = groundOf(map.obstacles, map);
+  for (const from of [...candidates, ...shifted]) {
+    if (!from || !ground.free(from)) continue;
     const path = route(from);
     if (path.length > longest) continue;
     if (path.length >= shortest) return path;
     // Perto demais para os passos parecerem naturais: recua na mesma direção, ainda fora da vista.
     const reach = Math.hypot(from.x - wait.x, from.y - wait.y) || 1;
-    const further = route({ x: wait.x + (from.x - wait.x) / reach * shortest, y: wait.y + (from.y - wait.y) / reach * shortest });
-    return further.length <= longest ? further : path;
+    const back = { x: wait.x + (from.x - wait.x) / reach * shortest, y: wait.y + (from.y - wait.y) / reach * shortest };
+    const start = ground.nearest(back);
+    const further = route(start);
+    return outside(start, view) && further.length > path.length && further.length <= longest ? further : path;
   }
   return fromCover(input, longest);
 }

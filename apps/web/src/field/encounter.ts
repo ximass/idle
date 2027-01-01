@@ -10,7 +10,8 @@ import { attackLeadMs, type BattleTimeline, liveEntranceMs } from "../replay/tim
 import type { FieldMap, FieldPoint } from "./field-map";
 import { entrancePath, tail, type ViewRect } from "./entrance";
 import { arrangeRing, type RingBounds, type RingPlace, type RingShape } from "./ring";
-import { clampToMap, findPath, insideObstacle, makePath, type Path } from "./path";
+import { groundOf } from "./ground";
+import { clampToMap, findPath, headingView, makePath, type Path, viewToward } from "./path";
 
 /** Presença de um inimigo no campo, no relógio do encontro (ms). Na etapa 2 vem dos eventos `presence` do trace. */
 export interface Presence {
@@ -39,6 +40,9 @@ const sharedSpawnMs = 1_500;
 const fadeInMs = 180;
 const waveFadeInMs = 360;
 const stepInMs = 260;
+
+/** Quanto o alvo precisa estar acima de quem espera para este ficar de costas, em graus. */
+const waitingBackDegrees = 30;
 
 /** Vagas em volta do herói, na vista oblíqua: a profundidade é comprimida. */
 export const slotOffsets: readonly FieldPoint[] = [
@@ -172,12 +176,14 @@ export interface EncounterStage {
   sample(id: string, atMs: number): FieldPose | undefined;
 }
 
-const pose = (x: number, y: number, facing: number, walkDistance: number | null = null, alpha = 1, visible = true): FieldPose =>
-  ({ x, y, facing, angle: 0, stride: walkDistance === null ? 0 : Math.sin(walkDistance / 36 * Math.PI * 2), walkDistance, visible, alpha });
+const pose = (x: number, y: number, facing: number, walkDistance: number | null = null, alpha = 1, visible = true,
+  view: FieldPose["view"] = "front"): FieldPose => ({ x, y, facing, angle: 0,
+  stride: walkDistance === null ? 0 : Math.sin(walkDistance / 36 * Math.PI * 2), walkDistance, visible, alpha, view });
 
 const toward = (from: number, to: number, fallback = 1) => Math.abs(to - from) < 2 ? fallback : to > from ? 1 : -1;
 
 export function stageEncounter({ map, loop, heroStart, key, timeline, presence, animated, camera, roomStop }: EncounterInput): EncounterStage {
+  const ground = groundOf(map.obstacles, map);
   const enemies = timeline.combatants.filter(({ side }) => side === "enemy");
   const heroes = timeline.combatants.filter(({ side }) => side === "player");
   const presences = new Map(enemies.map(({ id }) => [id, presence?.get(id) ?? defaultPresence(timeline, id)]));
@@ -277,7 +283,7 @@ export function stageEncounter({ map, loop, heroStart, key, timeline, presence, 
   function track(fighter: ReplayCombatant, spawn: FieldPoint, wait: FieldPoint, slot: FieldPoint, obstacles = map.obstacles): void {
     const presentAt = at(fighter.id);
     tracks.set(fighter.id, { fighter, ranged: rangedOf(fighter), presence: presentAt, slot, wait,
-      approach: approachTo(fighter.id, spawn, wait, presentAt, obstacles), stepIn: makePath([wait, slot]),
+      approach: approachTo(fighter.id, spawn, wait, presentAt, obstacles), stepIn: makePath(findPath(wait, slot, map.obstacles, map)),
       down: downs.get(fighter.id) ?? Infinity, attacks: [] });
   }
 
@@ -318,18 +324,18 @@ export function stageEncounter({ map, loop, heroStart, key, timeline, presence, 
     const occupied = new Set(taken.filter(entry => entry.until > engage).map(({ slot }) => slot));
     const near = slotOffsets.map((_, index) => index).filter(index => !occupied.has(index))
       .sort((a, b) => distance(freeSpot(scale, a), spawn) - distance(freeSpot(scale, b), spawn) || a - b);
-    const index = near.find(index => !insideObstacle(freeSpot(scale, index), map.obstacles)) ?? near[0]
+    const index = near.find(index => ground.free(freeSpot(scale, index))) ?? near[0]
       ?? slotOffsets.length + taken.length % slotOffsets.length;
     // Quem cai antes de engajar nunca ocupou a vaga.
     if (down > engage) taken.push({ slot: index, until: down });
-    const slot = clampToMap(freeSpot(scale, index), map);
+    const slot = ground.nearest(clampToMap(freeSpot(scale, index), map));
     // Quem chega sem vaga espera num anel externo, do lado de onde veio.
     let wait = slot;
     if (engage > presentAt.arriveAtMs) {
       const rank = arrivals.indexOf(fighter.id);
       const side = Math.sign(spawn.x - anchor.x) || (rank % 2 ? -1 : 1);
       const row = rank % 3;
-      wait = clampToMap({ x: anchor.x + side * (108 + Math.floor(rank / 3) * 24), y: anchor.y + (row === 1 ? 38 : row === 2 ? -36 : 4) }, map);
+      wait = ground.nearest(clampToMap({ x: anchor.x + side * (108 + Math.floor(rank / 3) * 24), y: anchor.y + (row === 1 ? 38 : row === 2 ? -36 : 4) }, map));
     }
     track(fighter, spawn, wait, slot);
   }
@@ -360,12 +366,13 @@ export function stageEncounter({ map, loop, heroStart, key, timeline, presence, 
       const travelled = heroDistance(t);
       const walking = travelled < heroStop;
       const path = loop.at(travelled);
+      const view = walking ? headingView(loop, travelled) : "front";
       if (!party) {
         const point = walking ? path : track.slot;
-        return pose(point.x, point.y, path.facing, walking ? travelled : null);
+        return pose(point.x, point.y, path.facing, walking ? travelled : null, 1, true, view);
       }
       const offset = offsetOf(track.fighter);
-      return walking ? pose(path.x + offset.x, path.y + offset.y, path.facing, travelled)
+      return walking ? pose(path.x + offset.x, path.y + offset.y, path.facing, travelled, 1, true, view)
         : pose(track.slot.x, track.slot.y, 1);
     }
     const { spawnAtMs, arriveAtMs, engageAtMs, enterAtMs = spawnAtMs } = track.presence;
@@ -377,16 +384,22 @@ export function stageEncounter({ map, loop, heroStart, key, timeline, presence, 
       const approach = track.approach();
       const travelled = approach.length * (t - enterAtMs) / (arriveAtMs - enterAtMs);
       const point = approach.at(travelled);
-      return pose(point.x, point.y, point.facing, travelled, alpha);
+      return pose(point.x, point.y, point.facing, travelled, alpha, true, headingView(approach, travelled));
     }
     // Nas ondas todos param no anel ao chegar: saber depois quando engajou não muda o caminho já feito.
     if (engageAtMs === undefined || (!waves && engageAtMs <= arriveAtMs)) return pose(track.slot.x, track.slot.y, facing, null, alpha);
-    if (t < engageAtMs) return pose(track.wait.x, track.wait.y, toward(track.wait.x, anchor.x, -1), null, alpha);
+    if (t < engageAtMs) {
+      // Quem espera bem abaixo de quem vai atacar fica de costas para a câmera.
+      const aim = party ? spotOf(aimOf(track.fighter).first) : anchor;
+      return pose(track.wait.x, track.wait.y, toward(track.wait.x, anchor.x, -1), null, alpha, true,
+        viewToward(aim.x - track.wait.x, aim.y - track.wait.y, waitingBackDegrees));
+    }
     const duration = Math.max(stepInMs, track.stepIn.length / enemyWaitSpeed * 1000);
     if (t < engageAtMs + duration) {
       const travelled = track.stepIn.length * (t - engageAtMs) / duration;
       const point = track.stepIn.at(travelled);
-      return pose(point.x, point.y, toward(point.x, anchor.x, facing), track.approach().length + travelled);
+      return pose(point.x, point.y, toward(point.x, anchor.x, facing), track.approach().length + travelled, 1, true,
+        headingView(track.stepIn, travelled));
     }
     return party ? follow(track, t, engageAtMs + duration) : pose(track.slot.x, track.slot.y, facing);
   }
@@ -406,7 +419,8 @@ export function stageEncounter({ map, loop, heroStart, key, timeline, presence, 
       if (time < from + duration) {
         const share = (time - from) / duration;
         const x = point.x + (next.x - point.x) * share, y = point.y + (next.y - point.y) * share;
-        return pose(x, y, toward(x, spotOf(target).x, -1), walked + length * share);
+        return pose(x, y, toward(x, spotOf(target).x, -1), walked + length * share, 1, true,
+          viewToward(next.x - point.x, next.y - point.y));
       }
       point = next;
       walked += length;
@@ -474,7 +488,8 @@ export function stageEncounter({ map, loop, heroStart, key, timeline, presence, 
       ? attackMotion(current, aim, age, true)
       : strikeMotion(strikeFor(track.fighter) ?? "standard", current,
         { x: current.x, y: current.y, direction, lane, ranged: false }, landing, age, target.fighter, Infinity, undefined, "standard", false);
-    return { ...moved, visible: current.visible, alpha: current.alpha };
+    // A investida é reta: perto de uma pedra ou tronco, passa ao lado da base.
+    return { ...moved, ...ground.aside(moved), visible: current.visible, alpha: current.alpha };
   }
 
   const heroBase = (time: number): FieldPoint => heroDistance(time) < heroStop ? loop.at(heroDistance(time)) : anchor;
