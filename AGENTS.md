@@ -4,7 +4,7 @@
 
 Desenvolver um RPG idle online de fantasia medieval clássica, com progressão automatizada, construção de builds e PvP assíncrono. Priorizar correção, determinismo, segurança econômica e simplicidade arquitetural.
 
-- `docs/medieval-rpg-projeto.md`: fonte de verdade do produto e da arquitetura (D-001 a D-345).
+- `docs/medieval-rpg-projeto.md`: fonte de verdade do produto e da arquitetura (D-001 a D-352).
 - `docs/implementation-plan.md`: sequência de trabalho, dependências e critérios de aceite; não substitui as decisões do projeto.
 - Antes de implementar, ler as seções pertinentes ao domínio e à tarefa. Não carregar todo o documento quando bastar uma seção.
 - Decisões mais recentes e recortes explícitos do MVP prevalecem sobre propostas antigas; preservar o histórico. Coeficientes, exemplos, schemas candidatos e metas experimentais não são requisitos finais.
@@ -47,8 +47,8 @@ Introduzir cada componente quando sua tarefa e dependências justificarem. Não 
 
 - Até três personagens ativos por conta, classes distintas; expedições sempre solo e única fonte de XP de combate; dungeons sempre em trio, sem XP, focadas em ouro e itens (D-290); nunca dupla; PvP trio contra trio, assíncrono, sem normalização de atributos e independente do PvE.
 - Uma atividade produtiva por personagem e eficiência offline igual à online. Expedições solo novas continuam enquanto a conta estiver conectada e têm limite de 12h por ausência (D-288). O reinício após o encerramento é manual, inclusive coletivo. Nenhuma recompensa após o limite ou em duplicidade.
-- Cinco atributos primários, doze secundários (seção 9.10); precisão e multiplicador crítico são regras. Crescimento aprovado de cinco pontos automáticos e dois livres por nível; um ponto de habilidade por nível; rank máximo 5. Sem limite de nível de design.
-- Seis slots de habilidades: três ativas, duas passivas, uma suprema; ações ativas e suprema em ordem de prioridade, uma condição predefinida por habilidade. D-289 define a seleção de 60 habilidades, quatro ativas, três passivas e três supremas por classe. O catálogo de 72 permanece como referência.
+- Cinco atributos primários, doze secundários (seção 9.10); precisão e multiplicador crítico são regras. Crescimento aprovado de cinco pontos automáticos e dois livres por nível; um ponto de habilidade inicial e mais um nos níveis múltiplos de cinco; rank máximo 5. Sem limite de nível de design.
+- D-351 permite equipar quatro ativas em ordem de prioridade e duas passivas, com uma condição predefinida por ação. Todas as habilidades podem ser aprendidas desde o nível 1. D-289 e D-351 mantêm 60 habilidades, sete ativas e três passivas por classe. O catálogo de 72 permanece como referência.
 - HP/MP persistem entre encontros PvE; recuperação após derrota sem perda de níveis, XP, equipamentos ou ouro. Consumíveis reservados no PvE; nenhum consumível na arena. Ataque básico, recarga e apresentação gráfica são independentes.
 - Inventário e ouro compartilhados pela conta; nenhum saldo negativo, item duplicado ou equipamento equipado simultaneamente em dois personagens. Alteração que afeta atividade exige reconciliação e encerramento prévios.
 - Arena contínua no MVP, ranqueada e treinamento; Elo ofensivo/defensivo, no máximo 12 tentativas acumuladas, uma regenerada a cada 2h. Uma partida ranqueada em processamento por conta. Sem temporadas no MVP; limites defensivos e parâmetros de matchmaking pendentes.

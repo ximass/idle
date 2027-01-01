@@ -47,12 +47,12 @@ test("resistência, dano sagrado, dano periódico de gelo e outros controles nã
   ])).toEqual({ events: [] });
 });
 
-test("as 18 supremas são identificadas pelo catálogo e os replays antigos continuam válidos", () => {
+test("o replay identifica as habilidades por ID sem um terceiro tipo", () => {
   const casts = publicTrace(mvpSkillCatalog.skills.map(({ id }) => ({
     kind: "skill", actorId: "hero", targetId: "enemy", atMs: 20, skillId: id, stage: "complete",
   }))).casts ?? [];
-  expect(casts.filter((cast) => cast.ultimate)).toHaveLength(18);
-  expect(casts.find((cast) => cast.skillId === "meteor")?.ultimate).toBe(true);
-  expect(casts.find((cast) => cast.skillId === "heal")?.ultimate).toBeUndefined();
+  expect(casts).toHaveLength(60);
+  expect(casts.find((cast) => cast.skillId === "meteor")).toMatchObject({ name: "Meteoro" });
+  expect(casts.every((cast) => !("ultimate" in cast))).toBe(true);
   expect(encounterScene.shape.casts.parse(casts)).toEqual(casts);
 });

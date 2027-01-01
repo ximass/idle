@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { currentContent, mvpSkillCatalog, pacedWorldCatalog, pacedContent } from "../packages/game-content/src/index.js";
+import { currentContent, mvpSkillCatalog, rebalancedWorldCatalog, rebalancedContent } from "../packages/game-content/src/index.js";
 import { validateWorldCatalog } from "../packages/game-engine/src/index.js";
 import { classIds, type LocationDefinition, type MonsterCategory } from "../packages/game-types/src/index.js";
 
@@ -12,27 +12,27 @@ const { locations, inventory, professions, npc, enhancement, recycling, quests, 
 
 function countByCategory(): Record<MonsterCategory, number> {
   const counts: Record<MonsterCategory, number> = { common: 0, elite: 0, boss: 0 };
-  for (const { category } of pacedWorldCatalog.taxonomy) counts[category] += 1;
+  for (const { category } of rebalancedWorldCatalog.taxonomy) counts[category] += 1;
   return counts;
 }
 
 describe("escopo do conteúdo do MVP", () => {
   test("14 monstros pela taxonomia: 8 comuns, 4 elites e 2 chefes, todos no conteúdo de combate vigente", () => {
-    expect(pacedWorldCatalog.taxonomy).toHaveLength(14);
+    expect(rebalancedWorldCatalog.taxonomy).toHaveLength(14);
     expect(countByCategory()).toEqual({ common: 8, elite: 4, boss: 2 });
-    const ids = pacedWorldCatalog.taxonomy.map(({ monsterId }) => monsterId);
+    const ids = rebalancedWorldCatalog.taxonomy.map(({ monsterId }) => monsterId);
     expect(new Set(ids).size).toBe(14);
-    expect(combat).toBe(pacedContent);
-    expect(pacedContent.monsters.map(({ id }) => id).toSorted()).toEqual(ids.toSorted());
+    expect(combat).toBe(rebalancedContent);
+    expect(rebalancedContent.monsters.map(({ id }) => id).toSorted()).toEqual(ids.toSorted());
   });
 
   test("duas regiões que cobrem exatamente as localidades vigentes, cada uma em uma região só", () => {
-    expect(pacedWorldCatalog.regions).toHaveLength(2);
-    const regional = pacedWorldCatalog.regions.flatMap(({ locationIds }) => locationIds);
+    expect(rebalancedWorldCatalog.regions).toHaveLength(2);
+    const regional = rebalancedWorldCatalog.regions.flatMap(({ locationIds }) => locationIds);
     expect(new Set(regional).size).toBe(regional.length);
     expect(regional.toSorted()).toEqual(locations.map(({ id }) => id).toSorted());
-    for (const { locationIds } of pacedWorldCatalog.regions) expect(locationIds.length).toBeGreaterThan(0);
-    expect(() => validateWorldCatalog(pacedWorldCatalog, pacedContent, locations)).not.toThrow();
+    for (const { locationIds } of rebalancedWorldCatalog.regions) expect(locationIds.length).toBeGreaterThan(0);
+    expect(() => validateWorldCatalog(rebalancedWorldCatalog, rebalancedContent, locations)).not.toThrow();
   });
 
   test("exatamente uma dungeon entre as localidades vigentes, o Covil das Presas, e as demais são expedições solo", () => {
@@ -52,9 +52,9 @@ describe("escopo do conteúdo do MVP", () => {
     for (const classId of classIds) {
       expect(mvpSkillCatalog.skills.filter(({ owner }) => owner.classId === classId), classId).toHaveLength(10);
     }
-    const inContent = new Set(pacedContent.skills.map(({ id }) => id));
+    const inContent = new Set(rebalancedContent.skills.map(({ id }) => id));
     for (const { id } of mvpSkillCatalog.skills) expect(inContent.has(id), id).toBe(true);
-    const classSkills = pacedContent.skills.filter(({ owner }) => owner.kind === "class");
+    const classSkills = rebalancedContent.skills.filter(({ owner }) => owner.kind === "class");
     expect(classSkills.map(({ id }) => id).toSorted()).toEqual(mvpSkillCatalog.skills.map(({ id }) => id).toSorted());
   });
 

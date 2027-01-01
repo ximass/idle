@@ -84,12 +84,13 @@ export const guideTopics: readonly GuideTopic[] = [
     title: "Habilidades e builds",
     icon: "book",
     paragraphs: [
-      "Na aba Habilidades da ficha, todas as habilidades da classe aparecem juntas, agrupadas por especialização. Cada cartão tem um ícone e o tipo por extenso: Ativa, Passiva ou Suprema. As aprendidas exibem o rank atual. Passe o mouse ou dê foco para ver uma prévia; clique ou toque para ler o efeito e conferir os requisitos de nível e arma.",
-      "Cada novo nível dá um ponto de habilidade. Para aprender ou aprimorar uma habilidade até o rank 5, abra os detalhes e confirme Usar 1 ponto.",
-      "Abra Configuração de combate para preparar as builds separadas de PvE e PvP. Cada uma comporta três habilidades ativas, duas passivas e uma suprema. Na ordem que você definir, o personagem usa a primeira ação disponível cuja condição seja atendida. O ataque básico preenche os intervalos.",
+      "Na aba Habilidades da ficha, todas as habilidades da classe aparecem juntas, agrupadas por especialização. Cada cartão identifica a habilidade como Ativa ou Passiva. As aprendidas exibem o rank atual. Passe o mouse ou dê foco para ver uma prévia; clique ou toque para ler o efeito e conferir as armas compatíveis.",
+      "Você começa com 1 ponto e pode escolher qualquer habilidade da classe desde o nível 1. Ganha mais 1 ponto nos níveis 5, 10, 15 e assim por diante. Para aprender ou aprimorar uma habilidade até o rank 5, abra os detalhes e confirme Usar 1 ponto.",
+      "Abra Configuração de combate para preparar as builds separadas de PvE e PvP. Cada uma comporta até quatro ativas e duas passivas. Na ordem que você definir, o personagem usa a primeira ação disponível cuja condição seja atendida. O ataque básico preenche os intervalos.",
+      "Ao montar o Clérigo, o ataque mágico aumenta o dano de Julgamento Sagrado e de cada pulso de Chama Divina. Para o Paladino, Golpe Justo usa o ataque físico e Martelo Divino usa o ataque mágico.",
       "Redefinir habilidades custa ouro, devolve os pontos gastos e limpa as duas configurações de combate. Mudanças que afetam a build PvE encerram a atividade em andamento.",
     ],
-    keywords: "especialização estratégia prioridade condição recarga mana reset respec",
+    keywords: "pontos nível aprender ativa passiva especialização estratégia prioridade condição recarga mana reset respec",
   },
   {
     id: "expedicoes",
@@ -222,10 +223,11 @@ export const guideTopics: readonly GuideTopic[] = [
     icon: "target",
     paragraphs: [
       "Na Arena, monte o trio no quadro de formação: linha frontal, linha intermediária e retaguarda. Se escolher um herói que já ocupa outra posição, os dois trocam de lugar. Salve a formação para usá-la em treinos, ataques e defesas, com a build PvP de cada personagem. O trio começa cada batalha com vida e mana cheias e luta sem consumíveis. Atividades PvE continuam durante a partida.",
+      "O treino e a ranqueada usam as mesmas regras de combate. Na Arena, o dano é reduzido para prolongar as lutas, a defesa absorve menos dano e os críticos são mais frequentes e fortes. Golpe Brutal, Redemoinho e Meteoro aproveitam menos o poder de ataque do que no PvE. Disparo Preciso, Ataque Furtivo e Lâmina Envenenada aproveitam mais. Os custos de mana e as recargas continuam iguais.",
       "Para treinar, escolha as classes, as posições e o nível de um trio de referência. O treino não gasta tentativas ranqueadas nem altera o Elo, e não dá XP, ouro ou itens. Revise o resultado e o replay em Treinos recentes.",
       "Se a formação estiver completa, mas ainda não salva, o botão vira Salvar e treinar: ela é salva antes do combate e passa a valer também na ranqueada. Se o salvamento falhar, o treino não começa.",
     ],
-    keywords: "pvp duelo treino combate formação adversário salvar e treinar",
+    keywords: "pvp duelo treino combate formação adversário salvar e treinar crítico dano mitigação",
     link: { name: "arena", label: "Abrir Arena" },
   },
   {
@@ -254,12 +256,12 @@ export const guideTopics: readonly GuideTopic[] = [
       "Nos golpes diretos, o alvo recua mais com um golpe pesado e reage mais rápido à adaga e à flecha. Um crítico sustenta a pose de impacto por um instante. Faíscas metálicas indicam bloqueio, mesmo quando parte do dano passa. Reduzir o movimento no sistema desativa o recuo e as faíscas.",
       "Quando uma barreira absorve vários golpes por completo em sequência, “Absorvido ×3”, por exemplo, indica três golpes no mesmo alvo.",
       "A formação define onde o trio entra em cada encontro. Depois do primeiro avanço, quem luta corpo a corpo permanece perto do adversário em vez de voltar ao lugar inicial a cada golpe. Quem ataca à distância mantém espaço para disparar ou conjurar. Se o alvo muda, a luta segue da posição atual. O deslocamento no palco não muda a seleção de alvos, o alcance das habilidades nem o resultado registrado.",
-      "O dano crítico aparece em dourado com uma exclamação. A cura mostra o valor recuperado em verde. Bolhas verdes indicam veneno, chamas indicam queimadura e cristais azuis indicam congelamento. O sinal permanece até a última aplicação terminar ou ser removida. Supremas e habilidades ativas têm desenhos próprios; por exemplo, Duplo Disparo mostra duas flechas quando os dois disparos constam no replay, mesmo que uma erre. O desenho da conjuração não garante acerto nem efeito persistente. As passivas não têm animação de lançamento.",
+      "O dano crítico aparece em dourado com uma exclamação. A cura mostra o valor recuperado em verde. Bolhas verdes indicam veneno, chamas indicam queimadura e cristais azuis indicam congelamento. O sinal permanece até a última aplicação terminar ou ser removida. As habilidades ativas têm desenhos próprios. Por exemplo, Duplo Disparo mostra duas flechas quando os dois disparos constam no replay, mesmo que uma erre. O desenho da conjuração não garante acerto nem efeito persistente. As passivas não têm animação de lançamento.",
       "No campo e no replay, a luz acompanha feitiços como Meteoro e Lança de Gelo. As sombras mudam de direção e os impactos mexem na folhagem ou levantam partículas do solo, conforme a região. A luz, a poeira e a névoa são efeitos visuais e não alteram o dano nem a precisão.",
       "Golpes pesados e críticos diretos podem sacudir a cena brevemente. Ao vencer o chefe final, os sobreviventes comemoram e aparece “Dungeon concluída”. Reduzir o movimento no sistema mantém o aviso e desativa a vibração, as faíscas, as partículas de queda e a comemoração.",
       "No mapa, heróis e monstros aparecem de costas ao caminhar para o alto da tela. Um monstro que espera abaixo do herói também pode ficar de costas até entrar na luta. Entre os golpes, heróis e criaturas ajustam a postura sem deslizar pelo chão. Quando são derrotados, animais e aranhas caem, enquanto espíritos se dissipam. A barra de vida do monstro desaparece na derrota. Os gestos e efeitos de ambiente pausam junto com o replay. Use Modo simplificado para ver a batalha sem a cena animada; reduzir movimento nas configurações do sistema mantém as poses estáticas de repouso e derrota.",
     ],
-    keywords: "relatório resumo retorno reiniciar todos ver drops offline histórico registro batalha assistir recompensas drops loot comparar equipamento crítico cura veneno queimadura congelamento suprema vitória chefe impacto movimento reduzido iluminação sombras cenário arqueiro arco flecha mago clérigo cajado conjuração recuo impacto bloqueio faíscas adaga trio flanco formação repouso queda dissipação monstros de costas caminhada direção",
+    keywords: "relatório resumo retorno reiniciar todos ver drops offline histórico registro batalha assistir recompensas drops loot comparar equipamento crítico cura veneno queimadura congelamento vitória chefe impacto movimento reduzido iluminação sombras cenário arqueiro arco flecha mago clérigo cajado conjuração recuo impacto bloqueio faíscas adaga trio flanco formação repouso queda dissipação monstros de costas caminhada direção",
   },
 ];
 

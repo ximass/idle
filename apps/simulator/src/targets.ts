@@ -1,9 +1,10 @@
 import {
-  autoPotionDungeonRules, autoPotionExpeditionRules, calibratedDungeonRules, calibratedLocations, calibratedWaveExpeditionRules,
+  autoPotionDungeonRules, autoPotionExpeditionRules, rebalancedDungeonRules, calibratedLocations, rebalancedWaveRules,
   classGearContent, classGearRules, currentContent, eldoriaLocations, fangDen, fangDenClassGear, fangDenRooms, greenFields, greenFieldsGear,
   hollowOakClearing, type InventoryCatalog, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaRules, mvpDungeonActivityRules,
-  mvpDungeonContent, mvpDungeonRules, pacedContent, pacedExpeditionRules, type PacedLocationId, pacedLocationIds, pacedRules,
-  pacedWaveCombatRules, type WavePace, worldContent, worldRules,
+  mvpDungeonContent, mvpDungeonRules, rebalancedContent, rebalancedExpeditionRules, type PacedLocationId, pacedLocationIds, rebalancedRules,
+  unifiedContent, unifiedDungeonRules, unifiedExpeditionRules, unifiedRules, unifiedWaveCombatRules, unifiedWaveRules,
+  rebalancedWaveCombatRules, type WavePace, worldContent, worldRules,
 } from "@medieval-rpg/game-content";
 import type { PveActivityDefinition } from "@medieval-rpg/game-engine";
 
@@ -51,19 +52,30 @@ export const worldSoloExpeditions: readonly PveActivityDefinition[] = eldoriaLoc
 }));
 
 /** Etapa 3e: expedição em ondas de uma localidade no ritmo pedido, como a API a executa. */
-export function pacedWaveExpedition(locationId: PacedLocationId, pace: WavePace): PveActivityDefinition {
+export function pacedWaveExpedition(locationId: PacedLocationId, pace: WavePace, beforeBalance = false): PveActivityDefinition {
+  if (beforeBalance) return {
+    rules: unifiedWaveRules(pace), location: calibratedLocations[locationId][pace], combatRules: unifiedWaveCombatRules,
+    content: unifiedContent,
+  };
   return {
-    rules: calibratedWaveExpeditionRules[pace], location: calibratedLocations[locationId][pace], combatRules: pacedWaveCombatRules,
-    content: pacedContent,
+    rules: rebalancedWaveRules(pace), location: calibratedLocations[locationId][pace], combatRules: rebalancedWaveCombatRules,
+    content: rebalancedContent,
   };
 }
 /** Clareira do Carvalho Oco: o combate único do chefe, com as armas de D-347. */
+export const unifiedBossExpedition: PveActivityDefinition = {
+  rules: unifiedExpeditionRules, location: hollowOakClearing, combatRules: unifiedRules, content: unifiedContent,
+};
+export const unifiedRoomDungeon: PveActivityDefinition = {
+  rules: unifiedDungeonRules, location: fangDenRooms, combatRules: unifiedWaveCombatRules, content: unifiedContent,
+};
+
 export const pacedBossExpedition: PveActivityDefinition = {
-  rules: pacedExpeditionRules, location: hollowOakClearing, combatRules: pacedRules, content: pacedContent,
+  rules: rebalancedExpeditionRules, location: hollowOakClearing, combatRules: rebalancedRules, content: rebalancedContent,
 };
 /** Covil das Presas em salas de ondas (D-349). */
 export const pacedRoomDungeon: PveActivityDefinition = {
-  rules: calibratedDungeonRules, location: fangDenRooms, combatRules: pacedWaveCombatRules, content: pacedContent,
+  rules: rebalancedDungeonRules, location: fangDenRooms, combatRules: rebalancedWaveCombatRules, content: rebalancedContent,
 };
 
 export const defaultSimulationTargetId = "alpha";

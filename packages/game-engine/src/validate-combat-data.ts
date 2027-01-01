@@ -352,7 +352,9 @@ export function validateCombatBuild(
     } else {
       ultimateCount++;
     }
-    if (action.condition.kind !== "always") {
+    if (action.condition.kind === "enemies-at-least") {
+      integer(action.condition.count, "build.actions.condition.count", 1);
+    } else if (action.condition.kind !== "always") {
       requireValue(
         action.condition.kind === "self-hp-below" || action.condition.kind === "ally-hp-below",
         "build.actions.condition",
@@ -362,7 +364,7 @@ export function validateCombatBuild(
     }
   }
   requireValue(
-    activeCount <= 3 && ultimateCount <= 1,
+    content.actionSlots === "shared" ? ultimateCount === 0 : activeCount <= 3 && ultimateCount <= 1,
     "build.actions",
     "limite de ativas ou supremas excedido",
   );
@@ -380,6 +382,10 @@ export function validateCombatBuild(
 export function validateCombatContent(content: CombatContent, rules: GameRules): void {
   validateRules(rules);
   identifier(content.contentVersion, "contentVersion");
+  if (content.actionSlots !== undefined) {
+    requireValue(content.actionSlots === "shared" && content.skills.every(({ kind }) => kind !== "ultimate"),
+      "actionSlots", "catálogo incompatível com os espaços de ativas");
+  }
   requireValue(
     content.contentVersion === rules.versions.contentVersion,
     "contentVersion",

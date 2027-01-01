@@ -1,7 +1,7 @@
 # Plano incremental de implementação — RPG Idle Medieval
 
 > Versão do plano: 1.0.0 · 28/11/2026
-> Baseline: `medieval-rpg-projeto.md` v0.51.0 (D-001 a D-345)
+> Baseline: `medieval-rpg-projeto.md` v0.54.0 (D-001 a D-351)
 > Estado de implementação: M1.01 a M1.10, M2.01 a M2.09, M3.01 a M3.08 e M4.01 a M4.05 concluídas; a M3.06 foi concluída por D-341, sem validação com jogadores externos. A M4.06 foi concluída em 17/12/2026, com os fluxos com API real (`test:flow`) adaptados ao redesign da interface. A ativação da arena ranqueada foi transferida para a M4.07. A estrutura da M4.07 foi proposta em 17/12/2026 (subtarefas a a i), e a M4.07.a e a M4.07.b foram concluídas no mesmo dia; E-11 foi decidida em D-342, e a M4.07.c e a M4.07.d foram concluídas em 18/12/2026, E-01 foi decidida em D-343, E-06 em D-344 e E-04, E-05 e E-10 em D-345. E-02, E-03 e E-07 a E-09 seguem pendentes.
 
 ## 1. Objetivo e modo de uso
@@ -1683,6 +1683,14 @@ Os passos a e b correm em paralelo. Depois deles, c leva a d, e e leva a g, e f 
 5. **Estoque de ouro.** O crescimento diário do estoque de ouro do `hunter` no 30º dia não passa do crescimento no 7º.
 
 Hoje os sinais 1, 2 e 4 falham em todas as faixas medidas. O 3 falha no `hunter` e, na semente de validação, no `mixed` da faixa 20–29 (0,78). A M4.07.h calibra contra eles.
+
+**M4.07.e — habilidades e pontos (D-351, 01/01/2027).** Cada classe passa a ter sete ativas e três passivas aprendíveis desde o nível 1. PvE e PvP aceitam quatro ativas livres e duas passivas. A API e os perfis planejados do simulador usam `availableSkillPoints` para o ponto inicial e os múltiplos de cinco. O catálogo `mvp-skills-3` e o combate `0.1.0-experimental.16` mantêm custos e efeitos. Os novos executores usam `.18` na Clareira, `.19-<ritmo>` nas caçadas e `.11` no Covil. Treino `.5` e ranqueada `.3` usam o mesmo combate. A ativação da ranqueada continua pendente. Não há migração de pontos dos personagens de desenvolvimento.
+
+**Verificação.** Passaram typecheck, build, 1.287 testes do workspace, 192 de integração com PostgreSQL, três da harness, 125 testes Playwright selecionados e dois fluxos de habilidades com a API real. O lint terminou com avisos. Capturas da ficha, do limite de ativas e da configuração salva revisadas entre 320 e 1440 px. `test/mvp-skills.test.ts` verifica marcos e custos, `test/six-classes.test.ts` verifica o orçamento das builds e `apps/api/test/character-skills.integration.ts` cobre compra no nível 1, concorrência, reembolso, prioridade e replay. Os testes de arte que dependem do Vite agora rodam no projeto web. O teste de empunhadura aceita os campos adicionais das armas.
+
+**Pendência de balanceamento.** Repetir as medições de progressão, PvE e arena com D-351 antes de interpretar as metas da M4.07. Os resultados históricos usam a distribuição anterior. Os cenários fixos e o perfil de referência são controles, sem garantia de orçamento de jogador.
+
+**M4.07.e, proposta de 01/01/2027: habilidades em área.** A proposta de uma ativa de dano em área por classe continua restrita ao simulador. A variante atual usa o conteúdo `.17` e aguarda decisão. Ver [Habilidades em área](habilidades-em-area.md).
 
 **M4.07.e em andamento (31/12/2026): intervalos aprovados por D-347 e aplicados em conteúdo novo, ainda fora da API.** Arredondados a 50 ms (`oathkeeper-mace` em 1.150 ms), estão no conteúdo de combate `0.1.0-experimental.14`, com definições `paced*` em `packages/game-content/src/weapon-pacing.ts`; `test/weapon-pacing.test.ts`. Desde a etapa 3e, as novas atividades usam esse conteúdo ([resultados](combate-em-ondas.md#resultados-da-etapa-3e)). A [medição](combate-em-ondas.md#resultados-da-etapa-3a) confirma E-10 com as poções de D-348 e deixa como resíduo de E-04 Campos Verdes e a Clareira no nível 30. Seguem sem aprovação as células de aceite de E-04, a revisão de E-05 e o limite do chefe. O texto abaixo é a proposta de 18/12/2026.
 

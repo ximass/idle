@@ -1,4 +1,4 @@
-import { alphaProgression, arenaReferenceMember, mvpAlphaContent } from "../packages/game-content/src/index.js";
+import { alphaProgression, arenaReferenceMember, mvpAlphaContent, unifiedContent } from "../packages/game-content/src/index.js";
 import { availableSkillPoints, earnedFreeAttributePoints } from "../packages/game-engine/src/index.js";
 import { classIds } from "../packages/game-types/src/index.js";
 import { describe, expect, test, vi } from "vitest";
@@ -18,18 +18,15 @@ describe("builds planejadas da M3.07", () => {
     for (const classId of classIds) {
       for (const variant of buildVariants) {
         let previous = new Map<string, number>();
-        for (let level = 1; level <= 40; level += 1) {
-          const { learned, skillLoadout } = plannedSkills(classId, level, variant, mvpAlphaContent);
+        for (let level = 1; level <= 155; level += 1) {
+          const { learned, skillLoadout } = plannedSkills(classId, level, variant, unifiedContent);
           const capacity = 6 * 5;
-          const points = alphaProgression.initialSkillPoints + level - 1;
+          const points = alphaProgression.initialSkillPoints + Math.floor(level / 5);
           expect(availableSkillPoints(level, learned, alphaProgression.initialSkillPoints)).toBe(Math.max(0, points - capacity));
           const ranks = new Map(learned.map(({ skillId, rank }) => [skillId, rank]));
           for (const [skillId, rank] of previous) expect(ranks.get(skillId)).toBeGreaterThanOrEqual(rank);
-          const ultimate = skillLoadout.actions.filter(({ skillId }) =>
-            mvpAlphaContent.skills.find(({ id }) => id === skillId)?.kind === "ultimate");
-          expect(ultimate).toHaveLength(level >= 7 ? 1 : 0);
-          expect(skillLoadout.actions.length - ultimate.length).toBeLessThanOrEqual(3);
-          expect(skillLoadout.passives.length).toBeLessThanOrEqual(2);
+          expect(skillLoadout.actions).toHaveLength(Math.min(points, 4));
+          expect(skillLoadout.passives).toHaveLength(Math.min(2, Math.max(0, points - 4)));
           previous = ranks;
         }
       }
@@ -77,7 +74,7 @@ describe("simulações com seis classes", () => {
     expect(career.sessions).toBeGreaterThanOrEqual(3);
     expect(career.finalLevel).toBeGreaterThan(1);
     expect(career.victories).toBeGreaterThan(0);
-    expect(career.finalBuild.skills.reduce((total, { rank }) => total + rank, 0)).toBe(career.finalLevel);
+    expect(career.finalBuild.skills.reduce((total, { rank }) => total + rank, 0)).toBe(1 + Math.floor(career.finalLevel / 5));
     expect(simulateSoloCareer("cleric", options)).toEqual(career);
     expect(simulateSoloCareer("cleric", { ...options, baseSeed: "other" })).not.toEqual(career);
 

@@ -2,7 +2,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { expect, test } from "vitest";
 import { currentInventoryContent, eligibleEquipmentClasses } from "../packages/game-content/src/index.js";
-import { characterLayers } from "../apps/web/src/content/character-sprite.js";
 import gameLayout from "../apps/web/src/content/hero-art-layout.json" with { type: "json" };
 
 const characters = new URL("../apps/web/src/assets/characters/", import.meta.url);
@@ -81,13 +80,7 @@ test("armaduras v2 cobrem o catálogo e conservam o alinhamento das camadas-base
   expect(readdirSync(new URL("armor-icons-v2/", characters)).toSorted()).toEqual(ids);
 });
 
-test("a camada das pernas do Paladino acompanha a passada sem uma folha de animação separada", () => {
-  const equipment = [{ slot: "legs", definitionId: "chainmail-leggings", definitionVersion: "1" }] as const;
-  const texture = "armor/chainmail-leggings--paladin";
-  const resting = characterLayers("paladin", equipment).find((layer) => layer.texture === texture);
-  const walking = characterLayers("paladin", equipment, { walking: true }).filter(({ steps }) => steps);
-  expect(resting?.steps).toBe(false);
-  expect(walking.map((layer) => layer.texture)).toEqual(["gait/paladin-lower", texture]);
+test("as pernas equipadas do Paladino usam o quadro da passada", () => {
   expect(size(new URL("gear-game/chainmail-leggings--paladin.png", characters)))
     .toEqual(size(new URL("hero-game/gait/paladin-lower.png", characters)));
 });

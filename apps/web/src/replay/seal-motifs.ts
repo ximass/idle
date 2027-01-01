@@ -1,10 +1,10 @@
-export type UltimatePath = "rise" | "fan" | "drive" | "fall" | "orbit" | "close";
-type Motif = readonly [color: number, path: UltimatePath, duration: number, rows: readonly string[]];
+export type SealPath = "rise" | "fan" | "drive" | "fall" | "orbit" | "close";
+type Motif = readonly [color: number, path: SealPath, duration: number, rows: readonly string[]];
 
 // Pequenas gravuras em dois valores; a silhueta, o percurso e o tempo também identificam a habilidade sem cor.
 // Massa e rebites do Guerreiro; penas e espinhos do Arqueiro; cristais do Mago; lâminas e névoa do Ladino;
-// lírios e raios do Clérigo; heráldica do Paladino. Os tons de ouro unem as supremas ao selo da interface.
-export const ultimateMotifs = {
+// lírios e raios do Clérigo; heráldica do Paladino. Os tons de ouro unem as habilidades ao selo da interface.
+export const sealMotifs = {
   "unbreakable-fortress": [0xd69a70, "close", 610, ["#.#.#", "#####", ".###.", ".#.#.", "##.##"]],
   "berserker-rage": [0xe3754a, "rise", 360, ["..#.#", ".###.", "#.##.", ".##..", ".#..."]],
   "devastating-charge": [0xf2aa68, "drive", 330, ["...#.", ".###.", "#####", ".###.", "...#."]],
@@ -25,4 +25,4 @@ export const ultimateMotifs = {
   redemption: [0xaeebd2, "rise", 570, ["#...#","##.##","#####","..#..",".#.#."]],
 } as const satisfies Record<string, Motif>;
 
-export type UltimateId = keyof typeof ultimateMotifs;
+export type SealId = keyof typeof sealMotifs;

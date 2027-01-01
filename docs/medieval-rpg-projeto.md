@@ -1,6 +1,6 @@
 # RPG Idle Medieval — Documento vivo do projeto
 
-> Versão 0.53.0 · 31/12/2026 · Ondas na dungeon, ritmos de expedição, novos intervalos de armas e poções iniciais (D-347 a D-350); Combate PvE em mapa com ondas (D-346); Metas PvE por classe, método de D-292 e metas econômicas da calibração; expedições solo curtas aceitas; Alpha e Beta como marcos internos, sem jogadores externos
+> Versão 0.55.0 · 01/01/2027 · Dano do Clérigo e do Paladino no PvE (D-352)
 >
 > Este documento centraliza as decisões do projeto. Deve ser atualizado ao longo das discussões, preservando a distinção entre decisões consolidadas, diretrizes propostas e questões em aberto.
 
@@ -340,7 +340,7 @@ As sugestões de modelagem e execução desta seção são diretrizes de investi
 | Catálogo inicial | Guerreiro, Arqueiro, Mago, Ladino, Clérigo e Paladino |
 | Papéis de combate | Flexíveis e não obrigatórios; não impor a composição tank, DPS e healer |
 | Especialização | Três caminhos de habilidades combináveis por classe |
-| Habilidades equipáveis | Três ativas, duas passivas e uma suprema por personagem |
+| Habilidades equipáveis | Quatro ativas e duas passivas por personagem (D-351) |
 | Estratégia de combate | Condições de ativação configuráveis pelo jogador, com execução automática |
 | Profissões | Independentes das classes |
 | Alteração de classe | Excluir o personagem e criar outro; não existe troca de classe do personagem existente |
@@ -350,7 +350,7 @@ Estas nove decisões complementam as definições anteriores: até três persona
 
 **Recrutamento por classe (D-337, 05/12/2026).** O jogador escolhe a classe ao recrutar. A interface identifica cada personagem pela classe, inclusive os já recrutados.
 
-Com seis classes distintas, há 20 combinações de trio sem considerar ordem, posicionamento ou builds. Existem 18 caminhos de habilidades no catálogo inicial e até 18 habilidades equipadas em um trio completo (9 ativas, 6 passivas e 3 supremas), excluindo eventual ataque básico, cuja implementação segue aberta.
+Com seis classes distintas, há 20 combinações de trio sem considerar ordem, posicionamento ou builds. Existem 18 caminhos de habilidades no catálogo inicial e até 18 habilidades equipadas em um trio completo (12 ativas e 6 passivas), excluindo eventual ataque básico, cuja implementação segue aberta.
 
 ### 8.2. Identidade e caminhos — propostas de detalhamento
 
@@ -386,7 +386,7 @@ Avaliação qualitativa: **8,5/10**, sem validação empírica. Seis classes e c
 A stack NestJS, PostgreSQL e motor de jogo TypeScript puro permanece inalterada. Recomendações de implementação, ainda sem schema definitivo:
 
 - Validar no servidor limite de três personagens e unicidade de classe na conta; avaliar restrição única no banco para personagens existentes/ativos, com tratamento consistente de exclusões e criação concorrente.
-- Representar classes, caminhos, habilidades e efeitos por dados versionados. Validar pertencimento à classe, desbloqueios, pré-requisitos e limites de 3 ativas, 2 passivas e 1 suprema; definir quando os slots estarão disponíveis.
+- Representar classes, caminhos, habilidades e efeitos por dados versionados. Validar pertencimento à classe, desbloqueios, pré-requisitos e limites de quatro ativas e duas passivas.
 - Representar condições de ativação como dados tipados e validados (por exemplo, vida própria ou de aliado abaixo de um limiar, habilidade disponível, quantidade de inimigos). Não executar código arbitrário fornecido pelo cliente. Definir prioridade, alvo, custo, cooldown e comportamento quando nenhuma condição for satisfeita.
 - Resolver combates no servidor com regras reproduzíveis; considerar snapshots de builds e condições para PvP, logs de decisão e versionamento das regras de atividades em andamento.
 - Tratar exclusão/recriação como operações de ciclo de vida do personagem, não como alteração do campo de classe. Definir fechamento de atividades solo/trio, recompensas pendentes, equipamentos, histórico competitivo e referências antes de liberar o slot. Uma eventual exclusão lógica é detalhe técnico, não autorização para personagens reservas ou troca de classe.
@@ -396,7 +396,7 @@ A stack NestJS, PostgreSQL e motor de jogo TypeScript puro permanece inalterada.
 
 - Os cinco atributos primários estão definidos na seção 9 e os recursos universais de vida e mana na seção 10. A lista de secundários foi aprovada na seção 9.10.1; quais coeficientes de dano/defesa e parâmetros de XP serão utilizados?
 - Quais 72 habilidades integram o catálogo final, quais níveis mínimos, requisitos de equipamento e custos de redefinição serão adotados? As regras gerais de desbloqueio, aprimoramento e redefinição estão na seção 9.
-- O modelo de prioridade, condição única e fallback para ataque básico está consolidado na seção 10. Quais condições, critérios de alvo e parâmetros de mana e recarga da suprema estarão disponíveis?
+- O modelo de prioridade, condição única e fallback para ataque básico está consolidado na seção 10. Quais condições, critérios de alvo e parâmetros de mana e recarga das ativas estarão disponíveis?
 - Quais regras regem a exclusão/recriação: confirmação, equipamentos, experiência/profissões, atividades em andamento, histórico de arena, recompensas pendentes e eventual proteção contra abuso? Não foi aprovado preservar progresso individual ao recriar; o inventário e a economia continuam pertencendo à conta.
 - Como garantir viabilidade solo e diversidade dos 20 trios, evitando a obrigatoriedade prática de tank/healer e a dominância de uma classe?
 - Catálogo, disponibilidade e modelo de progressão profissional consolidados na seção 12; fórmulas e detalhes de produção pendentes.
@@ -404,6 +404,8 @@ A stack NestJS, PostgreSQL e motor de jogo TypeScript puro permanece inalterada.
 **Etapas relacionadas:** regras gerais de progressão na seção 9, motor de combate na seção 10 e estrutura de habilidades na seção 8.6. A seleção do MVP está na seção 14D.2 e as fórmulas seguem em calibração.
 
 ### 8.6. Habilidades e especializações — decisões da versão 0.13.0
+
+**D-351 (01/01/2027).** A seção 14D.2 reúne as regras vigentes. As propostas de 8.6.1 e 8.6.2 preservam o histórico. As habilidades ali chamadas supremas passam a ser ativas no MVP.
 
 **Atualização 0.23.0:** as 72 habilidades continuam como catálogo completo de referência. D-230 define as 60 do MVP, e D-289 aprova a distribuição e seleção na seção 14D.2. Os cálculos de 180 combinações e 60 pontos abaixo referem-se ao catálogo de 72.
 
@@ -413,10 +415,10 @@ A stack NestJS, PostgreSQL e motor de jogo TypeScript puro permanece inalterada.
 | Catálogo completo | 12 habilidades por classe, 72 no total |
 | Pontos em níveis elevados | Permitir maximizar todas as habilidades |
 | Excedentes | Acumular para futuras habilidades |
-| Desbloqueio | Nível mínimo do personagem e pontos |
-| Aprimoramento | Um ponto por nível de habilidade, até rank 5 (regra anterior) |
-| Supremas | Mana e recarga prolongada |
-| Prioridade | Ativas e suprema na mesma lista ordenada |
+| Desbloqueio | Qualquer habilidade da classe desde o nível 1, por um ponto |
+| Aprimoramento | Um ponto por rank, até o rank 5 |
+| Ativas | Custos de mana e recargas por habilidade |
+| Prioridade | Ativas na mesma lista ordenada |
 | Requisitos de armas | Sim, em habilidades específicas |
 | Dano básico | Tipo definido pela arma |
 | Sinergias | Naturais, através das habilidades; sem bônus explícitos por composição |
@@ -458,7 +460,7 @@ Pontaria é nome candidato para o antigo caminho Precisão; não é atributo sec
 
 #### 8.6.3. Execução e riscos
 
-Ativas e suprema compartilham prioridade configurada; selecionar primeira elegível em cada janela de ação (mana, recarga, condição, arma, alvo), com fallback para ataque básico quando pronto. Passivas equipadas operam automaticamente. Manter uma condição estruturada por habilidade (seção 10). Suprema sem barra de energia adicional, conforme interpretação da regra de mana. Definir regras de início de recarga, cancelamento de conjuração, custo, empilhamento, alvos e visibilidade. Passivas com efeitos em equipe precisam de política de ativação em solo; não exigir funções fixas. Validar ataques básicos mágicos e físicos, armas que ocupam duas mãos e habilidades incompatíveis antes de iniciar atividade; recomendar aviso/bloqueio de configuração inválida, sem adotar política final. Equipamentos reais e snapshots do combate continuam sujeitos a validação autoritativa.
+As quatro ativas seguem a prioridade configurada. Selecionar a primeira elegível em cada janela de ação (mana, recarga, condição, arma, alvo), com fallback para ataque básico quando pronto. Passivas equipadas operam automaticamente. Manter uma condição estruturada por habilidade (seção 10). Definir regras de início de recarga, cancelamento de conjuração, custo, empilhamento, alvos e visibilidade. Passivas com efeitos em equipe precisam de política de ativação em solo; não exigir funções fixas. Validar ataques básicos mágicos e físicos, armas que ocupam duas mãos e habilidades incompatíveis antes de iniciar atividade; recomendar aviso/bloqueio de configuração inválida, sem adotar política final. Equipamentos reais e snapshots do combate continuam sujeitos a validação autoritativa.
 
 Riscos: apenas três passivas por classe e duas equipadas podem gerar uma escolha óbvia; testar as três duplas e substituir passivas dominadas. Limitação de slots não elimina vantagem inicial de níveis de habilidade nem disparidade de poder real. Após 60 pontos o catálogo atual deixa de ser sumidouro de pontos; não criar teto artificial ou moeda adicional para os excedentes. A exclusão/recriação da classe torna mudanças de meta especialmente sensíveis. Testar todas as classes em solo e trios sem Guerreiro, Paladino ou Clérigo. Evitar dano e cura ilimitados via procs recursivos, controle permanente, evasão excessiva e barreiras acumuláveis sem limites. Coeficientes, cooldowns, requisitos exatos e lista final de 72 continuam em aberto; o catálogo completo não é compromisso de implementar todas as habilidades no MVP.
 
@@ -520,7 +522,7 @@ Riscos e recomendações de balanceamento (não regras definitivas):
 | Distribuição de atributos | Híbrida: crescimento automático por classe e pontos livres |
 | Pontos automáticos | 5 por nível ganho |
 | Pontos livres | 2 por nível ganho |
-| Pontos de habilidades | 1 por nível ganho |
+| Pontos de habilidades | 1 na criação e mais 1 nos níveis 5, 10, 15 e demais múltiplos de 5 (D-351) |
 | Evolução das habilidades | Desbloqueio e aprimoramento por pontos; sem evolução por uso |
 | Nível máximo por habilidade | 5 |
 | Redefinição de atributos e habilidades | Permitida mediante moedas do jogo |
@@ -529,11 +531,11 @@ Riscos e recomendações de balanceamento (não regras definitivas):
 | Eficiência offline | 100% em relação à atividade equivalente online |
 | Limite da expedição solo | 12 horas por ausência (D-288) |
 
-Estas 13 decisões substituem as propostas anteriores de nível máximo 60, três pontos livres e limite de 24/48 horas. Não existe limite de nível de combate definido; habilidades têm limite de cinco níveis; profissões passaram a ter nível sem limite por decisão posterior (seção 12). A classe permanece fixa e só pode ser alterada excluindo e recriando o personagem. Permanecem três caminhos de habilidades combináveis, três ativas, duas passivas e uma suprema equipáveis e condições de combate configuráveis. A economia e o inventário continuam compartilhados pela conta; níveis e profissões são individuais.
+Estas 13 decisões substituem as propostas anteriores de nível máximo 60, três pontos livres e limite de 24/48 horas. Não existe limite de nível de combate definido; habilidades têm limite de cinco níveis; profissões passaram a ter nível sem limite por decisão posterior (seção 12). A classe permanece fixa e só pode ser alterada excluindo e recriando o personagem. Permanecem três caminhos de habilidades combináveis, quatro ativas e duas passivas equipáveis e condições de combate configuráveis. A economia e o inventário continuam compartilhados pela conta; níveis e profissões são individuais.
 
 ### 9.6. Crescimento dos personagens — consequências e propostas
 
-Considerando o início no nível 1 e a concessão de pontos a partir do nível 2, no nível L o personagem terá adquirido 5(L−1) pontos automáticos, 2(L−1) pontos livres e L−1 pontos de habilidade, além dos atributos e desbloqueios iniciais que ainda serão definidos. São sete pontos de atributos por nível ganho, dos quais 5/7 (71,4%) correspondem ao crescimento natural e 2/7 (28,6%) à distribuição livre.
+No nível L, o personagem recebeu 5(L−1) pontos automáticos e 2(L−1) pontos livres além dos atributos iniciais. O total de pontos de habilidade é 1 + ⌊L/5⌋, incluindo o ponto inicial. São sete pontos de atributos por nível ganho, dos quais 5/7 (71,4%) correspondem ao crescimento natural e 2/7 (28,6%) à distribuição livre.
 
 | Classe | STR | INT | VIT | AGI | SPI |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -556,7 +558,7 @@ Avaliação qualitativa: 8/10, sem simulações ou testes de jogadores. Os ponto
 | --- | --- | --- |
 | Níveis ilimitados x competitividade | Veteranos podem acumular vantagens irreversíveis de atributos | Matchmaking por Elo e poder auxiliar e divisões adotados na seção 14; arena sem normalização. Avaliar fórmulas gerais com retornos decrescentes; não limitar o nível global nem suprimir pontos ganhos. |
 | Níveis ilimitados x endgame horizontal | A progressão vertical continua existindo; nível pode dominar equipamentos e estratégia | Considerar retornos decrescentes no efeito de atributos, XP/hora calibrada, conteúdo por marcos e equipamentos situacionais; definir entrada no endgame sem depender de nível máximo. |
-| Pontos de habilidades ilimitados x árvore finita | Eventualmente todos os caminhos podem ser maximizados; pontos excedentes ficam sem finalidade | Maximização integral permitida; excedentes acumulados para novas habilidades. Especialização pelos slots 3/2/1, mantendo máximo 5 por habilidade (seção 8.6). |
+| Pontos de habilidades ilimitados x árvore finita | Eventualmente todos os caminhos podem ser maximizados; pontos excedentes ficam sem finalidade | Maximização integral permitida; excedentes acumulados para novas habilidades. Especialização pelos quatro espaços de ativas e dois de passivas, mantendo máximo 5 por habilidade (seção 8.6). |
 | Limite de 12 horas | Ausências acima do limite encerram a expedição e exigem novo início | Interface de reinício simples e coletivo para os três personagens. |
 | Classes fixas e recriação | Distância entre um personagem novo e os demais pode crescer indefinidamente | Avaliar recuperação de defasagem, ambientes de teste sem progressão e requisitos de mapas/XP que evitem carregamento abusivo. |
 | Profissões individuais | Excluir personagem pode destruir investimento profissional; gestão de três personagens aumenta esforço | Definir efeito da exclusão na progressão profissional, sem presumir transferência de níveis, e garantir interface e atividades claras. |
@@ -706,14 +708,14 @@ A confirmação geral consolida as recomendações do motor de combate e a revis
 
 - O motor autoritativo usa uma linha temporal de eventos e relógio virtual, sem depender de frames, timers de parede ou renderização. Ações relevantes incluem ataques, habilidades, efeitos periódicos, expiração de estados e recuperação. Processar apenas o período elegível da atividade; preservar eficiência online/offline de 100% e limite de 12 horas.
 - PvE solo ou trio, sem duplas; PvP trio contra trio. A formação é definida antes do combate. A linha frontal é o alvo prioritário dos ataques comuns por padrão; habilidades podem possuir regras próprias de alcance lógico e ignorar essa prioridade. Não há bônus numérico fixo por posição na proposta adotada. Não restringir posições por classe.
-- Avaliar disponibilidade, mana, condição e alvo elegível antes de executar uma habilidade. Quando nenhuma habilidade elegível estiver disponível, realizar ataque básico se estiver pronto. Ações ocupam uma janela de execução; tempos exatos, conjuração e interrupções serão detalhados. Ativas e suprema compartilham a mesma lista de prioridade (D-177).
+- Avaliar disponibilidade, mana, condição e alvo elegível antes de executar uma habilidade. Quando nenhuma habilidade elegível estiver disponível, realizar ataque básico se estiver pronto. Ações ocupam uma janela de execução; tempos exatos, conjuração e interrupções serão detalhados. As ativas compartilham a mesma lista de prioridade (D-351).
 - Usar condições estruturadas, não scripts dos jogadores. Uma condição por habilidade, sem AND/OR inicialmente. Presets e exemplos de condições (HP próprio/aliado, inimigo conjurando, quantidade de inimigos, somente chefes) são candidatos, não catálogo definitivo.
 
 ### 10.3. Dano, recursos e efeitos
 
 A resolução modular deve considerar dano base, acerto, modificadores ofensivos, crítico, mitigação, proteções adicionais e dano efetivo. A ordem precisa de modificadores, arredondamento, fórmulas, limites e interações com dano verdadeiro ainda será especificada. Força continua escalando dano físico corpo a corpo e à distância; Inteligência é a referência de dano mágico. Fogo, gelo, arcano, sagrado, sombrio e natureza são exemplos de subtipos, não catálogo obrigatório.
 
-Todas as classes usam HP e MP, com custos e bases adequados a cada uma. Ataque básico e passivas não consomem mana na direção adotada; habilidades ativas consomem, e supremas utilizam mana e recarga prolongada (D-176); valores específicos pendentes. A direção de atributos secundários (Vitalidade para HP, Inteligência para MP, Espírito para regeneração de mana e cura) depende das fórmulas pendentes. Não tornar Inteligência obrigatória para builds físicas apenas por necessidade de mana.
+Todas as classes usam HP e MP, com custos e bases adequados a cada uma. Ataque básico e passivas não consomem mana na direção adotada; cada ativa conserva seu custo de mana e sua recarga (D-351). A direção de atributos secundários (Vitalidade para HP, Inteligência para MP, Espírito para regeneração de mana e cura) depende das fórmulas pendentes. Não tornar Inteligência obrigatória para builds físicas apenas por necessidade de mana.
 
 Efeitos terão dados estruturados de duração, intensidade, periodicidade, origem, regras de acúmulo, reaplicação e remoção. Barreira, regeneração, veneno, queimadura, congelamento, atordoamento, silêncio, provocação, lentidão e redução de cura são exemplos de conteúdo. Aplicar resistência progressiva a controles repetidos; categorias, parâmetros e janela de recuperação de resistência ficam em aberto.
 
@@ -765,7 +767,7 @@ O Phaser apresenta deslocamentos, ataques e animações no cenário; o motor Typ
 | Consumo concorrente do inventário compartilhado | Transações idempotentes, regras de alocação e ordem determinística. |
 | Escopo artístico excessivo | Atlas, reutilização de sprites e mapas; priorizar animações e equipamentos visíveis conforme MVP. |
 
-**Em aberto:** atributos secundários e fórmulas, coeficientes e limites de dano/defesa/velocidade, tempos de ataque/recarga/conjuração, prioridade de eventos simultâneos, funcionamento de suprema, catálogo de habilidades e efeitos, regras exatas de seleção de alvos, recuperação e consumíveis, duração máxima e derrota simultânea, parâmetros PvP (empate por tempo máximo aprovado na seção 14), retenção de replays e escopo artístico. As propostas numéricas exemplificadas na discussão não são valores oficiais.
+**Em aberto:** atributos secundários e fórmulas, coeficientes e limites de dano/defesa/velocidade, tempos de ataque/recarga/conjuração, prioridade de eventos simultâneos, catálogo de habilidades e efeitos, regras exatas de seleção de alvos, recuperação e consumíveis, duração máxima e derrota simultânea, parâmetros PvP (empate por tempo máximo aprovado na seção 14), retenção de replays e escopo artístico. As propostas numéricas exemplificadas na discussão não são valores oficiais.
 
 **Etapa seguinte:** equipamentos, itens, raridades e loot (consolidados na seção 11); detalhar atributos secundários, fórmulas e catálogo de habilidades em conjunto com os testes do motor.
 
@@ -1109,7 +1111,7 @@ Decisões de 04/12/2026. Tema, nomes, listas de monstros, receitas, materiais e 
   A meta do dobro de D-292 não muda.
 - **D-345 (18/12/2026).** Metas do balanceamento PvE por classe (E-04, E-05 e E-10 do plano):
   - **Dispersão entre classes.** A razão entre o ouro por hora da melhor e da pior classe no PvE solo é de no máximo 1,4. A medida usa o perfil `equipped`, 10 poções por personagem, a mesma localidade e o mesmo nível, com reinício (D-342). Clérigo e Paladino podem trocar algum dano por sustentação dentro desse limite. Substitui, para o PvE solo, a referência de 20% de 14A.3.
-  - **Suprema na primeira prioridade.** O custo percentual de mana das supremas será reduzido em nova versão de conteúdo, para que a suprema na frente não esvazie a mana das habilidades ativas. Os valores são propostos e aprovados na calibração. A interface não ganha orientação nova por esta decisão.
+  - **Suprema na primeira prioridade (proposta anterior a D-351, que mantém os custos).** O custo percentual de mana das supremas será reduzido em nova versão de conteúdo, para que a suprema na frente não esvazie a mana das habilidades ativas. Os valores são propostos e aprovados na calibração. A interface não ganha orientação nova por esta decisão.
   - **Primeira expedição.** Com as 5 poções da primeira missão, um recruta de nível 1 em Campos Verdes vence pelo menos 5 encontros antes de cair em 80% das sementes, nas seis classes.
 
   São metas de calibração, sinais de investigação como os de 14A.3, e não mudam D-338 nem D-342.
@@ -1405,7 +1407,7 @@ Aprovadas em 28/11/2026 as vinte diretrizes abaixo (D-209 a D-228). Os protótip
 - A experiência combina a imersão de um RPG medieval em pixel art 2D, perspectiva superior oblíqua (Warspear Online como referência estética, sem copiar assets), com gerenciamento eficiente das atividades automatizadas. O cenário não precisa permanecer visível em páginas administrativas do jogo.
 - Desktop: navegação lateral, conteúdo principal e painel persistente da equipe. Barra superior com Ouro, perfil e notificações, e painel direito recolhível em telas menores são propostas de layout. Mobile: navegação inferior e composição adaptada, não mera redução do desktop. Início, Mundo, Equipe, Arena e Mais são rótulos sugeridos; atalhos e ordem permanecem em aberto. Prioridade equivalente para ambas as plataformas, sem exigir implementação nativa.
 - Equipe: exibir estado, atividade e progresso dos três personagens. Mostrar o tempo restante quando a atividade tiver prazo. Agrupar trio em uma única atividade visual e distinguir pausa, derrota, recuperação, conclusão e inatividade. Reinício coletivo é manual e gratuito, com elegibilidade, materiais, limites e resultado por personagem.
-- Personagem: abas para atributos, equipamentos, habilidades e profissões; estratégia com condições predefinidas e lista ordenada de ativas e suprema. Organização exata das abas ainda pendente. Preservar cinco atributos primários, doze secundários, oito slots de equipamento, três caminhos combináveis e slots de habilidades aprovados. Aprender/aprimorar e equipar/configurar habilidades são operações distintas. Três colunas como estrutura conceitual; no mobile, avaliar abas ou empilhamento mantendo os três caminhos acessíveis, sem obrigar texto ilegível ou rolagem horizontal.
+- Personagem: abas para atributos, equipamentos, habilidades e profissões; estratégia com condições predefinidas e lista ordenada de ativas. Organização exata das abas ainda pendente. Preservar cinco atributos primários, doze secundários, oito slots de equipamento, três caminhos combináveis e slots de habilidades aprovados. Aprender/aprimorar e equipar/configurar habilidades são operações distintas. Três colunas como estrutura conceitual; no mobile, avaliar abas ou empilhamento mantendo os três caminhos acessíveis, sem obrigar texto ilegível ou rolagem horizontal.
 - Inventário compartilhado em grade, comparação de equipamentos e visualização de modificadores. Recomendações: filtros, favoritos, raridade identificada por texto além de cor, proteção de itens, indicação de proprietário/uso/reserva; tooltips no desktop e painel inferior no mobile. Limites de capacidade e detalhes de reciclagem permanecem pendentes.
 - Mundo: mapa visual interativo das regiões e localidades, seleção de atividade e apresentação de requisitos, encontros, recursos e probabilidades de loot. Sem deslocamento manual, mantendo viagens instantâneas e gratuitas. Geografia, nomes e níveis ainda ilustrativos.
 - Combate: animações de eventos confirmados, vida/mana, dano, cura, efeitos e modo simplificado sem animações. Controles de reprodução 1x/2x/4x e pular para resultado disponível são sugestões. Não ativar habilidades manualmente nem alterar tempo produtivo ou recompensas pela velocidade da reprodução. Replays e relatórios conforme regras anteriores.
@@ -1470,7 +1472,13 @@ Aprovadas em 28/11/2026 as 19 decisões abaixo (D-229 a D-247). O MVP público �
 
 ### 14D.2. Habilidades: 60 no lançamento
 
-**D-289.** O MVP inclui 10 habilidades por classe, com quatro ativas, três passivas e três supremas (24/18/18 no total). Em cada classe, um caminho oferece duas ativas, uma passiva e uma suprema. Os outros dois oferecem uma de cada. Preservam-se os três caminhos combináveis e os seis slots 3/2/1.
+**D-352 (01/01/2027).** No PvE, em todos os ranks, aumentar o coeficiente de poder de Julgamento Sagrado em 25%, de Chama Divina em 80% por pulso, de Golpe Justo em 30% e de Martelo Divino em 25%, em relação ao conteúdo de D-351. Preservar dano fixo, custos de mana, tempos, demais efeitos e intervalos das armas. O ajuste é exclusivo do PvE. A arena tem avaliação separada. Ver [medições de balanceamento](balanceamento-d351.md).
+
+**D-351 (01/01/2027).** Cada classe tem sete ativas e três passivas, totalizando 42 ativas e 18 passivas nas seis classes. A seleção e os três caminhos combináveis de D-289 permanecem. As antigas supremas são ativas, com os mesmos custos de mana, recargas e efeitos. Cada configuração de PvE ou PvP admite até quatro ativas em uma lista de prioridade e duas passivas. Qualquer combinação compatível com a arma é válida, mesmo com várias das antigas supremas.
+
+Todas as habilidades da classe podem ser aprendidas desde o nível 1. O personagem começa com um ponto e recebe outro a cada múltiplo de cinco. Aprender e subir cada rank custam um ponto. Com cinco ranks por habilidade, há pontos para ocupar os seis espaços no nível 25, maximizar essas seis habilidades no 145 e maximizar as dez no 245, se o investimento for direcionado a cada objetivo. Pontos excedentes continuam acumulando (D-173).
+
+Uma configuração completa permite C(7,4) × C(3,2) = 105 seleções teóricas por classe antes de considerar prioridade, condições, armas e pontos disponíveis.
 
 A seleção aprovada corresponde às 72 candidatas da seção 8.6.2 com os seguintes adiamentos. A [M3.01 no plano](implementation-plan.md#m301--seleção-das-60-habilidades) registra a lista completa e as evidências.
 
@@ -1483,9 +1491,9 @@ A seleção aprovada corresponde às 72 candidatas da seção 8.6.2 com os segui
 | Clérigo | Regeneração, Bênção de Poder |
 | Paladino | Proteção Divina, Luz Restauradora |
 
-A referência de 72 candidatas e 18 alternativas na seção 8.6 fica preservada. Dano e sustentação solo, diversidade de alvos e respostas a controle, evasão, cura e barreiras orientam a implementação. Requisitos específicos de arma, níveis mínimos e coeficientes seguem para especificação e calibração. As builds maduras de referência devem ter ao menos três ativas elegíveis.
+A referência de 72 candidatas e 18 alternativas na seção 8.6 fica preservada. Dano e sustentação solo, diversidade de alvos e respostas a controle, evasão, cura e barreiras orientam a implementação. Requisitos específicos de arma e coeficientes seguem sujeitos a calibração. As builds maduras de referência devem ter ao menos três ativas elegíveis.
 
-Nessa distribuição, C(4,3) × C(3,2) × 3 = 36 seleções teóricas por classe, contra 180 no catálogo de 72 (redução de 80% nas seleções, embora o volume de habilidades caia 16,7%). Não inclui ordem, condições, equipamentos, posições ou níveis. Com 10 habilidades e 5 ranks, incluindo um ponto para o desbloqueio, são 50 pontos; nível 51 se a obtenção começar no nível 2 e todos os requisitos forem satisfeitos. Excedentes acumulam; catálogo completo permanece com 72 e requer 60 pontos nas mesmas hipóteses. Não consolidar novos coeficientes ou níveis mínimos nesta etapa.
+**Histórico de D-289, substituído por D-351 quanto aos tipos, espaços e pontos.** Nessa distribuição, C(4,3) × C(3,2) × 3 = 36 seleções teóricas por classe, contra 180 no catálogo de 72 (redução de 80% nas seleções, embora o volume de habilidades caia 16,7%). Não inclui ordem, condições, equipamentos, posições ou níveis. Com 10 habilidades e 5 ranks, incluindo um ponto para o desbloqueio, são 50 pontos; nível 51 se a obtenção começar no nível 2 e todos os requisitos forem satisfeitos. Excedentes acumulam; catálogo completo permanece com 72 e requer 60 pontos nas mesmas hipóteses. Não consolidar novos coeficientes ou níveis mínimos nesta etapa.
 
 ### 14D.3. Arena contínua e recompensas
 
@@ -1574,7 +1582,7 @@ Os campos abaixo são conceituais; tipos, índices, FKs, enums, precisão, polí
 | `character_resources` | character_id, current_hp, current_mp, updated_at | Estado PvE fora de atividade; checkpoint ativo é autoridade durante atividade; PvP independente. |
 | `character_skills` | character_id, skill_id, rank, learned_at | Chave composta; rank 1–5, classe e pontos válidos. |
 | `character_builds` | id, character_id, mode, revision, updated_at | Único por personagem+modo (pve/pvp). |
-| `character_build_skills` | build_id, skill_id, slot, priority, condition | Slots únicos, habilidades aprendidas e compatíveis; condições declarativas validadas; prioridades das ativas e suprema na mesma lista. |
+| `character_build_skills` | build_id, skill_id, slot, priority, condition | Slots únicos, habilidades aprendidas e compatíveis; condições declarativas validadas; prioridades das ativas na mesma lista. |
 | `inventory_stacks` | account_id, item_definition_id, quantity, updated_at | Chave composta, estoque não negativo. Definir semântica de saldo disponível vs reservado explicitamente. |
 | `equipment_instances` | id, account_id, equipment_definition_id, definition_version, rarity, enhancement_level, affixes, is_favorite, status, created_at | Instância única, propriedade verificável; persistir modificadores sorteados; aprimoramento 0–10. |
 | `character_equipment` | character_id, slot, equipment_instance_id, equipped_at | PK personagem+slot; equipamento único globalmente entre slots; validar mesma conta, classe, nível, mão secundária e custódia. |
@@ -1699,8 +1707,8 @@ Dependências iniciais: engine e content dependem dos tipos; CLI utiliza engine 
 | `PrimaryStats`, `SecondaryStats` | Cinco primários e doze secundários aprovados; precisão e multiplicador crítico são regras, não atributos acumuláveis independentes. |
 | `CharacterDefinition` | Classe, bases, crescimento e três especializações. |
 | `EquipmentDefinition`, `EquipmentSnapshot`, `StatModifier` | Definições, instâncias e bônus efetivos, absolutos ou percentuais. |
-| `SkillDefinition`, `SkillRankDefinition`, `PassiveRule`, `EffectDefinition` | Ativas/supremas e passivas com estruturas distintas; cinco ranks; efeitos declarativos discriminados. |
-| `CombatBuild`, `SkillCondition` | Até três ativas, uma suprema e duas passivas; lista ordenada de ações e condições predefinidas compatíveis. |
+| `SkillDefinition`, `SkillRankDefinition`, `PassiveRule`, `EffectDefinition` | Ativas e passivas com estruturas distintas; cinco ranks; efeitos declarativos discriminados. |
+| `CombatBuild`, `SkillCondition` | Até quatro ativas e duas passivas. Lista ordenada de ações e condições predefinidas compatíveis. |
 | `CharacterSnapshot`, `MonsterSnapshot`, `CombatantSnapshot` | Entradas imutáveis com atributos, recursos, posição, arma, habilidades e dados necessários; mesmo motor para personagens e monstros. |
 | `SimulationInput`, `SimulationResult`, `CombatOutcome` | União discriminada PvE solo/trio com orçamento de consumíveis; PvP trio/trio sem consumíveis. Resultado de jogo separado de falha técnica. |
 | `CombatState`, `ScheduledEvent`, `CombatEvent` | Estado de execução, fila temporal e eventos de relatório/replay. |
@@ -1714,7 +1722,7 @@ Arquivo acompanhante: `medieval-rpg-game-contracts-v0.19-proposta.ts`. Mantido c
 
 Sequência de referência para padronização: bases da classe → crescimento automático → pontos livres → modificadores primários absolutos → percentuais primários → cálculo dos secundários → modificadores secundários absolutos e percentuais → efeitos temporários → limites globais. Detalhar a posição de passivas, agregação de bônus, recálculo de secundários sob efeitos primários e política de HP/MP quando máximos mudam. Não reaplicar bônus de equipamentos já incluídos em snapshots. Valores numéricos permanecem experimentais.
 
-Efeitos reutilizáveis (dano, cura, barreira, modificadores, controle, periódico, dissipação, interrupção) por discriminated unions; evoluir o catálogo conforme necessidades reais. Ativas e supremas compartilham a lista de prioridade; passivas têm regras próprias. Validar classe, rank, slots, requisitos de armas e condições. Prever limites de encadeamento de gatilhos. Requisitos de alvo, efeitos de provocação, empilhamento, resistência e demais detalhes serão refinados durante a implementação; não assumir que os tipos candidatos cobrem todas as 60 habilidades.
+Efeitos reutilizáveis (dano, cura, barreira, modificadores, controle, periódico, dissipação, interrupção) por discriminated unions; evoluir o catálogo conforme necessidades reais. As ativas compartilham a lista de prioridade; passivas têm regras próprias. Validar classe, rank, slots, requisitos de armas e condições. Prever limites de encadeamento de gatilhos. Requisitos de alvo, efeitos de provocação, empilhamento, resistência e demais detalhes serão refinados durante a implementação; não assumir que os tipos candidatos cobrem todas as 60 habilidades.
 
 ### 14F.6. Eventos, aleatoriedade, checkpoints e versões
 
@@ -1835,7 +1843,7 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-027 | 27/11/2026 | Catálogo: Guerreiro, Arqueiro, Mago, Ladino, Clérigo e Paladino | Consolidada |
 | D-028 | 27/11/2026 | Papéis de combate flexíveis e não obrigatórios | Consolidada |
 | D-029 | 27/11/2026 | Três caminhos de habilidades combináveis por classe | Consolidada |
-| D-030 | 27/11/2026 | Três habilidades ativas, duas passivas e uma suprema equipáveis por personagem | Consolidada |
+| D-030 | 27/11/2026 | Três habilidades ativas, duas passivas e uma suprema equipáveis por personagem | Substituída por D-351 |
 | D-031 | 27/11/2026 | Condições de combate configuráveis pelo jogador | Consolidada |
 | D-032 | 27/11/2026 | Profissões independentes das classes | Consolidada |
 | D-033 | 27/11/2026 | Alteração de classe somente por exclusão e recriação do personagem | Consolidada |
@@ -1847,7 +1855,7 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-039 | 27/11/2026 | Distribuição de atributos híbrida: automática por classe e manual | Consolidada |
 | D-040 | 27/11/2026 | Cinco pontos automáticos de atributos por nível ganho | Consolidada |
 | D-041 | 27/11/2026 | Dois pontos livres de atributos por nível ganho | Consolidada |
-| D-042 | 27/11/2026 | Um ponto de habilidade por nível ganho | Consolidada |
+| D-042 | 27/11/2026 | Um ponto de habilidade por nível ganho | Substituída por D-351 |
 | D-043 | 27/11/2026 | Desbloqueio e aprimoramento de habilidades por pontos | Consolidada |
 | D-044 | 27/11/2026 | Nível máximo de cinco por habilidade | Consolidada |
 | D-045 | 27/11/2026 | Redefinição de atributos e habilidades mediante moedas do jogo | Consolidada |
@@ -1979,10 +1987,10 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-171 | 28/11/2026 | Quantidade de habilidades: 12 por classe, 72 no catálogo completo. | Consolidada |
 | D-172 | 28/11/2026 | Pontos de habilidades em níveis elevados: Permitir maximizar todas as habilidades. | Consolidada |
 | D-173 | 28/11/2026 | Pontos excedentes: Acumular para futuras habilidades. | Consolidada |
-| D-174 | 28/11/2026 | Desbloqueio de habilidades: Nível mínimo do personagem e pontos. | Consolidada |
+| D-174 | 28/11/2026 | Desbloqueio de habilidades: Nível mínimo do personagem e pontos. | Substituída por D-351 |
 | D-175 | 28/11/2026 | Aprimoramento: Um ponto por nível de habilidade. | Consolidada |
-| D-176 | 28/11/2026 | Habilidades supremas: Mana e recarga prolongada. | Consolidada |
-| D-177 | 28/11/2026 | Prioridade de execução: Ativas e suprema na mesma lista ordenada. | Consolidada |
+| D-176 | 28/11/2026 | Habilidades supremas: Mana e recarga prolongada. | Substituída por D-351 |
+| D-177 | 28/11/2026 | Prioridade de execução: Ativas e suprema na mesma lista ordenada. | Substituída por D-351 |
 | D-178 | 28/11/2026 | Requisitos de armas: Sim, em habilidades específicas. | Consolidada |
 | D-179 | 28/11/2026 | Tipo de dano dos ataques básicos: Definido pela arma. | Consolidada |
 | D-180 | 28/11/2026 | Sinergias entre classes: Naturais, através das habilidades. | Consolidada |
@@ -2157,6 +2165,8 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | D-348 | 31/12/2026 | Cinco Poções de vida menor no primeiro recrutamento de cada classe na conta; reserva sugerida no início da expedição. | Consolidada |
 | D-349 | 31/12/2026 | Etapas da dungeon viram salas em ondas no mapa, com recompensa por sala; metas de D-290 e D-292 mantidas. | Consolidada (parâmetros experimentais) |
 | D-350 | 31/12/2026 | Escolha de ritmo na expedição em ondas; Agressivo restrito por nível; recompensa por abate recalibrada; chefe solo sem ondas. | Consolidada (parâmetros experimentais) |
+| D-351 | 01/01/2027 | Sete ativas e três passivas por classe, todas acessíveis desde o nível 1. Equipar até quatro ativas e duas passivas. Um ponto inicial e mais um nos níveis múltiplos de cinco. Custos mantidos. Atualiza parcialmente D-289 e D-345. | Consolidada |
+| D-352 | 01/01/2027 | Aumentar os coeficientes de poder de quatro ativas do Clérigo e do Paladino no PvE, conforme 14D.2. | Consolidada |
 
 ## 18. Histórico de versões
 
@@ -2220,6 +2230,8 @@ Referências discutidas, sem compromisso de reproduzir suas mecânicas:
 | 0.51.0 | 18/12/2026 | D-345 define as metas do balanceamento PvE por classe (E-04, E-05 e E-10). |
 | 0.52.0 | 31/12/2026 | D-346 leva o combate PvE a um mapa com ondas que se acumulam. |
 | 0.53.0 | 31/12/2026 | D-347 a D-350: intervalos de armas, poções iniciais, dungeon em ondas e escolha de ritmo. |
+| 0.54.0 | 01/01/2027 | D-351 unifica as ativas e espaça os pontos de habilidade. |
+| 0.55.0 | 01/01/2027 | D-352 recalibra o dano de quatro ativas no PvE após a mudança nos pontos. |
 
 ## 19. Manutenção deste documento
 

@@ -10,7 +10,7 @@ import {
 	mvpAlphaRules,
 	mvpCombatContent,
 	mvpCombatRules,
-	mvpSkillCatalog,
+	legacySkillCatalog,
 	soloReferenceRules,
 } from "../packages/game-content/src/index.js";
 import {
@@ -152,7 +152,7 @@ test("executa as 60 identidades aprovadas somente no novo conjunto de versões",
 		({ owner }) => owner.kind === "class",
 	);
 	expect(definitions).toHaveLength(60);
-	for (const { id, kind, owner } of mvpSkillCatalog.skills) {
+	for (const { id, kind, owner } of legacySkillCatalog.skills) {
 		expect(
 			definitions.find((definition) => definition.id === id),
 		).toMatchObject({ kind, owner });
@@ -172,7 +172,7 @@ test("executa as 60 identidades aprovadas somente no novo conjunto de versões",
 });
 
 test.each(mvpBuildScenarioIds)(
-	"valida os slots, os seis pontos e a suprema de %s",
+	"valida a build histórica com o orçamento atual do nível 25 em %s",
 	(id) => {
 		const { input } = createScenario(id);
 		if (!("mode" in input) || input.mode !== "pve-solo")
@@ -182,7 +182,7 @@ test.each(mvpBuildScenarioIds)(
 		expect(build.passives).toHaveLength(2);
 		expect(build.actions).toHaveLength(4);
 		expect(
-			availableSkillPoints(level, [...build.actions, ...build.passives], 0),
+			availableSkillPoints(25, [...build.actions, ...build.passives], alphaProgression.initialSkillPoints),
 		).toBe(0);
 		validateCombatBuild(build, mvpCombatContent, level, classId);
 		const equipped = build.actions[0];

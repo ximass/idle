@@ -1,4 +1,8 @@
 import {
+  areaVariantId,
+  areaSkillBuilds,
+  areaSkillCatalog,
+  areaSkillContent,
   experimentalBalancedContent,
   experimentalBalancedRules,
   experimentalContent,
@@ -13,6 +17,7 @@ import {
   mvpAlphaRules,
   mvpCombatContent,
   mvpCombatRules,
+  type MvpSkillIdentity,
   mvpSkillCatalog,
   soloReferenceBuilds,
   soloReferenceContent,
@@ -156,19 +161,42 @@ function buildSoloReferenceScenario(
   };
 }
 
-/** Build `pve-mvp-build-<classe>-<variante + 1>`: suprema, três ativas de referência e duas passivas. */
-export function mvpBuildLoadout(classId: ClassId, variant: number) {
-  const entries = mvpSkillCatalog.skills.filter(({ owner }) => owner.classId === classId);
-  const ultimate = entries.filter(({ kind }) => kind === "ultimate")[variant];
-  if (ultimate === undefined) throw new RangeError("Suprema ausente na build de referência.");
+/** Catálogo e builds de referência das habilidades do conteúdo: os de `docs/habilidades-em-area.md` ou os de D-289. */
+export function skillSource(content?: CombatContent): {
+  readonly catalog: { readonly skills: readonly MvpSkillIdentity[] };
+  readonly builds: Readonly<Record<ClassId, SkillLoadout & { readonly weaponId: string }>>;
+} {
+  return content?.contentVersion === areaSkillContent.contentVersion
+    ? { catalog: areaSkillCatalog, builds: areaSkillBuilds }
+    : { catalog: mvpSkillCatalog, builds: soloReferenceBuilds };
+}
+
+// Quarta ativa de cada variante histórica. As escolhas são do cenário, sem reserva de espaço no jogo.
+const variantActions = {
+  warrior: ["unbreakable-fortress", "berserker-rage", "devastating-charge"],
+  archer: ["ruin-arrow", "relentless-barrage", "trap-field"],
+  mage: ["meteor", "blizzard", "arcane-overload"],
+  rogue: ["blade-dance", "epidemic", "shadow-veil"],
+  cleric: ["divine-miracle", "celestial-wrath", "consecration"],
+  paladin: ["holy-bastion", "final-judgment", "redemption"],
+} as const satisfies Record<ClassId, readonly [string, string, string]>;
+
+export function mvpBuildLoadout(classId: ClassId, variant: number, content?: CombatContent) {
+  const { catalog, builds } = skillSource(content);
+  const entries = catalog.skills.filter(({ owner }) => owner.classId === classId);
+  const id = variantActions[classId][variant];
+  const skillId = catalog === areaSkillCatalog && id ? areaVariantId(id) : id;
+  if (!skillId || !entries.some((entry) => entry.id === skillId && entry.kind === "active")) {
+    throw new RangeError("Ativa ausente na build de referência.");
+  }
   const action = {
-    skillId: ultimate.id,
-    condition: ultimate.id === "divine-miracle" || ultimate.id === "unbreakable-fortress"
+    skillId,
+    condition: skillId === "divine-miracle" || skillId === "unbreakable-fortress"
       ? { kind: "self-hp-below", thresholdBps: 6_000 } as const
       : { kind: "always" } as const,
   };
   return {
-    actions: [action, ...soloReferenceBuilds[classId].actions],
+    actions: [action, ...builds[classId].actions],
     passives: entries.filter(({ kind }) => kind === "passive")
       .filter((_, index) => index !== (variant + 2) % 3).map(({ id }) => id),
   };
@@ -301,7 +329,7 @@ export function createScenario(id: string, versions: Partial<VersionRef> = {}): 
     }
     return buildSoloReferenceScenario(id, mvpBuild.classId, {
       ...bundle, level: 7, loadout: mvpBuildLoadout(mvpBuild.classId, mvpBuild.variant),
-      hypothesis: "Nível 7 com três ativas, duas passivas e uma suprema de rank 1, arma inicial e pontos de atributos livres acumulados.",
+      hypothesis: "Controle histórico de nível 7 com quatro ações e duas passivas de rank 1, arma inicial e pontos de atributos livres acumulados.",
     });
   }
   const soloClass = soloReferences.get(id);

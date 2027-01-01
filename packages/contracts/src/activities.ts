@@ -242,7 +242,6 @@ export const replayCast = z.object({
   skillId: z.string().min(1),
   name: z.string().min(1).optional(),
   stage: z.enum(["start", "complete", "fizzle", "interrupted"]),
-  ultimate: z.literal(true).optional(),
 });
 
 /** Presença de um inimigo que já surgiu num trecho de ondas (D-346), no relógio do encontro. */

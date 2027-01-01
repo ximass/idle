@@ -13,18 +13,13 @@ import { experienceForLevel } from "@medieval-rpg/game-engine";
 import type { ClassId } from "@medieval-rpg/game-types";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
-import {
-  greenFieldsExpeditionRunner,
-  greenFieldsMvpAlphaRunner,
-  greenFieldsMvpCombatRunner,
-  greenFieldsRunner,
-  greenFieldsSkillExpeditionRunner,
-  greenFieldsSoloReferenceRunner,
-} from "../src/activities/pve-runner.js";
+import { pacedExpeditionRunners } from "../src/activities/pve-runner.js";
 import { loginCredentials, uniqueUsername } from "./username.js";
 import { createApp } from "../src/app.js";
 import { migrateTestDatabase, testDatabaseUrl } from "./postgres.js";
 
+const fields = pacedExpeditionRunners.find((runner) => runner.locationId === "green-fields" && runner.pace === "normal");
+if (!fields) throw new Error("Campos Verdes ausente.");
 const url = testDatabaseUrl();
 const pool = new Pool({ connectionString: url, connectionTimeoutMillis: 2_000 });
 const epoch = Date.UTC(2026, 10, 29);
@@ -35,14 +30,7 @@ let app: Awaited<ReturnType<typeof createApp>>;
 beforeAll(async () => {
   await migrateTestDatabase(url);
   app = await createApp(url, {
-    runners: [
-      greenFieldsRunner,
-      greenFieldsExpeditionRunner,
-      greenFieldsSkillExpeditionRunner,
-      greenFieldsSoloReferenceRunner,
-      greenFieldsMvpCombatRunner,
-      greenFieldsMvpAlphaRunner,
-    ],
+    runners: pacedExpeditionRunners,
     now: () => now,
   });
   await app.init();
@@ -124,7 +112,9 @@ test("valida classe e propriedade e serializa gastos concorrentes dentro do orç
     ).statusCode,
   ).toBe(404);
 
-  await setLevel(mage.id, 2);
+  await setLevel(mage.id, 4);
+  expect((await mage.learn("fireball", 2)).statusCode).toBe(400);
+  await setLevel(mage.id, 5);
   const options = ["fireball", "ice-lance"];
   const attempts = await Promise.all(options.map((skill) => mage.learn(skill, 2)));
   expect(attempts.map(({ statusCode }) => statusCode).sort()).toEqual([200, 400]);
@@ -139,17 +129,30 @@ test("valida classe e propriedade e serializa gastos concorrentes dentro do orç
   expect(characterSkillProgress.parse((await mage.learn(trained, 1)).json())).toEqual(progress);
 });
 
+// O replay expõe o último trecho concluído. Avança só até o primeiro para observar a ação inicial
+// antes que as recargas e a mana se propaguem para o trecho seguinte.
+async function finishFirstEncounter(character: Awaited<ReturnType<typeof newCharacter>>, id: string) {
+  const { headers } = character;
+  for (let step = 0; step < 24; step++) {
+    now += 5_000;
+    const result = await app.inject({ url: `/activities/${id}`, headers });
+    expect(result.statusCode).toBe(200);
+    const replay = await app.inject({ url: `/activities/${id}/replay`, headers });
+    if (replay.statusCode === 200) return;
+    expect(replay.statusCode).toBe(404);
+  }
+  throw new Error("O primeiro trecho não terminou em dois minutos.");
+}
+
 const action = (skillId: string) => ({ skillId, condition: { kind: "always" } });
 
 test("valida slots e revisão e aplica só a build PvE ao checkpoint da expedição", async () => {
-  const mage = await newCharacter(7);
+  const mage = await newCharacter(25);
   const loadout = { actions: [action("fireball")], passives: [], revision: 0 };
   expect((await mage.build("pve", loadout)).statusCode).toBe(400);
   const learned = ["fireball", "ice-lance", "ice-prison", "arcane-barrier"];
   for (const skill of learned) expect((await mage.learn(skill, 1)).statusCode).toBe(200);
-  expect((await mage.build("pve", { ...loadout, actions: learned.map(action) })).statusCode).toBe(
-    400,
-  );
+  expect((await mage.build("pve", { ...loadout, actions: [...learned, "meteor"].map(action) })).statusCode).toBe(400);
   expect(
     (await mage.build("pve", { ...loadout, actions: [], passives: ["fireball"] })).statusCode,
   ).toBe(400);
@@ -181,7 +184,7 @@ test("valida slots e revisão e aplica só a build PvE ao checkpoint da expediç
       (await app.inject({ method: "GET", url: `/activities/${id}`, headers: mage.headers })).json(),
     );
   const first = await start();
-  expect(first.runnerId).toBe(greenFieldsMvpAlphaRunner.id);
+  expect(first.runnerId).toBe(fields.id);
   expect(await stored(first.id)).toMatchObject({
     checkpoint: {
       character: {
@@ -193,7 +196,7 @@ test("valida slots e revisão e aplica só a build PvE ao checkpoint da expediç
     },
   });
 
-  now += 26_000;
+  await finishFirstEncounter(mage, first.id);
   expect(characterBuild.parse((await mage.build("pve", loadout)).json())).toEqual(saved);
   const pvp = characterBuild.parse(
     (await mage.build("pvp", { ...loadout, actions: [action("ice-lance")] })).json(),
@@ -246,7 +249,7 @@ test("valida slots e revisão e aplica só a build PvE ao checkpoint da expediç
 test.each(["archer", "rogue", "paladin"] as const)(
   "recruta %s e executa a build solo pela API",
   async (classId) => {
-    const character = await newCharacter(4, classId);
+    const character = await newCharacter(15, classId);
     const { weaponId, actions, passives } = soloReferenceBuilds[classId];
     for (const { skillId } of actions)
       expect((await character.learn(skillId, 1)).statusCode).toBe(200);
@@ -267,7 +270,7 @@ test.each(["archer", "rogue", "paladin"] as const)(
     });
     expect(started.statusCode).toBe(201);
     const { id, runnerId } = activity.parse(started.json());
-    expect(runnerId).toBe(greenFieldsMvpAlphaRunner.id);
+    expect(runnerId).toBe(fields.id);
     const { rows } = await pool.query("select checkpoint from game.activities where id = $1", [id]);
     expect(rows[0]).toMatchObject({
       checkpoint: { character: { weaponId, skillLoadout: { actions: saved.actions } } },
@@ -290,28 +293,29 @@ test.each(["archer", "rogue", "paladin"] as const)(
   },
 );
 
-test("aprende passivas e supremas, valida slots e leva a suprema à expedição e ao replay", async () => {
-  const mage = await newCharacter(6);
+test("aprende Meteoro no nível 1, combina quatro ativas no PvE e PvP e preserva o replay", async () => {
+  const mage = await newCharacter();
   const progress = characterSkillProgress.parse((await mage.skills()).json());
   expect(progress.skills).toHaveLength(10);
   expect(progress.skills).toContainEqual(expect.objectContaining({
-    id: "meteor", kind: "ultimate", requiredLevel: 7, rank: 0,
+    id: "meteor", kind: "active", requiredLevel: 1, rank: 0,
   }));
-  expect((await mage.learn("meteor", 1)).statusCode).toBe(400);
-  await setLevel(mage.id, 7);
-  for (const id of ["combustion", "arcane-flow", "ice-armor", "meteor", "blizzard", "fireball"]) {
+  expect((await mage.learn("meteor", 1)).statusCode).toBe(200);
+  expect((await mage.learn("blizzard", 1)).statusCode).toBe(400);
+  await setLevel(mage.id, 40);
+  for (const id of ["combustion", "arcane-flow", "ice-armor", "blizzard", "fireball", "ice-lance", "arcane-overload"]) {
     expect((await mage.learn(id, 1)).statusCode).toBe(200);
   }
   expect(characterSkillProgress.parse((await mage.skills()).json()).availablePoints).toBe(1);
-  const build = { revision: 0, actions: [action("meteor"), action("fireball")], passives: ["combustion", "arcane-flow"] };
-  expect((await mage.build("pve", { ...build, actions: [...build.actions, action("blizzard")] })).statusCode).toBe(400);
+  const build = { revision: 0, actions: ["meteor", "blizzard", "arcane-overload", "fireball"].map(action), passives: ["combustion", "arcane-flow"] };
+  expect((await mage.build("pve", { ...build, actions: [...build.actions, action("ice-lance")] })).statusCode).toBe(400);
   expect((await mage.build("pve", { ...build, passives: [...build.passives, "ice-armor"] })).statusCode).toBe(400);
   const saved = characterBuild.parse((await mage.build("pve", build)).json());
   expect(saved).toMatchObject({
     actions: build.actions.map((entry) => ({ ...entry, rank: 1 })),
     passives: build.passives.map((skillId) => ({ skillId, rank: 1 })),
   });
-  await setLevel(mage.id, 8);
+  expect((await mage.build("pvp", build)).statusCode).toBe(200);
   const started = await app.inject({
     method: "POST", url: "/activities",
     headers: { ...mage.headers, "idempotency-key": randomUUID() },
@@ -319,13 +323,13 @@ test("aprende passivas e supremas, valida slots e leva a suprema à expedição 
   });
   expect(started.statusCode).toBe(201);
   const { id, runnerId } = activity.parse(started.json());
-  expect(runnerId).toBe(greenFieldsMvpAlphaRunner.id);
+  expect(runnerId).toBe(fields.id);
   const { rows } = await pool.query("select checkpoint from game.activities where id = $1", [id]);
   expect(rows[0]).toMatchObject({ checkpoint: { character: {
     skillLoadout: { actions: saved.actions, passives: saved.passives },
   } } });
 
-  now += 62_000;
+  await finishFirstEncounter(mage, id);
   expect((await mage.learn("combustion", 2)).statusCode).toBe(200);
   const activityStatus = await app.inject({ method: "GET", url: `/activities/${id}`, headers: mage.headers });
   expect(activity.parse(activityStatus.json()).finishedAt).not.toBeNull();
@@ -379,7 +383,7 @@ async function startResetExpedition(character: TestCharacter) {
 }
 
 test("redefine habilidades com cotação autoritativa, reembolso dos pontos e débito único", async () => {
-  const mage = await newCharacter(7);
+  const mage = await newCharacter(10);
   const outsider = await newCharacter();
   const resets = resetRoutes(mage, "skills");
   expect(await resets.get()).toMatchObject({ points: 0, goldCost: "0" });
@@ -410,7 +414,7 @@ test("redefine habilidades com cotação autoritativa, reembolso dos pontos e d�
   expect(await resets.get()).toMatchObject({ points: 0, goldCost: "0", goldBalance: "65" });
   const finished = await app.inject({ url: `/activities/${expedition.id}`, headers: mage.headers });
   expect(activity.parse(finished.json()).finishedAt).not.toBeNull();
-  expect(characterSkillProgress.parse((await mage.skills()).json()).availablePoints).toBe(7);
+  expect(characterSkillProgress.parse((await mage.skills()).json()).availablePoints).toBe(3);
   const detail = characterDetail.parse((await app.inject({ url: mage.path, headers: mage.headers })).json());
   expect(detail.builds).toMatchObject([
     { mode: "pve", revision: 2, actions: [], passives: [] },
@@ -419,7 +423,7 @@ test("redefine habilidades com cotação autoritativa, reembolso dos pontos e d�
   expect((await mage.learn("fireball", 2)).statusCode).toBe(200);
   expect((await resets.post(firstQuote.quote, key)).statusCode).toBe(204);
   expect((await resets.post((await resets.get()).quote, key)).statusCode).toBe(409);
-  expect(characterSkillProgress.parse((await mage.skills()).json()).availablePoints).toBe(5);
+  expect(characterSkillProgress.parse((await mage.skills()).json()).availablePoints).toBe(1);
   expect(await resetMovements(mage.id)).toEqual([{ reason: "skill-reset", amount: "-35", balance_after: "65" }]);
 });
 

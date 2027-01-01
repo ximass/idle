@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  arenaReferenceMember, classGearArenaTraining, currentContent, mvpGearArenaTraining, mvpRankedArena, rankedArenaPolicy,
+  arenaReferenceMember, classGearArenaTraining, currentContent, mvpGearArenaTraining, mvpRankedArena, rankedArenaPolicy, rebalancedArenaTraining, rebalancedRankedArena,
 } from "../packages/game-content/src/index.js";
 import {
   advanceCombat, createPvpTrioInput, rankedEloDelta, rankedTeamPower, regenerateRankedAttempts,
@@ -100,14 +100,15 @@ describe("conteúdo de combate da ranqueada (M4.07.a)", () => {
     for (const id of weaponIds) expect(profile(classGearArenaTraining.content, id), id).toBeDefined();
   });
 
-  // Lacuna conhecida: `pvp-ranked-0.1.0-experimental.1` usa o conteúdo `.11`, anterior às armas de patamar 3 e à revisão
-  // do Machado de ferro. `captureTeam` recusa o trio com essas armas. Corrigir com nova versão ranqueada na M4.07.f;
-  // quando passar, troque `test.fails` por `test`.
-  test.fails("a ranqueada usa o mesmo perfil do treino para toda arma do inventário vigente", () => {
-    for (const id of weaponIds) expect(profile(mvpRankedArena.content, id), id).toEqual(profile(classGearArenaTraining.content, id));
+  test("treino e ranqueada usam as mesmas habilidades e armas do catálogo vigente", () => {
+    expect(rebalancedArenaTraining.content).toBe(rebalancedRankedArena.content);
+    expect(rebalancedRankedArena.content.weapons).toEqual(currentContent.combat.weapons);
+    const identities = (content: typeof mvpRankedArena.content) => content.skills.map(({ id, kind }) => ({ id, kind }));
+    expect(identities(rebalancedRankedArena.content)).toEqual(identities(currentContent.combat));
+    for (const id of weaponIds) expect(profile(rebalancedRankedArena.content, id), id).toBeDefined();
   });
 
-  test("hoje faltam à ranqueada as seis armas de patamar 3, e o Machado de ferro difere do treino", () => {
+  test("na versão histórica .1 faltam à ranqueada as seis armas de patamar 3, e o Machado de ferro difere do treino", () => {
     const missing = weaponIds.filter((id) => profile(mvpRankedArena.content, id) === undefined);
     expect(missing.sort()).toEqual(["emberheart-staff", "fang-stiletto", "oakheart-longbow", "oathkeeper-mace", "pilgrim-staff", "tuskbreaker-axe"]);
     expect(profile(mvpRankedArena.content, "iron-axe")?.baseAttackIntervalMs).toBe(2_500);

@@ -1,4 +1,4 @@
-import { mvpRankedArena } from "@medieval-rpg/game-content";
+import { currentContent, rebalancedArenaTraining, rebalancedRankedArena, unifiedArenaTraining, unifiedRankedArena } from "@medieval-rpg/game-content";
 import type { VersionRef } from "@medieval-rpg/game-types";
 import { performance } from "node:perf_hooks";
 import { parseArgs } from "node:util";
@@ -9,6 +9,7 @@ import { formatCsv } from "./csv.js";
 import { economyProfileIds, simulateEconomy } from "./economy.js";
 import { economyReference } from "./economy-reference.js";
 import { runExperiment } from "./experiment.js";
+import { areaSkillParts, simulateAreaSkills } from "./area-skills.js";
 import { simulateLocationReport } from "./location-report.js";
 import { pacedReportLocationIds, simulatePacedDungeon, simulatePacedLocation } from "./paced.js";
 import { simulateRankedPopulation } from "./ranked-population.js";
@@ -23,13 +24,14 @@ import {
 } from "./targets.js";
 
 const defaults = { scenario: "pve-solo", seed: "m1-simulator", runs: "1", format: "json" };
-const activities = ["dungeon-vs-solo", "solo-career", "solo-location", "pvp-matrix", "ranked-population", "economy", "economy-reference", "waves"] as const;
+const activities = ["dungeon-vs-solo", "solo-career", "solo-location", "pvp-matrix", "ranked-population", "economy", "economy-reference", "waves", "area-skills"] as const;
 const activityDefaults = {
   "dungeon-vs-solo": { level: "6", hours: "12", runs: "1" },
   "solo-career": { level: "1", hours: "12", runs: "100" },
   "solo-location": { level: "10", hours: "12", runs: "1" },
   "pvp-matrix": { level: "10", hours: "12", runs: "20" },
   waves: { level: "1", hours: "12", runs: "200" },
+  "area-skills": { level: "1", hours: "4", runs: "4" },
 } as const;
 /** Atividades que executam definições de um alvo de simulação; as demais usam a arena e a Alpha. */
 const targetActivities: readonly string[] = ["dungeon-vs-solo", "solo-career", "solo-location"];
@@ -69,7 +71,12 @@ function usage(): string {
     "                                                --runs sementes de recruta, padrão 200). Com --location, a",
     "                                                calibração da etapa 3e de uma localidade ou do Covil",
     `                                                (${pacedReportLocationIds.join(", ")})`,
+    "                               area-skills      habilidades vigentes contra a reformulação de",
+    "                                                docs/habilidades-em-area.md: expedições, Clareira, Covil e arenas",
+    "                                                (--hours por célula, padrão 4; --runs por par na arena, padrão 4).",
+    `                                                --parts ${areaSkillParts.join(",")} separa o trabalho entre processos`,
     "  --days <n>                 Dias simulados na economy (1 a 60, padrão 7)",
+    "  --balance <d351|recalibrated>  Comparar ondas por localidade ou arena com inventário vigente",
     "  --ranked                  Usar as regras experimentais da ranqueada na matriz PvP",
     `  --target <id>              Alvo de simulação: ${simulationTargets.map(({ id }) => id).join(", ")} (padrão alpha)`,
     "                             Vale para dungeon-vs-solo, solo-career e solo-location",
@@ -85,7 +92,7 @@ function usage(): string {
     "  --hours <n>                Horas por atividade; na progressão solo, horas totais (padrão 12)",
     "  --session-minutes <n>      Duração de cada expedição na progressão solo (padrão 60)",
     `  --profile <perfil>         ${buildProfiles.join(", ")} (padrão reference)`,
-    "  --variant <1|2|3>          Suprema e par de passivas dos perfis planejados (padrão 1)",
+    "  --variant <1|2|3>          Quarta ativa e par de passivas dos perfis planejados (padrão 1)",
     "                             Nas atividades, --runs vale por par ordenado (padrão 20) ou por",
     "                             monstro e nível nos encontros isolados (padrão 100; 0 omite)",
     "  -h, --help                 Mostrar esta ajuda",
@@ -139,6 +146,7 @@ export function main(args = process.argv.slice(2)): number {
         benchmark: { type: "boolean", default: false },
         activity: { type: "string" },
         ranked: { type: "boolean" },
+        balance: { type: "string" },
         level: { type: "string" },
         hours: { type: "string" },
         "session-minutes": { type: "string", default: "60" },
@@ -152,6 +160,7 @@ export function main(args = process.argv.slice(2)): number {
         potions: { type: "string" },
         "potion-threshold": { type: "string" },
         days: { type: "string" },
+        parts: { type: "string" },
         help: { type: "boolean", short: "h" },
       },
     });
@@ -162,6 +171,16 @@ export function main(args = process.argv.slice(2)): number {
     if (values.format !== "json" && values.format !== "csv") {
       throw new RangeError("--format aceita json ou csv");
     }
+    if (values.balance !== undefined) {
+      if (values.balance !== "d351" && values.balance !== "recalibrated") throw new RangeError("--balance aceita d351 ou recalibrated");
+      if (values.activity !== "pvp-matrix" && values.activity !== "ranked-population"
+        && !(values.activity === "waves" && values.location !== undefined)) {
+        throw new RangeError("--balance exige waves com --location, pvp-matrix ou ranked-population");
+      }
+    }
+    const beforeBalance = values.balance === "d351";
+    const ranked = beforeBalance ? unifiedRankedArena : rebalancedRankedArena;
+    const training = beforeBalance ? unifiedArenaTraining : rebalancedArenaTraining;
     if (values.ranked && values.activity !== "pvp-matrix") throw new RangeError("--ranked exige --activity pvp-matrix");
     for (const flag of ["target", "location"] as const) {
       if (values[flag] !== undefined && !targetActivities.includes(values.activity ?? "") && !(flag === "location" && values.activity === "waves")) {
@@ -177,6 +196,7 @@ export function main(args = process.argv.slice(2)): number {
     if (values.profiles !== undefined && values.activity !== "solo-location" && values.activity !== "economy") {
       throw new RangeError("--profiles exige --activity solo-location ou economy");
     }
+    if (values.parts !== undefined && values.activity !== "area-skills") throw new RangeError("--parts exige --activity area-skills");
     if (values.days !== undefined && values.activity !== "economy") throw new RangeError("--days exige --activity economy");
     for (const flag of ["potions", "potion-threshold"] as const) {
       if (values[flag] !== undefined && !potionActivities.includes(values.activity ?? "")) {
@@ -204,8 +224,25 @@ export function main(args = process.argv.slice(2)): number {
         return 0;
       }
       if (activity === "ranked-population") {
-        const report = simulateRankedPopulation(values.seed);
+        const report = simulateRankedPopulation(values.seed, ranked);
         process.stdout.write(values.format === "csv" ? formatRowsCsv(report.scenarios) : serializeReport(report, "json"));
+        return 0;
+      }
+      if (activity === "area-skills") {
+        const hours = positiveInteger(values.hours ?? activityDefaults["area-skills"].hours, "--hours");
+        if (hours > 12) throw new RangeError("--hours aceita até 12 nas habilidades em área");
+        const runs = positiveInteger(values.runs ?? activityDefaults["area-skills"].runs, "--runs");
+        const report = simulateAreaSkills({
+          baseSeed: values.seed, hours, runs,
+          ...(values.parts === undefined ? {} : {
+            parts: parseList(values.parts, "--parts").map((value) => {
+              const part = areaSkillParts.find((id) => id === value);
+              if (part === undefined) throw new RangeError(`--parts aceita ${areaSkillParts.join(", ")}`);
+              return part;
+            }),
+          }),
+        });
+        process.stdout.write(values.format === "csv" ? formatRowsCsv(report.solo) : serializeReport(report, "json"));
         return 0;
       }
       if (activity === "waves") {
@@ -223,13 +260,13 @@ export function main(args = process.argv.slice(2)): number {
         }
         if (values.location === "fang-den") {
           if (hours > 12) throw new RangeError("--hours aceita até 12 na dungeon");
-          const report = simulatePacedDungeon({ baseSeed: values.seed, hours, levels });
+          const report = simulatePacedDungeon({ baseSeed: values.seed, hours, levels, beforeBalance });
           process.stdout.write(values.format === "csv"
             ? formatRowsCsv(report.results.flatMap(({ level, variants }) => variants.map(({ rooms: _, ...row }) => ({ level, ...row }))))
             : serializeReport(report, "json"));
           return 0;
         }
-        const report = simulatePacedLocation(values.location, { baseSeed: values.seed, hours, levels, recruitRuns });
+        const report = simulatePacedLocation(values.location, { baseSeed: values.seed, hours, levels, recruitRuns, beforeBalance });
         process.stdout.write(values.format === "csv" ? formatRowsCsv(report.summary) : serializeReport(report, "json"));
         return 0;
       }
@@ -275,7 +312,9 @@ export function main(args = process.argv.slice(2)): number {
       }
       if (level > 100) throw new RangeError("--level aceita até 100 na matriz PvP");
       const runs = positiveInteger(values.runs ?? fallback.runs, "--runs");
-      const report = simulatePvpMatrix({ baseSeed: values.seed, level, runs, ...build }, values.ranked ? mvpRankedArena : undefined);
+      const report = simulatePvpMatrix({
+        baseSeed: values.seed, level, runs, ...build, inventory: currentContent.inventory,
+      }, values.ranked ? ranked : training);
       process.stdout.write(values.format === "csv" ? formatRowsCsv(report.compositions) : serializeReport(report, "json"));
       return 0;
     }

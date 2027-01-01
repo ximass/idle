@@ -1,12 +1,13 @@
 import { expect, test } from "vitest";
 import { mvpSkillCatalog } from "../../../../packages/game-content/src/mvp-skills";
+import { hasSeal } from "./seal-effects";
 import { sacredActiveArt } from "./active-sacred-art";
 
 test("cobre exatamente as ativas de Clérigo e Paladino do catálogo", () => {
   const activeIds = mvpSkillCatalog.skills
     .filter(({ kind, owner }) => kind === "active" && (owner.classId === "cleric" || owner.classId === "paladin"))
     .map(({ id }) => id);
-  expect(Object.keys(sacredActiveArt).sort()).toEqual(activeIds.sort());
+  expect(Object.keys(sacredActiveArt).sort()).toEqual(activeIds.filter((id) => !hasSeal(id)).sort());
 });
 
 test("as oito marcas têm silhuetas legíveis e distintas, inclusive espelhadas e sem cor", () => {

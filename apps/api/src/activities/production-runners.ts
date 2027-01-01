@@ -8,7 +8,7 @@ import {
   fangDenRunResetRunner, fangDenRunner, greenFieldsClassGearRunner, greenFieldsExpeditionRunner, greenFieldsGearRunner,
   greenFieldsMvpAlphaRunner, greenFieldsMvpCombatRunner, greenFieldsPartyRunner, greenFieldsRunner, greenFieldsSkillExpeditionRunner,
   greenFieldsSoloReferenceRunner, greenFieldsSoloRunner, greenFieldsWaveRunner, hollowOakClearingRunner, mistHollowRunner, whisperingThicketRunner,
-  fangDenRoomsRunner, pacedExpeditionRunners, pacedHollowOakClearingRunner,
+  historicalPacedRunners, fangDenRoomsRunner, pacedExpeditionRunners, pacedHollowOakClearingRunner,
 } from "./pve-runner.js";
 
 /**
@@ -34,5 +34,6 @@ export const productionRunners: readonly ActivityRunner[] = Object.freeze([
   // D-346: novas expedições em Campos Verdes correm em ondas; as abertas terminam no executor de origem.
   greenFieldsWaveRunner,
   // Etapa 3e: ondas e ritmos em todas as localidades de caça, Clareira e Covil em salas, com as armas de D-347.
+  ...historicalPacedRunners,
   ...pacedExpeditionRunners, pacedHollowOakClearingRunner, fangDenRoomsRunner,
 ]);

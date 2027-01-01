@@ -100,8 +100,11 @@ function readRankedSkill(value: unknown): RankedSkill {
 
 function readAction(value: unknown): EquippedAction {
   const action = readRecord(value, "snapshot.build.action");
-  const { kind, thresholdBps } = readRecord(action.condition, "snapshot.build.action.condition");
+  const { kind, thresholdBps, count } = readRecord(action.condition, "snapshot.build.action.condition");
   if (kind === "always") return { ...readRankedSkill(action), condition: { kind } };
+  if (kind === "enemies-at-least") {
+    return { ...readRankedSkill(action), condition: { kind, count: integer(count, "count", 1) } };
+  }
   requireValue(
     kind === "ally-hp-below" || kind === "self-hp-below",
     "condition",

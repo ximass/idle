@@ -15,7 +15,7 @@ import {
 	type TimedEffect,
 } from "@medieval-rpg/game-types";
 import { freezeFixture } from "./experimental.js";
-import { mvpSkillCatalog } from "./mvp-skills.js";
+import { legacySkillCatalog } from "./mvp-skills.js";
 import {
 	soloReferenceActivityRules,
 	soloReferenceBuilds,
@@ -30,7 +30,7 @@ function ranks<T>(define: (rank: number) => T): readonly T[] {
 }
 
 function identity(id: string, kind: SkillDefinition["kind"]) {
-	const entry = mvpSkillCatalog.skills.find(
+	const entry = legacySkillCatalog.skills.find(
 		(skill) => skill.id === id && skill.kind === kind,
 	);
 	if (entry === undefined)
@@ -88,7 +88,7 @@ function stat(stat: StatName, amount: number) {
 	return { kind: "flat", stat, amount } as const;
 }
 
-function modifier(
+export function modifier(
 	statName: StatName,
 	amount: number,
 	durationMs: number,
@@ -101,14 +101,14 @@ function modifier(
 	};
 }
 
-function reduction(
+export function reduction(
 	appliesTo: CombatReduction["appliesTo"],
 	reductionBps: number,
 ): CombatReduction {
 	return { appliesTo, reductionBps };
 }
 
-function damage(
+export function damage(
 	damageType: "physical" | "magic",
 	flatDamage: number,
 	powerMultiplierBps: number,
@@ -123,7 +123,7 @@ function damage(
 	};
 }
 
-function periodic(effect: DirectEffect, ticks: number): TimedEffect {
+export function periodic(effect: DirectEffect, ticks: number): TimedEffect {
 	return {
 		kind: "periodic",
 		effect,

@@ -16,7 +16,7 @@ import {
   validateResidue,
   validateSaturation,
 } from "./numeric.js";
-import { rankedArenaEngineVersion } from "./combat-versions.js";
+import { supportsDamageScale } from "./combat-versions.js";
 
 // Quatro fatores em BPS. O dano é truncado depois de aplicar todos.
 export const DAMAGE_RESIDUE_SCALE = bpsScale ** 4n;
@@ -46,7 +46,7 @@ export interface DamageResult {
 
 export function validateDamageRules(rules: GameRules): void {
   if (rules.damageDealtBps !== undefined) {
-    requireValue(rules.versions.engineVersion === rankedArenaEngineVersion, "rules.damageDealtBps", "versão incompatível");
+    requireValue(supportsDamageScale(rules.versions.engineVersion), "rules.damageDealtBps", "versão incompatível");
     integer(rules.damageDealtBps, "rules.damageDealtBps", 1, BPS_SCALE);
   }
   chance(rules.hit.baseChanceBps, "rules.hit.baseChanceBps");

@@ -37,14 +37,14 @@ function onlyActive(input: PveSoloInput, skillId: string): PveSoloInput {
 const options = { trace: true } as const;
 
 describe("builds solo de referência", () => {
-  test.each(soloReferenceScenarioIds)("executa %s com três ranks elegíveis no nível 4", (id) => {
+  test.each(soloReferenceScenarioIds)("executa %s com a build histórica do nível 4 e o orçamento atual do nível 10", (id) => {
     const scenario = createScenario(id);
     const { input } = scenario;
     if (!("mode" in input) || input.mode !== "pve-solo")
       throw new Error("Referência solo ausente.");
     const [player] = input.players;
     expect(player.build.actions).toHaveLength(3);
-    expect(availableSkillPoints(player.level, player.build.actions, 0)).toBe(0);
+    expect(availableSkillPoints(10, player.build.actions, 1)).toBe(0);
     validateCombatBuild(player.build, scenario.content, player.level, player.classId);
     const result = runExperiment(scenario, { baseSeed: "m3.02-solo", runs: 16, trace: false });
     expect(result.outcomes).toMatchObject({ completed: 16, failed: 0 });

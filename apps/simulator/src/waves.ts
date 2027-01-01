@@ -9,7 +9,7 @@ import {
   type ClassId, classIds, type PveActivityCharacter, type PveSoloInput,
 } from "@medieval-rpg/game-types";
 import { deriveActivitySeed, type PotionPolicy, potionStart, stackQuantity } from "./activity.js";
-import { simulatedBuild } from "./builds.js";
+import { type BuildVariant, simulatedBuild } from "./builds.js";
 
 const hourMs = 3_600_000;
 /** D-288: limite de uma expedição sem novo início. */
@@ -46,9 +46,11 @@ export function recruitCharacter(classId: ClassId): PveActivityCharacter {
 }
 
 /** Perfil `equipped` de D-344: pontos gastos e o melhor equipamento do nível. */
-export function equippedCharacter(classId: ClassId, level: number, definition: PveActivityDefinition): PveActivityCharacter {
+export function equippedCharacter(
+  classId: ClassId, level: number, definition: PveActivityDefinition, variant: BuildVariant = 1,
+): PveActivityCharacter {
   const { weaponId, allocated, modifiers, skillLoadout } = simulatedBuild(
-    classId, level, { profile: "equipped", variant: 1, inventory: currentContent.inventory }, definition.content,
+    classId, level, { profile: "equipped", variant, inventory: currentContent.inventory }, definition.content,
   );
   return {
     id: classId, classId, level, weaponId, allocated, modifiers, skillLoadout, resources: null,
@@ -91,15 +93,17 @@ export interface CellOptions {
   readonly potions: PotionPolicy;
   /** Reproduz cada trecho para medir os inimigos em campo. */
   readonly field?: boolean;
+  /** Quarta ativa e par de passivas; ausente vale 1. */
+  readonly variant?: BuildVariant;
 }
 
 /**
  * Método de D-344 e D-345: perfil `equipped` em nível fixo, reinício imediato a cada fim, até completar as horas.
  * A última expedição, cortada pelo total de horas, conta nas taxas e fica fora das médias por expedição.
  */
-export function measureWaveCell({ definition, classId, level, hours, baseSeed, potions, field = true }: CellOptions) {
+export function measureWaveCell({ definition, classId, level, hours, baseSeed, potions, field = true, variant = 1 }: CellOptions) {
   const frozen = frozenLevel(definition);
-  const character = equippedCharacter(classId, level, frozen);
+  const character = equippedCharacter(classId, level, frozen, variant);
   const reservation = potionStart(frozen, potions);
   const potionId = frozen.rules.potion.itemId;
   const totalMs = hours * hourMs;

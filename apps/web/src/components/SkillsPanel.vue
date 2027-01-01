@@ -40,15 +40,6 @@ const chosenInPve = computed(() => builds.value.some((entry) => entry.mode === "
 const canSpend = (skill: CharacterSkillProgress["skills"][number]) =>
   (progress.value?.availablePoints ?? 0) > 0 && props.character.level >= skill.requiredLevel && skill.rank < MAX_SKILL_RANK;
 const skillNames = computed(() => new Map(progress.value?.skills.map(({ id, name }) => [id, name])));
-const actionSlots = computed(() => {
-  const actions = build.value?.actions ?? [];
-  const kinds = new Map(progress.value?.skills.map(({ id, kind }) => [id, kind]));
-  return {
-    active: actions.filter(({ skillId }) => kinds.get(skillId) !== "ultimate").length,
-    ultimate: actions.filter(({ skillId }) => kinds.get(skillId) === "ultimate").length,
-  };
-});
-const skillKindOf = (id: string) => progress.value?.skills.find((skill) => skill.id === id)?.kind;
 function equippedModes(id: string): string[] {
   return builds.value.filter((entry) => hasSkill(entry, id)).map((entry) => modeNames[entry.mode]);
 }
@@ -214,7 +205,7 @@ function onReset(): void {
             <div>
               <p class="slot-heading">
                 Ordem de ações
-                <span class="font-normal text-ash">{{ actionSlots.active }}/3 ativas · {{ actionSlots.ultimate }}/1 suprema</span>
+                <span class="font-normal text-ash">{{ build.actions.length }}/4 ativas</span>
               </p>
               <ol v-if="build.actions.length" aria-label="Prioridade das ações" class="mt-2 grid gap-2">
                 <li v-for="(action, index) in build.actions" :key="action.skillId" class="action-slot">
@@ -223,7 +214,6 @@ function onReset(): void {
                   <span class="min-w-0">
                     <span class="block font-bold">
                       <span>{{ skillNames.get(action.skillId) ?? action.skillId }}</span>
-                      <span v-if="skillKindOf(action.skillId) === 'ultimate'" class="kind-tag">Suprema</span>
                     </span>
                     <span class="block text-sm text-ash">{{ conditionText(action) }}</span>
                   </span>
@@ -303,7 +293,6 @@ function onReset(): void {
 .catalog-head p { font-size: .95rem; font-weight: 700; }
 .catalog-actions { padding-top: .4rem; border-top: 1px solid var(--color-iron); }
 .catalog-actions :deep(.btn) { min-height: 2.5rem; padding-inline: .7rem; }
-.kind-tag { display: inline-flex; border: 1px solid var(--color-gold); padding: 0 .3rem; color: var(--color-gold); font-size: .75rem; }
 @media (max-width: 28rem), (max-height: 43rem) {
   .catalog { gap: .35rem; }
   .catalog-head h3 { font-size: 1.1rem; }

@@ -77,7 +77,7 @@ As requisições com corpo usam JSON. Envie o `accessToken` retornado pelo login
 
 A Alpha aceita `warrior`, `archer`, `mage`, `rogue`, `cleric` e `paladin` nos slots 1 a 3, com uma vaga por classe na equipe. A interface identifica os personagens pela classe. O personagem começa no nível 1 com XP `"0"` e duas configurações de combate, uma PvE e uma PvP. A API envia XP como string decimal e calcula os atributos pelo Game Engine usando o conteúdo experimental versionado. A rota de atributos recebe o total investido em cada atributo e preserva os pontos já aplicados.
 
-Na aba **Habilidades**, o jogador consulta o catálogo ativo da classe, aprende e aprimora habilidades e ajusta as duas configurações de combate. A Alpha concede um ponto de habilidade inicial e mais um por nível ganho. A migração `0006_character_skills` habilita a persistência de ranks e configurações.
+Na aba **Habilidades**, o jogador consulta o catálogo ativo da classe, aprende e aprimora habilidades e ajusta as duas configurações de combate. Todas as habilidades estão disponíveis desde o nível 1. Cada configuração permite até quatro ativas e duas passivas. O personagem recebe um ponto inicial e mais um nos níveis 5, 10, 15 e seguintes múltiplos de cinco. A migração `0006_character_skills` habilita a persistência de ranks e configurações.
 
 As abas **Atributos** e **Habilidades** oferecem redefinições separadas. A migração `0007_character_point_resets` habilita a cotação versionada por personagem e o registro dos débitos. Os preços experimentais estão na M3.02 do plano.
 

@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import {
-  calibratedDungeonRules, calibratedWaveExpeditionRules, classGearContent, autoPotionDungeonRules, classGearRules, autoPotionExpeditionRules,
-  currentContent, eldoriaLocations, fangDen, fangDenClassGear, pacedContent, greenFields, greenFieldsGear, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaRules, mvpDungeonActivityRules,
+  rebalancedDungeonRules, rebalancedWaveRules, classGearContent, autoPotionDungeonRules, classGearRules, autoPotionExpeditionRules,
+  currentContent, eldoriaLocations, fangDen, fangDenClassGear, rebalancedContent, greenFields, greenFieldsGear, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaRules, mvpDungeonActivityRules,
   mvpDungeonContent, mvpDungeonRules, worldContent, worldRules,
 } from "../packages/game-content/src/index.js";
 import {
@@ -83,9 +83,9 @@ describe("registro de alvos de simulação", () => {
     const target = findSimulationTarget("paced");
     expect(target.activities.map(({ location }) => location)).toEqual(currentContent.locations);
     expect(locationIds(target, "dungeon")).toEqual(["fang-den"]);
-    expect(resolveDungeonActivity(target).rules).toEqual(calibratedDungeonRules);
-    expect(resolveSoloActivity(target).rules).toEqual(calibratedWaveExpeditionRules.normal);
-    expect(pacedContent).toEqual(currentContent.combat);
+    expect(resolveDungeonActivity(target).rules).toEqual(rebalancedDungeonRules);
+    expect(resolveSoloActivity(target).rules).toEqual(rebalancedWaveRules("normal"));
+    expect(rebalancedContent).toEqual(currentContent.combat);
     for (const { content, combatRules } of target.activities) {
       expect(content).toEqual(currentContent.combat);
       expect(combatRules.versions.contentVersion).toBe(currentContent.combat.contentVersion);
@@ -296,7 +296,8 @@ describe("relatório por localidade solo", () => {
   test("o avanço em passos equivale ao avanço contínuo da mesma expedição", () => {
     const definition: PveActivityDefinition = resolveSoloActivity(findSimulationTarget("class-gear"));
     const hours = 0.05;
-    const level = 40;
+    // A build completa de 30 pontos evita reinícios por morte durante a comparação.
+    const level = 145;
     const measure = measureSoloLocation("mage", level, { profile: "planned", variant: 1 }, {
       definition, baseSeed: "m4-06-h", hours, seedKey: "equivalencia",
     });

@@ -45,7 +45,7 @@ export {
 } from "./experimental-vertical-slice.js";
 export { experimentalContent, experimentalPveSolo, experimentalRules } from "./experimental.js";
 export { mvpExpeditionActivityRules, mvpExpeditionContent, mvpExpeditionRules } from "./mvp-expedition.js";
-export { mvpSkillCatalog } from "./mvp-skills.js";
+export { type MvpSkillIdentity, legacySkillCatalog, mvpSkillCatalog } from "./mvp-skills.js";
 export { mvpCombatActivityRules, mvpCombatContent, mvpCombatRules } from "./mvp-combat-skills.js";
 export { greenFieldsParty, mvpAlphaActivityRules, mvpAlphaContent, mvpAlphaPartyRules, mvpAlphaRules } from "./mvp-alpha-combat.js";
 export { soloReferenceActivityRules, soloReferenceBuilds, soloReferenceContent, soloReferenceRules } from "./solo-reference.js";
@@ -97,3 +97,6 @@ export {
   calibratedDungeonRules, calibratedLocations, calibratedSoloLocations, calibratedWaveExpeditionRules, calibratedWaveParameters, fangDenRooms,
   locationRewardBps, pacedLocationIds, type PacedLocationId, paceMinimumLevels, paceRewardBps, roomPotionDropBps, roomRewardBps, scaleLocationRewards,
 } from "./paced-expeditions.js";
+export { areaVariantId, areaSkillBuilds, areaSkillCatalog, areaSkillContent, areaSkillRules, offensiveAreaSkillIds } from "./area-skills.js";
+export * from "./unified-skills.js";
+export * from "./skill-balance.js";

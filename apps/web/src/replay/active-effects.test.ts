@@ -11,7 +11,7 @@ const makeCast = (skillId: string, extra: Partial<ReplayCast> = {}): ReplayCast 
 const strike = (skillId: string, targetId: string, damage: number, hit = true): Extract<ReplayEvent, { kind: "attack" }> =>
   ({ kind: "attack", atMs, sourceId: caster, targetId, skillId, hit, damage, critical: false, blocked: false });
 
-test("24 ativas têm silhuetas únicas, independentes das supremas e passivas", () => {
+test("24 ativas têm silhuetas únicas, independentes das habilidades e passivas", () => {
   expect(Object.keys(activeArt)).toHaveLength(24);
   expect(new Set(Object.values(activeArt).map(art => art.glyph.join("/"))).size).toBe(24);
   expect(artOf("meteor")).toBeUndefined();

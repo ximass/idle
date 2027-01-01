@@ -1,6 +1,6 @@
 import {
   calibratedSoloLocations, classGearContent, currentContent, currentInventoryContent, questCatalog, eldoriaLocations, eldoriaOutskirts,
-  fangDenRooms, pacedContent, pacedWorldCatalog, worldContent, worldExpeditionRules, worldRules,
+  fangDenRooms, rebalancedContent, rebalancedWorldCatalog, worldContent, worldExpeditionRules, worldRules,
 } from "@medieval-rpg/game-content";
 import type { ActivityDrop, LocationDefinition, WorldCatalog } from "@medieval-rpg/game-types";
 import { describe, expect, test } from "vitest";
@@ -80,7 +80,7 @@ describe("registro dos executores de produção", () => {
   });
 
   test("toda arma do inventário .8 e todo drop das localidades vigentes resolvem no conteúdo de combate do mundo", () => {
-    const weaponIds = new Set(pacedContent.weapons.map(({ id }) => id));
+    const weaponIds = new Set(rebalancedContent.weapons.map(({ id }) => id));
     for (const definition of currentInventoryContent.equipment) {
       if (definition.slot === "main-hand") expect(weaponIds.has(definition.weaponId ?? ""), definition.id).toBe(true);
     }
@@ -99,8 +99,8 @@ describe("conteúdo vigente que o teste de escopo do MVP confere", () => {
     expect(capitalContent.enhancement).toBe(currentContent.enhancement);
     expect(capitalContent.recycling).toBe(currentContent.recycling);
     expect(currentContent.quests).toBe(questCatalog);
-    expect(currentContent.world).toBe(pacedWorldCatalog);
-    expect(currentContent.combat).toBe(pacedContent);
+    expect(currentContent.world).toBe(rebalancedWorldCatalog);
+    expect(currentContent.combat).toBe(rebalancedContent);
     // Cada localidade vigente tem um executor ativo que a publica; nenhuma publicada fica de fora.
     expect([...indexRunners(productionRunners).locations.keys()].toSorted()).toEqual(currentContent.locations.map(({ id }) => id).toSorted());
   });
@@ -108,7 +108,7 @@ describe("conteúdo vigente que o teste de escopo do MVP confere", () => {
 
 describe("validação do conteúdo do mundo no boot", () => {
   const valid = {
-    world: pacedWorldCatalog, combat: pacedContent, locations: currentLocations, inventory: currentInventoryContent,
+    world: rebalancedWorldCatalog, combat: rebalancedContent, locations: currentLocations, inventory: currentInventoryContent,
     potionItemId: worldExpeditionRules.potion.itemId,
   };
 
@@ -116,14 +116,14 @@ describe("validação do conteúdo do mundo no boot", () => {
     expect(currentLocations).toEqual([...calibratedSoloLocations, fangDenRooms]);
     expect(currentLocations.map(({ id }) => id)).toEqual(
       ["green-fields", "eldoria-outskirts", "whispering-thicket", "mist-hollow", "hollow-oak-clearing", "fang-den"]);
-    expect(loadWorldContent(valid)).toBe(pacedWorldCatalog);
+    expect(loadWorldContent(valid)).toBe(rebalancedWorldCatalog);
   });
 
   test("taxonomia sem um monstro usado, versão incompatível e região vazia impedem o carregamento", () => {
-    const withoutWeaver: WorldCatalog = { ...pacedWorldCatalog, taxonomy: pacedWorldCatalog.taxonomy.filter(({ monsterId }) => monsterId !== "veiled-weaver") };
+    const withoutWeaver: WorldCatalog = { ...rebalancedWorldCatalog, taxonomy: rebalancedWorldCatalog.taxonomy.filter(({ monsterId }) => monsterId !== "veiled-weaver") };
     expect(() => loadWorldContent({ ...valid, world: withoutWeaver })).toThrow();
-    expect(() => loadWorldContent({ ...valid, world: { ...pacedWorldCatalog, contentVersion: "0.1.0-experimental.12" } })).toThrow();
-    expect(() => loadWorldContent({ ...valid, world: { ...pacedWorldCatalog, regions: [{ id: "empty", locationIds: [] }] } })).toThrow();
+    expect(() => loadWorldContent({ ...valid, world: { ...rebalancedWorldCatalog, contentVersion: "0.1.0-experimental.12" } })).toThrow();
+    expect(() => loadWorldContent({ ...valid, world: { ...rebalancedWorldCatalog, regions: [{ id: "empty", locationIds: [] }] } })).toThrow();
     // Uma localidade fora das regiões do catálogo também não passa.
     expect(() => loadWorldContent({ ...valid, locations: currentLocations.slice(0, 3) })).toThrow();
   });
@@ -166,7 +166,7 @@ describe("categoria e duração máxima publicadas (P-14)", () => {
     expect(monsterCategory("veiled-weaver")).toBe("elite");
     expect(monsterCategory("hollow-oak-guardian")).toBe("boss");
     expect(monsterCategory("training-dummy")).toBeUndefined();
-    for (const { monsterId, category } of pacedWorldCatalog.taxonomy) expect(monsterCategory(monsterId)).toBe(category);
+    for (const { monsterId, category } of rebalancedWorldCatalog.taxonomy) expect(monsterCategory(monsterId)).toBe(category);
     // Um monstro fora da taxonomia (conteúdo histórico ou de teste) omite o campo, sem quebrar a projeção.
     const stray = { ...worldContent, monsters: worldContent.monsters.map((monster) =>
       monster.id === "forest-bear" ? { ...monster, id: "stray-monster" } : monster) };

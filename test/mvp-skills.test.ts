@@ -6,6 +6,9 @@ import {
   experimentalMvpSkillContent,
   experimentalMvpSkillRules,
   mvpSkillCatalog,
+  pacedContent,
+  unifiedContent,
+  unifiedRules,
 } from "../packages/game-content/src/index.js";
 import {
   availableSkillPoints,
@@ -15,7 +18,7 @@ import {
 } from "../packages/game-engine/src/index.js";
 import { classIds } from "../packages/game-types/src/index.js";
 
-describe("habilidades do MVP (D-289)", () => {
+describe("habilidades do MVP (D-351)", () => {
   test("mantém a distribuição aprovada em todos os caminhos", () => {
     const { skills } = mvpSkillCatalog;
     expect(skills).toHaveLength(60);
@@ -27,11 +30,20 @@ describe("habilidades do MVP (D-289)", () => {
       const activeCounts = [...pathIds].map((pathId) => {
         const path = classSkills.filter(({ owner }) => owner.specializationId === pathId);
         expect(path.filter(({ kind }) => kind === "passive")).toHaveLength(1);
-        expect(path.filter(({ kind }) => kind === "ultimate")).toHaveLength(1);
         return path.filter(({ kind }) => kind === "active").length;
       });
-      expect(activeCounts.sort()).toEqual([1, 1, 2]);
+      expect(activeCounts.sort()).toEqual([2, 2, 3]);
     }
+  });
+
+  test("libera as 60 habilidades no nível 1 e preserva os custos e efeitos de cada rank", () => {
+    validateCombatContent(unifiedContent, unifiedRules);
+    for (const { id, kind, owner } of mvpSkillCatalog.skills) {
+      const skill = unifiedContent.skills.find((entry) => entry.id === id);
+      expect(skill).toMatchObject({ kind, owner, requiredLevel: 1 });
+      expect(skill?.ranks).toEqual(pacedContent.skills.find((entry) => entry.id === id)?.ranks);
+    }
+    expect(pacedContent.skills.find(({ id }) => id === "meteor")).toMatchObject({ kind: "ultimate", requiredLevel: 7 });
   });
 
   test("valida o recorte experimental e preserva o catálogo histórico", () => {
@@ -82,17 +94,23 @@ describe("progressão de habilidades", () => {
   const skill = { id: "fireball", requiredLevel: 2 };
   const learned = [{ skillId: skill.id, rank: 2 }];
 
-  test("cobra um ponto por rank e acumula os pontos vindos dos níveis", () => {
+  test.each([[1, 1], [4, 1], [5, 2], [9, 2], [10, 3], [15, 4], [25, 6], [145, 30], [245, 50], [250, 51]])(
+    "no nível %i acumulou %i pontos", (level, expected) => {
+      expect(availableSkillPoints(level, [], 1)).toBe(expected);
+    },
+  );
+
+  test("cobra um ponto por rank e preserva gastos repetidos", () => {
     expect(availableSkillPoints(1, [], 0)).toBe(0);
-    expect(availableSkillPoints(8, learned, 0)).toBe(5);
-    expect(availableSkillPoints(1, [], 1)).toBe(1);
-    expect(rankForSkillTarget(6, learned, 0, skill, 5)).toBe(5);
-    expect(rankForSkillTarget(3, learned, 0, skill, 1)).toBe(2);
-    expect(() => rankForSkillTarget(5, learned, 0, skill, 5)).toThrow(
-      /pontos de habilidade insuficientes/,
-    );
-    expect(() => rankForSkillTarget(6, learned, 0, skill, 6)).toThrow(/targetRank/);
+    expect(availableSkillPoints(10, learned, 1)).toBe(1);
+    expect(rankForSkillTarget(20, learned, 1, skill, 5)).toBe(5);
+    expect(rankForSkillTarget(5, learned, 1, skill, 1)).toBe(2);
+    expect(() => rankForSkillTarget(19, learned, 1, skill, 5)).toThrow(/pontos de habilidade insuficientes/);
+    expect(() => rankForSkillTarget(20, learned, 1, skill, 6)).toThrow(/targetRank/);
     expect(() => rankForSkillTarget(1, [], 1, skill, 1)).toThrow(/nível insuficiente/);
+    for (const invalid of [0, 4.9, Number.POSITIVE_INFINITY]) {
+      expect(() => availableSkillPoints(invalid, [], 1)).toThrow(/level/);
+    }
   });
 
   test("monta a prioridade com ranks aprendidos e copia as condições", () => {

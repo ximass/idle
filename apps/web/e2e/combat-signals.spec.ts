@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { expectNoHorizontalOverflow } from "./helpers";
 import { ids, mockApi, populatedState, runningActivity, sampleReplay, sampleResult } from "./mock-api";
 
-test("efeitos no campo acompanham aplicação, cura, crítico, suprema e dissipação", async ({ page }, info) => {
+test("efeitos no campo acompanham aplicação, cura, crítico, selo e dissipação", async ({ page }, info) => {
   const state = populatedState();
   const run = runningActivity(ids.mage, 3600000, sampleResult);
   state.activities = [run];
@@ -11,7 +11,7 @@ test("efeitos no campo acompanham aplicação, cura, crítico, suprema e dissipa
   if (!hero || !enemy) throw new Error("Confronto incompleto.");
   const positions = ["front","middle","rear"] as const;
   const mage = ids.mage;
-  const meteor = { sourceId: mage, targetId: "boar", skillId: "meteor", name: "Meteoro", ultimate: true } as const;
+  const meteor = { sourceId: mage, targetId: "boar", skillId: "meteor", name: "Meteoro" } as const;
   const hit = { kind: "attack", hit: true, critical: false, blocked: false } as const;
   state.replay = {
     ...base, durationMs: 5400, monsterId: "ancient-tusk", outcome: "draw",
@@ -82,7 +82,7 @@ test("efeitos no campo acompanham aplicação, cura, crítico, suprema e dissipa
   await canvas.screenshot({ path: info.outputPath("meteoro.png"), scale: "css" });
   await page.clock.runFor(350);
   expect((await colors())[5]).toBe(true);
-  await canvas.screenshot({ path: info.outputPath("suprema.png"), scale: "css" });
+  await canvas.screenshot({ path: info.outputPath("selo.png"), scale: "css" });
   await expectNoHorizontalOverflow(page);
   await page.getByRole("button", { name: "Ir ao resultado" }).click();
   await page.clock.runFor(50);

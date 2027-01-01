@@ -11,7 +11,7 @@ export function heavyHit(event: Extract<ReplayEvent, { kind: "attack" }>) {
   return event.critical || heavySkills.has(event.skillId ?? "");
 }
 
-// Um único deslocamento por quadro, mesmo quando uma suprema atinge a formação inteira.
+// Um único deslocamento por quadro, mesmo quando uma ativa atinge a formação inteira.
 export function impactOffset(event: ReplayEvent, direct: boolean, age: number) {
   if (!direct || age < 0 || age >= 128 || event.kind !== "attack" || !event.hit || event.damage <= 0 ||
     !heavyHit(event)) return 0;

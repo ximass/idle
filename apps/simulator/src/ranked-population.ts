@@ -1,13 +1,12 @@
-import { mvpRankedArena, rankedArenaPolicy as policy } from "@medieval-rpg/game-content";
+import { currentContent, rebalancedRankedArena, rankedArenaPolicy as policy } from "@medieval-rpg/game-content";
 import {
   createPvpTrioInput, createRandomState, nextRandomInt, type RankedAttempts, powersWithinRankedRange, rankedEloDelta,
   rankedTeamPower, regenerateRankedAttempts, simulatePvpMatch, spendRankedAttempt,
 } from "@medieval-rpg/game-engine";
-import type { ClassId, CombatPosition, PvpTeam } from "@medieval-rpg/game-types";
+import type { ClassId, CombatContent, CombatPosition, PvpMatchDefinition, PvpTeam } from "@medieval-rpg/game-types";
 import { deriveActivitySeed, trioCompositions } from "./activity.js";
 import { type BuildOptions, simulatedBuild } from "./builds.js";
 
-const { combatRules, content } = mvpRankedArena;
 const compositions = trioCompositions();
 const levelBands = [4, 6, 8, 10, 15, 20, 30];
 const scenarios = [
@@ -27,7 +26,7 @@ interface SimulatedAccount {
 }
 
 function trio(
-  id: string, [front, middle, rear]: readonly [ClassId, ClassId, ClassId], level: number, build: BuildOptions,
+  id: string, [front, middle, rear]: readonly [ClassId, ClassId, ClassId], level: number, build: BuildOptions, content: CombatContent,
 ): PvpTeam {
   function member(classId: ClassId, position: CombatPosition) {
     const { weaponId, modifiers, allocated, skillLoadout } = simulatedBuild(classId, level, build, content);
@@ -36,20 +35,25 @@ function trio(
   return [member(front, "front"), member(middle, "middle"), member(rear, "rear")];
 }
 
-function runPopulation(baseSeed: string, scenario: typeof scenarios[number]) {
+function runPopulation(
+  baseSeed: string, scenario: typeof scenarios[number], arena: PvpMatchDefinition,
+) {
+  const { combatRules, content } = arena;
   let random = createRandomState(baseSeed, "ranked-population-v1", scenario.id);
   function roll(limit: number) {
     const draw = nextRandomInt(random, limit);
     random = draw.state;
     return draw.value;
   }
-  const reference = trio("reference", ["warrior", "mage", "cleric"], 10, { profile: "reference", variant: 1 });
+  const reference = trio("reference", ["warrior", "mage", "cleric"], 10, { profile: "reference", variant: 1 }, content);
   const accounts = Array.from({ length: scenario.accounts }, (_, id): SimulatedAccount => {
     const composition = compositions[roll(compositions.length)];
     const level = scenario.mixed ? levelBands[roll(levelBands.length)] : 10;
     if (composition === undefined || level === undefined) throw new Error("Perfil simulado inválido.");
-    const team = trio(String(id), composition, level, { profile: id % 2 === 0 ? "planned" : "equipped", variant: 1 });
-    const input = createPvpTrioInput({ attackers: team, defenders: reference, seed: baseSeed }, mvpRankedArena);
+    const team = trio(String(id), composition, level, {
+      profile: id % 2 === 0 ? "planned" : "equipped", variant: 1, inventory: currentContent.inventory,
+    }, content);
+    const input = createPvpTrioInput({ attackers: team, defenders: reference, seed: baseSeed }, arena);
     return {
       id, trio: team, power: rankedTeamPower(input.attackers, combatRules, content), defenses: [],
       rating: policy.initialRating + (scenario.mixed ? roll(501) - 250 : 0),
@@ -81,8 +85,8 @@ function runPopulation(baseSeed: string, scenario: typeof scenarios[number]) {
 
       const pair = pairKey(attack.id, defense.id);
       const seed = deriveActivitySeed(baseSeed, "ranked-population-v1", `${scenario.id}:${block}:${attack.id}:${defense.id}`);
-      const input = createPvpTrioInput({ attackers: attack.trio, defenders: defense.trio, seed }, mvpRankedArena);
-      const result = simulatePvpMatch(input, mvpRankedArena);
+      const input = createPvpTrioInput({ attackers: attack.trio, defenders: defense.trio, seed }, arena);
+      const result = simulatePvpMatch(input, arena);
       if (result.status !== "completed") throw new Error(`Falha de combate na população simulada: ${result.message}`);
       const outcome = result.outcome.kind === "draw" ? "draw" : result.outcome.winner === "attackers" ? "victory" : "defeat";
       const delta = rankedEloDelta(attack.rating, defense.rating, outcome, policy);
@@ -105,10 +109,11 @@ function runPopulation(baseSeed: string, scenario: typeof scenarios[number]) {
 }
 
 /** Um dia de demanda sintética. Os trios mantêm equipamento e build constantes nesse período. */
-export function simulateRankedPopulation(baseSeed: string) {
+export function simulateRankedPopulation(baseSeed: string, arena = rebalancedRankedArena) {
   return {
-    baseSeed, rulesVersion: mvpRankedArena.rules.version, versions: combatRules.versions,
+    baseSeed, rulesVersion: arena.rules.version, versions: arena.combatRules.versions,
+    inventory: currentContent.inventory.version,
     seedDerivation: "ranked-population-v1", policy,
-    scenarios: scenarios.map((scenario) => runPopulation(baseSeed, scenario)),
+    scenarios: scenarios.map((scenario) => runPopulation(baseSeed, scenario, arena)),
   };
 }

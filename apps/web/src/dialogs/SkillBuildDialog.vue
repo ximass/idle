@@ -33,7 +33,7 @@ const selected = computed(() => new Set([...actions.value.map(({ skillId }) => s
 const choices = computed(() => props.skills.filter(({ rank }) => rank > 0));
 const sections = [
   { id: "active", label: "Ativas" }, { id: "passive", label: "Passivas" },
-  { id: "ultimate", label: "Supremas" }, { id: "priority", label: "Prioridade e condições" },
+  { id: "priority", label: "Prioridade e condições" },
 ] as const;
 const section = ref<(typeof sections)[number]["id"]>("active");
 const category = computed(() => choices.value.filter(skill => skill.kind === section.value));
@@ -42,15 +42,8 @@ const focusedAction = ref("");
 const actionIndex = computed(() => Math.max(0, actions.value.findIndex(action => action.skillId === focusedAction.value)));
 const editingAction = computed(() => actions.value[actionIndex.value]);
 watch(section, resetPage);
-const limits = { active: 3, passive: 2, ultimate: 1 };
-const counts = computed(() => {
-  const result = { active: 0, passive: 0, ultimate: 0 };
-  for (const id of selected.value) {
-    const kind = skillById.value.get(id)?.kind;
-    if (kind !== undefined) result[kind]++;
-  }
-  return result;
-});
+const limits = { active: 4, passive: 2 };
+const counts = computed(() => ({ active: actions.value.length, passive: passives.value.length }));
 
 watch(open, (isOpen) => {
   if (!isOpen) return;
@@ -125,8 +118,7 @@ function save(): void {
       <fieldset v-if="section !== 'priority'" :disabled="pending">
         <legend class="font-bold text-parchment">Habilidades equipadas</legend>
         <p class="mt-1 text-sm text-ash">
-          {{ counts.active }}/{{ limits.active }} ativas · {{ counts.passive }}/{{ limits.passive }} passivas ·
-          {{ counts.ultimate }}/{{ limits.ultimate }} suprema
+          {{ counts.active }}/{{ limits.active }} ativas · {{ counts.passive }}/{{ limits.passive }} passivas
         </p>
         <p v-if="!category.length" class="mt-2 text-ash">Nenhuma habilidade aprendida nesta categoria.</p>
         <ul v-else class="mt-2 divide-y divide-iron border-y border-iron">
@@ -160,7 +152,7 @@ function save(): void {
       <fieldset v-else :disabled="pending">
         <legend class="font-bold text-parchment">Prioridade das ações</legend>
         <p class="mt-1 text-sm text-ash">Em combate, a primeira ação disponível que atende à condição é usada.</p>
-        <p v-if="!editingAction" class="mt-2 text-ash">Equipe uma habilidade ativa ou suprema para definir sua prioridade.</p>
+        <p v-if="!editingAction" class="mt-2 text-ash">Equipe uma habilidade ativa para definir sua prioridade.</p>
         <div v-else class="mt-2 grid gap-2">
             <div class="flex items-center gap-2">
               <select class="field min-w-0 flex-1" aria-label="Ação para configurar" :value="editingAction.skillId"

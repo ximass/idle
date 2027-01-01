@@ -71,7 +71,7 @@ export const characterSkillProgress = z.object({
   skills: z.array(z.object({
     id: skillId,
     name: z.string(),
-    kind: z.enum(["active", "passive", "ultimate"]),
+    kind: z.enum(["active", "passive"]),
     specializationId: z.string(),
     requiredLevel: z.int().positive(),
     allowedWeaponIds: z.array(z.string()).optional(),

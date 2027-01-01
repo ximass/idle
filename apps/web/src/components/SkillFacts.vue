@@ -10,7 +10,7 @@ const props = defineProps<{
   classLevel: number;
   equippedModes: string[];
 }>();
-const kinds = { active: "Ativa", passive: "Passiva", ultimate: "Suprema" };
+const kinds = { active: "Ativa", passive: "Passiva" };
 const weapon = computed(() => weaponRequirement(props.skill));
 </script>
 

@@ -48,7 +48,7 @@ import { advanceCombat, resumeCombat } from "./basic-combat.js";
 import { decodeCheckpointInput, readCheckpointInput, readSoloEncounterContinuity, readRankedSkillLoadout } from "./checkpoint-input.js";
 import { readCombatCheckpoint } from "./combat-checkpoint.js";
 import { needsPotion } from "./combat-potions.js";
-import { waveEngineVersion } from "./combat-versions.js";
+import { supportsWaves } from "./combat-versions.js";
 import { chance, integer, requireValue } from "./numeric.js";
 import { createRandomState, nextRandomInt, restoreRandomState } from "./random.js";
 import { reconcileCombatResources } from "./resources.js";
@@ -160,7 +160,7 @@ function validateRewards(
 function validateRoom(
   stage: DungeonStage, room: DungeonRoom, field: string, boss: boolean, { rules, combatRules, content }: PveActivityDefinition,
 ) {
-  requireValue(combatRules.versions.engineVersion === waveEngineVersion, `${field}.room`, "versão do motor sem ondas");
+  requireValue(supportsWaves(combatRules.versions.engineVersion), `${field}.room`, "versão do motor sem ondas");
   requireValue(Array.isArray(room.waves) && room.waves.length > 0, `${field}.room.waves`, "lista vazia");
   let total = 0;
   let largest = 1;
@@ -204,7 +204,7 @@ function validateDungeon(location: DungeonDefinition, definition: PveActivityDef
 function validateWaveRules(waves: WaveActivityRules, { rules, location, combatRules }: PveActivityDefinition) {
   requireValue(rules.continuousEncounters === true && location.mode === "solo",
     "rules.waves", "regra exclusiva de expedição solo contínua");
-  requireValue(combatRules.versions.engineVersion === waveEngineVersion, "rules.waves", "versão do motor sem ondas");
+  requireValue(supportsWaves(combatRules.versions.engineVersion), "rules.waves", "versão do motor sem ondas");
   requireValue(location.encounters.every(({ maxDurationMs }) => maxDurationMs === undefined),
     "rules.waves", "encontro com duração própria não entra em trecho");
   const count = integer(waves.waveCount, "rules.waves.waveCount", 1, maxTrechoEnemies);

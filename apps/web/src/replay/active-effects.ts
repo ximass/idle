@@ -37,7 +37,7 @@ function* atTime<T extends { atMs: number }>(items: readonly T[], time: number):
 /** A marca de uma ativa nunca substitui a confirmação de um acerto ou de um estado persistente. */
 export function activeRecipients(cast: ReplayCast, timeline: Trace): Set<string> {
   const art = artOf(cast.skillId);
-  if (cast.ultimate || cast.stage !== "complete" || !art) return new Set();
+  if (cast.stage !== "complete" || !art) return new Set();
   const { atMs, targetId, sourceId, skillId } = cast;
   if (art.resolve === "self") return new Set([sourceId]);
   if (art.resolve === "target") return new Set([targetId]); // Indicação de mira; não confirma dano ou modificador.
@@ -130,7 +130,7 @@ function accent(ink: Ink, art: ActiveArt, point: Point, side: number, t: number,
 export function drawActiveSignature(ink: Ink, cast: ReplayCast, age: number, source: Point, facing: number,
   motion: boolean, timeline: Trace, feetOf: (id: string) => Point | undefined): boolean {
   const art = artOf(cast.skillId);
-  if (!art || cast.ultimate) return false;
+  if (!art) return false;
   const charging = cast.stage === "start";
   if (age < 0 || (!charging && (cast.stage !== "complete" || age >= art.duration))) return true;
   const progress = motion ? (charging ? Math.min(1, age / 270) : age / art.duration) : 0.45;

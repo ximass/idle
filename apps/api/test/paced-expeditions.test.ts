@@ -1,5 +1,5 @@
 import { encounterScene, liveActivityScene, location as locationDto, type EncounterScene } from "@medieval-rpg/contracts";
-import { calibratedDungeonRules, calibratedWaveExpeditionRules, starterWeapons } from "@medieval-rpg/game-content";
+import { calibratedDungeonRules, rebalancedWaveRules, starterWeapons, unifiedWaveRules, unifiedDungeonRules, unifiedExpeditionRules } from "@medieval-rpg/game-content";
 import type { PvePartyCharacter, PveParty } from "@medieval-rpg/game-types";
 import { describe, expect, test } from "vitest";
 import { ActivitiesService } from "../src/activities/activities.service.js";
@@ -52,11 +52,16 @@ describe("ritmos publicados", () => {
   test("sem ritmo informado a localidade usa o normal; o registro anterior segue disponível", () => {
     const { locations: current, paces, runners } = indexRunners(productionRunners);
     for (const [locationId, offered] of paces) {
+      for (const pace of ["cautious", "normal", "aggressive"] as const) {
+        expect(runners.has(`pve-solo:${locationId}:${unifiedWaveRules(pace).version}`)).toBe(true);
+      }
       expect(current.get(locationId)).toBe(offered.get("normal"));
       expect(offered.get("normal")).toBe(paceRunner(locationId, "normal"));
-      expect(offered.get("aggressive")?.id).toBe(`pve-solo:${locationId}:${calibratedWaveExpeditionRules.aggressive.version}`);
+      expect(offered.get("aggressive")?.id).toBe(`pve-solo:${locationId}:${rebalancedWaveRules("aggressive").version}`);
     }
     expect([...paces.keys()]).toHaveLength(4);
+    expect(runners.has(`pve-solo:hollow-oak-clearing:${unifiedExpeditionRules.version}`)).toBe(true);
+    expect(runners.has(`pve-dungeon:fang-den:${unifiedDungeonRules.version}`)).toBe(true);
     expect(current.get("hollow-oak-clearing")).toBe(pacedHollowOakClearingRunner);
     expect(current.get("fang-den")).toBe(fangDenRoomsRunner);
     expect(runners.get(greenFieldsWaveRunner.id)).toBe(greenFieldsWaveRunner);

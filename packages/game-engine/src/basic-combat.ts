@@ -61,7 +61,8 @@ import {
   expandedSkillEngineVersion,
   skillEngineVersion,
   supportsAdvancedSkills,
-  waveEngineVersion,
+  supportsEnemyCount,
+  supportsWaves,
 } from "./combat-versions.js";
 import { advanceWaves, arriveEnemies, createWaveState, spawnWave } from "./combat-waves.js";
 import { integer, NumericLimitError, requireValue, validateResidue } from "./numeric.js";
@@ -379,6 +380,10 @@ function createCombatState<Input extends SimulationInput | DiagnosticDuelInput>(
   );
   const formation = getFormation(input);
   validateCombatFormation(formation, content);
+  if (!supportsEnemyCount(engineVersion) && formation.teams.some(({ members }) =>
+    members.some(({ build }) => build.actions.some(({ condition }) => condition.kind === "enemies-at-least")))) {
+    throw new IncompatibleVersionsError("condition: versão do motor sem contagem de inimigos");
+  }
   let autoPotion: CombatState["autoPotion"];
   if ("mode" in input && (input.mode === "pve-solo" || input.mode === "pve-trio") && input.autoPotion !== undefined) {
     const potion = readAutoPotion(input.autoPotion);
@@ -400,7 +405,7 @@ function createCombatState<Input extends SimulationInput | DiagnosticDuelInput>(
     }
   }
   const plan = "waves" in input ? input.waves : undefined;
-  if (plan !== undefined && engineVersion !== waveEngineVersion) {
+  if (plan !== undefined && !supportsWaves(engineVersion)) {
     throw new IncompatibleVersionsError("waves: versão do motor sem ondas");
   }
   const waves = plan === undefined || !("enemies" in input)

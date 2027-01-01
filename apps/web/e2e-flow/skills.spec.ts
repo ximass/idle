@@ -15,9 +15,9 @@ test("recruta as três classes novas e usa as habilidades com a API real", async
   await expect(page.getByRole("heading", { name: "Acampamento" })).toBeVisible();
 
   const recruits = [
-    { className: "Arqueiro", skill: "Disparo Preciso", passive: "Cadência", ultimate: "Flecha da Ruína" },
-    { className: "Ladino", skill: "Ataque Furtivo", passive: "Toxicologia", ultimate: "Epidemia" },
-    { className: "Paladino", skill: "Escudo Sagrado", passive: "Pureza", ultimate: "Bastião Sagrado" },
+    { className: "Arqueiro", skill: "Disparo Preciso", passive: "Cadência", anotherActive: "Flecha da Ruína" },
+    { className: "Ladino", skill: "Ataque Furtivo", passive: "Toxicologia", anotherActive: "Epidemia" },
+    { className: "Paladino", skill: "Escudo Sagrado", passive: "Pureza", anotherActive: "Bastião Sagrado" },
   ];
   let archerPath = "";
   for (const entry of recruits) {
@@ -35,10 +35,10 @@ test("recruta as três classes novas e usa as habilidades com a API real", async
     await expect(page.getByRole("tabpanel").getByText(entry.passive, { exact: true })).toBeVisible();
     const catalog = page.getByRole("tabpanel");
     await expect(catalog.locator("button[data-skill-id]")).toHaveCount(10);
-    await catalog.getByRole("button", { name: `Ver habilidade: ${entry.ultimate}`, exact: true }).click();
-    await expect(page.getByRole("dialog", { name: entry.ultimate, exact: true }).getByRole("button", { name: "Usar 1 ponto" })).toBeDisabled();
+    await catalog.getByRole("button", { name: `Ver habilidade: ${entry.anotherActive}`, exact: true }).click();
+    await expect(page.getByRole("dialog", { name: entry.anotherActive, exact: true }).getByRole("button", { name: "Usar 1 ponto" })).toBeEnabled();
     await page.keyboard.press("Escape");
-    // O ponteiro continua sobre a suprema, cuja dica de hover pode cobrir o próximo ícone.
+    // O ponteiro continua sobre a outra ativa, cuja dica de hover pode cobrir o próximo ícone.
     await page.mouse.move(0, 0);
     await catalog.getByRole("button", { name: `Ver habilidade: ${entry.skill}`, exact: true }).click();
     await expect(page.getByRole("dialog", { name: entry.skill, exact: true }).getByRole("button", { name: "Usar 1 ponto" })).toBeEnabled();

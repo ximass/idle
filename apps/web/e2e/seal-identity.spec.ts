@@ -12,14 +12,14 @@ for (const [classId, skillId, color] of [
   ["cleric", "consecration", 0xead99c],
   ["paladin", "redemption", 0xaeebd2],
 ] as const) {
-  test(`assinatura da suprema de ${classId} aparece só ao conjurar${classId === "mage" ? ", mesmo com nocaute simultâneo" : ""}`, async ({ page }, info) => {
+  test(`assinatura da ativa de ${classId} aparece só ao conjurar${classId === "mage" ? ", mesmo com nocaute simultâneo" : ""}`, async ({ page }, info) => {
     const state = populatedState();
     const run = runningActivity(ids.warrior, 3600000, sampleResult);
     const base = sampleReplay(run.id, ids.warrior);
     const [hero, enemy] = base.combatants;
     if (!hero || !enemy) throw new Error("Fixture sem dupla");
     state.characters = state.characters.map(c => c.id === hero.id ? { ...c, classId } : c);
-    const cast = { sourceId: hero.id, targetId: hero.id, skillId, ultimate: true } as const;
+    const cast = { sourceId: hero.id, targetId: hero.id, skillId } as const;
     const simultaneous = classId === "mage" ? [
       { kind: "attack", atMs: 600, sourceId: enemy.id, targetId: hero.id,
         hit: true, blocked: false, critical: false, damage: hero.hp },
@@ -49,7 +49,7 @@ for (const [classId, skillId, color] of [
     const before = await footprint();
     await page.clock.runFor(300);
     expect(await footprint()).toBeGreaterThan(before + 3);
-    await page.screenshot({ path: info.outputPath(`suprema-${classId}.png`), scale: "css" });
+    await page.screenshot({ path: info.outputPath(`selo-${classId}.png`), scale: "css" });
     await page.clock.runFor(580);
     expect(await footprint()).toBeLessThanOrEqual(before + 3);
     await expectNoHorizontalOverflow(page);

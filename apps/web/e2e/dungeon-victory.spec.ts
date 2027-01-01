@@ -13,7 +13,7 @@ for (const reduced of [false, true]) {
     if (!hero || !enemy) throw new Error("Confronto incompleto.");
     const positions = ["front", "middle", "rear"] as const;
     const hit = { kind: "attack", hit: true, critical: false, blocked: false } as const;
-    const meteor = { sourceId: ids.mage, targetId: "boss", skillId: "meteor", name: "Meteoro", ultimate: true } as const;
+    const meteor = { sourceId: ids.mage, targetId: "boss", skillId: "meteor", name: "Meteoro" } as const;
     state.replay = {
       ...replay, monsterId: "ancient-tusk", durationMs: 3000, dungeonCleared: true,
       combatants: [

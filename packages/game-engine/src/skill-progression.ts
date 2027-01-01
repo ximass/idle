@@ -12,7 +12,7 @@ export function availableSkillPoints(
   learned: readonly RankedSkill[],
   initialPoints: number,
 ): number {
-  const gained = integer(level, "level", 1) - 1;
+  const gained = Math.floor(integer(level, "level", 1) / 5);
   const earned = integer(gained + integer(initialPoints, "initialPoints"), "skillPoints.earned");
   const spent = learned.reduce(
     (sum, { rank }) => sum + integer(rank, "rank", 1, MAX_SKILL_RANK),

@@ -85,3 +85,12 @@ test.each(kits)("%s: a arma escalada conserva o ponto de contato durante passo e
     expect(guard.rotation?.pivot[1]).toBeCloseTo(held.y + 7 * (held.scale ?? 1));
   }
 });
+
+test("a camada das pernas do Paladino acompanha a passada sem uma folha de animação separada", () => {
+  const equipment: EquipmentAppearance = [{ slot: "legs", definitionId: "chainmail-leggings", definitionVersion: "1" }];
+  const texture = "armor/chainmail-leggings--paladin";
+  const resting = characterLayers("paladin", equipment).find((layer) => layer.texture === texture);
+  const walking = characterLayers("paladin", equipment, { walking: true }).filter(({ steps }) => steps);
+  expect(resting?.steps).toBe(false);
+  expect(walking.map((layer) => layer.texture)).toEqual(["gait/paladin-lower", texture]);
+});

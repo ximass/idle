@@ -1,4 +1,4 @@
-import type { ClassId, ReplayAffliction } from "@medieval-rpg/contracts";
+import type { ReplayAffliction } from "@medieval-rpg/contracts";
 import type Phaser from "phaser";
 import type { Point } from "./choreography";
 
@@ -107,32 +107,6 @@ export function affliction(ink: Ink, actor: Point, effect: ReplayAffliction["eff
       if (r > 1) ink.fillStyle(j < 2 ? 0xffed7d : 0xffb627).fillRect(a+sway-r+1, b-2*j, r, 2);
     }
     ink.fillStyle(0xffbc37,1-t).fillRect(a+px(3*Math.sin(t*tau)),b-2*length-px(13*t),2,3);
-  }
-}
-
-const seals: Record<ClassId, [color: number, points: number]> = {
-  warrior: [0xff8854,4], rogue: [0xd498ff,3], archer: [0xb0e768,4],
-  mage: [0x86ceff,6], cleric: [0x7effce,5], paladin: [0xffcc54,6],
-};
-
-export function ultimateSeal(ink: Ink, actor: Point, id: ClassId, age: number) {
-  const [color,n] = seals[id];
-  const t = age / 640;
-  const alpha = Math.min(1, (1-t)*3);
-  const radius = 17+21*Math.min(1,t*4);
-  const {x,y} = actor;
-  ink.fillStyle(color,0.22*alpha).fillEllipse(x,y-2,2*radius,radius*0.7);
-  ink.lineStyle(2,color,alpha).strokeEllipse(x,y-2,2*radius,radius*0.7);
-  ink.lineStyle(1,0xffedaa,alpha).strokeEllipse(x,y-2,2*radius-8,radius*0.7-4);
-  for (let i=0; i<n; i++) {
-    const angle = i*tau/n+t*0.85;
-    const dx = Math.cos(angle), dy = Math.sin(angle);
-    const a = x+px(dx*radius), b = y-2+px(dy*radius*0.35);
-    const end = angle+tau/n;
-    ink.lineStyle(1,color,alpha).lineBetween(a,b,x+px(radius*Math.cos(end)),y-2+px(radius*0.35*Math.sin(end)));
-    const height = px(Math.sin(t*Math.PI)*(i%2?26:46));
-    ink.lineStyle(2,color,alpha*0.6).lineBetween(a,b,a,b-height);
-    glint(ink,a,b-height,3,0xffdf77,alpha);
   }
 }
 

@@ -3,7 +3,7 @@ import { freezeFixture } from "./experimental.js";
 
 type NamedSkill = readonly [id: string, name: string];
 
-interface MvpSkillIdentity {
+interface LegacySkillIdentity {
   readonly id: string;
   readonly name: string;
   readonly kind: SkillDefinition["kind"];
@@ -16,7 +16,7 @@ function specialization(
   actives: readonly [NamedSkill] | readonly [NamedSkill, NamedSkill],
   passive: NamedSkill,
   ultimate: NamedSkill,
-): readonly MvpSkillIdentity[] {
+): readonly LegacySkillIdentity[] {
   const owner = { kind: "class", classId, specializationId } as const;
   return [
     ...actives.map(([id, name]) => ({ id, name, kind: "active" as const, owner })),
@@ -26,7 +26,7 @@ function specialization(
 }
 
 // D-289. As definições de execução são versionadas separadamente.
-export const mvpSkillCatalog = freezeFixture({
+export const legacySkillCatalog = freezeFixture({
   version: "mvp-skills-1",
   skills: [
     ...specialization(
@@ -179,4 +179,13 @@ export const mvpSkillCatalog = freezeFixture({
       ["redemption", "Redenção"],
     ),
   ],
+} as const);
+
+// D-351 mantém os mesmos IDs, caminhos e nomes do catálogo histórico.
+export type MvpSkillIdentity = Omit<LegacySkillIdentity, "kind"> & { readonly kind: "active" | "passive" };
+export const mvpSkillCatalog = freezeFixture({
+  version: "mvp-skills-3",
+  skills: legacySkillCatalog.skills.map((skill): MvpSkillIdentity => ({
+    ...skill, kind: skill.kind === "passive" ? "passive" : "active",
+  })),
 } as const);

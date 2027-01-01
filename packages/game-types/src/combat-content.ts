@@ -167,7 +167,9 @@ export type SkillCondition =
   | {
       readonly kind: "self-hp-below" | "ally-hp-below";
       readonly thresholdBps: Bps;
-    };
+    }
+  /** Pelo menos `count` inimigos que podem ser alvo. Só no motor `0.1.0-experimental.9`. */
+  | { readonly kind: "enemies-at-least"; readonly count: number };
 
 export interface RankedSkill {
   readonly skillId: SkillId;
@@ -185,7 +187,7 @@ export interface SkillLoadout {
 }
 
 export interface RankedSkillLoadout {
-  /** Ativas e suprema em ordem de prioridade. */
+  /** Ativas em ordem de prioridade. */
   readonly actions: readonly EquippedAction[];
   readonly passives: readonly (RankedSkill & { readonly condition?: never })[];
 }
@@ -203,6 +205,8 @@ export interface MonsterDefinition {
 }
 
 export interface CombatContent {
+  /** D-351. Ausente nos catálogos históricos com um espaço reservado. */
+  readonly actionSlots?: "shared";
   readonly contentVersion: string;
   readonly characters: readonly CharacterDefinition[];
   readonly weapons: readonly WeaponProfile[];

@@ -1,14 +1,14 @@
 import type { ReplayCast, ReplayEvent } from "@medieval-rpg/contracts";
 import { expect, test } from "vitest";
-import { drawUltimateSignature, type UltimateId, ultimateRecipients } from "./ultimate-effects";
+import { drawSealSignature, type SealId, sealRecipients } from "./seal-effects";
 
 const ids = [
   "unbreakable-fortress", "berserker-rage", "devastating-charge",
   "ruin-arrow", "relentless-barrage", "trap-field", "meteor", "blizzard", "arcane-overload",
   "blade-dance", "epidemic", "shadow-veil", "divine-miracle", "celestial-wrath", "consecration",
   "holy-bastion", "final-judgment", "redemption",
-] satisfies UltimateId[];
-const base = { atMs: 300, sourceId: "a", targetId: "b", skillId: "meteor", stage: "complete", ultimate: true } as const;
+] satisfies SealId[];
+const base = { atMs: 300, sourceId: "a", targetId: "b", skillId: "meteor", stage: "complete" } as const;
 const hit = { atMs: 300, sourceId: "a", targetId: "b", skillId: "meteor",
   kind: "attack", hit: true, critical: false, blocked: false, damage: 3 } as const;
 const heal = { atMs: 300, sourceId: "a", targetId: "ally", kind: "heal", amount: 5 } as const;
@@ -21,12 +21,12 @@ function drawing(cast: ReplayCast, age: number, motion = true, events: ReplayEve
     fillRect(...args: number[]) { marks.push(args); return this; },
     lineBetween(...args: number[]) { lines.push(args); return this; },
   };
-  const handled = drawUltimateSignature(ink, cast, age, { x: 80, y: 95 }, 1, motion,
+  const handled = drawSealSignature(ink, cast, age, { x: 80, y: 95 }, 1, motion,
     { events }, id => id === "b" ? { x: 230, y: 90 } : undefined);
   return { marks, lines, handled };
 }
 
-test("as dezoito supremas têm silhuetas distintas mesmo sem cor e com movimento reduzido", () => {
+test("as dezoito ativas com selo têm silhuetas distintas mesmo sem cor e com movimento reduzido", () => {
   const shapes = ids.map(skillId => {
     const cast = { ...base, skillId };
     const first = drawing(cast, 4, false);
@@ -51,8 +51,7 @@ test("a trajetória acompanha o cursor; início, interrupção, fim e replay leg
   for (const stage of ["interrupted", "fizzle"] as const) expect(drawing({ ...base, stage }, 10).marks).toEqual([]);
   expect(drawing(base, 641).marks).toEqual([]);
   expect(drawing({ ...base, skillId: "future-skill" }, 1).handled).toBe(false);
-  const { ultimate: _, ...legacy } = base;
-  expect(drawing(legacy, 1).handled).toBe(false);
+  expect(drawing({ ...base, skillId: "fireball" }, 1).handled).toBe(false);
 });
 
 test("em área só identifica acertos confirmados da mesma habilidade, origem e instante, uma vez por alvo", () => {
@@ -60,18 +59,18 @@ test("em área só identifica acertos confirmados da mesma habilidade, origem e 
     { ...hit, targetId: "miss", hit: false }, { ...hit, targetId: "absorbed", damage: 0 },
     { ...hit, targetId: "other", skillId: "fireball" }, { ...hit, targetId: "ally", sourceId: "b" },
     { ...hit, targetId: "later-tick", atMs: 301 }];
-  expect([...ultimateRecipients(base, { events })]).toEqual(["b", "c"]);
-  expect([...ultimateRecipients(base, { events: [] })]).toEqual([]);
+  expect([...sealRecipients(base, { events })]).toEqual(["b", "c"]);
+  expect([...sealRecipients(base, { events: [] })]).toEqual([]);
 });
 
 test("distingue cura efetiva, barreira aplicada e buffs sem beneficiários identificáveis", () => {
   const cast = { ...base, skillId: "divine-miracle" };
   const events = [heal, { ...heal, targetId: "full", amount: 0 }, { ...heal, sourceId: "other" }];
-  expect([...ultimateRecipients(cast, { events, casts: [cast] })]).toEqual(["ally"]);
-  expect([...ultimateRecipients(cast, { events, casts: [cast, { ...base, skillId: "heal" }] })]).toEqual([]);
-  expect([...ultimateRecipients({ ...base, skillId: "consecration" }, { events })]).toEqual([]);
+  expect([...sealRecipients(cast, { events, casts: [cast] })]).toEqual(["ally"]);
+  expect([...sealRecipients(cast, { events, casts: [cast, { ...base, skillId: "heal" }] })]).toEqual([]);
+  expect([...sealRecipients({ ...base, skillId: "consecration" }, { events })]).toEqual([]);
   const shield = { ...base, skillId: "holy-bastion", change: "applied" } as const;
-  expect([...ultimateRecipients(shield, { events: [], barriers: [
+  expect([...sealRecipients(shield, { events: [], barriers: [
     shield, { ...shield, targetId: "c" }, { ...shield, targetId: "old", change: "expired" },
     { ...shield, sourceId: "other", targetId: "stranger" },
   ] })]).toEqual(["b","c"]);

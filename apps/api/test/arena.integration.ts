@@ -164,7 +164,7 @@ test("treino usa snapshots reais com HP e MP cheios, sem alterar PvE, recursos, 
   const result = await train(owner);
   expect(result.statusCode).toBe(201);
   const match = trainingMatch.parse(result.json());
-  expect(match).toMatchObject({ opponent, formation, rulesVersion: "pvp-training-0.1.0-experimental.4" });
+  expect(match).toMatchObject({ opponent, formation, rulesVersion: "pvp-training-0.1.0-experimental.6" });
 
   const input = await storedInput(match.id);
   expect(input.attackers.map(({ id, position }) => [position, id])).toEqual([

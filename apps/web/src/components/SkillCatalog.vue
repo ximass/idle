@@ -21,7 +21,7 @@ const paths = computed(() => {
     return { ...path, skills, learned: skills.filter(skill => skill.rank > 0).length };
   }).filter(path => path.skills.length > 0);
 });
-const kinds = { active: "Ativa", passive: "Passiva", ultimate: "Suprema" };
+const kinds = { active: "Ativa", passive: "Passiva" };
 const learnedLabel = (skill: Skill) => skill.rank > 0 ? `Aprendida. Rank ${skill.rank}/${MAX_SKILL_RANK}.`
   : props.character.level < skill.requiredLevel ? `Não aprendida. Requer nível ${skill.requiredLevel}.` : "Não aprendida.";
 
@@ -147,7 +147,6 @@ onBeforeUnmount(() => {
 .tile-kind { justify-self: start; font-size: .6875rem; line-height: 1.1; font-weight: 700; }
 .tile-kind[data-skill-kind="active"] { color: #efa185; }
 .tile-kind[data-skill-kind="passive"] { color: #9bc6e5; }
-.tile-kind[data-skill-kind="ultimate"] { color: var(--color-gold-bright); }
 .tile-icon { display: grid; place-items: center; min-height: 1.9rem; background: var(--color-ink); }
 .tile-rank { white-space: nowrap; color: var(--color-ash); font-size: .75rem; font-variant-numeric: tabular-nums; }
 .skill-tile.learned { border-color: var(--color-gold); border-inline-start-width: 3px; padding-inline-start: calc(.4rem - 2px); background: color-mix(in srgb, var(--color-crypt) 92%, var(--color-gold)); }

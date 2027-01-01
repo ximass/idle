@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { RankedArenaOverview, RankedMatch } from "@medieval-rpg/contracts";
-import { mvpRankedArena, pacedRankedArena, rankedArenaPolicy as policy } from "@medieval-rpg/game-content";
+import { mvpRankedArena, pacedRankedArena, unifiedRankedArena, rebalancedRankedArena, rankedArenaPolicy as policy } from "@medieval-rpg/game-content";
 import {
   createPvpTrioInput, powersWithinRankedRange, rankedEloDelta, rankedTeamPower, regenerateRankedAttempts, simulatePvpMatch,
   spendRankedAttempt, validateCombatBuild,
@@ -29,8 +29,10 @@ type Outcome = CompletedMatch["outcome"];
 const definitions: ReadonlyMap<string, PvpMatchDefinition> = new Map([
   [mvpRankedArena.rules.version, mvpRankedArena],
   [pacedRankedArena.rules.version, pacedRankedArena],
+  [unifiedRankedArena.rules.version, unifiedRankedArena],
+  [rebalancedRankedArena.rules.version, rebalancedRankedArena],
 ]);
-const currentRanked = pacedRankedArena;
+const currentRanked = rebalancedRankedArena;
 const historyLimit = 20;
 const recoveryDelayMs = 30_000;
 const recoveryIntervalMs = 10_000;

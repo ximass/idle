@@ -5,7 +5,7 @@ import { currentNpcCatalog } from "./npc.js";
 import { regionTwoProfessionsContent } from "./professions.js";
 import { calibratedSoloLocations, fangDenRooms } from "./paced-expeditions.js";
 import { questCatalog } from "./quests.js";
-import { pacedContent, pacedWorldCatalog } from "./weapon-pacing.js";
+import { rebalancedContent, rebalancedWorldCatalog } from "./skill-balance.js";
 
 /**
  * Definições vigentes do MVP: as que a API de produção registra e serve nas novas atividades. É a fonte única do
@@ -16,8 +16,8 @@ import { pacedContent, pacedWorldCatalog } from "./weapon-pacing.js";
 export const currentContent = Object.freeze({
   /** Localidades como os últimos executores as iniciam, no ritmo `normal`: caça em ondas, Clareira e Covil em salas. */
   locations: Object.freeze<readonly (LocationDefinition | DungeonDefinition)[]>([...calibratedSoloLocations, fangDenRooms]),
-  world: pacedWorldCatalog,
-  combat: pacedContent,
+  world: rebalancedWorldCatalog,
+  combat: rebalancedContent,
   inventory: currentInventoryContent,
   professions: regionTwoProfessionsContent,
   npc: currentNpcCatalog,

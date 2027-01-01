@@ -5,7 +5,8 @@ import {
 import { advancePveParty, type PveActivityDefinition, startPveParty } from "@medieval-rpg/game-engine";
 import { type ClassId, type CombatPosition, classIds, type PveParty } from "@medieval-rpg/game-types";
 import { deriveActivitySeed, potionStart, stackQuantity, trioCompositions } from "./activity.js";
-import { pacedBossExpedition, pacedRoomDungeon, pacedWaveExpedition } from "./targets.js";
+import type { BuildVariant } from "./builds.js";
+import { pacedBossExpedition, pacedRoomDungeon, pacedWaveExpedition, unifiedBossExpedition, unifiedRoomDungeon } from "./targets.js";
 import { equippedCharacter, frozenLevel, measureRecruits, measureWaveCell } from "./waves.js";
 
 // Etapa 3e: relatórios das localidades em ondas e do Covil em salas contra o que a API executava antes.
@@ -29,12 +30,12 @@ function referenceExpedition(locationId: string): PveActivityDefinition {
   return { rules: autoPotionExpeditionRules, location, combatRules: worldRules, content: worldContent };
 }
 
-function variantsOf(locationId: string): readonly { readonly id: string; readonly definition: PveActivityDefinition }[] {
+function variantsOf(locationId: string, beforeBalance: boolean): readonly { readonly id: string; readonly definition: PveActivityDefinition }[] {
   const reference = { id: "reference", definition: referenceExpedition(locationId) };
   const paced = pacedLocationIds.find((id) => id === locationId);
   return paced === undefined
-    ? [reference, { id: "single", definition: pacedBossExpedition }]
-    : [reference, ...wavePaces.map((pace) => ({ id: pace, definition: pacedWaveExpedition(paced, pace) }))];
+    ? [reference, { id: "single", definition: beforeBalance ? unifiedBossExpedition : pacedBossExpedition }]
+    : [reference, ...wavePaces.map((pace) => ({ id: pace, definition: pacedWaveExpedition(paced, pace, beforeBalance) }))];
 }
 
 export interface PacedReportOptions {
@@ -42,11 +43,12 @@ export interface PacedReportOptions {
   readonly hours: number;
   readonly levels: readonly number[];
   readonly recruitRuns: number;
+  readonly beforeBalance?: boolean;
   readonly classes?: readonly ClassId[];
 }
 
-export function simulatePacedLocation(locationId: string, { baseSeed, hours, levels, recruitRuns, classes = classIds }: PacedReportOptions) {
-  const variants = variantsOf(locationId);
+export function simulatePacedLocation(locationId: string, { baseSeed, hours, levels, recruitRuns, beforeBalance = false, classes = classIds }: PacedReportOptions) {
+  const variants = variantsOf(locationId, beforeBalance);
   const rows = variants.flatMap(({ id, definition }) => levels.filter((level) => level >= definition.location.minimumLevel)
     .flatMap((level) => classes.map((classId) => ({
       variant: id, ...measureWaveCell({ definition, classId, level, hours, baseSeed, potions: { reserve: 10n }, field: false }),
@@ -106,7 +108,7 @@ export function huntingLocationFor(level: number): PacedLocationId {
   return found;
 }
 
-const dungeonVariants: readonly { readonly id: string; readonly definition: PveActivityDefinition }[] = [
+const currentDungeonVariants: readonly { readonly id: string; readonly definition: PveActivityDefinition }[] = [
   {
     id: "reference",
     definition: { rules: autoPotionDungeonRules, location: fangDenClassGear, combatRules: classGearRules, content: classGearContent },
@@ -115,10 +117,13 @@ const dungeonVariants: readonly { readonly id: string; readonly definition: PveA
 ];
 
 /** Uma atividade de dungeon do trio, com 30 poções, e o desfecho de cada sala. */
-function dungeonRun(definition: PveActivityDefinition, composition: readonly [ClassId, ClassId, ClassId], level: number, hours: number, baseSeed: string) {
+export function dungeonRun(
+  definition: PveActivityDefinition, composition: readonly [ClassId, ClassId, ClassId], level: number, hours: number, baseSeed: string,
+  variant: BuildVariant = 1,
+) {
   const frozen = frozenLevel(definition);
   const party = composition.map((classId, index) => ({
-    ...equippedCharacter(classId, level, frozen), position: positions[index] ?? "rear",
+    ...equippedCharacter(classId, level, frozen, variant), position: positions[index] ?? "rear",
   })) as unknown as PveParty;
   const untilMs = hours * hourMs;
   const reservation = potionStart(frozen, { reserve: 10n }, composition.length);
@@ -151,11 +156,15 @@ function dungeonRun(definition: PveActivityDefinition, composition: readonly [Cl
 }
 
 /** D-292 e D-344: trio na dungeon contra os mesmos personagens caçando em ondas no ritmo `normal`. */
-export function simulatePacedDungeon({ baseSeed, hours, levels }: Pick<PacedReportOptions, "baseSeed" | "hours" | "levels">) {
+export function simulatePacedDungeon({
+  baseSeed, hours, levels, beforeBalance = false,
+}: Pick<PacedReportOptions, "baseSeed" | "hours" | "levels" | "beforeBalance">) {
+  const dungeonVariants = currentDungeonVariants.map((entry) =>
+    beforeBalance && entry.id === "rooms" ? { ...entry, definition: unifiedRoomDungeon } : entry);
   const results = levels.map((level) => {
     const hunting = huntingLocationFor(level);
     const solo = new Map(classIds.map((classId) => [classId, measureWaveCell({
-      definition: pacedWaveExpedition(hunting, "normal"), classId, level, hours, baseSeed, potions: { reserve: 10n }, field: false,
+      definition: pacedWaveExpedition(hunting, "normal", beforeBalance), classId, level, hours, baseSeed, potions: { reserve: 10n }, field: false,
     })]));
     const variants = dungeonVariants.map(({ id, definition }) => {
       const runs = trioCompositions().map((composition) => {

@@ -10,6 +10,8 @@ import {
   mvpGearActivityRules, mvpGearContent, mvpGearDungeonActivityRules, mvpGearRules, mvpSkillCatalog, waveCombatRules, waveExpeditionRules,
   hollowOakClearing, mistHollow, soloReferenceActivityRules, soloReferenceContent, soloReferenceRules,
   verticalSliceActivityRules, verticalSliceContent, verticalSliceRules, whisperingThicket, worldContent, worldExpeditionRules, worldRules,
+  unifiedContent, unifiedDungeonRules, unifiedExpeditionRules, unifiedRules, unifiedWaveCombatRules, unifiedWaveRules,
+  rebalancedContent, rebalancedDungeonRules, rebalancedExpeditionRules, rebalancedRules, rebalancedWaveCombatRules, rebalancedWaveRules,
   pacedContent, pacedExpeditionRules, pacedLocationIds, pacedRules, pacedWaveCombatRules, wavePaces,
 } from "@medieval-rpg/game-content";
 import {
@@ -59,7 +61,6 @@ export function publicTrace(trace: readonly CombatTraceEvent[] = []) {
           casts.push({
             atMs: event.atMs, sourceId: event.actorId, targetId: event.targetId, skillId: event.skillId, stage: event.stage,
             ...(skill ? { name: skill.name } : {}),
-            ...(skill?.kind === "ultimate" ? { ultimate: true as const } : {}),
           });
         }
         break;
@@ -453,18 +454,34 @@ export const greenFieldsWaveRunner = createPveRunner({
  * Etapa 3e: expedições em ondas nos três ritmos (D-346, D-350), com as armas de D-347 e a recompensa calibrada. O
  * `normal` de cada localidade inicia a atividade quando o ritmo não é informado.
  */
-export const pacedExpeditionRunners: readonly SoloActivityRunner[] = pacedLocationIds.flatMap((id) => wavePaces.map((pace) =>
-  createPveRunner({
+export const historicalPacedRunners = [
+  ...pacedLocationIds.flatMap((id) => wavePaces.map((pace) => createPveRunner({
     rules: calibratedWaveExpeditionRules[pace], location: calibratedLocations[id][pace], combatRules: pacedWaveCombatRules,
     content: pacedContent,
+  }))),
+  createPveRunner({ rules: pacedExpeditionRules, location: hollowOakClearing, combatRules: pacedRules, content: pacedContent }),
+  createPartyRunner({ rules: calibratedDungeonRules, location: fangDenRooms, combatRules: pacedWaveCombatRules, content: pacedContent }),
+  ...pacedLocationIds.flatMap((id) => wavePaces.map((pace) => createPveRunner({
+    rules: unifiedWaveRules(pace), location: calibratedLocations[id][pace], combatRules: unifiedWaveCombatRules,
+    content: unifiedContent,
+  }))),
+  createPveRunner({ rules: unifiedExpeditionRules, location: hollowOakClearing, combatRules: unifiedRules, content: unifiedContent }),
+  createPartyRunner({ rules: unifiedDungeonRules, location: fangDenRooms, combatRules: unifiedWaveCombatRules, content: unifiedContent }),
+];
+
+/** D-352. Novos inícios usam o dano recalibrado do Clérigo e do Paladino. */
+export const pacedExpeditionRunners: readonly SoloActivityRunner[] = pacedLocationIds.flatMap((id) => wavePaces.map((pace) =>
+  createPveRunner({
+    rules: rebalancedWaveRules(pace), location: calibratedLocations[id][pace], combatRules: rebalancedWaveCombatRules,
+    content: rebalancedContent,
   })));
 
 /** Clareira do Carvalho Oco: o chefe segue em combate único, sem ritmo, com as armas de D-347. */
 export const pacedHollowOakClearingRunner = createPveRunner({
-  rules: pacedExpeditionRules, location: hollowOakClearing, combatRules: pacedRules, content: pacedContent,
+  rules: rebalancedExpeditionRules, location: hollowOakClearing, combatRules: rebalancedRules, content: rebalancedContent,
 });
 
 /** D-349: Covil das Presas em salas de ondas. */
 export const fangDenRoomsRunner = createPartyRunner({
-  rules: calibratedDungeonRules, location: fangDenRooms, combatRules: pacedWaveCombatRules, content: pacedContent,
+  rules: rebalancedDungeonRules, location: fangDenRooms, combatRules: rebalancedWaveCombatRules, content: rebalancedContent,
 });

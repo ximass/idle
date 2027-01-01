@@ -1,13 +1,12 @@
 import {
   alphaProgression, classGrowthPerLevel, dungeonInventoryContent, eligibleEquipmentClasses, type InventoryCatalog,
-  soloReferenceBuilds,
 } from "@medieval-rpg/game-content";
 import { availableSkillPoints, earnedFreeAttributePoints, rankSkillLoadout } from "@medieval-rpg/game-engine";
 import {
   type ClassId, type CombatContent, equipmentSlots, MAX_SKILL_RANK, type PrimaryStats, type RankedSkill, type RankedSkillLoadout,
   type StatModifier,
 } from "@medieval-rpg/game-types";
-import { mvpBuildLoadout } from "./scenarios.js";
+import { mvpBuildLoadout, skillSource } from "./scenarios.js";
 
 /**
  * Perfis de personagem das simulações da M3.07. `reference` repete a calibração da M3.04 e da arena
@@ -121,16 +120,11 @@ export function bestEquipment(inventory: InventoryCatalog, classId: ClassId, lev
   };
 }
 
-/**
- * Plano de aprendizado: primeiro as ativas incondicionais na ordem da build, depois as ativas com
- * condição, as duas passivas da variante e a suprema assim que o nível permite. Os pontos restantes
- * sobem ativas em rodízio, depois passivas e por fim a suprema. Como a suprema entra no nível em que
- * fica disponível, os ranks nunca diminuem quando o nível sobe.
- */
+/** Prioriza as ações de referência sem condição, depois as demais ações e passivas. */
 export function plannedSkills(classId: ClassId, level: number, variant: BuildVariant, content: CombatContent) {
-  const build = mvpBuildLoadout(classId, variant - 1);
-  const [ultimate, ...actives] = build.actions;
-  if (ultimate === undefined) throw new RangeError("Build sem suprema.");
+  const build = mvpBuildLoadout(classId, variant - 1, content);
+  const [variantAction, ...actives] = build.actions;
+  if (variantAction === undefined) throw new RangeError("Build sem ações.");
   const requiredLevel = (skillId: string) => {
     const skill = content.skills.find(({ id }) => id === skillId);
     if (skill === undefined) throw new RangeError(`Habilidade ausente no conteúdo: ${skillId}`);
@@ -138,16 +132,16 @@ export function plannedSkills(classId: ClassId, level: number, variant: BuildVar
   };
   const unconditional = actives.filter(({ condition }) => condition.kind === "always").map(({ skillId }) => skillId);
   const conditional = actives.filter(({ condition }) => condition.kind !== "always").map(({ skillId }) => skillId);
-  const activeOrder = [...unconditional, ...conditional];
-  const unlocks = [...activeOrder, ...build.passives, ultimate.skillId].filter((skillId) => requiredLevel(skillId) <= level);
-  let points = alphaProgression.initialSkillPoints + level - 1;
+  const activeOrder = [...unconditional, ...conditional, variantAction.skillId];
+  const unlocks = [...activeOrder, ...build.passives].filter((skillId) => requiredLevel(skillId) <= level);
+  let points = availableSkillPoints(level, [], alphaProgression.initialSkillPoints);
   const ranks = new Map<string, number>();
   for (const skillId of unlocks) {
     if (points === 0) break;
     ranks.set(skillId, 1);
     points -= 1;
   }
-  const rankGroups = [activeOrder, build.passives, [ultimate.skillId]].map((group) => group.filter((skillId) => ranks.has(skillId)));
+  const rankGroups = [activeOrder, build.passives].map((group) => group.filter((skillId) => ranks.has(skillId)));
   for (const group of rankGroups) {
     while (points > 0 && group.some((skillId) => (ranks.get(skillId) ?? 0) < MAX_SKILL_RANK)) {
       for (const skillId of group) {
@@ -173,7 +167,7 @@ export function simulatedBuild(
   classId: ClassId, level: number, { profile, variant, inventory }: BuildOptions,
   content: CombatContent,
 ): SimulatedBuild {
-  const { weaponId: referenceWeaponId, actions } = soloReferenceBuilds[classId];
+  const { weaponId: referenceWeaponId, actions } = skillSource(content).builds[classId];
   const gear = profile === "equipped" && inventory !== undefined ? bestEquipment(inventory, classId, level) : undefined;
   const weaponId = gear?.weaponId ?? referenceWeaponId;
   if (profile === "reference") {

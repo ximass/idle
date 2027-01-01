@@ -13,21 +13,21 @@ test("o Ladino vê as dez habilidades juntas, consulta sem gastar e reconhece o 
   if (!base) throw new Error("Falta o personagem para o Ladino.");
   const rogue = { ...base, classId: "rogue" as const, id: "019ac9f0-0000-7000-8000-000000000013", level: 10, slot: 3 };
   state.characters.push(rogue);
-  const skill = (id: string, name: string, kind: "active" | "passive" | "ultimate", specializationId: string, rank = 0) => ({
-    id, name, kind, specializationId, rank, requiredLevel: kind === "ultimate" ? 7 : 1,
+  const skill = (id: string, name: string, kind: "active" | "passive", specializationId: string, rank = 0) => ({
+    id, name, kind, specializationId, rank, requiredLevel: 1,
     ...(id === "sneak-attack" ? { allowedWeaponFamilies: ["dagger" as const] } : {}),
   });
-  const progress: CharacterSkillProgress = { availablePoints: 8, skills: [
+  const progress: CharacterSkillProgress = { availablePoints: 1, skills: [
     skill("sneak-attack", "Ataque Furtivo", "active", "assassination", 1),
     skill("deadly-blade", "Lâmina Mortal", "passive", "assassination", 1),
-    skill("blade-dance", "Dança das Lâminas", "ultimate", "assassination"),
+    skill("blade-dance", "Dança das Lâminas", "active", "assassination"),
     skill("poisoned-blade", "Lâmina Envenenada", "active", "poisons"),
     skill("weakening-toxin", "Toxina Debilitante", "active", "poisons"),
     skill("toxicology", "Toxicologia", "passive", "poisons"),
-    skill("epidemic", "Epidemia", "ultimate", "poisons"),
+    skill("epidemic", "Epidemia", "active", "poisons"),
     skill("smoke-bomb", "Bomba de Fumaça", "active", "evasion"),
     skill("survival-instinct", "Instinto de Sobrevivência", "passive", "evasion"),
-    skill("shadow-veil", "Véu das Sombras", "ultimate", "evasion"),
+    skill("shadow-veil", "Véu das Sombras", "active", "evasion"),
   ] };
   await mockApi(page, state);
   const path = `**/api/characters/${rogue.id}`;
@@ -59,7 +59,7 @@ test("o Ladino vê as dez habilidades juntas, consulta sem gastar e reconhece o 
     const tile = panel.locator(`button[data-skill-id="${entry.id}"]`);
     await expect(tile).toHaveAccessibleName(`Ver habilidade: ${entry.name}`);
     await expect(tile.locator(`[data-skill-art="${entry.id}"]`)).toBeVisible();
-    const kind = { active: "Ativa", passive: "Passiva", ultimate: "Suprema" }[entry.kind];
+    const kind = { active: "Ativa", passive: "Passiva" }[entry.kind];
     const kindLabel = tile.locator(`[data-skill-kind="${entry.kind}"]`);
     await expect(kindLabel).toHaveText(kind);
     await expect(kindLabel).toBeVisible();
@@ -103,6 +103,7 @@ test("habilidades: catálogo, aprendizado e prioridade da configuração", async
   await mockApi(page, state);
   const character = state.characters[1];
   if (character?.id !== ids.mage) throw new Error("Mago ausente na fixture.");
+  character.level = 35;
   const progress: CharacterSkillProgress = {
     availablePoints: 1,
     skills: [
@@ -112,8 +113,11 @@ test("habilidades: catálogo, aprendizado e prioridade da configuração", async
       { id: "combustion", name: "Combustão", kind: "passive", specializationId: "fire", requiredLevel: 1, rank: 1 },
       { id: "arcane-flow", name: "Fluxo Arcano", kind: "passive", specializationId: "arcane", requiredLevel: 1, rank: 1 },
       { id: "ice-armor", name: "Armadura de Gelo", kind: "passive", specializationId: "ice", requiredLevel: 1, rank: 1 },
-      { id: "meteor", name: "Meteoro", kind: "ultimate", specializationId: "fire", requiredLevel: 7, rank: 1 },
-      { id: "blizzard", name: "Nevasca", kind: "ultimate", specializationId: "ice", requiredLevel: 7, rank: 1 },
+      { id: "meteor", name: "Meteoro", kind: "active", specializationId: "fire", requiredLevel: 1, rank: 1 },
+      { id: "blizzard", name: "Nevasca", kind: "active", specializationId: "ice", requiredLevel: 1, rank: 1 },
+      { id: "ice-lance", name: "Lança de Gelo", kind: "active", specializationId: "ice", requiredLevel: 1, rank: 1 },
+      { id: "ice-prison", name: "Prisão Glacial", kind: "active", specializationId: "ice", requiredLevel: 1, rank: 0 },
+      { id: "arcane-overload", name: "Sobrecarga Arcana", kind: "active", specializationId: "arcane", requiredLevel: 1, rank: 0 },
     ],
   };
   const builds: Record<"pve" | "pvp", CharacterBuild> = {
@@ -141,6 +145,7 @@ test("habilidades: catálogo, aprendizado e prioridade da configuração", async
         { skillId: "fireball", condition: { kind: "self-hp-below", thresholdBps: 4250 } },
         { skillId: "arcane-barrier", condition: { kind: "always" } },
         { skillId: "meteor", condition: { kind: "always" } },
+        { skillId: "blizzard", condition: { kind: "always" } },
       ],
     });
     builds.pve = {
@@ -158,7 +163,7 @@ test("habilidades: catálogo, aprendizado e prioridade da configuração", async
   await expect(panel.getByRole("combobox")).toHaveCount(0);
   await expect(catalog.locator("button[data-skill-id]")).toHaveCount(progress.skills.length);
   for (const skill of progress.skills) {
-    const button = catalog.getByRole("button", { name: "Ver habilidade: " + skill.name, exact: true });
+    const button = catalog.getByRole("button", { name: `Ver habilidade: ${skill.name}`, exact: true });
     await expect(button).toBeVisible();
     await expect(button.locator(`[data-skill-art="${skill.id}"]`)).toBeVisible();
   }
@@ -194,9 +199,14 @@ test("habilidades: catálogo, aprendizado e prioridade da configuração", async
   await editor.getByRole("checkbox", { name: "Combustão" }).check();
   await editor.getByRole("checkbox", { name: "Fluxo Arcano" }).check();
   await expect(editor.getByRole("checkbox", { name: "Armadura de Gelo" })).toBeDisabled();
-  await editor.getByLabel("Configurar", { exact: true }).selectOption("ultimate");
+  await editor.getByLabel("Configurar", { exact: true }).selectOption("active");
   await editor.getByRole("checkbox", { name: "Meteoro" }).check();
-  await expect(editor.getByRole("checkbox", { name: "Nevasca" })).toBeDisabled();
+  await editor.getByRole("button", { name: "Próxima" }).click();
+  await editor.getByRole("checkbox", { name: "Nevasca" }).check();
+  await expect(editor.getByText("4/4 ativas · 2/2 passivas")).toBeVisible();
+  await expect(editor.getByRole("checkbox", { name: "Lança de Gelo" })).toBeDisabled();
+  await expect(editor.getByLabel("Configurar", { exact: true }).locator("option")).toHaveText(["Ativas", "Passivas", "Prioridade e condições"]);
+  await capture(page, "06-limite-ativas");
   await editor.getByLabel("Configurar", { exact: true }).selectOption("priority");
   await editor.getByLabel("Ação para configurar").selectOption("fireball");
   await editor.getByRole("button", { name: "Aumentar prioridade de Bola de Fogo" }).click();
@@ -210,6 +220,7 @@ test("habilidades: catálogo, aprendizado e prioridade da configuração", async
   await expect(priority.getByRole("listitem").first()).toContainText("Bola de Fogo");
   await expect(priority.getByText("Vida própria abaixo de 42,5%")).toBeVisible();
   await expect(priority.getByText("Meteoro", { exact: true })).toBeVisible();
+  await expect(priority.getByText("Nevasca", { exact: true })).toBeVisible();
   const passives = configuration.getByRole("list", { name: "Passivas equipadas" });
   await expect(passives.getByRole("listitem")).toHaveText(["Combustão", "Fluxo Arcano"]);
   await capture(page, "06-configuracao-salva");
@@ -234,6 +245,7 @@ for (const { label, closes, activity } of skillScenarios) {
     await mockApi(page, state);
     const character = state.characters[1];
     if (character?.id !== ids.mage) throw new Error("Mago ausente na fixture.");
+    character.level = 10;
     const progress: CharacterSkillProgress = {
       availablePoints: 1,
       skills: [

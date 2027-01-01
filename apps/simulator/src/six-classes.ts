@@ -1,4 +1,4 @@
-import { mvpArenaTraining } from "@medieval-rpg/game-content";
+import { rebalancedArenaTraining } from "@medieval-rpg/game-content";
 import {
   advancePveActivity, calculateCharacterStats, createPvpTrioInput, type PveActivityDefinition, simulate, simulatePvpMatch,
   startPveActivity,
@@ -261,7 +261,7 @@ function addMetrics(totals: ClassTotals, metrics: CombatantMetrics, durationMs: 
  * posição na ordem das classes). Cada composição joga como atacante e como defensora contra todas,
  * incluindo o espelho, com sementes independentes por par e partida.
  */
-export function simulatePvpMatrix(options: PvpMatrixOptions, definition = mvpArenaTraining) {
+export function simulatePvpMatrix(options: PvpMatrixOptions, definition = rebalancedArenaTraining) {
   const compositions = trioCompositions();
   const keys = compositions.map((composition) => composition.join("/"));
   const entries = compositions.map((composition) => ({
@@ -352,6 +352,7 @@ export function simulatePvpMatrix(options: PvpMatrixOptions, definition = mvpAre
     configuration: {
       kind: "pvp-matrix", seedDerivation: "simulator-activity-seed-v1", baseSeed: options.baseSeed, level: options.level,
       runsPerOrderedPair: options.runs, profile: options.profile, variant: options.variant,
+      ...(options.inventory === undefined ? {} : { inventory: options.inventory.version }),
       formation: "classes na ordem do catálogo, da frente para a retaguarda",
       rulesVersion: definition.rules.version, versions: definition.combatRules.versions,
       maxDurationMs: definition.rules.maxDurationMs,

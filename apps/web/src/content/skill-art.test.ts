@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { skillArtFor, skillArtIds } from "../apps/web/src/content/skill-art.js";
-import { mvpSkillCatalog } from "../packages/game-content/src/mvp-skills.js";
+import { skillArtFor, skillArtIds } from "./skill-art";
+import { mvpSkillCatalog } from "../../../../packages/game-content/src/mvp-skills";
 
 test("cada habilidade da classe possui uma silhueta própria, independentemente da cor", () => {
   expect([...skillArtIds].sort()).toEqual(mvpSkillCatalog.skills.map(skill => skill.id).sort());

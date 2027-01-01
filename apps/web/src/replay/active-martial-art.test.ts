@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { skillPresentation } from "../content/skills";
 import { martialActiveArt } from "./active-martial-art";
 
-test("as oito ativas marciais usam IDs de conteúdo reais, sem incluir passivas ou supremas", () => {
+test("as oito ativas marciais usam IDs de conteúdo reais, sem incluir passivas ou selos", () => {
   const ids = ["challenge", "brutal-strike", "guard-break", "whirlwind",
     "precise-shot", "piercing-arrow", "double-shot", "snaring-trap"];
   expect(Object.keys(martialActiveArt).sort()).toEqual(ids.sort());

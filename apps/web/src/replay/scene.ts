@@ -4,7 +4,7 @@ import { activeReaction, celebrationMs, dominantReaction, impactOffset, type Rea
 import { defeatParticles, defeatPose } from "./defeat-motion";
 import Phaser from "phaser";
 import effects from "../assets/combat/combat-effects.png";
-import { affliction, criticalBurst, fallingMeteor, meteorPosition, healingLight, spellFocus, ultimateSeal } from "./combat-signals";
+import { affliction, criticalBurst, fallingMeteor, meteorPosition, healingLight, spellFocus } from "./combat-signals";
 import { arrowFlight, paintDrawString } from "./bow-motion";
 import { type Contact, spellColor } from "./field-light";
 import { monsterBackSheets, monsterFrame, monsterSheets } from "./monster-motion";
@@ -29,7 +29,7 @@ import { type BattlefieldId, battlefieldOf, battlefieldTextures, monsterTextureA
 import { afflictionsAt, aftermathMs, type BattleTimeline, entranceMs, frameAt, liveAftermathMs, liveEntranceMs, partialVisualLimit, type ReplaySpeed, sacredBarriersAt, startingTime } from "./timeline";
 import { clearWalkTail, clipWalkLayer, paintWalkUpper } from "./walk-body";
 import { paintWalkPose, strideLength, walkFrame } from "./walk-pose";
-import { drawUltimateSignature } from "./ultimate-effects";
+import { drawSealSignature, hasSeal } from "./seal-effects";
 
 const bossMonsters = new Set(["ancient-tusk", "hollow-oak-guardian"]);
 const effectSize = 32;
@@ -650,7 +650,7 @@ class BattleScene extends Phaser.Scene {
     if (!source || !target) return;
     const charging = cast.stage === "start";
     if (cast.stage === "fizzle" || cast.stage === "interrupted" || (!charging && age > 720)) return;
-    if (charging && drawUltimateSignature(this.seals, cast, age, source.sprite, source.motion.facing,
+    if (charging && drawSealSignature(this.seals, cast, age, source.sprite, source.motion.facing,
       this.environmentMotion, this.feed.timeline, id => this.actors.get(id)?.sprite)) return;
     if (!source.monster && drawActiveSignature(this.seals, cast, age, source.sprite, source.motion.facing,
       this.environmentMotion, this.feed.timeline, id => this.actors.get(id)?.sprite)
@@ -668,7 +668,7 @@ class BattleScene extends Phaser.Scene {
       return;
     }
     // A cura vem do valor efetivo e as aflições vêm do ciclo confirmado pelo servidor.
-    if (!charging && (cast.ultimate || cast.skillId === "heal" || cast.skillId === "ice-prison"
+    if (!charging && (hasSeal(cast.skillId) || cast.skillId === "heal" || cast.skillId === "ice-prison"
       || cast.skillId === "poisoned-blade" || cast.skillId === "fireball")) return;
     const color = skillColor(cast.skillId);
     const icon = skillPresentation[cast.skillId]?.icon;
@@ -775,14 +775,14 @@ class BattleScene extends Phaser.Scene {
     const { timeline, stance, live } = this.feed;
     const { combatants, knockedOut } = frameAt(timeline, this.atMs);
     const casts = new Map<string, ReplayCast>();
-    const ultimates: ReplayCast[] = [];
+    const sealCasts: ReplayCast[] = [];
     const completed = new Set<string>();
     const actionKey = (source: string, skill: string, time: number) => `${source}:${skill}:${time}`;
     for (const event of timeline.casts ?? []) {
       if (event.atMs > this.atMs + attackLeadMs) break;
       if (event.atMs <= this.atMs) {
         casts.set(event.sourceId, event);
-        if (event.ultimate && event.stage === "complete" && this.atMs - event.atMs < 640) ultimates.push(event);
+        if (hasSeal(event.skillId) && event.stage === "complete" && this.atMs - event.atMs < 640) sealCasts.push(event);
       }
       if (event.stage === "complete" && event.atMs >= (knockedOut.get(event.sourceId) ?? this.atMs) - attackRecoveryMs) {
         completed.add(actionKey(event.sourceId, event.skillId, event.atMs));
@@ -980,16 +980,14 @@ class BattleScene extends Phaser.Scene {
         }
       }
     }
-    for (const cast of ultimates) {
+    for (const cast of sealCasts) {
       const source = this.actors.get(cast.sourceId);
       const sourceDownAt = knockedOut.get(cast.sourceId);
       // Uma resolução confirmada não desaparece se a fonte também cair no mesmo contato.
       if (source?.fighter.classId && (sourceDownAt === undefined || cast.atMs <= sourceDownAt)) {
         const age = this.atMs - cast.atMs;
-        if (!drawUltimateSignature(this.seals, cast, age, source.sprite, source.motion.facing,
-          this.environmentMotion, timeline, id => this.actors.get(id)?.sprite)) {
-          ultimateSeal(this.seals, source.sprite, source.fighter.classId, this.environmentMotion ? age : 200);
-        }
+        drawSealSignature(this.seals, cast, age, source.sprite, source.motion.facing,
+          this.environmentMotion, timeline, id => this.actors.get(id)?.sprite);
       }
     }
     for (const state of afflictionsAt(timeline.afflictions ?? [], this.atMs)) {

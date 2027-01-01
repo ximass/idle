@@ -24,7 +24,7 @@ let app: Awaited<ReturnType<typeof createApp>> | undefined;
 const f = capitalFixture(() => app, pool);
 type Owner = Awaited<ReturnType<typeof f.newAccount>>;
 
-const runnerId = (locationId: string, pace: string) => `pve-solo:${locationId}:pve-activity-0.1.0-experimental.17-${pace}`;
+const runnerId = (locationId: string, pace: string) => `pve-solo:${locationId}:pve-activity-0.1.0-experimental.21-${pace}`;
 
 /** Como a API respondia antes da etapa 3e: o registro até o executor de ondas `.14`. */
 const previousRunners = productionRunners.slice(0, productionRunners.indexOf(greenFieldsWaveRunner) + 1);

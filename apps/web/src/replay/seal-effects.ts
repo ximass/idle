@@ -1,8 +1,8 @@
 import type { ReplayCast } from "@medieval-rpg/contracts";
 import type { Point } from "./choreography";
 import type { BattleTimeline } from "./timeline";
-import { ultimateMotifs as motifs, type UltimatePath, type UltimateId } from "./ultimate-motifs";
-export type { UltimateId } from "./ultimate-motifs";
+import { sealMotifs as motifs, type SealPath, type SealId } from "./seal-motifs";
+export type { SealId } from "./seal-motifs";
 
 interface Ink {
   fillStyle(color: number, alpha?: number): Ink;
@@ -11,7 +11,7 @@ interface Ink {
   lineBetween(x1: number, y1: number, x2: number, y2: number): Ink;
 }
 
-function known(id: string): id is UltimateId {
+export function hasSeal(id: string): id is SealId {
   return Object.hasOwn(motifs, id);
 }
 
@@ -31,10 +31,10 @@ function* atTime<T extends { atMs: number }>(events: readonly T[], time: number)
 }
 
 // Nunca pintar toda uma equipe por inferência. O trace de uma cura não traz skillId; por isso só
-// associamos cura efetiva à única suprema de cura, sem outra conjuração concluída pela fonte no instante.
-export function ultimateRecipients(cast: ReplayCast, timeline: Pick<BattleTimeline, "events" | "barriers" | "casts">): Set<string> {
+// associamos cura efetiva a Milagre Divino, sem outra conjuração concluída pela fonte no instante.
+export function sealRecipients(cast: ReplayCast, timeline: Pick<BattleTimeline, "events" | "barriers" | "casts">): Set<string> {
   const ids = new Set<string>();
-  if (!cast.ultimate || cast.stage !== "complete" || !known(cast.skillId)) return ids;
+  if (cast.stage !== "complete" || !hasSeal(cast.skillId)) return ids;
   const healing = cast.skillId === "divine-miracle" && !Array.from(atTime(timeline.casts ?? [], cast.atMs)).some(
     other => other.stage === "complete" && other.sourceId === cast.sourceId && other.skillId !== cast.skillId,
   );
@@ -80,7 +80,7 @@ function stamp(ink: Ink, rows: readonly string[], x: number, y: number, dir: num
   }
 }
 
-function pointOnPath(path: UltimatePath, i: number, t: number): Point {
+function pointOnPath(path: SealPath, i: number, t: number): Point {
   const lane = i - 1;
   switch (path) {
     case "rise": return { x: 20 + lane * 12, y: -5 - 26 * t * (1 - 0.15 * Math.abs(lane)) };
@@ -96,11 +96,11 @@ function pointOnPath(path: UltimatePath, i: number, t: number): Point {
 }
 
 /** Arte efêmera de conjuração, não é um novo evento de combate. Sem relógio real, tween ou sorteio. */
-export function drawUltimateSignature(
+export function drawSealSignature(
   ink: Ink, cast: ReplayCast, ageMs: number, feet: Point, facing: number, motion: boolean,
   timeline: Pick<BattleTimeline, "events" | "barriers" | "casts">, feetOf: (id: string) => Point | undefined,
 ): boolean {
-  if (!cast.ultimate || !known(cast.skillId)) return false;
+  if (!hasSeal(cast.skillId)) return false;
   const [color, path, duration, rows] = motifs[cast.skillId];
   const preparing = cast.stage === "start";
   if (ageMs < 0 || (!preparing && (cast.stage !== "complete" || ageMs >= duration))) return true;
@@ -122,7 +122,7 @@ export function drawUltimateSignature(
     if (!preparing) ink.fillStyle(0xffdf77, alpha).fillRect(Math.round(x), Math.round(y) + 2, 2, 2);
   }
   if (preparing) return true;
-  for (const id of ultimateRecipients(cast, timeline)) {
+  for (const id of sealRecipients(cast, timeline)) {
     if (id === cast.sourceId) continue;
     const target = feetOf(id);
     if (!target) continue;

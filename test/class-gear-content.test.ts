@@ -278,7 +278,7 @@ describe("arte das armas de classe", () => {
 
   test("cada arma tem sprite próprio no quadro e na empunhadura da arma-base da família", () => {
     const layers = readFileSync(new URL("../apps/web/src/content/character-sprite.ts", import.meta.url), "utf8");
-    const grip = (id: string) => new RegExp(`\\["${id}", \\{ texture: "([^"]+)", grip: \\[(\\d+), (\\d+)\\] \\}\\]`).exec(layers)?.slice(1);
+    const grip = (id: string) => new RegExp(`\\["${id}", \\{ texture: "([^"]+)", grip: \\[(\\d+), (\\d+)\\](?:, [^}]*)? \\}\\]`).exec(layers)?.slice(1);
     expect(Object.keys(bases)).toEqual([...classWeaponIds]);
     for (const [id, base] of Object.entries(bases)) {
       expect(size(id), id).toEqual(size(base));

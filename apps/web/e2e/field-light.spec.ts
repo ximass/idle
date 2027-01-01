@@ -15,7 +15,7 @@ for (const [locationId, monsterId] of regions) {
     const base = sampleReplay(run.id, ids.mage);
     const [hero, enemy] = base.combatants;
     if (!hero || !enemy) throw new Error("Confronto incompleto");
-    const cast = { sourceId: ids.mage, targetId: enemy.id, skillId: "meteor", name: "Meteoro", ultimate: true } as const;
+    const cast = { sourceId: ids.mage, targetId: enemy.id, skillId: "meteor", name: "Meteoro" } as const;
     state.replay = {
       ...base, durationMs: 3400, monsterId, outcome: "draw",
       combatants: [

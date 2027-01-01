@@ -7,7 +7,7 @@ import { advanceRunner, type EncounterRecord, indexRunners, type SoloActivityRun
 import { productionRunners } from "../src/activities/production-runners.js";
 import { InvalidEncounterInputError, readEncounterInput } from "../src/activities/pve-encounter-input.js";
 import {
-  autoPotionExpeditionRunners, createPveRunner, greenFieldsWaveRunner, pacedExpeditionRunners, publicTrace,
+  autoPotionExpeditionRunners, createPveRunner, greenFieldsWaveRunner, historicalPacedRunners, pacedExpeditionRunners, publicTrace,
 } from "../src/activities/pve-runner.js";
 
 // D-346: expedição solo em ondas vista pela API (executor, projeção da cena e liquidação segmentada).
@@ -126,7 +126,7 @@ describe("executor das novas expedições em Campos Verdes", () => {
     expect(locations.get("green-fields")).not.toBe(greenFieldsWaveRunner);
     expect(greenFieldsWaveRunner.versions.engineVersion).toBe("0.1.0-experimental.8");
     expect(productionRunners.filter(({ id }) => /-(cautious|normal|aggressive)$/.test(id)))
-      .toEqual([greenFieldsWaveRunner, ...pacedExpeditionRunners]);
+      .toEqual([greenFieldsWaveRunner, ...historicalPacedRunners.filter((runner) => runner.pace), ...pacedExpeditionRunners]);
     for (const previous of autoPotionExpeditionRunners) expect(runners.get(previous.id)).toBe(previous);
     const before = autoPotionExpeditionRunners.find(({ locationId }) => locationId === "green-fields");
     expect(greenFieldsWaveRunner.encounters).toEqual(before?.encounters);

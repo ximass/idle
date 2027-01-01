@@ -1,6 +1,6 @@
 import { freezeFixture } from "./experimental.js";
 
-// Hipóteses da Alpha. D-042 define um ponto por nível ganho, e D-045 prevê redefinição paga.
+// D-351 mantém o ponto inicial. Os preços de redefinição (D-045) são experimentais.
 export const alphaProgression = freezeFixture({
 	initialSkillPoints: 1,
 	reset: {

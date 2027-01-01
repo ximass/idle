@@ -42,8 +42,11 @@ function conditionMet(
   condition: SkillCondition,
   actor: CombatantState,
   allies: readonly CombatantState[],
+  enemies: readonly CombatantState[],
 ): boolean {
   if (condition.kind === "always") return true;
+  // Conta quem pode ser atingido agora: nas ondas, só quem já chegou.
+  if (condition.kind === "enemies-at-least") return enemies.filter(isPresent).length >= condition.count;
   const threshold = BigInt(condition.thresholdBps);
   const below = (target: CombatantState) =>
     isPresent(target) && BigInt(target.hp) * bpsScale < BigInt(target.stats.maxHp) * threshold;
@@ -158,7 +161,7 @@ export function useActionWindow(
   const [allies, enemies] =
     actor.side === first.side ? [first.actors, second.actors] : [second.actors, first.actors];
   for (const action of actor.actions) {
-    if (action.readyAtMs > now || !conditionMet(action.condition, actor, allies)) continue;
+    if (action.readyAtMs > now || !conditionMet(action.condition, actor, allies, enemies)) continue;
     const target = actionTarget(state, actor, action.target, allies, enemies, casting);
     if (target === undefined) continue;
     const manaCost = calculateManaCost(action.rank.manaCost, actor.stats.maxMp);

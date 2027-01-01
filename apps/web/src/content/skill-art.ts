@@ -1,7 +1,7 @@
 import { arcaneActiveArt } from "../replay/active-arcane-art";
 import { martialActiveArt } from "../replay/active-martial-art";
 import { sacredActiveArt } from "../replay/active-sacred-art";
-import { ultimateMotifs } from "../replay/ultimate-motifs";
+import { sealMotifs } from "../replay/seal-motifs";
 
 type Emblem = readonly [color: number, rows: readonly string[]];
 
@@ -69,7 +69,7 @@ const gallery = new Map<string, SkillEngraving>();
 for (const [id, art] of Object.entries({ ...martialActiveArt, ...arcaneActiveArt, ...sacredActiveArt })) {
   gallery.set(id, engrave([art.color, art.glyph]));
 }
-for (const [id, [color, , , glyph]] of Object.entries(ultimateMotifs)) gallery.set(id, engrave([color, glyph]));
+for (const [id, [color, , , glyph]] of Object.entries(sealMotifs)) gallery.set(id, engrave([color, glyph]));
 for (const [id, art] of Object.entries(passives)) gallery.set(id, engrave(art));
 
 const unknown = engrave([0xbcb4a4, [".###.", "#...#", "...#.", "..#..", ".....", "..#.."]]);

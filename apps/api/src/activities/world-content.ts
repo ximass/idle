@@ -1,4 +1,4 @@
-import { currentContent, currentInventoryContent, pacedContent, pacedWorldCatalog, worldExpeditionRules } from "@medieval-rpg/game-content";
+import { currentContent, currentInventoryContent, rebalancedContent, rebalancedWorldCatalog, worldExpeditionRules } from "@medieval-rpg/game-content";
 import { validateWorldCatalog } from "@medieval-rpg/game-engine";
 import type {
   ActivityDrop, CombatContent, DungeonDefinition, LocationDefinition, MonsterCategory, WorldCatalog,
@@ -54,11 +54,11 @@ export function loadWorldContent(content: {
 }
 
 loadWorldContent({
-  world: pacedWorldCatalog, combat: pacedContent, locations: currentLocations, inventory: currentInventoryContent,
+  world: rebalancedWorldCatalog, combat: rebalancedContent, locations: currentLocations, inventory: currentInventoryContent,
   potionItemId: worldExpeditionRules.potion.itemId,
 });
 
-const categories: ReadonlyMap<string, MonsterCategory> = new Map(pacedWorldCatalog.taxonomy.map(({ monsterId, category }) => [monsterId, category]));
+const categories: ReadonlyMap<string, MonsterCategory> = new Map(rebalancedWorldCatalog.taxonomy.map(({ monsterId, category }) => [monsterId, category]));
 
 /** Categoria do monstro na taxonomia de mundo; ausente para monstros que o catálogo não classifica (conteúdo histórico ou de teste). */
 export function monsterCategory(monsterId: string): MonsterCategory | undefined {
